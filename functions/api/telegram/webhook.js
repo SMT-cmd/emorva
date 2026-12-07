@@ -17,8 +17,10 @@ async function telegram(env,method,body){
 async function send(env,chatId,text,replyMarkup){
  return telegram(env,"sendMessage",{chat_id:chatId,text,reply_markup:replyMarkup,disable_web_page_preview:true});
 }
-function menu(){
- return keyboard([...GROUPS.map(group=>[btn(group.label,"group:"+group.id)]),[btn("How Emorva works","about")]]);
+function menu(env){
+ const url=env.MINI_APP_URL||"https://emorva.pages.dev/app";
+ if(!/^https:\/\/[^\s]+$/.test(url))throw Error("Invalid Mini App URL");
+ return keyboard([[{text:"Open Emorva Mini App",web_app:{url}}],...GROUPS.map(group=>[btn(group.label,"group:"+group.id)]),[btn("How Emorva works","about")]]);
 }
 function infoFor(id){
  const item=CATALOG.find(x=>x.id===id);
@@ -29,7 +31,7 @@ async function handleCallback(env,callback){
  if(!chatId)return;
  await telegram(env,"answerCallbackQuery",{callback_query_id:callback.id});
  const data=callback.data||"";
- if(data==="back"){await send(env,chatId,"What kind of connection would you like to explore?",menu());return;}
+ if(data==="back"){await send(env,chatId,"What kind of connection would you like to explore?",menu(env));return;}
  if(data==="about"){
   await send(env,chatId,"Emorva — Where chemistry begins.\n\nOur adult-only matching service is being built. Members will search using a free monthly allowance, and both people must agree before an introduction. We are NOT accepting payments or sharing contacts yet.",keyboard([[btn("Explore categories","back")]]));return;
  }
@@ -61,9 +63,9 @@ export async function onRequestPost({request,env}){
   else if(data.message?.chat?.id){
    const chatId=data.message.chat.id;const userText=(data.message.text||"").trim();
    if(userText==="/start"||userText==="/help"||!userText){
-    await send(env,chatId,"Welcome to Emorva ♡\nWhere chemistry begins.\n\nExplore our connection types below. Private matchmaking is coming soon. Adults 18+ only.",menu());
+    await send(env,chatId,"Welcome to Emorva ♡\nWhere chemistry begins.\n\nExplore our connection types below. Private matchmaking is coming soon. Adults 18+ only.",menu(env));
    }else{
-    await send(env,chatId,"Thanks for reaching out. Automated matching is not live yet. For now, explore the categories and proposed prices below.",menu());
+    await send(env,chatId,"Thanks for reaching out. Automated matching is not live yet. For now, explore the categories and proposed prices below.",menu(env));
    }
   }
   return new Response("OK",{status:200});
