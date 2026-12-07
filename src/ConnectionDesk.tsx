@@ -1,6 +1,7 @@
 import {useEffect,useState,type FormEvent} from "react";
 import {INTENTS} from "../shared/catalog";
 import "./connection-desk.css";
+import ProfileExtras from "./ProfileExtras";
 type Session={id:string;intent_id:string;state:string;expires_at:string};
 type Request={id:string;intent_id:string;state:string;direction:string;created_at:string};
 type Wallet={kind:string;currency:string;balance:number;reserved:number};
@@ -9,7 +10,7 @@ export default function ConnectionDesk(){
  const init=window.Telegram?.WebApp?.initData||"";
  const [status,setStatus]=useState(""),[busy,setBusy]=useState(false),[profile,setProfile]=useState({email:"",phone:""});
  const [intent,setIntent]=useState("friends"),[sessions,setSessions]=useState<Session[]>([]),[requests,setRequests]=useState<Request[]>([]);
- const [wallets,setWallets]=useState<Wallet[]>([]),[tab,setTab]=useState<"availability"|"requests"|"wallet"|"details">("availability");
+ const [wallets,setWallets]=useState<Wallet[]>([]),[tab,setTab]=useState<"availability"|"requests"|"wallet"|"details"|"register">("availability");
  const headers={"authorization":"tma "+init,"content-type":"application/json"};
  async function api<T>(url:string,method="GET",body?:unknown):Promise<T>{
   const r=await fetch(url,{method,headers,body:body?JSON.stringify(body):undefined});
@@ -38,12 +39,14 @@ export default function ConnectionDesk(){
   <section className="desk-hero"><p className="desk-eyebrow">YOUR CONNECTION CENTRE</p><h1>Available to connect.<br/><em>On your terms.</em></h1><p>Manage availability, invitations, wallet and personal contact permissions in one private place.</p></section>
   {!init?<p className="desk-alert">{status}</p>:<>
    <div className="desk-tabs" role="navigation" aria-label="Connection tools">
+    <button onClick={()=>setTab("register")} aria-current={tab==="register"?"page":undefined}>Registration</button>
     <button onClick={()=>setTab("availability")} aria-current={tab==="availability"?"page":undefined}>Availability</button>
     <button onClick={()=>setTab("requests")} aria-current={tab==="requests"?"page":undefined}>Requests</button>
     <button onClick={()=>setTab("wallet")} aria-current={tab==="wallet"?"page":undefined}>Wallet</button>
     <button onClick={()=>void getDetails()} aria-current={tab==="details"?"page":undefined}>Private details</button>
    </div>
    <p className="desk-feedback" role="status">{status}</p>
+   {tab==="register"&&<ProfileExtras init={init}/>}
    {tab==="availability"&&<section className="desk-panel">
     <h2>Put yourself out there</h2><p>Be available to receive eligible requests for 24 hours. Your profile must be published and the category enabled first. Availability pricing is not active yet.</p>
     <label>Connection type<select value={intent} onChange={e=>setIntent(e.target.value)}>{INTENTS.map(i=><option value={i.id} key={i.id}>{i.label}</option>)}</select></label>
