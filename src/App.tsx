@@ -1,3 +1,4 @@
 import Site from "./Site";
 import MemberSpace from "./MemberSpace";
-export default function App(){return window.location.pathname.startsWith("/app")?<MemberSpace/>:<Site/>;}
+import AgencyDemo from "./AgencyDemo";
+export default function App(){if(window.location.pathname.replace(/\/$/,"")==="/workspace-demo")return <AgencyDemo/>;return window.location.pathname.startsWith("/app")?<MemberSpace/>:<Site/>;}
