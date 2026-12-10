@@ -74,6 +74,7 @@ export async function dropWebSession(request,env){
 export async function getTelegramFounder(request,env){
  const founderId=expectedFounderId(env);
  if(env.FOUNDER_TELEGRAM_SIGNIN_ENABLED!=="true"||!founderId)return null;
+ if(pilotAccessRestricted(env)&&!founderPairingRequired(env))return null;
  const member=await getWebMember(request,env);
  if(!member||member.telegram_user_id!==founderId)return null;
  if(founderPairingRequired(env)){

@@ -63,7 +63,7 @@ test("expired and suspended accounts stay locked; only a configured role can ope
  assert.equal((await (await get({env,request:req({cookie})})).json()).signedIn,false);
 });
 
-test("founder-only pilot stops creation at both entry points, invalidates pre-pilot links and routes the approved founder",async()=>{
+test("founder-only pilot stops public creation, invalidates pre-pilot links and requires audited pairing for founder access",async()=>{
  const {sql,env,write,issue,req}=boot();
  const pending=await issue(9999);
  env.TELEGRAM_FOUNDER_PILOT_ONLY="true";
@@ -77,5 +77,5 @@ test("founder-only pilot stops creation at both entry points, invalidates pre-pi
  sql.exec("UPDATE members SET status='active' WHERE telegram_user_id='4567'; INSERT INTO staged_founder_roles(member_id) SELECT id FROM members WHERE telegram_user_id='4567'");
  const response=await write({action:"redeem",...founder});
  assert.equal(response.status,200);
- assert.equal((await response.json()).workspace,"founder");
+ assert.equal((await response.json()).workspace,"member");
 });

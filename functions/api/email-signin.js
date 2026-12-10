@@ -1,8 +1,12 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
-import {getWebMember,sameOrigin} from "../_lib/telegram-web-session.js";
+import {dropWebSession,getWebMember,sameOrigin,webCookie} from "../_lib/telegram-web-session.js";
 import {dropEmailSession,dropSubjectSessions,emailCookie,emailEnabled,emailMember,emailSession,provider} from "../_lib/email-signin.js";
 
-const reply=(body,cookie)=>Response.json(body,{headers:{"cache-control":"no-store",...(cookie?{"set-cookie":cookie}:{})}});
+const reply=(body,...cookies)=>{
+ const headers=new Headers({"cache-control":"no-store"});
+ for(const cookie of cookies)headers.append("set-cookie",cookie);
+ return Response.json(body,{headers});
+};
 const emailOf=value=>{
  const email=typeof value==="string"?value.trim().toLowerCase():"";
  if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new ApiError(400,"Enter a valid email address.");
@@ -19,14 +23,16 @@ export async function onRequestGet({env,request}){
 export function postWith(fetcher){
  return async ({env,request})=>{
   try{
-   if(!emailEnabled(env))throw new ApiError(404,"Email sign-in is not open yet.");
+   const enabled=emailEnabled(env);
+   if(!enabled&&!env.DB)throw new ApiError(404,"Email sign-in is not open yet.");
    sameOrigin(request);
    const body=await bodyJson(request,6000);
    if(body.action==="logout"){
-    await dropEmailSession(env,request);
-    return reply({signedIn:false},emailCookie("",0));
+    await Promise.all([dropEmailSession(env,request),dropWebSession(request,env)]);
+    return reply({signedIn:false},emailCookie("",0),webCookie("",0));
    }
-   if(await getWebMember(request,env))throw new ApiError(409,"Sign out of Telegram on this browser before using email sign-in.");
+   if(!enabled)throw new ApiError(404,"Email sign-in is not open yet.");
+   if(await getWebMember(request,env)||await emailMember(request,env))throw new ApiError(409,"Sign out of Emorva on this browser before signing in again.");
    const email=emailOf(body.email);
    const call=(path,data,access)=>provider(env,path,data,{access,fetcher});
    const proof=typeof body.captchaToken==="string"&&body.captchaToken.length<=3500?body.captchaToken:undefined;

@@ -1,5 +1,7 @@
 import {createRemoteJWKSet,jwtVerify} from "jose";
 import {ApiError} from "./auth.js";
+import {founderPairingRequired} from "./telegram-founder-pairing.js";
+import {pilotAccessRestricted} from "./telegram-web-session.js";
 const googleKeys=createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/certs"));
 const tokenRE=/^[A-Za-z0-9_-]{43}$/;
 export const challengeCookie="__Host-emorva-founder-proof";
@@ -24,11 +26,19 @@ export function exactFounderEmail(claims,emails,nonce){
  return normalized.endsWith("@gmail.com")&&emails.includes(normalized);
 }
 function configured(env){
- if(env.FOUNDER_SIGNIN_ENABLED!=="true"||!env.DB||!env.FOUNDER_MEMBER_ID||!env.FOUNDER_GOOGLE_CLIENT_ID||!/^[a-z0-9.-]+\.apps\.googleusercontent\.com$/i.test(env.FOUNDER_GOOGLE_CLIENT_ID))throw new ApiError(404,"Founder sign-in is not active.");
- let list;
- try{list=JSON.parse(env.FOUNDER_LOGIN_EMAILS);}catch{throw new ApiError(503,"Founder sign-in needs configuration.");}
- if(!Array.isArray(list)||!list.length||list.length>4||list.some(e=>typeof e!=="string"||!/^[a-z0-9.+_-]+@gmail\.com$/i.test(e)))throw new ApiError(503,"Founder sign-in needs configuration.");
- return list.map(e=>e.toLowerCase());
+ if(env.FOUNDER_SIGNIN_ENABLED!=="true"||env.FOUNDER_TELEGRAM_SIGNIN_ENABLED==="true"||founderPairingRequired(env)||pilotAccessRestricted(env)||
+  !env.DB||!env.FOUNDER_MEMBER_ID||!env.FOUNDER_GOOGLE_CLIENT_ID||!/^[a-z0-9.-]+\.apps\.googleusercontent\.com$/i.test(env.FOUNDER_GOOGLE_CLIENT_ID)){
+  throw new ApiError(404,"Founder sign-in is not active.");
+ }
+ let emails,subjects;
+ try{emails=JSON.parse(env.FOUNDER_LOGIN_EMAILS);subjects=JSON.parse(env.FOUNDER_GOOGLE_SUBJECTS);}
+ catch{throw new ApiError(503,"Founder sign-in needs configuration.");}
+ if(!Array.isArray(emails)||!emails.length||emails.length>4||emails.some(e=>typeof e!=="string"||!/^[a-z0-9.+_-]+@gmail\.com$/i.test(e))||
+  !Array.isArray(subjects)||subjects.length!==emails.length||new Set(subjects).size!==subjects.length||
+  subjects.some(subject=>typeof subject!=="string"||!/^[!-~]{1,255}$/.test(subject))){
+  throw new ApiError(503,"Founder sign-in needs configuration.");
+ }
+ return {emails:emails.map(e=>e.toLowerCase()),subjects};
 }
 export function founderConfig(env){configured(env);return {clientId:env.FOUNDER_GOOGLE_CLIENT_ID};}
 export async function issueFounderChallenge(env){
@@ -45,11 +55,12 @@ export async function verifyGoogleFounderClaims(credential,audience){
  return payload;
 }
 export async function finishFounderSignin(env,{credential,nonce},verify=verifyGoogleFounderClaims){
- const emails=configured(env);
+ const {emails,subjects}=configured(env);
  if(!nonce||!tokenRE.test(nonce)||typeof credential!=="string"||credential.length>10000||!credential)throw new ApiError(401,"Sign-in could not be verified.");
  let claims;
  try{claims=await verify(credential,env.FOUNDER_GOOGLE_CLIENT_ID);}catch{throw new ApiError(401,"Sign-in could not be verified.");}
- if(!exactFounderEmail(claims,emails,nonce))throw new ApiError(403,"This account does not have founder access.");
+ const subjectIndex=subjects.indexOf(claims?.sub);
+ if(subjectIndex===-1||!exactFounderEmail(claims,[emails[subjectIndex]],nonce))throw new ApiError(403,"This account does not have founder access.");
  const proof=await digest(nonce), token=makeSecret(), session=await digest(token),t=now();
  const r=await env.DB.batch([
   env.DB.prepare("DELETE FROM staged_founder_signins WHERE expires_at<=?").bind(t),
@@ -60,9 +71,13 @@ export async function finishFounderSignin(env,{credential,nonce},verify=verifyGo
  return token;
 }
 export async function getFounder(request,env){
- configured(env);const token=cookieValue(request,sessionCookie);
+ const {subjects}=configured(env),token=cookieValue(request,sessionCookie);
  if(!token)return null;
- return env.DB.prepare("SELECT f.member_id AS memberId FROM staged_founder_signins s JOIN staged_founder_roles f ON f.member_id=s.member_id JOIN members m ON m.id=f.member_id WHERE s.session_hash=? AND f.member_id=? AND m.status='active' AND s.expires_at>?").bind(await digest(token),env.FOUNDER_MEMBER_ID,now()).first();
+ return env.DB.prepare(`SELECT f.member_id AS memberId FROM staged_founder_signins s
+  JOIN staged_founder_roles f ON f.member_id=s.member_id JOIN members m ON m.id=f.member_id
+  WHERE s.session_hash=? AND f.member_id=? AND m.status='active' AND s.expires_at>?
+   AND s.identity_subject IN (SELECT value FROM json_each(?))`)
+  .bind(await digest(token),env.FOUNDER_MEMBER_ID,now(),JSON.stringify(subjects)).first();
 }
 export async function endFounderSignin(request,env){
  configured(env);const token=cookieValue(request,sessionCookie);

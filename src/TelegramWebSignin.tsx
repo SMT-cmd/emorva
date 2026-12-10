@@ -1,23 +1,44 @@
 import {useEffect,useState,type FormEvent} from "react";
+import {ExperienceError,NetworkNotice,readAccountJson,useOnline} from "./ExperienceState";
 
 export async function telegramWeb(action:string,init="",proof?:{code:string;pin:string}){
- const response=await fetch("/api/telegram-web-signin",{method:"POST",headers:{"content-type":"application/json",...(init?{authorization:"tma "+init}:{})},body:JSON.stringify({action,...proof})});
- const payload=await response.json() as {error?:string;code?:string;pin?:string;signedIn?:boolean;workspace?:"member"|"founder"};
- if(!response.ok)throw new Error(payload.error||"Sign-in could not finish.");
- return payload;
+ return readAccountJson<{code?:string;pin?:string;signedIn?:boolean;workspace?:"member"|"founder"}>("/api/telegram-web-signin",{
+  method:"POST",headers:{"content-type":"application/json",...(init?{authorization:"tma "+init}:{})},body:JSON.stringify({action,...proof})
+ });
 }
-let handoffCode="";
 export function TelegramWebFinish(){
- if(window.location.hash){
-  handoffCode=window.location.hash.slice(1);
-  history.replaceState(null,"",window.location.pathname);
- }
- const [pin,setPin]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false);
+ const [handoffCode,setHandoffCode]=useState(()=>window.location.hash.slice(1));
+ const [pin,setPin]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[accountLink,setAccountLink]=useState(false);
+ const online=useOnline();
+ useEffect(()=>{
+  if(window.location.hash)history.replaceState(null,"",window.location.pathname);
+ },[]);
  const available=/^[0-9a-f]{64}$/.test(handoffCode);
- return <main className="member-app"><section className="member-panel"><h1>Emorva sign-in</h1>
- {available?<form onSubmit={event=>{event.preventDefault();if(busy)return;setBusy(true);void telegramWeb("redeem","",{code:handoffCode,pin:pin.trim().toLowerCase()}).then(({workspace})=>{handoffCode="";window.location.replace(workspace==="founder"?"/founder":"/app");}).catch(e=>{setNote(e.message);setBusy(false);});}}>
- <label>Code shown in your Mini App <input value={pin} onChange={e=>setPin(e.target.value)} required minLength={8} maxLength={8} autoComplete="off" autoCapitalize="none"/></label>
- <p>Use only the code shown in your own Emorva Mini App. Never use a code from someone else.</p><button type="submit" className="member-primary" disabled={busy}>Sign in</button></form>:<p>Open a fresh sign-in link from the Emorva Mini App.</p>}
+ async function finish(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();
+  if(busy||!online)return;
+  setBusy(true);
+  setNote("");
+  try{
+   const {workspace}=await telegramWeb("redeem","",{code:handoffCode,pin:pin.trim().toLowerCase()});
+   setHandoffCode("");
+   window.location.replace(workspace==="founder"?"/founder":"/app");
+  }catch(error){
+   setNote(error instanceof Error?error.message:"Sign-in could not finish.");
+   setAccountLink(error instanceof ExperienceError&&error.status===409);
+   if(error instanceof ExperienceError&&error.status===503){
+    try{
+     const current=await readAccountJson<{signedIn:boolean}>("/api/telegram-web-signin",{cache:"no-store"});
+     if(current.signedIn)setAccountLink(true);
+    }catch{/* The original status stays available while connectivity recovers. */}
+   }
+  }finally{setBusy(false);}
+ }
+ return <main className="member-app"><NetworkNotice/><section className="member-panel"><h1>Emorva sign-in</h1>
+ {available?<form className="member-form" onSubmit={event=>void finish(event)}>
+ <label>Code shown in your Mini App <input value={pin} onChange={e=>setPin(e.target.value)} required pattern="[0-9A-Fa-f]{8}" maxLength={8} autoComplete="off" autoCapitalize="none" spellCheck={false}/></label>
+ <p>Use only the code shown in your own Emorva Mini App.</p><button type="submit" className="member-primary" disabled={busy||!online}>{busy?"Signing in…":"Sign in"}</button></form>:<p>Open a fresh sign-in link from the Emorva Mini App.</p>}
+ {accountLink&&<p><a href="/app?view=profile">Go to your account</a></p>}
  <p role="status">{note}</p><a href="https://t.me/EmorvaBot">Open Emorva on Telegram</a></section></main>;
 }
 
@@ -65,6 +86,15 @@ function FounderPairing({init,onPaired}:{init:string;onPaired:()=>void}){
 
 export function OpenWebsite({init}:{init:string}){
  const [signin,setSignin]=useState<{url:string;pin:string}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const online=useOnline();
+ useEffect(()=>{
+  if(!signin)return;
+  const timer=window.setTimeout(()=>{
+   setSignin(null);
+   setError("This sign-in link expired. Get a new code to continue.");
+  },90_000);
+  return ()=>window.clearTimeout(timer);
+ },[signin]);
  const prepare=async()=>{
   setBusy(true);setError("");
   try{
@@ -74,10 +104,12 @@ export function OpenWebsite({init}:{init:string}){
   }catch(e){setError(e instanceof Error?e.message:"Could not prepare sign-in.");}
   finally{setBusy(false);}
  };
- return <div>{signin&&<><p>Enter <strong>{signin.pin}</strong> on the website within 90 seconds. Don’t share this code.</p><button type="button" className="member-primary" onClick={()=>{
+ return <div>{signin&&<><p>Enter <strong>{signin.pin}</strong> on the website within 90 seconds. Don’t share this code.</p><a className="member-primary" href={signin.url} target="_blank" rel="noopener noreferrer" onClick={event=>{
   const web=window.Telegram?.WebApp;
-  if(web?.openLink)web.openLink(signin.url);
-  else window.open(signin.url,"_blank","noopener,noreferrer");
- }}>Continue securely on the website</button></>}
- <button type="button" className="member-primary" disabled={busy} onClick={()=>void prepare()}>{busy?"Preparing…":signin?"Get a new code":"Sign in on the website"}</button>{error&&<p role="alert">{error}</p>}<FounderPairing init={init} onPaired={()=>setSignin(null)}/></div>;
+  if(web?.openLink){
+   try{web.openLink(signin.url);event.preventDefault();}
+   catch{/* The link still opens through the browser. */}
+  }
+ }}>Continue securely on the website</a></>}
+ <button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void prepare()}>{busy?"Preparing…":signin?"Get a new code":"Sign in on the website"}</button>{error&&<p role="alert">{error}</p>}<FounderPairing init={init} onPaired={()=>setSignin(null)}/></div>;
 }

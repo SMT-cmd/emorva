@@ -72,3 +72,21 @@ test("password recovery revokes sessions; the founder pilot and misconfigured si
  assert.equal((await status()).enabled,false);
  assert.equal((await write("signup",{password})).status,404);
 });
+
+test("expired email sessions can sign in again; sign-out clears browser credentials",async()=>{
+ const {sql,env,get,write}=setup();
+ try{
+  const initial=(await write("confirm",{code})).headers.get("set-cookie").split(";")[0];
+  const state=async cookie=>(await onRequestGet({env,request:get(cookie)})).json();
+  assert.equal((await write("login",{password},{cookie:initial})).status,409);
+  sql.exec("UPDATE email_web_sessions SET expires_at=0");
+  assert.equal((await state(initial)).signedIn,false);
+  const resumed=(await write("login",{password},{cookie:initial})).headers.get("set-cookie").split(";")[0];
+  assert.equal((await state(resumed)).signedIn,true);
+  const logout=await write("logout",{},{cookie:resumed});
+  assert.equal(logout.status,200);
+  assert.equal(logout.headers.getSetCookie().length,2);
+  assert.equal((await state(resumed)).signedIn,false);
+  assert.equal(sql.prepare("SELECT count(*) n FROM members").get().n,1);
+ }finally{sql.close();}
+});
