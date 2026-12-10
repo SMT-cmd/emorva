@@ -8,6 +8,7 @@ test("staged website-only credit spending keeps exact one-time consent and balan
   for(const file of ["schema.sql","staged/agent-credit-ledger.sql","staged/web-credit-spending.sql"])
     d.exec(readFileSync(new URL("../database/"+file,import.meta.url),"utf8"));
   for(const user of ["founder","agent","payer","recipient"])d.prepare("INSERT INTO members(id,status,adult_assurance_status) VALUES (?,'active','passed')").run(user);
+  d.exec("INSERT INTO staged_founder_roles(member_id) VALUES ('founder')");
   d.exec("INSERT INTO referral_credit_agents(agent_id,referral_code) VALUES ('agent','aaaaaaaaaaaaaaaaaaaa'); INSERT INTO referral_credit_members(member_id,agent_id) VALUES ('payer','agent'); INSERT INTO referral_credit_lots(id,agent_id,founder_id,receipt_reference,received_kobo,issued_units) VALUES('lot','agent','founder','receipt',1500000,30000); INSERT INTO referral_credit_allocations(id,lot_id,agent_id,recipient_id,sale_reference,units) VALUES('allocation','lot','agent','payer','sale',8000)");
   for(const id of ["one","two","three","four"])d.prepare("INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,recipient_approved_at,expires_at) VALUES (?,'payer','recipient','fwb','both_accepted',datetime('now'),datetime('now'),datetime('now','+1 hour'))").run(id);
   const quote=d.prepare("INSERT INTO staged_web_connection_quotes VALUES(?,?, 'payer',5000,datetime('now','+10 minutes'))");

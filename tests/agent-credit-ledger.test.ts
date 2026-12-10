@@ -9,6 +9,7 @@ test("founder-issued agent stock stays separate from money, is linked, and canno
    db.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
   const member=db.prepare("INSERT INTO members(id) VALUES (?)");
   for(const id of ["founder","agent-a","agent-b","member-a","member-b"])member.run(id);
+  db.exec("INSERT INTO staged_founder_roles(member_id) VALUES ('founder')");
   db.exec("INSERT INTO referral_credit_agents(agent_id,referral_code) VALUES ('agent-a','aaaaaaaaaaaaaaaaaaaa'),('agent-b','bbbbbbbbbbbbbbbbbbbb')");
   db.exec("INSERT INTO referral_credit_members(member_id,agent_id) VALUES ('member-a','agent-a'),('member-b','agent-b')");
   db.exec("INSERT INTO referral_credit_lots(id,agent_id,founder_id,receipt_reference,received_kobo,issued_units) VALUES ('lot-a','agent-a','founder','receipt-1',1500000,30000)");
