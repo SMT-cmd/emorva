@@ -39,6 +39,14 @@ function Home(){
 }
 const groupIcons:Record<GroupId,string>={social:"01",dating:"02",adult:"03",activities:"04",creators:"05"};
 function Discover(){
+ const [adultBrowsing,setAdultBrowsing]=useState(()=>{
+   try{return window.sessionStorage.getItem("emorva-adult-browsing")==="yes";}catch{return false;}
+ });
+ function confirmAdultBrowsing(){
+   try{window.sessionStorage.setItem("emorva-adult-browsing","yes");}catch{}
+   setAdultBrowsing(true);
+ }
+
  const from=new URLSearchParams(window.location.search).get("group");
  const valid=GROUPS.some(x=>x.id===from);
  const [group,setGroup]=useState<GroupId>(valid?from as GroupId:"dating");
@@ -53,7 +61,8 @@ function Discover(){
    return ()=>window.removeEventListener("popstate",syncGroup);
  },[]);
  const active=GROUPS.find(x=>x.id===group)!;
- const items=INTENTS.filter(i=>i.group===group);
+ const showOptions=group!=="adult"||adultBrowsing;
+ const items=showOptions?INTENTS.filter(i=>i.group===group):[];
  const intent=INTENTS.find(i=>i.id===selected);
  function selectGroup(id:GroupId){
    setGroup(id);
@@ -78,7 +87,9 @@ function Discover(){
     <div className="catalog-heading">
      <p className="micro-label">EXPLORE / {active.label.toUpperCase()}</p>
      <h2>{active.label}</h2>
-     <p>{items.length} ways to connect. Choose an option to read more before joining early access.</p>
+     {showOptions?<p>{items.length} ways to connect. Choose an option to read more before joining early access.</p>:
+     <div><p>This section is for adults aged 18 and over. This confirmation only opens the catalog; it does not verify anyone for matching.</p>
+     <button type="button" className="button button-rose" onClick={confirmAdultBrowsing}>I’m 18 or older</button></div>}
     </div>
     <div className="intent-list">
      {items.map(i=><button key={i.id} className={selected===i.id?"intent-row selected":"intent-row"} onClick={()=>setSelected(selected===i.id?null:i.id)} aria-expanded={selected===i.id}>

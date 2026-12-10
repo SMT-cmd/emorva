@@ -26,7 +26,7 @@ BEGIN
   WHERE q.id=NEW.quote_id AND q.connection_id=NEW.connection_id AND q.payer_id=NEW.payer_id
   AND q.required_units=NEW.units AND r.requester_id=NEW.payer_id
   AND julianday(q.expires_at)>julianday('now') AND julianday(r.expires_at)>julianday('now')
-  AND r.state='both_accepted' AND r.requester_approved_at IS NOT NULL AND r.recipient_approved_at IS NOT NULL
+  AND r.state IN ('both_accepted','pending_payment') AND r.requester_approved_at IS NOT NULL AND r.recipient_approved_at IS NOT NULL
   AND a.status='active' AND b.status='active' AND a.adult_assurance_status='passed' AND b.adult_assurance_status='passed'
  ) THEN RAISE(ABORT,'invalid web quote or consent') END;
  SELECT CASE WHEN

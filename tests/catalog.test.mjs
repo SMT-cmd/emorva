@@ -23,3 +23,9 @@ test("unknown intent never acquires an implicit price",()=>{
  assert.equal(getIntent("unknown"),null);
  assert.equal(availabilityPrice("unknown"),null);
 });
+
+test('HK and S/F Mates remain one option without a duplicate fee',()=>{
+ assert.equal(getIntent('noncommercial').label,'HK');
+ assert.match(getIntent('noncommercial').description,/S\/F Mates/);
+ assert.equal(getIntent('noncommercial').ngn,8000);
+});

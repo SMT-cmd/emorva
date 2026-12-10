@@ -1,0 +1,72 @@
+import {useEffect,useRef,useState,type FormEvent} from "react";
+import "./connection-desk.css";
+type GoogleApi={accounts:{id:{initialize(o:{client_id:string;nonce:string;callback:(reply:{credential?:string})=>void}):void;renderButton(el:HTMLElement,o:{theme:string;size:string;text:string}):void;disableAutoSelect():void}}};
+type Agent={id:string;name:string;state:string;stock:number;referralCode:string|null;agentState:string|null};
+type Workspace={agents:Agent[];founderId:string;canIssue:boolean};
+function google():GoogleApi|undefined{return (window as Window&{google?:GoogleApi}).google;}
+function loadGoogle(){
+ if(google())return Promise.resolve();
+ return new Promise<void>((resolve,reject)=>{
+  const script=document.createElement("script");script.src="https://accounts.google.com/gsi/client";script.async=true;
+  script.addEventListener("load",()=>resolve(),{once:true});script.addEventListener("error",()=>reject(new Error("Google sign-in could not load.")),{once:true});
+  document.head.appendChild(script);
+ });
+}
+async function api(path:string,body?:object){
+ const r=await fetch(path,body?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{});
+ const data=await r.json() as {error?:string}&Record<string,unknown>;
+ if(!r.ok)throw new Error(data.error||"This action could not be completed.");
+ return data;
+}
+export default function FounderDesk(){
+ const [note,setNote]=useState("Checking founder sign-in…"),[data,setData]=useState<Workspace|null>(null);
+ const [busy,setBusy]=useState(false),[name,setName]=useState(""),[agentId,setAgentId]=useState(""),[reference,setReference]=useState(""),[units,setUnits]=useState(""),[receivedKobo,setReceived]=useState("");
+ const mount=useRef<HTMLDivElement|null>(null);
+ const workspace=async()=>{const result=await api("/api/founder-workspace");setData(result as unknown as Workspace);};
+ useEffect(()=>{
+  let stop=false;
+  void (async()=>{
+   try{
+    const state=await api("/api/founder-signin");
+    if(stop)return;
+    if(state.signedIn===true){await workspace();if(!stop)setNote("");return;}
+    if(typeof state.clientId!=="string")throw new Error("Founder sign-in is not active yet.");
+    const proof=await api("/api/founder-signin",{action:"start"});
+    if(typeof proof.nonce!=="string")throw new Error("Could not prepare sign-in.");
+    await loadGoogle();
+    if(stop||!mount.current)return;
+    const gis=google()?.accounts.id;
+    if(!gis)throw new Error("Google sign-in could not load.");
+    gis.initialize({client_id:state.clientId,nonce:proof.nonce,callback:({credential})=>{
+     void (async()=>{try{await api("/api/founder-signin",{action:"finish",credential});await workspace();setNote("");}catch(e){setNote(e instanceof Error?e.message:"Sign-in failed.");}})();
+    }});
+    gis.renderButton(mount.current,{theme:"outline",size:"large",text:"signin_with"});setNote("Sign in with an approved Google account.");
+   }catch(e){if(!stop)setNote(e instanceof Error?e.message:"Founder workspace is unavailable.");}
+  })();
+  return ()=>{stop=true;};
+ },[]);
+ const act=async(body:object)=>{
+  if(busy)return;setBusy(true);try{await api("/api/founder-workspace",body);await workspace();setNote("Saved.");}catch(e){setNote(e instanceof Error?e.message:"Unable to save.");}finally{setBusy(false);}
+ };
+ const issue=(ev:FormEvent)=>{ev.preventDefault();void act({action:"issue",agentId,reference,units:Number(units),receivedKobo:Number(receivedKobo)});};
+ return <main className="connection-desk">
+  <header className="desk-hero"><h1>Founder workspace</h1><p>Applications, referral access and agent stock.</p></header>
+  <p className="desk-feedback" role="status" aria-live="polite">{note}</p>
+  {!data&&<div ref={mount}/>}
+  {data&&<>
+   <button type="button" onClick={()=>{void api("/api/founder-signin",{action:"logout"}).then(()=>window.location.reload()).catch(e=>setNote(String(e.message)));}}>Sign out</button>
+   {!data.agents.some(a=>a.id===data.founderId)&&<form onSubmit={ev=>{ev.preventDefault();void act({action:"enableFounderAgent",name});}}><label>My agent name <input value={name} onChange={ev=>setName(ev.target.value)} required maxLength={60}/></label><button disabled={busy}>Enable my agent profile</button></form>}
+   <section className="desk-panel"><h2>Agents and applications</h2>{data.agents.map(a=><article className="desk-entry" key={a.id}><h3>{a.name}</h3><p>{a.state} · {a.stock.toLocaleString()} units</p>
+    {a.state==="pending"&&<><button disabled={busy} onClick={()=>void act({action:"approve",memberId:a.id})}>Approve</button> <button disabled={busy} onClick={()=>void act({action:"decline",memberId:a.id})}>Decline</button></>}
+    {a.referralCode&&a.agentState==="active"&&<p>Referral code: <code>{a.referralCode}</code> · Website signup is required before a referral can be redeemed.</p>}
+   </article>)}</section>
+   <section className="desk-panel"><h2>Issue stock</h2>{!data.canIssue?<p>Live credit issuance is off.</p>:<form onSubmit={issue}>
+    <label>Agent <select required value={agentId} onChange={e=>setAgentId(e.target.value)}><option value="">Choose an agent</option>{data.agents.filter(a=>a.agentState==="active").map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+    <label>Verified receipt reference <input required value={reference} onChange={e=>setReference(e.target.value)}/></label>
+    <label>Credit units <input required type="number" min="1" value={units} onChange={e=>setUnits(e.target.value)}/></label>
+    <label>Amount received in kobo (0 for founder stock) <input required type="number" min="0" value={receivedKobo} onChange={e=>setReceived(e.target.value)}/></label>
+    <button disabled={busy}>Record issuance</button>
+   </form>}</section>
+  </>}
+ </main>;
+}

@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Emorva paid-flow test lab</title>
+<style>body{background:#fcf7f8;color:#321d2b;font:16px system-ui;margin:0}main{max-width:760px;margin:auto;padding:30px 16px}.hero{background:#472639;color:white;border-radius:18px;padding:24px}h1{font:700 2rem Georgia,serif;margin:10px 0}small{color:#f7c8d7}.card{background:white;padding:20px;margin:16px 0;border:1px solid #ead7df;border-radius:14px}button{font:600 1rem system-ui;background:#82395d;color:white;border:0;border-radius:9px;padding:12px 16px;cursor:pointer}button:disabled{opacity:.5}pre{overflow:auto;white-space:pre-wrap;padding:14px;background:#f7edf2;border-radius:8px}.entry{padding:.55rem;border-bottom:1px solid #f2e4eb}button:focus-visible{outline:2px solid #c0427d;outline-offset:3px}</style></head><body><main><section class="hero"><small>EMORVA · TEST DATA ONLY</small><h1>Paid connection test lab</h1><div>Real workflow code, fictional profiles and credits. No real Telegram messages, money or member contacts.</div></section><section class="card"><button id="reset">Start a new test run</button> <button id="next" disabled>Next step</button><p role="status" aria-live="polite" id="status">Start a run to prepare the test accounts.</p><pre id="result" hidden></pre></section><section class="card" aria-label="Test history" id="events"></section></main>
+<script>
+const names=["Search Ogun State","Ada: send interest","Tunde: accept interest","Review fee and consent","Agent: add test credits","Ada: confirm payment","Review consented contact","Tunde: withdraw consent"];
+let id=null,phase=0,inFlight=false;
+const reset=document.getElementById("reset"),next=document.getElementById("next"),out=document.getElementById("result"),events=document.getElementById("events"),status=document.getElementById("status");
+const update=()=>{reset.disabled=inFlight;next.disabled=inFlight||!id||phase===names.length;next.textContent=names[phase]||"Test complete";};
+async function act(path,body){
+ if(inFlight)return;inFlight=true;update();
+ try{
+  const res=await fetch(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  const data=await res.json();if(!res.ok)throw Error(data.error);
+  if(data.runId){id=data.runId;events.replaceChildren();}
+  phase=data.phase;status.textContent=data.message;
+  const p=document.createElement("div");p.className="entry";p.textContent=data.message;events.append(p);
+  const {message,phase:ignored,runId,requestId,...view}=data;
+  const visible=Object.fromEntries(Object.entries(view).filter(([,v])=>v!==null));
+  out.hidden=!Object.keys(visible).length;out.textContent=JSON.stringify(visible,null,2);
+ }catch(e){status.textContent=e.message;}finally{inFlight=false;update();}
+}
+reset.onclick=()=>act("/api/new",{});next.onclick=()=>act("/api/step",{runId:id,phase});
+</script></body></html>

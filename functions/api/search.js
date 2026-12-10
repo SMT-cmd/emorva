@@ -15,8 +15,8 @@ export async function onRequestPost({request,env}){
     FROM member_profiles p JOIN members m ON m.id=p.member_id
     JOIN member_intents i ON i.member_id=p.member_id AND i.intent_id=? AND i.enabled=1
     WHERE p.member_id<>? AND m.status='active' AND m.adult_assurance_status='passed'
-    AND p.visibility='discovery' AND p.permits_invites=1 AND LOWER(p.city)=LOWER(?)
-    AND p.age_years BETWEEN ? AND ? ORDER BY p.updated_at DESC LIMIT 5`).bind(intent,m.id,city,minAge,maxAge).all();
+    AND p.visibility='discovery' AND p.permits_invites=1 AND EXISTS (SELECT 1 FROM availability_sessions a WHERE a.member_id=p.member_id AND a.intent_id=? AND a.state='reserved' AND a.expires_at>?) AND LOWER(p.city)=LOWER(?)
+    AND p.age_years BETWEEN ? AND ? ORDER BY p.updated_at DESC LIMIT 5`).bind(intent,m.id,intent,new Date().toISOString(),city,minAge,maxAge).all();
   const matches=(found.results||[]).map(x=>({id:x.id,name:x.name,age:x.age,city:x.city,bio:x.bio,identityStatus:x.identityStatus}));
   const cost=matches.length?5:0;
   const wallet=await env.DB.prepare("SELECT balance FROM wallets WHERE member_id=? AND kind='search'").bind(m.id).first();
