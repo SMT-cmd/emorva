@@ -4,7 +4,7 @@ const webhook=origin+"/api/telegram/webhook";
 const app=origin+"/app";
 const reply=(status,body)=>Response.json(body,{status,headers:{"cache-control":"no-store"}});
 const bytes=hex=>Uint8Array.from(hex.match(/../g),s=>Number.parseInt(s,16));
-export async function telegramSetup(request,env,{now=()=>Math.floor(Date.now()/1000),transport=fetch}={}){
+export async function telegramSetup(request,env,{now=()=>Math.floor(Date.now()/1000),transport=(url,options)=>globalThis.fetch(url,options)}={}){
  const url=new URL(request.url),t=now(),expiry=Number(env.TELEGRAM_SETUP_EXPIRES_AT);
  if(request.method!=="POST"||url.origin!==origin||url.pathname!==setupPath||url.search||
     !/^[a-f0-9]{64}$/.test(env.TELEGRAM_SETUP_PUBLIC_KEY||"")||
@@ -53,5 +53,8 @@ export async function telegramSetup(request,env,{now=()=>Math.floor(Date.now()/1
   const verified=info?.url===webhook&&menuMatches;
   return reply(verified?200:502,{verified,username:me.username,webhook:info?.url===webhook,
    pending:Number.isSafeInteger(info?.pending_update_count)?info.pending_update_count:null,menu:menuMatches});
- }catch{return reply(502,{error:"Telegram did not confirm the setup. Retry to verify current settings.",step,providerStatus});}
+ }catch(e){
+  const cause=/illegal invocation/i.test(String(e?.message||""))?"invocation":e?.name==="TimeoutError"||e?.name==="AbortError"?"timeout":providerStatus===null?"transport":"provider";
+  return reply(502,{error:"Telegram did not confirm the setup. Retry to verify current settings.",step,providerStatus,cause});
+ }
 }
