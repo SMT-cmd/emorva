@@ -3,7 +3,7 @@ import {GROUPS,INTENTS,type GroupId} from "../shared/catalog";
 import "./members.css";
 type Member={id:string;status:string;ageAssurance:string;identityVerification:string;profile:{public_name?:string;age_years?:number;city?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string};
-type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string};
+type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void}}}}
 function authHeaders(init:string){return {"authorization":"tma "+init,"content-type":"application/json"}}
 const fmt=(x:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(x);
@@ -45,6 +45,18 @@ export default function MemberSpace(){
   catch(e){setStatus(e instanceof Error?e.message:"Request failed")}finally{setBusy(false)}
  };
  const loadRequests=async()=>{setTab("requests");if(!canMatch)return;try{const r=await fetch("/api/introductions",{headers:authHeaders(init)});const d=await r.json() as {requests?:Intro[]};if(r.ok)setRequests(d.requests||[])}catch{}};
+ const decideIntro=async(id:string,decision:"accept"|"decline"|"cancel"|"withdraw")=>{
+  if(!canMatch||busy)return;
+  setBusy(true);
+  try{
+   const r=await fetch("/api/introduction-decision",{method:"POST",headers:authHeaders(init),body:JSON.stringify({id,decision})});
+   const d=await r.json() as {error?:string};
+   if(!r.ok)throw new Error(d.error||"This request could not be updated.");
+   await loadRequests();
+   setStatus(decision==="accept"?"You both expressed interest. No contacts were shared and no one was charged.":"Introduction request closed.");
+  }catch(e){setStatus(e instanceof Error?e.message:"This request could not be updated.");await loadRequests();}
+  finally{setBusy(false);}
+ };
  return <main className="member-app">
   <header className="member-header"><a className="member-brand" href="/"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span>.</span></a><span>Where chemistry begins.</span></header>
   <section className="member-head"><div><p className="member-kicker">YOUR PRIVATE SPACE</p><h1>Connections, on <em>your terms.</em></h1><p>Your profile, preferences and mutual introductions—thoughtfully in one place.</p></div><div className="member-balance"><small>Monthly search credits</small><strong>{init?credit:"—"}</strong><span>Free credits · never cash</span></div></section>
@@ -70,7 +82,7 @@ export default function MemberSpace(){
    <div className="member-results">{results.map(r=><article key={r.id}><h3>{r.name}, {r.age}</h3><p>{r.city} · {r.identityStatus==="verified"?"Identity verified":"Identity not verified"}</p><p>{r.bio}</p><button type="button" disabled={!canMatch||busy} onClick={()=>void requestIntro(r)}>Express interest</button></article>)}</div>
   </section>}
   {tab==="requests"&&<section className="member-panel"><p className="member-kicker">YOUR CONNECTIONS</p><h2>Mutual introductions</h2><p className="member-note">This screen tracks requests only. Contact release and payment are disabled until consent and checkout integrations are ready.</p>
-    {requests.length?requests.map(r=><div className="member-request" key={r.id}><strong>{INTENTS.find(i=>i.id===r.intent_id)?.label||r.intent_id}</strong><span>{r.direction} · {r.state}</span></div>):<p className="member-note">No introductions yet.</p>}
+    {requests.length?requests.map(r=><div className="member-request" key={r.id}><strong>{INTENTS.find(i=>i.id===r.intent_id)?.label||r.intent_id}</strong>{Date.parse(r.expires_at)>Date.now()&&r.direction==="received"&&r.state==="requested"&&<div><button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"accept")}>Accept interest</button> <button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"decline")}>Decline</button></div>}{Date.parse(r.expires_at)>Date.now()&&r.direction==="sent"&&["requested","both_accepted"].includes(r.state)&&<button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"cancel")}>Withdraw interest</button>}{Date.parse(r.expires_at)>Date.now()&&r.direction==="received"&&r.state==="both_accepted"&&<button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"withdraw")}>Withdraw interest</button>}<span>{r.direction} · {r.state}</span></div>):<p className="member-note">No introductions yet.</p>}
    </section>}
   </>}
   <footer className="member-footer">Emorva · Adults 18+ · Privacy by design · <a href="/">Home</a></footer>
