@@ -1,0 +1,16 @@
+.experience-network,.experience-notice{width:100%;box-sizing:border-box;border:1px solid #8c5a77;border-radius:12px;padding:12px 16px;color:#f7dce8;background:#311b30;line-height:1.5;overflow-wrap:anywhere}
+.experience-network{max-width:1052px;width:calc(100% - 32px);margin:0 auto 12px}
+.experience-notice{margin:12px 0}
+.experience-notice p{margin:4px 0 0;color:inherit}
+.experience-error{border-color:#cf819d;background:#482437}
+.experience-loading{border-style:dashed}
+.experience-retry{margin-top:10px;min-height:44px;padding:8px 14px;background:#503047;color:#fff5f8;border:1px solid #bc85a1;border-radius:10px;font:inherit;cursor:pointer}
+.experience-retry:focus-visible{outline:2px solid #ffc5df;outline-offset:3px}
+.experience-retry:disabled{cursor:not-allowed;opacity:.5}
+@media(prefers-reduced-motion:no-preference){
+ .experience-enter{animation:emorva-enter 160ms ease-out both}
+ @keyframes emorva-enter{from{opacity:.88;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+}
+@media(prefers-reduced-motion:reduce){
+ .experience-enter{animation:none;scroll-behavior:auto}
+}
