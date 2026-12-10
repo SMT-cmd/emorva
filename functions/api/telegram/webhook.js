@@ -58,17 +58,17 @@ export async function onRequestPost({request,env}){
  catch{return new Response("Invalid JSON",{status:400});}
  try{
   if(data.callback_query)await handleCallback(env,data.callback_query);
-  else if(data.message?.chat?.id){
+  else if(data.message?.chat?.type==="private"&&data.message.chat.id){
    const chatId=data.message.chat.id;const userText=(data.message.text||"").trim();
-   if(userText==="/start"||userText==="/help"||!userText){
-    await send(env,chatId,"Welcome to Emorva ♡\nWhere chemistry begins.\n\nExplore our connection types below. Private matchmaking is coming soon. Adults 18+ only.",menu());
+   if(/^\/(?:start|help)(?:\s|$)/i.test(userText)||!userText){
+    await send(env,chatId,"Welcome to Emorva ♡\nWhere chemistry begins.\n\nExplore our connection types below. Private matchmaking is coming soon. Adults 18+ only.",keyboard([[{text:"Open Emorva",web_app:{url:"https://emorva.pages.dev/app"}}],...menu().inline_keyboard]));
    }else{
     await send(env,chatId,"Thanks for reaching out. Automated matching is not live yet. For now, explore the categories and proposed prices below.",menu());
    }
   }
   return new Response("OK",{status:200});
- }catch(error){
-  console.error(JSON.stringify({event:"telegram_webhook_failure",message:String(error?.message||"unknown")}));
+ }catch{
+  console.error(JSON.stringify({event:"telegram_webhook_failure"}));
   return new Response("Temporary error",{status:503});
  }
 }

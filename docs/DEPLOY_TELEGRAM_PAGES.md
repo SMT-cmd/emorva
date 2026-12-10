@@ -1,0 +1,10 @@
+# Telegram on the existing Emorva Pages project
+
+The production Pages deployment uses build:pages, Pages Functions, and the existing DB binding. Do not replace it with the separate Workers build. Leave discovery, contact exchange and payments under their existing controls.
+
+1. Add the BotFather token directly to Cloudflare Pages Production Variables and Secrets as the encrypted TELEGRAM_BOT_TOKEN binding. Set TELEGRAM_WEBHOOK_SECRET to an independently generated random value stored as an encrypted secret. Do not paste either in chat, scripts, URLs or Git.
+2. Create a short-lived Ed25519 operator key outside the repo with: node scripts/telegram-operator.mjs key <private-file>. Only the public key is printed. Restrict the private file to the operator and do not copy it to Cloudflare.
+3. Set temporary production variables TELEGRAM_SETUP_PUBLIC_KEY (hex public key), TELEGRAM_SETUP_BOT_USERNAME (expected public handle, without @), and TELEGRAM_SETUP_EXPIRES_AT (Unix seconds, at most 30 minutes in the future). Deploy those bindings to the existing Pages project. The setup route otherwise returns 404 and never returns credentials.
+4. Run: node scripts/telegram-operator.mjs verify <private-file> <bot-username>. The Pages function reads the token in place. It confirms the exact bot, preserves a different existing webhook, sets and verifies the Emorva webhook and the Open Emorva menu, and never discards pending updates. Check the returned booleans. No D1 or membership writes occur during setup.
+5. Remove all three temporary setup variables and redeploy; verify the route is disabled. Delete the one-use private operator file from its known location. The bot token and webhook secret remain configured.
+6. In the official verified BotFather chat, select the same bot and configure its Main Mini App to https://emorva.pages.dev/app if needed. This is separate from the chat menu. Test /start and Open Emorva from inside Telegram. Use only an authorized test account; check signed session loading, then confirm age assurance still gates matching. Do not use real matchmaking/payment to test connectivity.

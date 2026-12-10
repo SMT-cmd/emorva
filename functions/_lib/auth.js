@@ -11,7 +11,8 @@ export async function authenticate(request,env){
  if(!env.TELEGRAM_BOT_TOKEN)reject(503,"Telegram authentication is not configured.");
  const qs=new URLSearchParams(header.slice(4)),hash=qs.get("hash"),date=Number(qs.get("auth_date")),now=Math.floor(Date.now()/1000);
  if(!Number.isSafeInteger(date)||date<now-86400||date>now+60)reject(401,"Session expired. Reopen the Mini App.");
- const pairs=[...qs.entries()].filter(([k])=>k!=="hash"&&k!=="signature").map(([k,v])=>k+"="+v).sort();
+ if(new Set(qs.keys()).size!==[...qs.keys()].length)reject(401,"Invalid Telegram data.");
+ const pairs=[...qs.entries()].filter(([k])=>k!=="hash").map(([k,v])=>k+"="+v).sort();
  const key=await mac(encode.encode("WebAppData"),env.TELEGRAM_BOT_TOKEN);
  if(!same(hash,hex(await mac(key,pairs.join("\n")))))reject(401,"Invalid Telegram signature.");
  let user;try{user=JSON.parse(qs.get("user")||"null")}catch{reject(401,"Invalid Telegram profile")}
