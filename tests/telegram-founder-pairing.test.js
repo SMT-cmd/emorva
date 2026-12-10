@@ -116,6 +116,7 @@ test("grant and revocation rotate web sessions; a preissued unused code cannot r
  assert.equal(old.status,200);
  assert.equal(old.body.workspace,"member");
  assert.equal((await workspace(old.cookie)).status,401);
+ sql.exec("INSERT INTO members(id,telegram_user_id) VALUES ('existing-ordinary','21')");
  const outsider=await session(await issue(21));
  assert.equal(outsider.status,200);
  assert.equal((await workspace(outsider.cookie)).status,401);

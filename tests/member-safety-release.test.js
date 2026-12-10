@@ -13,6 +13,8 @@ import {onRequestGet as contact,onRequestPost as consent} from "../functions/api
 import {onRequestPost as savePrivate} from "../functions/api/private-profile.js";
 import {onRequestGet as media,onRequestPost as updateMedia} from "../functions/api/profile-media.js";
 import {onRequestGet as preview,onRequestPost as review} from "../functions/api/media-moderation.js";
+import {onRequestPost as checkout} from "../functions/api/website-checkout.js";
+import {onRequestGet as receipt} from "../functions/api/connection-receipt.js";
 
 const origin="https://emorva.example";
 const files=["telegram-web-session","free-availability","telegram-media-consent","profile-media-moderation","member-blocking","member-media-scan"];
@@ -116,8 +118,9 @@ test("standalone request is peer-directed, replay-safe, withdrawable and separat
  assert.equal((await run(invite,a,{recipientId:peer,intent:"fwb"})).status,200);
 });
 
-test("settlement does not bypass either contact permission or unlock contact for signed Telegram",async t=>{
- const {raw,flow,a,b,c,owner,peer,accepted,storePhone,run,mini}=await setup(t);
+test("the Pages invite, accepted quote, debit, receipt and bilateral consent share one connection",async t=>{
+ const {raw,env,a,b,c,owner,peer,accepted,storePhone,run,mini}=await setup(t);
+ Object.assign(env,{WEBSITE_CHECKOUT_ENABLED:"true",WEBSITE_CREDIT_RECEIPTS_ENABLED:"true"});
  const id=await accepted(),lookup="?introductionId="+id;
  await storePhone(owner,"+12025550101");
  await storePhone(peer,"+12025550102");
@@ -125,8 +128,18 @@ test("settlement does not bypass either contact permission or unlock contact for
  const read=async who=>(await run(contact,who,undefined,lookup)).json();
  assert.equal((await update(a,true)).status,200);
  assert.deepEqual(await read(a),{available:true,approved:true,contact:null});
- const quote=await flow.quote(person(owner),id);
- assert.equal((await flow.settle(person(owner),{connectionId:id,quoteId:quote.quoteId})).state,"completed");
+ const quoteInput={action:"quote",connectionId:id};
+ assert.equal((await run(checkout,b,quoteInput)).status,404);
+ assert.equal((await run(checkout,mini(17),quoteInput)).status,401);
+ const quote=await (await run(checkout,a,quoteInput)).json();
+ assert.equal(quote.units,5000);
+ const payment={action:"settle",connectionId:id,quoteId:quote.quoteId};
+ assert.equal((await run(checkout,a,payment)).status,400);
+ const paid=await (await run(checkout,a,{...payment,confirmed:true})).json();
+ assert.equal(paid.state,"completed");
+ const recovered=await (await run(receipt,a,undefined,"?id="+id)).json();
+ assert.deepEqual(recovered,{state:"charged",receipt:paid.receipt});
+ assert.equal((await run(receipt,b,undefined,"?id="+id)).status,404);
  assert.deepEqual(await read(a),{available:true,approved:true,contact:null});
  assert.deepEqual(await read(c),{available:false});
  assert.equal((await update(mini(18),true)).status,404);

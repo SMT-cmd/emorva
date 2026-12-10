@@ -4,14 +4,20 @@ import {memberSession} from "../_lib/member.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
 
 const kinds=new Set(["unwanted_contact","misleading_profile","unsafe_behavior","other"]);
+const validId=value=>typeof value==="string"&&/^[A-Za-z0-9:_-]{1,120}$/.test(value);
 const publicResult=()=>Response.json({received:true},{headers:{"cache-control":"no-store"}});
 export async function onRequestPost({request,env}){
  try{
   if(env.MEMBER_REPORTS_ENABLED!=="true"||env.REPORT_REVIEW_ENABLED!=="true")throw new ApiError(404,"Reporting is not open yet.");
   sameOrigin(request);
   const member=await memberSession(request,env);
-  const input=await bodyJson(request,1500);
-  if(typeof input.memberId!=="string"||!/^[A-Za-z0-9:_-]{1,120}$/.test(input.memberId)||input.memberId===member.id||!kinds.has(input.kind))throw new ApiError(400,"Choose a reason and a connection to report.");
+  const {memberId,connectionId,kind}=await bodyJson(request,1500);
+  if(!kinds.has(kind)||validId(memberId)===validId(connectionId)||memberId===member.id)
+   throw new ApiError(400,"Choose a reason and a connection to report.");
+  const peer=validId(connectionId)?await env.DB.prepare(`SELECT CASE WHEN requester_id=? THEN recipient_id ELSE requester_id END member_id
+   FROM introduction_requests WHERE id=? AND (requester_id=? OR recipient_id=?)`).bind(member.id,connectionId,member.id,member.id).first():null;
+  const target=validId(connectionId)?peer?.member_id:memberId;
+  if(!target)throw new ApiError(409,"This report could not be accepted. Use support if you still need help.");
   // Allow reporting only against an established connection or a recent offered discovery result.
   // No profile content or free-form personal information is accepted by this endpoint.
   const blockedHistory=memberBlockingGuardEnabled(env)?" OR EXISTS(SELECT 1 FROM member_blocks WHERE blocker_id=? AND blocked_id=?)":"";
@@ -24,11 +30,11 @@ export async function onRequestPost({request,env}){
       AND (CASE WHEN item.type='text' THEN item.value WHEN item.type='object' THEN json_extract(item.value,'$.id') END)=?)${blockedHistory})
     AND NOT EXISTS(SELECT 1 FROM reports WHERE reporter_id=? AND reported_member_id=? AND kind=? AND state='open')
     AND (SELECT count(*) FROM reports WHERE reporter_id=? AND datetime(created_at)>datetime('now','-1 days'))<10`)
-   .bind(crypto.randomUUID(),member.id,input.memberId,input.kind,input.memberId,
-    member.id,input.memberId,member.id,input.memberId,member.id,input.memberId,
-    ...(blockedHistory?[member.id,input.memberId]:[]),member.id,input.memberId,input.kind,member.id).run();
+   .bind(crypto.randomUUID(),member.id,target,kind,target,
+    member.id,target,member.id,target,member.id,target,
+    ...(blockedHistory?[member.id,target]:[]),member.id,target,kind,member.id).run();
   if(changed.meta?.changes!==1){
-   const prior=await env.DB.prepare("SELECT id FROM reports WHERE reporter_id=? AND reported_member_id=? AND kind=? AND state='open'").bind(member.id,input.memberId,input.kind).first();
+   const prior=await env.DB.prepare("SELECT id FROM reports WHERE reporter_id=? AND reported_member_id=? AND kind=? AND state='open'").bind(member.id,target,kind).first();
    if(!prior)throw new ApiError(409,"This report could not be accepted. Use support if you still need help.");
   }
   return publicResult();

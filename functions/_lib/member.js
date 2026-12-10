@@ -1,15 +1,12 @@
 import {authenticate,ApiError} from "./auth.js";
-import {getWebMember,requirePilotAccess} from "./telegram-web-session.js";
-import {emailMember} from "./email-signin.js";
+import {telegramMember} from "./telegram-web-session.js";
+import {getWebsiteMember} from "./website-member.js";
 export async function memberSession(request,env){
  if(!env.DB)throw new ApiError(503,"Member database unavailable.");
- let member=request.headers.has("authorization")?null:(await getWebMember(request,env)||await emailMember(request,env));
+ let member=await getWebsiteMember(request,env);
  if(!member){
- const identity=await authenticate(request,env);
- requirePilotAccess(env,identity.telegramId);
- await env.DB.prepare("INSERT OR IGNORE INTO members (id,telegram_user_id) VALUES (?,?)").bind(crypto.randomUUID(),identity.telegramId).run();
- member=await env.DB.prepare("SELECT * FROM members WHERE telegram_user_id=?").bind(identity.telegramId).first();
- if(!member||member.status==="suspended"||member.status==="deleted")throw new ApiError(403,"Account unavailable.");
+  const identity=await authenticate(request,env);
+  member=await telegramMember(env,identity.telegramId);
  }
  await env.DB.prepare("INSERT OR IGNORE INTO wallets (id,member_id,kind,currency,balance,reserved) VALUES (?,?,'search','SEARCH',100,0)").bind("search:"+member.id,member.id).run();
  const period=new Date().toISOString().slice(0,7);

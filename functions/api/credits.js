@@ -1,6 +1,6 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
-import {emailMember} from "../_lib/email-signin.js";
-import {getWebMember,sameOrigin} from "../_lib/telegram-web-session.js";
+import {sameOrigin} from "../_lib/telegram-web-session.js";
+import {getWebsiteMember} from "../_lib/website-member.js";
 import {agentWorkspaceSql} from "../_lib/agent-workspace.js";
 import {websiteBalanceSql} from "../_lib/web-credit-recovery.js";
 
@@ -26,7 +26,7 @@ const assertRequest=(existing,units)=>{
 async function principal(request,env){
  if(env.WEBSITE_AGENT_WORKSPACE_ENABLED!=="true")throw new ApiError(404,"Website credits are unavailable.");
  if(request.headers.has("authorization"))throw new ApiError(401,"Sign in on the standalone website.");
- const member=await getWebMember(request,env)||await emailMember(request,env);
+ const member=await getWebsiteMember(request,env);
  if(!member||!["active","pending"].includes(member.status))throw new ApiError(401,"Sign in on the standalone website.");
  return member;
 }

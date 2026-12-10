@@ -19,8 +19,8 @@ test("receipt route is default-off, cookie-authorized, payer-only and read-only"
    return webCookie(await redeemHandoff(config,code,pin)).split(";")[0];
   }
   const payer=await signIn("10102"),recipient=await signIn("10101");
-  const call=(headers={},enable="true")=>onRequestGet({
-   request:new Request("https://example.test/api/connection-receipt?id="+encodeURIComponent(connection.id),{headers}),
+  const call=(headers={},enable="true",query="id="+encodeURIComponent(connection.id))=>onRequestGet({
+   request:new Request("https://example.test/api/connection-receipt?"+query,{headers}),
    env:{...config,WEBSITE_CREDIT_RECEIPTS_ENABLED:enable}
   });
   assert.equal((await call({Cookie:payer},"")).status,404);
@@ -41,5 +41,7 @@ test("receipt route is default-off, cookie-authorized, payer-only and read-only"
   const body=await (await call({Cookie:payer})).json();
   assert.deepEqual(body,{state:"charged",receipt:settled.receipt});
   assert.deepEqual(Object.keys(body.receipt).sort(),["chargedAt","id","units"]);
+  assert.deepEqual(await (await call({Cookie:payer},"true","history=1")).json(),{items:[body]});
+  assert.deepEqual(await (await call({Cookie:recipient},"true","history=1")).json(),{items:[]});
  }finally{raw.close();}
 });

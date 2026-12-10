@@ -59,6 +59,19 @@ export function createWebCreditRecovery(env){
   return data.results.filter(r=>r.authorized===0);
  }
  return {
+  async history(actor){
+   const payer=await member(actor);
+   const rows=await statement(`SELECT s.id,s.units,s.created_at AS chargedAt,r.id AS reversalId,
+    r.created_at AS reversedAt,i.state
+    FROM staged_web_connection_spends s JOIN introduction_requests i ON i.id=s.connection_id
+    JOIN staged_website_connections w ON w.id=i.id
+    LEFT JOIN staged_web_credit_reversals r ON r.spend_id=s.id
+    WHERE s.payer_id=? AND i.requester_id=? ORDER BY s.created_at DESC,s.id DESC LIMIT 50`,payer,payer).all();
+   return {items:rows.results.map(row=>({
+    state:row.state!==(row.reversalId?"cancelled":"completed")?"needs_review":row.reversalId?"credits_restored":"charged",
+    receipt:chargeReceiptView(row),
+   }))};
+  },
   async status(actor,connectionId){
    const payer=await member(actor);
    if(!isId(connectionId))throw new ApiError(404,"Connection not found.");

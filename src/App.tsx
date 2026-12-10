@@ -5,4 +5,19 @@ import Site from "./Site";
 import MemberSpace from "./MemberSpace";
 import ConnectionDesk from "./ConnectionDesk";
 import FounderDesk from "./FounderDesk";
-export default function App(){const path=window.location.pathname;return path.replace(/\/$/,"")==="/operations"?<OperationsDesk/>:path==="/sign-in/email"?<EmailSignin/>:path==="/sign-in/telegram"?<TelegramWebFinish/>:path.replace(/\/$/,"")==="/founder"?<FounderDesk/>:path.startsWith("/app/desk")?<ConnectionDesk/>:path.startsWith("/app")?<MemberSpace/>:<Site/>;}
+import CreditWorkspace from "./CreditWorkspace";
+import {isTelegramMiniApp} from "./InstallEmorva";
+import {hasTelegramAccountLink,TelegramAccountLinkClaim} from "./TelegramAccountLink";
+
+export default function App(){
+ const path=window.location.pathname.replace(/\/$/,"");
+ if(path==="/operations")return <OperationsDesk/>;
+ if(path==="/sign-in/email")return <EmailSignin/>;
+ if(path==="/sign-in/telegram")return <TelegramWebFinish/>;
+ if(path==="/founder")return <FounderDesk/>;
+ if(isTelegramMiniApp()&&hasTelegramAccountLink())return <TelegramAccountLinkClaim/>;
+ if(path==="/app/credits"&&!isTelegramMiniApp())return <CreditWorkspace/>;
+ if(path==="/app/desk")return <ConnectionDesk/>;
+ if(path==="/app"||path.startsWith("/app/"))return <MemberSpace/>;
+ return <Site/>;
+}

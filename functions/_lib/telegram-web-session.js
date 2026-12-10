@@ -29,6 +29,20 @@ export function pilotAllows(env,telegramId){
 export function requirePilotAccess(env,telegramId){
  if(!pilotAllows(env,telegramId))throw new ApiError(403,"Emorva is not open for public signup yet.");
 }
+export async function telegramMember(env,telegramId){
+ requirePilotAccess(env,telegramId);
+ const read=()=>env.DB.prepare("SELECT * FROM members WHERE telegram_user_id=?").bind(telegramId).first();
+ let member=await read();
+ if(!member){
+  const ownerPairing=env.FOUNDER_TELEGRAM_PAIRING_ENABLED==="true"&&founderPairingRequired(env)&&expectedFounderId(env)===telegramId;
+  if(env.TELEGRAM_PUBLIC_SIGNUP_ENABLED!=="true"&&!pilotAccessRestricted(env)&&!ownerPairing)
+   throw new ApiError(403,"Emorva is not open for public signup yet.");
+  await env.DB.prepare("INSERT OR IGNORE INTO members(id,telegram_user_id) VALUES (?,?)").bind(crypto.randomUUID(),telegramId).run();
+  member=await read();
+ }
+ if(!member||!["pending","active"].includes(member.status))throw new ApiError(403,"Account unavailable.");
+ return member;
+}
 export const webCookie=(token="",age=lifetime)=>cookieName+"="+token+"; Path=/; Max-Age="+age+"; Secure; HttpOnly; SameSite=Strict";
 export function sameOrigin(request){
  if(request.headers.get("origin")!==new URL(request.url).origin)throw new ApiError(403,"Open Emorva directly to continue.");
@@ -38,9 +52,8 @@ function cookie(request){
  return pairs.length===1?pairs[0].slice(cookieName.length+1):"";
 }
 export async function issueHandoff(env,telegramId){
- requirePilotAccess(env,telegramId);
+ await telegramMember(env,telegramId);
  const token=fresh(),pin=fresh().slice(0,8),hash=await digest(token+pin),t=now();
- await env.DB.prepare("INSERT OR IGNORE INTO members(id,telegram_user_id) VALUES (?,?)").bind(crypto.randomUUID(),telegramId).run();
  const out=await env.DB.batch([
   env.DB.prepare("DELETE FROM telegram_web_handoffs WHERE token_hash IN (SELECT token_hash FROM telegram_web_handoffs WHERE expires_at<=? LIMIT 32)").bind(t),
   env.DB.prepare("INSERT INTO telegram_web_handoffs(token_hash,member_id,expires_at) SELECT ?,m.id,? FROM members m WHERE m.telegram_user_id=? AND "+available).bind(hash,t+90,telegramId)

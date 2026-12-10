@@ -1,6 +1,6 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
-import {emailMember} from "../_lib/email-signin.js";
-import {getWebMember,sameOrigin} from "../_lib/telegram-web-session.js";
+import {sameOrigin} from "../_lib/telegram-web-session.js";
+import {getWebsiteMember} from "../_lib/website-member.js";
 import {createWebsitePaidFlow} from "../_lib/website-paid-flow.js";
 
 const headers={"cache-control":"private, no-store","vary":"Cookie","referrer-policy":"no-referrer"};
@@ -10,7 +10,7 @@ export async function onRequestPost({request,env}){
   if(env.WEBSITE_CHECKOUT_ENABLED!=="true"||env.WEBSITE_CREDIT_RECEIPTS_ENABLED!=="true"||env.MEMBER_BLOCKING_GUARDS_REQUIRED!=="true")throw new ApiError(404,"Website checkout is unavailable.");
   if(request.headers.has("authorization"))throw new ApiError(401,"Sign in on the standalone website.");
   sameOrigin(request);
-  const member=await getWebMember(request,env)||await emailMember(request,env);
+  const member=await getWebsiteMember(request,env);
   if(!member)throw new ApiError(401,"Sign in on the standalone website.");
   const {action,connectionId,quoteId,confirmed}=await bodyJson(request,600);
   if(!validId(connectionId))throw new ApiError(400,"Choose a connection.");

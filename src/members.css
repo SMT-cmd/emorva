@@ -41,6 +41,9 @@
 .member-account h2{flex-basis:100%}
 .member-request{flex-wrap:wrap;align-items:center;gap:8px;overflow-wrap:anywhere}
 .member-request>div{display:flex;flex-wrap:wrap;gap:8px}
+.member-request>.member-request-flow{display:grid;flex-basis:100%;gap:12px}
+.website-contact-consent p,.age-assurance p{margin-block:6px 10px}
+.member-action-row{display:flex;flex-wrap:wrap;gap:8px}
 .member-request button,.member-results button{min-height:44px}
 .member-request button{font:inherit;color:#ffcce2;background:#49213f;border:1px solid var(--member-stroke);border-radius:9px;padding:8px 12px;cursor:pointer}
 .member-request span{margin-inline-start:auto}

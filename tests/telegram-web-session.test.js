@@ -20,7 +20,7 @@ function signed(id,date=epoch()){
 function boot(){
  const sql=new DatabaseSync(":memory:");
  for(const path of ["schema.sql","0002_member_features.sql","staged/agent-credit-ledger.sql","staged/telegram-web-session.sql"])sql.exec(readFileSync(new URL("../database/"+path,import.meta.url),"utf8"));
- const env={DB:binding(sql),TELEGRAM_BOT_TOKEN:bot,TELEGRAM_WEB_SIGNIN_ENABLED:"true"};
+ const env={DB:binding(sql),TELEGRAM_BOT_TOKEN:bot,TELEGRAM_WEB_SIGNIN_ENABLED:"true",TELEGRAM_PUBLIC_SIGNUP_ENABLED:"true"};
  const req=headers=>new Request(origin+"/api/telegram-web-signin",{headers});
  const write=(data,headers={})=>post({env,request:new Request(origin+"/api/telegram-web-signin",{method:"POST",headers:{origin,"content-type":"application/json",...headers},body:JSON.stringify(data)})});
  const issue=async id=>(await (await write({action:"issue"},{authorization:signed(id)} )).json());
@@ -43,6 +43,18 @@ test("signed Mini App switches to the same website account without age or paymen
  assert.equal(member.status,"pending");assert.equal(member.ageAssurance,"unverified");
  assert.equal((await write({action:"logout"},{cookie})).status,200);
  assert.equal((await (await get({env,request:req({cookie})})).json()).signedIn,false);
+});
+
+test("new public Telegram registration defaults closed while existing signed members can return",async t=>{
+ const {sql,env,write,issue,redeem,req}=boot();
+ t.after(()=>sql.close());
+ delete env.TELEGRAM_PUBLIC_SIGNUP_ENABLED;
+ assert.equal((await write({action:"issue"},{authorization:signed(1234)})).status,403);
+ assert.equal((await me({env,request:req({authorization:signed(1234)})})).status,403);
+ assert.equal(sql.prepare("SELECT count(*) n FROM members").get().n,0);
+ sql.exec("INSERT INTO members(id,telegram_user_id) VALUES ('returning','1234')");
+ const cookie=await redeem(await issue(1234));
+ assert.equal((await (await me({env,request:req({cookie})})).json()).id,"returning");
 });
 
 test("expired and suspended accounts stay locked; only a configured role can open Founder",async()=>{

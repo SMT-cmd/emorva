@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import {readFileSync, readdirSync} from "node:fs";
+import {DatabaseSync} from "node:sqlite";
+import test from "node:test";
+
+const directory = new URL("../database/", import.meta.url);
+const previousSchema = ["schema.sql", "0002_member_features.sql"];
+const stagedReview = [
+  "0003_connection_workflow.sql",
+  "staged/agent-credit-ledger.sql",
+  "staged/agent-applications.sql",
+  "staged/email-web-session.sql",
+  "staged/founder-signin.sql",
+  "staged/telegram-web-session.sql",
+  "staged/telegram-account-link.sql",
+  "staged/telegram-founder-pairing.sql",
+  "staged/free-availability.sql",
+  "staged/telegram-media-consent.sql",
+  "staged/operations-roles.sql",
+  "staged/profile-media-moderation.sql",
+  "staged/web-credit-spending.sql",
+  "staged/website-paid-workflow.sql",
+  "staged/website-credit-recovery.sql",
+  "staged/member-blocking.sql",
+  "staged/member-age-assurance.sql",
+  "staged/member-media-scan.sql",
+  "staged/website-topups.sql",
+];
+
+function apply(db, files) {
+  for (const file of files) {
+    assert.doesNotThrow(() => db.exec(readFileSync(new URL(file, directory), "utf8")), file);
+  }
+}
+
+function assertHealthy(db) {
+  assert.equal(db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  assert.equal(db.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+}
+
+test("the Pages migration order includes every schema file and builds a fresh disposable database", (t) => {
+  const allFiles = [...previousSchema, ...stagedReview];
+  const filesOnDisk = readdirSync(directory, {recursive:true})
+    .map(file => file.replaceAll("\\", "/")).filter(file => file.endsWith(".sql"));
+  assert.deepEqual(allFiles.toSorted(), filesOnDisk.toSorted());
+  const db = new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  apply(db, allFiles);
+  assertHealthy(db);
+});
+
+test("the Pages migration order upgrades the populated previous schema without changing members or credits", (t) => {
+  const db = new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  apply(db, previousSchema);
+  db.exec(`INSERT INTO members(id,telegram_user_id) VALUES ('existing', '10001');
+    INSERT INTO member_profiles(member_id,public_name,city) VALUES ('existing','Fixture','Lagos');
+    INSERT INTO wallets(id,member_id,kind,currency,balance) VALUES ('wallet','existing','search','SEARCH',45);
+    INSERT INTO ledger_entries(id,wallet_id,amount,source,idempotency_key) VALUES ('grant','wallet',45,'fixture','fixture-grant');
+    INSERT INTO profile_media(id,member_id,media_type,audience) VALUES ('media','existing','photo','hidden');`);
+  apply(db, stagedReview);
+  assertHealthy(db);
+  assert.deepEqual({...db.prepare(`SELECT status,adult_assurance_status,telegram_user_id,
+    public_name,city,visibility,balance,amount,moderation_status,audience,storage_key
+    FROM members JOIN member_profiles ON member_profiles.member_id=members.id
+    JOIN wallets ON wallets.member_id=members.id JOIN ledger_entries ON ledger_entries.wallet_id=wallets.id
+    JOIN profile_media ON profile_media.member_id=members.id WHERE members.id='existing'`).get()}, {
+    status:"pending", adult_assurance_status:"unverified", telegram_user_id:"10001",
+    public_name:"Fixture", city:"Lagos", visibility:"hidden", balance:45, amount:45,
+    moderation_status:"pending", audience:"hidden", storage_key:null,
+  });
+});

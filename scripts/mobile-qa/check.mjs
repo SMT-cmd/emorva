@@ -22,6 +22,7 @@ const assertFits=async(page,path,width)=>{
 const pathChecks=[
  ["/",/chemistry/i,"home"],
  ["/app",/profile/i,"member"],
+ ["/app/credits",/website credits/i,"agent"],
  ["/sign-in/email",/sign in with email/i,"email"],
  ["/founder",/founder workspace/i,"founder"],
 ];
@@ -36,6 +37,8 @@ try{
     "/api/telegram-web-signin":{enabled:false,signedIn:false},
     "/api/email-signin":{enabled:true,signedIn:true},
     "/api/me":maker,
+    "/api/credits":{application:{name:"Fixture Community",state:"approved"},currentAgent:{referralCode:"fixture",stock:0},
+     selected:null,agents:[],balance:0,requests:[],queue:[],canTopUp:false,canFulfil:false},
     "/api/free-availability":{available:false,endsAt:null},
     "/api/founder-signin":{signedIn:true,provider:"telegram"},
     "/api/founder-workspace":{agents:[{id:"qa",name:"Fictional agent with a longer label",state:"pending",stock:0,referralCode:null,agentState:null}],founderId:"fictional-founder",canIssue:false},
@@ -47,7 +50,12 @@ try{
    await page.getByRole("heading",{name:heading}).first().waitFor();
    if(path==="/app"){
     const nav=page.getByRole("navigation",{name:"Member space"});
-    await nav.getByRole("button",{name:/discover/i}).click();
+    const discover=nav.getByRole("button",{name:/discover/i});
+    assert.ok((await discover.boundingBox()).height>=44,"Member navigation needs a 44px tap target");
+    await discover.focus();
+    assert.ok(await discover.evaluate(element=>element.matches(":focus-visible")),"Keyboard focus must be visible");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(()=>document.activeElement?.id==="member-content");
     assert.equal(await page.getByRole("button",{name:/find compatible people/i}).isEnabled(),false,"Unverified member must not search");
     await nav.getByRole("button",{name:/requests|introductions/i}).click();
     await page.getByRole("heading",{name:/requests|introductions/i}).first().waitFor();
@@ -55,10 +63,11 @@ try{
     await page.getByRole("heading",{name:/your profile/i}).waitFor();
    }
    if(path==="/founder")await page.getByText("Live credit issuance is off.",{exact:true}).waitFor();
+   if(path==="/app/credits")await page.getByRole("heading",{name:"Agent workspace"}).waitFor();
    await assertFits(page,path,width);
    if(output&&[390,1440].includes(width))await page.screenshot({path:join(output,file+"-"+width+".png"),fullPage:false});
   }
-  console.log(width+"px: home, member navigation and age gate, email and founder fit");
+  console.log(width+"px: home, member age gate and keyboard navigation, email, agent and founder fit");
   await context.close();
  }
  const offline=await browser.newContext({viewport:{width:390,height:780},hasTouch:true});
@@ -87,6 +96,50 @@ try{
  await offline.setOffline(true);
  await page.reload();
  await page.getByRole("heading",{name:/offline|connection/i}).first().waitFor();
+ await offline.setOffline(false);
+ await page.reload();
+ await page.getByRole("heading",{name:/your space to connect|sign-in check incomplete/i}).waitFor();
  console.log("Standalone install guide, manifest, no Telegram SDK, and private-cache isolation verified");
  await offline.close();
+
+ const miniApp=await browser.newContext({
+  viewport:{width:390,height:780},isMobile:true,hasTouch:true,
+  userAgent:"Mozilla/5.0 (Linux; Android 14; Synthetic) AppleWebKit/537.36 Chrome/139.0 Mobile Safari/537.36",
+ });
+ const mini=await miniApp.newPage();
+ const code="a".repeat(64),pin="1234abcd";
+ const apiRequests=[];
+ await miniApp.route("https://**/*",route=>{
+  if(!route.request().url().includes("telegram-web-app.js"))return route.abort();
+  return route.fulfill({contentType:"application/javascript",body:`window.Telegram={WebApp:{
+    initData:"auth_date=1700000000&hash=synthetic",ready(){},expand(){},
+    openLink(url){window.syntheticHandoff=url;}
+  }};`});
+ });
+ await miniApp.route(origin+"/api/**",route=>{
+  const request=route.request(),path=new URL(request.url()).pathname;
+  apiRequests.push(path);
+  if(path==="/api/telegram-web-signin"&&request.method()==="POST"){
+   assert.equal(request.headers()["authorization"],"tma auth_date=1700000000&hash=synthetic");
+   return route.fulfill({json:{code,pin}});
+  }
+  const answers={
+   "/api/telegram-web-signin":{enabled:true,signedIn:false},
+   "/api/email-signin":{enabled:false,signedIn:false},
+   "/api/me":maker,
+  };
+  return route.fulfill({status:answers[path]?200:404,json:answers[path]||{error:"No fixture"}});
+ });
+ await mini.goto(origin+"/app/credits#tgWebAppData=synthetic&tgWebAppPlatform=android");
+ await mini.getByRole("heading",{name:"Your profile"}).waitFor();
+ assert.equal(await mini.getByText("Add Emorva to your home screen",{exact:true}).count(),0);
+ assert.equal(await mini.getByRole("link",{name:"Credits and agents"}).count(),0);
+ assert.ok(!apiRequests.includes("/api/credits"),"Telegram must not request the website credits surface");
+ assert.equal(await mini.evaluate(()=>navigator.serviceWorker.controller),null);
+ await mini.getByRole("button",{name:"Sign in on the website",exact:true}).click();
+ await mini.getByText(pin,{exact:true}).waitFor();
+ await mini.getByRole("link",{name:"Continue securely on the website"}).click();
+ assert.equal(await mini.evaluate(()=>window.syntheticHandoff),origin+"/sign-in/telegram#"+code);
+ await miniApp.close();
+ console.log("Emulated Android Telegram WebView uses signed-init headers and the external-browser handoff without loading website credits or installing a service worker");
 }finally{await browser.close();}

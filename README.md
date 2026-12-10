@@ -40,6 +40,7 @@ To deploy, use Cloudflare Workers and follow [docs/DEPLOY_WORKERS.md](docs/DEPLO
 
 ## Project documents
 
+- [Release continuation and hosted pilot gates](docs/RELEASE_CONTINUATION.md)
 - [Current status](docs/BUILD_STATUS.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Cloudflare setup](docs/DEPLOY_WORKERS.md)
