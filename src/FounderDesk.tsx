@@ -4,7 +4,8 @@ import {useEffect,useRef,useState,type FormEvent} from "react";
 import "./connection-desk.css";
 type GoogleApi={accounts:{id:{initialize(o:{client_id:string;nonce:string;callback:(reply:{credential?:string})=>void}):void;renderButton(el:HTMLElement,o:{theme:string;size:string;text:string}):void;disableAutoSelect():void}}};
 type Agent={id:string;name:string;state:string;stock:number;referralCode:string|null;agentState:string|null};
-type Workspace={agents:Agent[];founderId:string;canIssue:boolean};
+type Issuance={id:string;agentId:string;agentName:string|null;reference:string;units:number;receivedKobo:number;issuedAt:string};
+type Workspace={agents:Agent[];issuance?:Issuance[];founderId:string;agencyEnabled:boolean;canIssue:boolean};
 function google():GoogleApi|undefined{return (window as Window&{google?:GoogleApi}).google;}
 function loadGoogle(){
  if(google())return Promise.resolve();
@@ -76,6 +77,13 @@ export default function FounderDesk(){
     <label>Amount received in kobo (0 for founder stock) <input required type="number" min="0" value={receivedKobo} onChange={e=>setReceived(e.target.value)}/></label>
     <button className="desk-primary" disabled={busy||!online}>Record issuance</button>
    </form>}</section>
+   {data.agencyEnabled&&<section className="desk-panel"><h2>My agent workspace</h2><a href="/app/credits">Open website credits</a></section>}
+   <section className="desk-panel"><h2>Recent stock issuance</h2>
+    {!data.issuance?.length?<Notice kind="empty" title="No issuance recorded."/>:data.issuance.map(item=><article className="desk-entry" key={item.id}>
+     <div><strong>{item.agentName||item.agentId}</strong><small>Receipt <code style={{overflowWrap:"anywhere"}}>{item.reference}</code></small><small>{item.issuedAt} UTC</small></div>
+     <div><strong>{item.units.toLocaleString()} units</strong><small>{item.receivedKobo.toLocaleString()} kobo recorded</small></div>
+    </article>)}
+   </section>
    <StaffAccessPanel/>
   </>}
  </main>;

@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import test from "node:test";
+import {onRequestGet as readCredits,onRequestPost as postCredits} from "../functions/api/credits.js";
+import {onRequestGet as readFounder,onRequestPost as postFounder} from "../functions/api/founder-workspace.js";
+import {onRequestPost as checkout} from "../functions/api/website-checkout.js";
+import {onRequestGet as receipt} from "../functions/api/connection-receipt.js";
+import {getWebMember,issueHandoff,redeemHandoff,webCookie} from "../functions/_lib/telegram-web-session.js";
+import {createWebsitePaidFlow} from "../functions/_lib/website-paid-flow.js";
+import {websiteBalanceSql} from "../functions/_lib/web-credit-recovery.js";
+import {boot,person,prepare} from "./helpers/website-fixture.js";
+
+const url="https://preview.example.test";
+const chargePath="/api/website-checkout";
+const workspacePath="/api/credits";
+const withSql=(raw,name)=>raw.exec(readFileSync(new URL("../database/staged/"+name+".sql",import.meta.url),"utf8"));
+async function fixture(){
+ const {raw,env:defaults}=boot();
+ for(const name of ["telegram-web-session","profile-media-moderation","telegram-media-consent","member-blocking"])withSql(raw,name);
+ const env={...defaults,
+  TELEGRAM_WEB_SIGNIN_ENABLED:"true",TELEGRAM_BOT_TOKEN:"synthetic",
+  WEBSITE_AGENT_WORKSPACE_ENABLED:"true",WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED:"true",
+  WEBSITE_CHECKOUT_ENABLED:"true",WEBSITE_CREDIT_RECEIPTS_ENABLED:"true",MEMBER_BLOCKING_GUARDS_REQUIRED:"true",
+  WEBSITE_CONNECTION_PRICES:'{"fwb":5000}',
+ };
+ // D1 executes atomic batches serially on this database. Serialize the local
+ // adapter likewise so overlapping HTTP requests exercise the unique spend.
+ const originalBatch=env.DB.batch.bind(env.DB);
+ let last=Promise.resolve();
+ env.DB.batch=statements=>{
+  const next=last.then(()=>originalBatch(statements));
+  last=next.catch(()=>{});
+  return next;
+ };
+ const flow=createWebsitePaidFlow(env);
+ await prepare(raw,flow);
+ // Upgrade a database with existing role, referral, and issuance history.
+ withSql(raw,"website-topups");
+ withSql(raw,"website-topups");
+ const cookies={};
+ for(const [member,id] of Object.entries({ada:"10102",tunde:"10101",agent:"10103",outsider:"10104",founder:"10105"})){
+  raw.prepare("UPDATE members SET telegram_user_id=? WHERE id=?").run(id,member);
+  const {code,pin}=await issueHandoff(env,id);
+  cookies[member]=webCookie(await redeemHandoff(env,code,pin)).split(";")[0];
+  assert.equal((await getWebMember(new Request(url,{headers:{Cookie:cookies[member]}}),env)).id,member);
+ }
+ const call=(handler,path,member,body,{headers={},flags={}}={})=>handler({
+  env:{...env,...flags},
+  request:new Request(url+path,{
+   method:body?"POST":"GET",
+   headers:{...(body?{Origin:url,"Content-Type":"application/json"}:{}),...(member?{Cookie:cookies[member]}:{}),...headers},
+   ...(body?{body:JSON.stringify(body)}:{})
+  }),
+ });
+ return {raw,flow,call};
+}
+
+test("website credits upgrade keeps roles and referral choice, and fulfilment atomically spends only the agent's lots",async()=>{
+ const {raw,call}=await fixture();
+ try{
+  const get=(member,options)=>call(readCredits,workspacePath,member,null,options);
+  const post=(member,body,options)=>call(postCredits,workspacePath,member,body,options);
+  assert.equal((await get("ada",{flags:{WEBSITE_AGENT_WORKSPACE_ENABLED:""}})).status,404);
+  assert.equal((await get("ada",{headers:{Authorization:"tma ignored"}})).status,401);
+  assert.equal((await get()).status,401);
+  assert.equal((await post("outsider",{action:"apply",name:"Other agent"},{headers:{Origin:"https://other.example.test"}})).status,403);
+  const applied=await post("outsider",{action:"apply",name:"Other agent"});
+  assert.equal((await applied.json()).application.state,"pending");
+  assert.equal((await get("tunde").then(r=>r.json())).agents.length,1);
+  const directory=(await get("tunde").then(r=>r.json())).agents[0];
+  assert.deepEqual(directory,{id:"agent",name:"Test Community"});
+  const referral=(await get("agent").then(r=>r.json())).currentAgent.referralCode;
+  assert.equal((await post("tunde",{action:"select",referralCode:referral})).status,200);
+  assert.equal((await post("tunde",{action:"select",agentId:"agent"})).status,200);
+  assert.equal((await post("tunde",{action:"select",agentId:"outsider"})).status,409);
+  raw.exec("INSERT INTO referral_credit_lots(id,agent_id,founder_id,receipt_reference,received_kobo,issued_units) VALUES('lot-extra','agent','founder','SECOND-LOT',100,1000)");
+  const requestId=crypto.randomUUID(), request={action:"request",requestId,units:30500};
+  assert.equal((await post("ada",request,{flags:{WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED:""}})).status,403);
+  assert.equal((await post("ada",request)).status,200);
+  assert.equal((await post("ada",request)).status,200);
+  assert.equal((await post("ada",{...request,units:1})).status,409);
+  assert.equal((await post("ada",{...request,requestId:crypto.randomUUID()})).status,409);
+  assert.equal((await post("tunde",{action:"cancel",requestId})).status,409);
+  const fulfil={action:"fulfil",requestId,reference:"SYNTHETIC-LABS",reviewed:true};
+  assert.equal((await post("outsider",fulfil)).status,404);
+  assert.equal((await post("agent",{...fulfil,reviewed:false})).status,400);
+  const done=await Promise.all([post("agent",fulfil),post("agent",fulfil)]);
+  assert.equal(done[0].status,200);
+  assert.equal(done[1].status,200);
+  const [first,replay]=await Promise.all(done.map(response=>response.json()));
+  assert.equal(first.request.receiptId,replay.request.receiptId);
+  assert.equal((await post("agent",{...fulfil,reference:"OTHER-REFERENCE"})).status,409);
+  assert.equal((await post("ada",{action:"cancel",requestId})).status,409);
+  assert.equal(raw.prepare(websiteBalanceSql).get("ada").balance,30500);
+  assert.deepEqual(raw.prepare("SELECT units FROM referral_credit_allocations ORDER BY units DESC").all().map(row=>row.units),[30000,500]);
+  const history=await get("ada").then(r=>r.json());
+  assert.equal(history.balance,30500);
+  assert.equal(history.requests[0].receiptId,first.request.receiptId);
+  assert.deepEqual(history.queue,[]);
+  const tooMuch={...request,requestId:crypto.randomUUID(),units:501};
+  assert.equal((await post("tunde",tooMuch)).status,200);
+  assert.equal((await post("agent",{...fulfil,requestId:tooMuch.requestId,reference:"SECOND-TOPUP"})).status,409);
+  assert.equal(raw.prepare(websiteBalanceSql).get("tunde").balance,0);
+  assert.equal((await post("tunde",{action:"cancel",requestId:tooMuch.requestId})).status,200);
+  raw.exec("UPDATE members SET status='suspended' WHERE id='agent'");
+  assert.equal((await get("ada").then(r=>r.json())).selected.active,0);
+  assert.equal((await get("agent")).status,401);
+ }finally{raw.close();}
+});
+
+test("website checkout requires explicit confirmation and authoritative receipt recovery after simultaneous submissions",async()=>{
+ const {raw,flow,call}=await fixture();
+ try{
+  const connectionId=(await flow.request(person("ada"),{recipientId:"tunde",intent:"fwb"})).id;
+  const post=(member,body,options)=>call(checkout,chargePath,member,{connectionId,...body},options);
+  const quote={action:"quote"};
+  assert.equal((await post("ada",quote,{flags:{WEBSITE_CHECKOUT_ENABLED:""}})).status,404);
+  assert.equal((await post("ada",quote,{headers:{Authorization:"tma synthetic"}})).status,401);
+  assert.equal((await post("ada",quote,{headers:{Origin:"https://third-party.example.test"}})).status,403);
+  assert.equal((await post("ada",quote)).status,409);
+  await flow.decide(person("tunde"),connectionId,"accept");
+  assert.equal((await post("tunde",quote)).status,404);
+  const first=await post("ada",quote).then(r=>r.json());
+  assert.equal(first.shortfall,5000);
+  const settle={action:"settle",quoteId:first.quoteId,confirmed:true};
+  assert.equal((await post("ada",{...settle,confirmed:false})).status,400);
+  assert.equal((await post("ada",settle)).status,402);
+  raw.exec("INSERT INTO referral_credit_allocations(id,lot_id,agent_id,recipient_id,sale_reference,units) VALUES ('alloc','lot','agent','ada','TEST-CHARGE',6500)");
+  raw.prepare("UPDATE staged_web_connection_quotes SET expires_at=datetime('now','-1 minute') WHERE id=?").run(first.quoteId);
+  assert.equal((await post("ada",settle)).status,409);
+  const fresh=await post("ada",quote).then(r=>r.json());
+  const submissions=await Promise.all([
+   post("ada",{...settle,quoteId:fresh.quoteId}),post("ada",{...settle,quoteId:fresh.quoteId})
+  ]);
+  assert.deepEqual(submissions.map(response=>response.status),[200,200]);
+  const history=await call(receipt,"/api/connection-receipt?id="+connectionId,"ada").then(r=>r.json());
+  const replay=await submissions[1].json();
+  assert.deepEqual(history,{state:"charged",receipt:replay.receipt});
+  assert.equal(raw.prepare("SELECT count(*) AS count FROM staged_web_connection_spends").get().count,1);
+  assert.equal(raw.prepare(websiteBalanceSql).get("ada").balance,1500);
+  await flow.contactConsent(person("ada"),connectionId,"+12025550104");
+  assert.deepEqual(await flow.getContact(person("tunde"),connectionId),{contact:null});
+ }finally{raw.close();}
+});
+
+test("founder agency route binds stock issuance and retries to the authorized owner",async()=>{
+ const {raw,call}=await fixture();
+ try{
+  const path="/api/founder-workspace";
+  const flags={FOUNDER_TELEGRAM_SIGNIN_ENABLED:"true",FOUNDER_TELEGRAM_USER_ID:"10105"};
+  const invoke=(handler,member,body,next={})=>call(handler,path,member,body,{flags:{...flags,...next}});
+  assert.equal((await invoke(readFounder,"agent")).status,401);
+  assert.equal((await invoke(postFounder,"founder",{action:"enableFounderAgent",name:"Founder agent"})).status,200);
+  const founderStock={action:"issue",agentId:"founder",reference:"PROMOTIONAL-1",units:800,receivedKobo:0};
+  assert.equal((await invoke(postFounder,"founder",founderStock,{WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED:""})).status,403);
+  assert.equal((await invoke(postFounder,"founder",{...founderStock,receivedKobo:100})).status,400);
+  const [a,b]=await Promise.all([
+   invoke(postFounder,"founder",founderStock),invoke(postFounder,"founder",founderStock)
+  ]);
+  assert.equal(a.status,200);
+  assert.equal(b.status,200);
+  assert.deepEqual(await a.json(),await b.json());
+  assert.equal((await invoke(postFounder,"founder",{...founderStock,units:900})).status,409);
+  const record=await invoke(readFounder,"founder").then(response=>response.json());
+  assert.equal(record.agencyEnabled,true);
+  assert.equal(record.issuance.filter(item=>item.reference==="PROMOTIONAL-1").length,1);
+  assert.equal(record.agents.find(agent=>agent.id==="founder").stock,800);
+ }finally{raw.close();}
+});

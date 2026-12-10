@@ -1,0 +1,124 @@
+import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
+import {emailMember} from "../_lib/email-signin.js";
+import {getWebMember,sameOrigin} from "../_lib/telegram-web-session.js";
+import {agentWorkspaceSql} from "../_lib/agent-workspace.js";
+import {websiteBalanceSql} from "../_lib/web-credit-recovery.js";
+
+const headers={"cache-control":"private, no-store","vary":"Cookie","referrer-policy":"no-referrer"};
+const reply=value=>Response.json(value,{headers});
+const replyError=error=>{
+ const response=responseError(error);
+ for(const [name,value] of Object.entries(headers))response.headers.set(name,value);
+ return response;
+};
+const live=env=>env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true";
+const uuid=value=>typeof value==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
+const agentId=value=>typeof value==="string"&&/^[A-Za-z0-9_:-]{1,120}$/.test(value);
+const ref=value=>typeof value==="string"&&/^[A-Za-z0-9_-]{3,65}$/.test(value);
+const amount=value=>Number.isSafeInteger(value)&&value>0&&value<=1000000;
+const query=(env,sql,...values)=>env.DB.prepare(sql).bind(...values);
+const requestsSql="SELECT r.id,r.units,r.created_at AS createdAt, CASE WHEN f.receipt_id IS NOT NULL THEN 'fulfilled' WHEN r.cancelled_at IS NOT NULL THEN 'cancelled' ELSE 'requested' END AS state, f.receipt_id AS receiptId,f.created_at AS fulfilledAt FROM website_topup_requests r LEFT JOIN website_topup_fulfilments f ON f.request_id=r.id";
+const byRequest=(env,id,member,key)=>query(env,requestsSql+" WHERE r.id=? AND r."+key+"=?",id,member).first();
+const assertRequest=(existing,units)=>{
+ if(!existing||existing.units!==units)throw new ApiError(409,"This request reference already has a different amount.");
+ return existing;
+};
+async function principal(request,env){
+ if(env.WEBSITE_AGENT_WORKSPACE_ENABLED!=="true")throw new ApiError(404,"Website credits are unavailable.");
+ if(request.headers.has("authorization"))throw new ApiError(401,"Sign in on the standalone website.");
+ const member=await getWebMember(request,env)||await emailMember(request,env);
+ if(!member||!["active","pending"].includes(member.status))throw new ApiError(401,"Sign in on the standalone website.");
+ return member;
+}
+async function readWorkspace(env,member){
+ const id=member.id;
+ const [application,currentAgent,selected,available,balance,yours]=await Promise.all([
+  query(env,"SELECT display_name AS name,state FROM staged_agent_applications WHERE member_id=?",id).first(),
+  query(env,"SELECT a.referral_code AS referralCode,COALESCE(SUM(s.available),0) AS stock FROM website_verified_credit_agents a LEFT JOIN website_agent_lot_stock s ON s.agent_id=a.agent_id WHERE a.agent_id=? GROUP BY a.agent_id",id).first(),
+  query(env,"SELECT l.agent_id AS id,a.display_name AS name,a.referral_code IS NOT NULL AS active FROM referral_credit_members l LEFT JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id WHERE l.member_id=?",id).first(),
+  query(env,"SELECT agent_id AS id,display_name AS name FROM website_verified_credit_agents WHERE agent_id<>? ORDER BY display_name,agent_id LIMIT 100",id).all(),
+  query(env,websiteBalanceSql,id).first(),
+  query(env,requestsSql+" WHERE r.member_id=? ORDER BY r.created_at DESC,r.id LIMIT 30",id).all()
+ ]);
+ const queue=currentAgent
+  ? (await query(env,requestsSql+" JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id WHERE r.agent_id=? ORDER BY (f.receipt_id IS NULL AND r.cancelled_at IS NULL) DESC,r.created_at DESC,r.id LIMIT 50",id).all()).results
+  : [];
+ return {application,currentAgent,selected,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp:live(env)&&member.status==="active",canFulfil:live(env)&&!!currentAgent};
+}
+export async function onRequestGet({request,env}){
+ try{return reply(await readWorkspace(env,await principal(request,env)));}
+ catch(error){return replyError(error);}
+}
+export async function onRequestPost({request,env}){
+ try{
+  const member=await principal(request,env);
+  sameOrigin(request);
+  const data=await bodyJson(request,1000);
+  if(data.action==="apply"){
+   const name=typeof data.name==="string"?data.name.trim():"";
+   if(name.length<2||name.length>60)throw new ApiError(400,"Enter an agent display name.");
+   await query(env,agentWorkspaceSql.apply,name,member.id).run();
+   return reply(await readWorkspace(env,member));
+  }
+  if(data.action==="select"){
+   const key=agentId(data.agentId)?["a.agent_id",data.agentId]
+    :ref(data.referralCode)?["a.referral_code",data.referralCode.trim()]:null;
+   if(!key)throw new ApiError(400,"Choose a verified agent or enter a referral code.");
+   const [column,value]=key;
+   await query(env,"INSERT INTO referral_credit_members(member_id,agent_id) SELECT m.id,a.agent_id FROM members m CROSS JOIN website_verified_credit_agents a WHERE m.id=? AND m.status IN ('active','pending') AND m.id<>a.agent_id AND "+column+"=? ON CONFLICT(member_id) DO NOTHING",member.id,value).run();
+   const selected=await query(env,"SELECT a.agent_id FROM referral_credit_members l JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id WHERE l.member_id=? AND "+column+"=?",member.id,value).first();
+   if(!selected)throw new ApiError(409,"This agent is unavailable or your account already has an assigned agent.");
+   return reply(await readWorkspace(env,member));
+  }
+  if(!uuid(data.requestId))throw new ApiError(400,"Choose a valid top-up request.");
+  if(data.action==="request"){
+   if(!live(env))throw new ApiError(403,"Top-ups are disabled.");
+   if(!amount(data.units))throw new ApiError(400,"Enter a whole number of credits from 1 to 1,000,000.");
+   const previous=await byRequest(env,data.requestId,member.id,"member_id");
+   if(previous)return reply({request:assertRequest(previous,data.units)});
+   try{
+    const saved=await query(env,"INSERT INTO website_topup_requests(id,member_id,agent_id,units) SELECT ?,l.member_id,l.agent_id,? FROM referral_credit_members l JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id WHERE l.member_id=?",data.requestId,data.units,member.id).run();
+    if(saved.meta.changes!==1)throw new ApiError(409,"Choose a verified agent before requesting credits.");
+   }catch(error){
+    const saved=await byRequest(env,data.requestId,member.id,"member_id");
+    if(saved)return reply({request:assertRequest(saved,data.units)});
+    if(/open top-up already exists/i.test(String(error)))throw new ApiError(409,"Complete or cancel your open top-up before making another.");
+    if(/verified assigned agent/i.test(String(error)))throw new ApiError(409,"An active account with a verified agent is required.");
+    if(/UNIQUE constraint failed: website_topup_requests.id/i.test(String(error)))throw new ApiError(409,"This request reference is unavailable.");
+    throw error;
+   }
+   return reply({request:await byRequest(env,data.requestId,member.id,"member_id")});
+  }
+  if(data.action==="cancel"){
+   await query(env,"UPDATE website_topup_requests SET cancelled_at=datetime('now') WHERE id=? AND member_id=? AND cancelled_at IS NULL AND NOT EXISTS(SELECT 1 FROM website_topup_fulfilments WHERE request_id=?)",data.requestId,member.id,data.requestId).run();
+   const cancelled=await byRequest(env,data.requestId,member.id,"member_id");
+   if(cancelled?.state!=="cancelled")throw new ApiError(409,"This top-up is no longer open.");
+   return reply({request:cancelled});
+  }
+  if(data.action==="fulfil"){
+   if(!live(env))throw new ApiError(403,"Top-ups are disabled.");
+   if(data.reviewed!==true||!ref(data.reference))throw new ApiError(400,"Verify this request and enter a support or receipt reference.");
+   const lookup=()=>query(env,"SELECT f.attestation_ref AS reference FROM website_topup_fulfilments f JOIN website_verified_credit_agents a ON a.agent_id=f.agent_id WHERE f.request_id=? AND f.agent_id=?",data.requestId,member.id).first();
+   const replay=async saved=>{
+    if(saved.reference.toLowerCase()!==data.reference.toLowerCase())throw new ApiError(409,"This top-up already has a different verified reference.");
+    return reply({request:await byRequest(env,data.requestId,member.id,"agent_id")});
+   };
+   const previous=await lookup();
+   if(previous)return await replay(previous);
+   try{
+    await query(env,"INSERT INTO website_topup_fulfilments(request_id,receipt_id,agent_id,attestation_ref) SELECT r.id,?,a.agent_id,? FROM website_topup_requests r JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id WHERE r.id=? AND a.agent_id=? AND r.cancelled_at IS NULL",crypto.randomUUID(),data.reference,data.requestId,member.id).run();
+   }catch(error){
+    const saved=await lookup();
+    if(saved)return await replay(saved);
+    if(/insufficient agent stock/i.test(String(error)))throw new ApiError(409,"Your own available stock is too low for this top-up.");
+    if(/UNIQUE constraint failed: website_topup_fulfilments.agent_id/i.test(String(error)))throw new ApiError(409,"That verified reference has already been used.");
+    if(/eligible top-up with assigned agent/i.test(String(error)))throw new ApiError(409,"This top-up is no longer available.");
+    throw error;
+   }
+   const saved=await lookup();
+   if(!saved)throw new ApiError(404,"Top-up unavailable.");
+   return await replay(saved);
+  }
+  throw new ApiError(400,"Choose a credits action.");
+ }catch(error){return replyError(error);}
+}

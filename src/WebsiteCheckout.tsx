@@ -1,0 +1,88 @@
+import {useState} from "react";
+import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceState";
+
+type Quote={quoteId:string;units:number;balance:number;shortfall:number};
+type Receipt={id:string;units:number;chargedAt:string;reversalId?:string};
+type ChargeStatus={state:"charged"|"credits_restored"|"needs_review"|"not_charged"|"not_payable";receipt:Receipt|null};
+type Settlement={state:"completed"|"credits_restored";receipt:Receipt};
+function action<T>(body:object){
+ return readAccountJson<T>("/api/website-checkout",{
+  method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),
+ });
+}
+
+export default function WebsiteCheckout({connectionId,completed=false,onSettled}:{
+ connectionId:string;completed?:boolean;onSettled?:()=>void;
+}){
+ const online=useOnline();
+ const [quote,setQuote]=useState<Quote|null>(null);
+ const [status,setStatus]=useState<ChargeStatus|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState("");
+ const [uncertain,setUncertain]=useState(false);
+ async function statusCheck(){
+  const latest=await readAccountJson<ChargeStatus>("/api/connection-receipt?id="+encodeURIComponent(connectionId),{cache:"no-store"});
+  setStatus(latest);
+  setUncertain(false);
+  if(latest.state==="charged"||latest.state==="credits_restored")onSettled?.();
+  return latest;
+ }
+ async function check(){
+  setBusy(true);setError("");
+  try{await statusCheck();}
+  catch(error){setError(error instanceof Error?error.message:"Receipt status is unavailable.");}
+  finally{setBusy(false);}
+ }
+ async function review(){
+  setBusy(true);setError("");setQuote(null);
+  try{setQuote(await action<Quote>({action:"quote",connectionId}));}
+  catch(error){
+   setError(error instanceof Error?error.message:"The fee quote is unavailable.");
+   if(error instanceof ExperienceError&&error.status===409){
+    try{await statusCheck();}catch{/* The quote error still explains this result. */}
+   }
+  }
+  finally{setBusy(false);}
+ }
+ async function settle(){
+  if(!quote||quote.shortfall>0||busy)return;
+  setBusy(true);setError("");setQuote(null);
+  try{
+   const result=await action<Settlement>({action:"settle",connectionId,quoteId:quote.quoteId,confirmed:true});
+   if(!result.receipt?.id)throw new Error("The charge result needs a status check.");
+   setStatus({state:result.state==="credits_restored"?"credits_restored":"charged",receipt:result.receipt});
+   onSettled?.();
+  }catch(error){
+   setUncertain(true);
+   try{
+    const latest=await statusCheck();
+    if(latest.state==="not_charged"||latest.state==="not_payable"){
+     setError(error instanceof Error?error.message:"The charge did not complete.");
+    }
+   }catch{setError("Check the receipt before trying to pay again.");}
+  }finally{setBusy(false);}
+ }
+ const locked=!online||busy;
+ if(status?.state==="charged"||status?.state==="credits_restored"){
+  return <Notice kind="success" title={status.state==="charged"?"Website credits charged":"Website credits restored"}
+   detail={status.receipt?.units.toLocaleString()+" credits. Receipt "+status.receipt?.id}/>;
+ }
+ return <div aria-label="Website connection fee">
+  {error&&<Notice kind="error" title="Connection fee" detail={error}/>}
+  {status?.state==="needs_review"&&<Notice kind="locked" title="The charge needs review." detail="Check with support before paying again."/>}
+  {status?.state==="not_payable"&&<Notice kind="locked" title="This connection is no longer payable."/>}
+  {status?.state==="not_charged"&&<p role="status">No credits have been charged.</p>}
+  {(completed||uncertain)&&<button type="button" disabled={locked} onClick={()=>void check()}>{busy?"Checking…":"Check receipt"}</button>}
+  {!completed&&!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
+   <button type="button" disabled={locked} onClick={()=>void review()}>{busy?"Loading fee…":"Review connection fee"}</button>}
+  {quote&&<>
+   <p>Connection fee <strong>{quote.units.toLocaleString()} website credits</strong><br/>
+    Your balance {quote.balance.toLocaleString()} credits</p>
+   {quote.shortfall>0?<p>You need {quote.shortfall.toLocaleString()} more credits. <a href="/app/credits">Open your website wallet</a>.</p>:<>
+    <p>Sharing contact details still requires both members’ permission.</p>
+    <button type="button" disabled={locked} onClick={()=>void settle()}>Confirm and spend {quote.units.toLocaleString()} credits</button>
+   </>}
+   <button type="button" disabled={locked} onClick={()=>void review()}>Refresh quote</button>
+  </>}
+ </div>;
+}

@@ -131,7 +131,11 @@ export function createWebsitePaidFlow(env) {
    if(!i||i.requester_id!==m)fail(404,"Request not found.");
    const intent=getIntent(i.intent_id);
    // Pilot pricing must be supplied server-side in credit units, never inferred from naira.
-   const units=env.WEBSITE_CONNECTION_PRICES?.[intent?.id];
+   let prices=env.WEBSITE_CONNECTION_PRICES;
+   if(typeof prices==="string"){
+    try{prices=JSON.parse(prices);}catch{fail(503,"Website pricing is not configured.");}
+   }
+   const units=prices?.[intent?.id];
    if(intent?.ngn===null)fail(409,"This category has no approved connection fee yet.");
    if(!Number.isSafeInteger(units)||units<=0)fail(503,"Website pricing is not configured.");
    const q=uuid();
@@ -158,7 +162,7 @@ export function createWebsitePaidFlow(env) {
     const replay=await receipt();
     if(replay)return resolved(replay,true);
     if(/insufficient website credits/i.test(String(e)))fail(402,"Not enough website credits.");
-    if(/blocked (?:pair|connection|interaction)|member block|connection unavailable/i.test(String(e)))fail(409,"The quote or connection is no longer payable.");
+    if(/blocked (?:pair|connection|interaction)|member block|connection unavailable|invalid web quote or consent/i.test(String(e)))fail(409,"The quote or connection is no longer payable.");
     throw e;
    }
    if(n(outcome[0])!==1){
