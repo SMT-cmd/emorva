@@ -35,6 +35,13 @@ test("Only the expiring operator proof can configure the matching bot; menu and 
   return Response.json({ok:true,result});
  };
  const deps={now:()=>t,transport};
+ const discoveryProof=sign(null,Buffer.from(["emorva-telegram-setup-v1","POST",url,":discover",t].join("\n")),privateKey).toString("hex");
+ const discovery=new Request(url,{method:"POST",headers:{"x-emorva-operator-bot":":discover","x-emorva-operator-time":String(t),"x-emorva-operator-proof":discoveryProof}});
+ const identity=await telegramSetup(discovery,{...env,TELEGRAM_SETUP_BOT_USERNAME:":discover"},deps);
+ assert.equal(identity.status,200);
+ assert.deepEqual(await identity.json(),{identified:true,username:bot});
+ assert.deepEqual(calls,["getMe"]);
+ calls.length=0;
  assert.equal((await telegramSetup(req(),{},deps)).status,404);
  assert.equal((await telegramSetup(req(),{...env,TELEGRAM_SETUP_EXPIRES_AT:String(t-1)},deps)).status,404);
  assert.equal((await telegramSetup(new Request(url,{method:"POST"}),env,deps)).status,403);

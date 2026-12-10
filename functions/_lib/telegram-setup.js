@@ -11,8 +11,11 @@ export async function telegramSetup(request,env,{now=()=>Math.floor(Date.now()/1
     !Number.isSafeInteger(expiry)||expiry<t||expiry>t+1800)return reply(404,{error:"Not found."});
  const ts=request.headers.get("x-emorva-operator-time")||"";
  const sig=request.headers.get("x-emorva-operator-proof")||"";
- const expected=(env.TELEGRAM_SETUP_BOT_USERNAME||"").toLowerCase();
- if(!/^[a-z0-9_]{5,32}$/.test(expected)||!/^\d{10}$/.test(ts)||Math.abs(Number(ts)-t)>45||
+ const configured=(env.TELEGRAM_SETUP_BOT_USERNAME||"").toLowerCase();
+ const expected=(request.headers.get("x-emorva-operator-bot")||configured).toLowerCase();
+ const discover=expected===":discover";
+ if(!configured||(configured!==":discover"&&configured!==expected))return reply(403,{error:"Operator target is not authorised."});
+ if((!discover&&!/^[a-z0-9_]{5,32}$/.test(expected))||!/^\d{10}$/.test(ts)||Math.abs(Number(ts)-t)>45||
     !/^[a-f0-9]{128}$/.test(sig))return reply(403,{error:"Operator proof required."});
  try{
   const key=await crypto.subtle.importKey("raw",bytes(env.TELEGRAM_SETUP_PUBLIC_KEY),{name:"Ed25519"},false,["verify"]);
@@ -31,6 +34,10 @@ export async function telegramSetup(request,env,{now=()=>Math.floor(Date.now()/1
  }
  try {
   const me=await api("getMe");
+  if(discover){
+   if(!me?.is_bot||!/^[a-z0-9_]{5,32}$/i.test(me.username||""))throw new Error("getMe");
+   return reply(200,{identified:true,username:me.username});
+  }
   if(!me?.is_bot||String(me.username||"").toLowerCase()!==expected)return reply(409,{error:"Token does not match the specified public bot username."});
   const before=await api("getWebhookInfo");
   if(typeof before?.url!=="string")throw new Error("getWebhookInfo");

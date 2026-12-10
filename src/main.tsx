@@ -13,7 +13,7 @@ function loadTelegram() {
   script.referrerPolicy="no-referrer";
   script.addEventListener("load",finish,{once:true});
   script.addEventListener("error",finish,{once:true});
-  document.head.append(script);
+  document.querySelector("head")?.appendChild(script);
  });
 }
 const root=document.getElementById("root");
