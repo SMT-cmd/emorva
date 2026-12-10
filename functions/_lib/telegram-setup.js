@@ -25,10 +25,14 @@ export async function telegramSetup(request,env,{now=()=>Math.floor(Date.now()/1
  const token=env.TELEGRAM_BOT_TOKEN||"",secret=env.TELEGRAM_WEBHOOK_SECRET||"";
  if(!/^[0-9]{5,20}:[A-Za-z0-9_-]{25,100}$/.test(token)||!/^[A-Za-z0-9_-]{32,256}$/.test(secret))
   return reply(503,{error:"Production bot bindings are not ready."});
+ let step=null,providerStatus=null;
  async function api(method,body={}){
+  step=method;
+  providerStatus=null;
   const r=await transport("https://api.telegram.org/bot"+token+"/"+method,{
    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),
-   redirect:"error",signal:AbortSignal.timeout(8000)});
+   redirect:"error",signal:AbortSignal.timeout(12000)});
+  providerStatus=r.status;
   if(!r.ok)throw new Error(method);
   const d=await r.json();if(d?.ok!==true)throw new Error(method);return d.result;
  }
@@ -49,5 +53,5 @@ export async function telegramSetup(request,env,{now=()=>Math.floor(Date.now()/1
   const verified=info?.url===webhook&&menuMatches;
   return reply(verified?200:502,{verified,username:me.username,webhook:info?.url===webhook,
    pending:Number.isSafeInteger(info?.pending_update_count)?info.pending_update_count:null,menu:menuMatches});
- }catch{return reply(502,{error:"Telegram did not confirm the setup. Retry to verify current settings."});}
+ }catch{return reply(502,{error:"Telegram did not confirm the setup. Retry to verify current settings.",step,providerStatus});}
 }

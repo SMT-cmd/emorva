@@ -13,6 +13,6 @@ if(mode==="key"&&filename){
  const proof=sign(null,Buffer.from(message),createPrivateKey(await readFile(filename))).toString("hex");
  const r=await fetch(url,{method:"POST",headers:{"x-emorva-operator-bot":bot,"x-emorva-operator-time":ts,"x-emorva-operator-proof":proof},redirect:"error",signal:AbortSignal.timeout(65000)});
  const out=await r.json();
- console.log(JSON.stringify({status:r.status,identified:out.identified===true,verified:out.verified===true,username:out.username||null,webhook:out.webhook===true,menu:out.menu===true,pending:out.pending??null,error:out.error||null}));
+ console.log(JSON.stringify({status:r.status,identified:out.identified===true,verified:out.verified===true,username:out.username||null,webhook:out.webhook===true,menu:out.menu===true,pending:out.pending??null,error:out.error||null,step:out.step||null,providerStatus:out.providerStatus??null}));
  if(!r.ok)process.exitCode=1;
 }else{console.error("Use: key <private-file> or verify <private-file> <bot-username>");process.exitCode=2;}
