@@ -20,6 +20,8 @@ test("free availability expires, requires verified opt-in and never uses credits
   db.exec("UPDATE member_profiles SET visibility='hidden' WHERE member_id='m'");
   assert.equal((await changeFreeAvailability(binding,"101","status",t)).available,false);
   assert.equal((await changeFreeAvailability(binding,"101","start",t)).eligible,false);
+  db.exec("UPDATE member_profiles SET visibility='discovery' WHERE member_id='m'");
+  assert.equal((await changeFreeAvailability(binding,"101","status",t)).available,false);
   assert.equal((await changeFreeAvailability(binding,"101","pause",t)).available,false);
   assert.equal(db.prepare("SELECT balance FROM wallets WHERE id='wallet'").get().balance,5000);
   assert.equal((await onRequestGet({request:new Request("https://emorva.pages.dev/api/free-availability"),env:{}})).status,404);

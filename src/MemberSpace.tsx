@@ -5,6 +5,12 @@ type Member={id:string;status:string;ageAssurance:string;identityVerification:st
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string};
 type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void}}}}
+type Availability={available:boolean;endsAt:number|null};
+function parseAvailability(value:unknown):Availability|null{
+ if(!value||typeof value!=="object"||!("available" in value)||!("endsAt" in value)||typeof value.available!=="boolean")return null;
+ const endsAt=value.endsAt;
+ return endsAt===null||(typeof endsAt==="number"&&Number.isSafeInteger(endsAt))?{available:value.available,endsAt}:null;
+}
 function authHeaders(init:string){return {"authorization":"tma "+init,"content-type":"application/json"}}
 const fmt=(x:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(x);
 export default function MemberSpace(){
@@ -17,6 +23,7 @@ export default function MemberSpace(){
  const [tab,setTab]=useState<"profile"|"discover"|"requests">(requestedIntent?"discover":"profile"),[results,setResults]=useState<Result[]>([]),[requests,setRequests]=useState<Intro[]>([]);
  const [targetIntent,setTargetIntent]=useState<string>(requestedIntent?.id||"casual"),[searchCity,setSearchCity]=useState(""),[minAge,setMinAge]=useState(22),[maxAge,setMaxAge]=useState(40),[busy,setBusy]=useState(false);
  const canMatch=member?.status==="active"&&member?.ageAssurance==="passed";
+ const [availability,setAvailability]=useState<Availability|null>(null);
  const credit=member?.wallets.find(x=>x.kind==="search")?.balance??0;
  const selectedIntent=useMemo(()=>INTENTS.find(x=>x.id===targetIntent),[targetIntent]);
  const load=async()=>{
@@ -70,12 +77,36 @@ export default function MemberSpace(){
   }catch(e){setStatus(e instanceof Error?e.message:"Connection fee unavailable.")}
   finally{setBusy(false);}
  };
+ useEffect(()=>{
+  if(!init)return;
+  let cancelled=false;
+  void fetch("/api/free-availability",{headers:authHeaders(init)})
+   .then(async r=>{if(r.ok&&!cancelled){const state=parseAvailability(await r.json());if(!cancelled&&state)setAvailability(state);}})
+   .catch(()=>{});
+  return ()=>{cancelled=true;};
+ },[init]);
+ const updateAvailability=async(action:"start"|"pause")=>{
+  if(!init||busy)return;
+  setBusy(true);
+  try{
+   const r=await fetch("/api/free-availability",{method:"POST",headers:authHeaders(init),body:JSON.stringify({action})});
+   const body=await r.json(); const data=parseAvailability(body);
+   if(!r.ok||!data){
+    const msg=body&&typeof body==="object"&&"error" in body&&typeof body.error==="string"?body.error:"Unable to change availability.";
+    throw new Error(msg);
+   }
+   setAvailability(data);
+   setStatus(data.available?"Available for 24 hours. No credits charged.":"Availability paused.");
+  }catch(e){setStatus(e instanceof Error?e.message:"Unable to change availability.")}
+  finally{setBusy(false);}
+ };
  return <main className="member-app">
   <header className="member-header"><a className="member-brand" href="/"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span>.</span></a><span>Where chemistry begins.</span></header>
   <section className="member-head"><div><p className="member-kicker">YOUR PRIVATE SPACE</p><h1>Connections, on <em>your terms.</em></h1><p>Your profile, preferences and mutual introductions—thoughtfully in one place.</p></div><div className="member-balance"><small>Monthly search credits</small><strong>{init?credit:"—"}</strong><span>Free credits · never cash</span></div></section>
   {!init?<section className="member-panel"><h2>Connect your Telegram account</h2><p>For account security, this space opens inside the official Emorva Telegram Mini App. An ordinary website link does not authenticate you automatically.</p><a className="member-primary" href="https://t.me/EmorvaBot">Open the Emorva bot</a></section>:
   <><p role="status" className="member-status">{status}</p>
   <nav aria-label="Member space" className="member-tabs"><button className={tab==="profile"?"active":""} onClick={()=>setTab("profile")}>My profile</button><button className={tab==="discover"?"active":""} onClick={()=>setTab("discover")}>Discover</button><button className={tab==="requests"?"active":""} onClick={()=>void loadRequests()}>Introductions</button></nav>
+ {availability&&<section className="member-panel" aria-label="Availability"><h2>Availability</h2><p>{availability.available?"You’re available for introductions.":"Your availability is off."} Turning it on is free and lasts 24 hours.</p><button type="button" className="member-primary" disabled={busy||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button></section>}
   {tab==="profile"&&<section className="member-panel"><div className="member-panel-head"><div><p className="member-kicker">A GOOD FIRST IMPRESSION</p><h2>Your profile</h2></div><span className="member-verification">{member?.identityVerification==="verified"?"Identity verified":"Identity check optional"}</span></div>
   <p className="member-note">Your displayed age is self-reported until adult-age assurance is completed. We don't publish unverified profiles.</p>
   <form onSubmit={submit} className="member-form"><label>Display name<input required minLength={2} maxLength={40} value={name} onChange={e=>setName(e.target.value)} placeholder="What should we call you?"/></label>
