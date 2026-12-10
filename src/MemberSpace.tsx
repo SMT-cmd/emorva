@@ -9,11 +9,13 @@ function authHeaders(init:string){return {"authorization":"tma "+init,"content-t
 const fmt=(x:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(x);
 export default function MemberSpace(){
  const init=window.Telegram?.WebApp?.initData||"";
+ const intentParam=new URLSearchParams(window.location.search).get("intent");
+ const requestedIntent=INTENTS.find(item=>item.id===intentParam);
  const [member,setMember]=useState<Member|null>(null),[status,setStatus]=useState(init?"Loading your account…":"Open Emorva inside Telegram to link your account.");
  const [name,setName]=useState(""),[age,setAge]=useState(""),[city,setCity]=useState(""),[area,setArea]=useState(""),[bio,setBio]=useState("");
  const [intentIds,setIntentIds]=useState<string[]>([]),[discoverable,setDiscoverable]=useState(false),[group,setGroup]=useState<GroupId>("dating");
- const [tab,setTab]=useState<"profile"|"discover"|"requests">("profile"),[results,setResults]=useState<Result[]>([]),[requests,setRequests]=useState<Intro[]>([]);
- const [targetIntent,setTargetIntent]=useState("casual"),[searchCity,setSearchCity]=useState(""),[minAge,setMinAge]=useState(22),[maxAge,setMaxAge]=useState(40),[busy,setBusy]=useState(false);
+ const [tab,setTab]=useState<"profile"|"discover"|"requests">(requestedIntent?"discover":"profile"),[results,setResults]=useState<Result[]>([]),[requests,setRequests]=useState<Intro[]>([]);
+ const [targetIntent,setTargetIntent]=useState<string>(requestedIntent?.id||"casual"),[searchCity,setSearchCity]=useState(""),[minAge,setMinAge]=useState(22),[maxAge,setMaxAge]=useState(40),[busy,setBusy]=useState(false);
  const canMatch=member?.status==="active"&&member?.ageAssurance==="passed";
  const credit=member?.wallets.find(x=>x.kind==="search")?.balance??0;
  const selectedIntent=useMemo(()=>INTENTS.find(x=>x.id===targetIntent),[targetIntent]);
@@ -57,10 +59,21 @@ export default function MemberSpace(){
   }catch(e){setStatus(e instanceof Error?e.message:"This request could not be updated.");await loadRequests();}
   finally{setBusy(false);}
  };
+ const reviewFee=async(id:string)=>{
+  if(!canMatch||busy)return;
+  setBusy(true);
+  try{
+   const r=await fetch("/api/connection-quote?channel=telegram&id="+encodeURIComponent(id),{headers:authHeaders(init)});
+   const q=await r.json() as {guidePriceNgn?:number;error?:string;paymentEnabled?:boolean};
+   if(!r.ok||typeof q.guidePriceNgn!=="number")throw new Error(q.error||"Connection fee unavailable.");
+   setStatus("Connection fee at launch: "+fmt(q.guidePriceNgn)+". You both agreed to the introduction. Telegram checkout is not enabled; no payment is due.");
+  }catch(e){setStatus(e instanceof Error?e.message:"Connection fee unavailable.")}
+  finally{setBusy(false);}
+ };
  return <main className="member-app">
   <header className="member-header"><a className="member-brand" href="/"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span>.</span></a><span>Where chemistry begins.</span></header>
   <section className="member-head"><div><p className="member-kicker">YOUR PRIVATE SPACE</p><h1>Connections, on <em>your terms.</em></h1><p>Your profile, preferences and mutual introductions—thoughtfully in one place.</p></div><div className="member-balance"><small>Monthly search credits</small><strong>{init?credit:"—"}</strong><span>Free credits · never cash</span></div></section>
-  {!init?<section className="member-panel"><h2>Connect your Telegram account</h2><p>For account security, this space opens inside the official Emorva Telegram Mini App. An ordinary website link does not authenticate you automatically.</p><a className="member-primary" href="/">Return to Emorva</a></section>:
+  {!init?<section className="member-panel"><h2>Connect your Telegram account</h2><p>For account security, this space opens inside the official Emorva Telegram Mini App. An ordinary website link does not authenticate you automatically.</p><a className="member-primary" href="https://t.me/EmorvaBot">Open the Emorva bot</a></section>:
   <><p role="status" className="member-status">{status}</p>
   <nav aria-label="Member space" className="member-tabs"><button className={tab==="profile"?"active":""} onClick={()=>setTab("profile")}>My profile</button><button className={tab==="discover"?"active":""} onClick={()=>setTab("discover")}>Discover</button><button className={tab==="requests"?"active":""} onClick={()=>void loadRequests()}>Introductions</button></nav>
   {tab==="profile"&&<section className="member-panel"><div className="member-panel-head"><div><p className="member-kicker">A GOOD FIRST IMPRESSION</p><h2>Your profile</h2></div><span className="member-verification">{member?.identityVerification==="verified"?"Identity verified":"Identity check optional"}</span></div>
@@ -78,11 +91,11 @@ export default function MemberSpace(){
   {tab==="discover"&&<section className="member-panel"><p className="member-kicker">FIND SOMEONE</p><h2>A little curiosity. A real connection.</h2><p className="member-note">Search for people who opted in to the same intention. Only approved adult profiles appear.</p>
    <form className="member-form" onSubmit={search}><label>Connection type<select value={targetIntent} onChange={e=>setTargetIntent(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.label}>{INTENTS.filter(i=>i.group===g.id).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</select></label>
    <div className="member-two"><label>City<input required value={searchCity} onChange={e=>setSearchCity(e.target.value)} maxLength={60}/></label><label>Age from<input type="number" min={18} max={99} value={minAge} onChange={e=>setMinAge(Number(e.target.value))}/></label></div><label>Age to<input type="number" min={18} max={99} value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}/></label>
-   <p className="member-note">Proposed introduction fee: <strong>{selectedIntent?fmt(selectedIntent.feeNgn):"—"}</strong>. No paid introductions are enabled yet. Searches cost 5 free credits only when results are found.</p><button className="member-primary" disabled={!canMatch||busy}>Find compatible people</button></form>
+   <p className="member-note">Connection fee at launch: <strong>{selectedIntent?fmt(selectedIntent.feeNgn):"—"}</strong>. No payment is due now. Searches cost 5 free credits only when results are found.</p><button className="member-primary" disabled={!canMatch||busy}>Find compatible people</button></form>
    <div className="member-results">{results.map(r=><article key={r.id}><h3>{r.name}, {r.age}</h3><p>{r.city} · {r.identityStatus==="verified"?"Identity verified":"Identity not verified"}</p><p>{r.bio}</p><button type="button" disabled={!canMatch||busy} onClick={()=>void requestIntro(r)}>Express interest</button></article>)}</div>
   </section>}
   {tab==="requests"&&<section className="member-panel"><p className="member-kicker">YOUR CONNECTIONS</p><h2>Mutual introductions</h2><p className="member-note">This screen tracks requests only. Contact release and payment are disabled until consent and checkout integrations are ready.</p>
-    {requests.length?requests.map(r=><div className="member-request" key={r.id}><strong>{INTENTS.find(i=>i.id===r.intent_id)?.label||r.intent_id}</strong>{Date.parse(r.expires_at)>Date.now()&&r.direction==="received"&&r.state==="requested"&&<div><button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"accept")}>Accept interest</button> <button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"decline")}>Decline</button></div>}{Date.parse(r.expires_at)>Date.now()&&r.direction==="sent"&&["requested","both_accepted"].includes(r.state)&&<button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"cancel")}>Withdraw interest</button>}{Date.parse(r.expires_at)>Date.now()&&r.direction==="received"&&r.state==="both_accepted"&&<button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"withdraw")}>Withdraw interest</button>}<span>{r.direction} · {r.state}</span></div>):<p className="member-note">No introductions yet.</p>}
+    {requests.length?requests.map(r=><div className="member-request" key={r.id}><strong>{INTENTS.find(i=>i.id===r.intent_id)?.label||r.intent_id}</strong>{Date.parse(r.expires_at)>Date.now()&&r.direction==="received"&&r.state==="requested"&&<div><button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"accept")}>Accept interest</button> <button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"decline")}>Decline</button></div>}{Date.parse(r.expires_at)>Date.now()&&r.direction==="sent"&&["requested","both_accepted"].includes(r.state)&&<button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"cancel")}>Withdraw interest</button>}{Date.parse(r.expires_at)>Date.now()&&r.direction==="received"&&r.state==="both_accepted"&&<button type="button" disabled={busy} onClick={()=>void decideIntro(r.id,"withdraw")}>Withdraw interest</button>}{Date.parse(r.expires_at)>Date.now()&&r.direction==="sent"&&r.state==="both_accepted"&&<button type="button" disabled={busy} onClick={()=>void reviewFee(r.id)}>Review connection fee</button>}<span>{r.direction} · {r.state}</span></div>):<p className="member-note">No introductions yet.</p>}
    </section>}
   </>}
   <footer className="member-footer">Emorva · Adults 18+ · Privacy by design · <a href="/">Home</a></footer>

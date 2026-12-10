@@ -9,7 +9,7 @@ export const CATALOG = Object.freeze([
  {id:"gaming",group:"Friendship & Social",label:"Gaming buddy",ngn:2000},
  {id:"casual",group:"Dating & Romance",label:"Casual dating",ngn:2000},
  {id:"fwb",group:"Adult Connections",label:"Friends with benefits",ngn:5000},
- {id:"noncommercial",group:"Adult Connections",label:"Non-commercial casual connection",ngn:8000},
+ {id:"noncommercial",group:"Adult Connections",label:"Casual adult connection",ngn:8000},
  {id:"serious",group:"Dating & Romance",label:"Serious relationship",ngn:4000},
  {id:"private",group:"Dating & Romance",label:"Private dating",ngn:7500},
  {id:"marriage",group:"Dating & Romance",label:"Marriage-minded",ngn:15000},

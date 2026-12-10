@@ -18,7 +18,7 @@ export const INTENTS:ReadonlyArray<ConnectionIntent>=[
  {id:"private",group:"dating",label:"Private dating",feeNgn:7500,description:"Discreet discovery with enhanced visibility controls.",icon:"✧"},
  {id:"marriage",group:"dating",label:"Marriage-minded",feeNgn:15000,description:"Discover someone seeking lasting commitment.",icon:"◈"},
  {id:"fwb",group:"adult",label:"Friends with benefits",feeNgn:5000,description:"An opt-in, consensual adult connection with shared intentions.",icon:"✦"},
- {id:"noncommercial",group:"adult",label:"Non-commercial casual connection",feeNgn:8000,description:"Private introductions between adults; not paid sexual services.",icon:"♡"},
+ {id:"noncommercial",group:"adult",label:"Casual adult connection",feeNgn:8000,description:"Private introductions between adults; not paid sexual services.",icon:"♡"},
  {id:"jog",group:"activities",label:"Running or jogging buddy",feeNgn:2000,description:"Find someone who enjoys running alongside you.",icon:"↗"},
  {id:"gym",group:"activities",label:"Workout buddy",feeNgn:2000,description:"Share workout goals, encouragement and fitness routines.",icon:"✧"},
  {id:"travel",group:"activities",label:"Adventure companion",feeNgn:3000,description:"Discover people with similar travel and activity interests.",icon:"✦"},
