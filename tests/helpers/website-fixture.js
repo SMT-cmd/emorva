@@ -10,7 +10,7 @@ import {extractTelegramProfileMedia} from "../../functions/_lib/telegram-profile
 const files=[
  "schema.sql","0002_member_features.sql","0003_connection_workflow.sql",
  "staged/telegram-account-link.sql","staged/agent-credit-ledger.sql","staged/agent-applications.sql",
- "staged/web-credit-spending.sql","staged/website-paid-workflow.sql","staged/website-credit-recovery.sql"
+ "staged/web-credit-spending.sql","staged/website-paid-workflow.sql","staged/operations-roles.sql","staged/website-credit-recovery.sql"
 ];
 export const person=memberId=>({channel:"website",memberId});
 export const valid=(status)=>e=>e?.status===status;
@@ -22,7 +22,7 @@ export function boot(){
 }
 export async function prepare(raw,flow){
  const add=raw.prepare("INSERT INTO members(id,status,adult_assurance_status) VALUES (?,'active','passed')");
- for(const m of ["founder","agent","ada","tunde","outsider"])add.run(m);
+ for(const m of ["founder","finance","agent","ada","tunde","outsider"])add.run(m);
  // The tests simulate a verified adult from an external verification result, not a browser-provided flag.
  const addProfile=raw.prepare("INSERT INTO member_profiles(member_id,public_name,age_years,city,state_region,visibility,permits_invites) VALUES (?,?,?,'Abeokuta','Ogun State','discovery',1)");
  for(const [id,label] of [["ada","Ada"],["tunde","Tunde"]]){addProfile.run(id,label,27);raw.prepare("INSERT INTO member_intents(member_id,intent_id) VALUES (?,'fwb')").run(id);}
@@ -41,6 +41,7 @@ export async function prepare(raw,flow){
  await flow.choosePreview(person("tunde"),"profile-photo");
  await flow.availability(person("tunde"),"fwb",true);
  raw.exec("INSERT INTO staged_founder_roles(member_id) VALUES('founder')");
+ raw.exec("INSERT INTO staged_operations_roles(member_id,role,granted_by,granted_at) VALUES('finance','finance','founder',unixepoch())");
  raw.prepare(agentWorkspaceSql.apply).run("Test Community","agent");
  const referral=makeAgentReferral();
  raw.prepare(agentWorkspaceSql.approve).run(referral,"founder","agent","founder");

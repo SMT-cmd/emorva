@@ -10,7 +10,7 @@ export async function onRequestPost({request,env}){
   if(!getIntent(intent)||city.length<2||city.length>60||!Number.isInteger(minAge)||!Number.isInteger(maxAge)||minAge<18||maxAge>99||minAge>maxAge)throw new ApiError(400,"Invalid search filters.");
   const key=String(request.headers.get("idempotency-key")||"");
   if(!/^[a-zA-Z0-9-]{16,80}$/.test(key))throw new ApiError(400,"Search request ID required.");
-  const filters={intent,viewer:m.id,now:new Date().toISOString(),city,minAge,maxAge};
+  const filters={intent,viewer:m.id,now:new Date().toISOString(),city,minAge,maxAge,freeAvailability:env.FREE_AVAILABILITY_ENABLED==="true"};
   const findReceipt=()=>env.DB.prepare("SELECT intent_id,results_json,units FROM search_requests WHERE id=? AND member_id=?").bind(key,m.id).first();
   const replay=async(receipt)=>{
    if(receipt.intent_id!==intent)throw new ApiError(409,"Use a new search request when changing the connection type.");

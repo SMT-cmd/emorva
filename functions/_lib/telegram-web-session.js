@@ -11,9 +11,20 @@ const valid=value=>typeof value==="string"&&/^[0-9a-f]{64}$/.test(value);
 const digest=async value=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",encode.encode(value))));
 const available="m.status IN ('active','pending') AND m.telegram_user_id IS NOT NULL";
 export const webSigninEnabled=env=>env.TELEGRAM_WEB_SIGNIN_ENABLED==="true"&&!!env.DB&&!!env.TELEGRAM_BOT_TOKEN;
+export const pilotAccessRestricted=env=>env.TELEGRAM_FOUNDER_PILOT_ONLY==="true"||env.TELEGRAM_STAFF_PILOT_ONLY==="true";
+function pilotList(env){
+ const owner=expectedFounderId(env);
+ const ids=owner?[owner]:[];
+ // Founder-only takes precedence if both flags are set.
+ if(env.TELEGRAM_FOUNDER_PILOT_ONLY==="true"||env.TELEGRAM_STAFF_PILOT_ONLY!=="true")return ids;
+ try{
+  const staff=JSON.parse(env.TELEGRAM_STAFF_PILOT_IDS||"[]");
+  if(Array.isArray(staff)&&staff.length<=50&&staff.every(id=>typeof id==="string"&&/^[1-9]\d{0,15}$/.test(id)&&Number.isSafeInteger(Number(id))))ids.push(...staff);
+ }catch{/* Invalid or missing allowlist never opens member access. */}
+ return [...new Set(ids)];
+}
 export function pilotAllows(env,telegramId){
- return env.TELEGRAM_FOUNDER_PILOT_ONLY!=="true"||
-  !!expectedFounderId(env)&&telegramId===expectedFounderId(env);
+ return !pilotAccessRestricted(env)||pilotList(env).includes(telegramId);
 }
 export function requirePilotAccess(env,telegramId){
  if(!pilotAllows(env,telegramId))throw new ApiError(403,"Emorva is not open for public signup yet.");
@@ -42,7 +53,7 @@ export async function redeemHandoff(env,code,pin){
  const t=now(),token=fresh(),codeHash=await digest(code+pin),sessionHash=await digest(token);
  const out=await env.DB.batch([
   env.DB.prepare("DELETE FROM telegram_web_sessions WHERE token_hash IN (SELECT token_hash FROM telegram_web_sessions WHERE expires_at<=? LIMIT 32)").bind(t),
-  env.DB.prepare("INSERT INTO telegram_web_sessions(token_hash,member_id,expires_at) SELECT ?,m.id,? FROM telegram_web_handoffs h JOIN members m ON m.id=h.member_id WHERE h.token_hash=? AND h.expires_at>? AND "+available+" AND (?<>1 OR m.telegram_user_id=?)").bind(sessionHash,t+lifetime,codeHash,t,env.TELEGRAM_FOUNDER_PILOT_ONLY==="true"?1:0,env.FOUNDER_TELEGRAM_USER_ID||""),
+  env.DB.prepare("INSERT INTO telegram_web_sessions(token_hash,member_id,expires_at) SELECT ?,m.id,? FROM telegram_web_handoffs h JOIN members m ON m.id=h.member_id WHERE h.token_hash=? AND h.expires_at>? AND "+available+" AND (?<>1 OR m.telegram_user_id IN (SELECT value FROM json_each(?)))").bind(sessionHash,t+lifetime,codeHash,t,pilotAccessRestricted(env)?1:0,JSON.stringify(pilotList(env))),
   env.DB.prepare("DELETE FROM telegram_web_handoffs WHERE token_hash=?").bind(codeHash)
  ]);
  if(out[1]?.meta?.changes!==1)throw new ApiError(401,"This link is invalid or expired. Open a fresh link in Telegram.");

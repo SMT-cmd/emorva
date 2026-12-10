@@ -1,0 +1,43 @@
+import assert from "node:assert/strict";
+import {pathToFileURL} from "node:url";
+const origin=process.env.EMORVA_QA_URL||"http://127.0.0.1:4187";
+assert.match(origin,/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/);
+const {chromium}=process.env.PLAYWRIGHT_ENTRY?await import(pathToFileURL(process.env.PLAYWRIGHT_ENTRY).href):await import("playwright-core");
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});
+try{
+ const context=await browser.newContext({viewport:{width:390,height:780},serviceWorkers:"block"});
+ let roles=[],calls=[];
+ await context.route("https://**/*",r=>r.abort());
+ await context.route(origin+"/api/**",r=>{
+  const path=new URL(r.request().url()).pathname;calls.push(path);
+  if(path==="/api/operations-access")return r.fulfill({json:{memberId:"synthetic-staff",eligible:true,roles}});
+  if(path==="/api/founder-signin")return r.fulfill({json:{signedIn:true,provider:"telegram"}});
+  if(path==="/api/founder-workspace")return r.fulfill({json:{agents:[],founderId:"synthetic-founder",canIssue:false}});
+  if(path==="/api/founder-operations")return r.fulfill({json:{items:[]}});
+  if(path==="/api/media-moderation")return r.fulfill({json:{items:[],playbackEnabled:false,nextCursor:null}});
+  if(path==="/api/report-review")return r.fulfill({json:{items:[]}});
+  if(path==="/api/finance-operations")return r.fulfill({json:{charges:[],exceptions:[],reversalsEnabled:false}});
+  return r.fulfill({status:404,json:{error:"No fixture"}});
+ });
+ const page=await context.newPage();
+ await page.goto(origin+"/operations");
+ await page.getByText("No staff role assigned",{exact:true}).waitFor();
+ assert.ok(!calls.some(path=>/finance-operations|report-review|media-moderation/.test(path)));
+ roles=["trust_safety"];calls=[];
+ await page.reload();
+ await page.getByRole("heading",{name:"Trust & Safety",exact:true}).waitFor();
+ await page.getByText("No open safety reports",{exact:true}).waitFor();
+ assert.ok(!calls.includes("/api/finance-operations"));
+ roles=["finance"];calls=[];
+ await page.reload();
+ await page.getByRole("heading",{name:"Finance review",exact:true}).waitFor();
+ await page.getByText("Credit reversals are not enabled.",{exact:true}).waitFor();
+ assert.ok(calls.includes("/api/finance-operations"));
+ assert.ok(!calls.includes("/api/report-review")&&!calls.includes("/api/media-moderation"));
+ calls=[];
+ await page.goto(origin+"/founder");
+ await page.getByRole("heading",{name:"Staff access",exact:true}).waitFor();
+ assert.ok(!calls.some(path=>/finance-operations|report-review|media-moderation/.test(path)));
+ await context.close();
+ console.log("Staff routes checked: member restriction, Trust & Safety, Finance separation, founder grant/revoke only.");
+}finally{await browser.close();}

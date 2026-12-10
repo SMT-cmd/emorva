@@ -1,3 +1,4 @@
+import NotificationPreference from "./NotificationPreference";
 import ReportProfile from "./ReportProfile";
 import {ExperienceError,NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {useEffect,useMemo,useState,type FormEvent} from "react";
@@ -177,7 +178,7 @@ export default function MemberSpace(){
   {!canMatch&&<p className="member-alert">Full matching stays locked until adult-age assurance is completed through an approved identity provider. Paying a fee cannot replace this check.</p>}
   </section>}
   {tab==="profile"&&availability&&<section className="member-panel member-availability" aria-label="Availability"><div><h2>Availability</h2><p>{availability.available?"Available for introductions.":"Not available for introductions."} Turning it on is free and lasts 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button></section>}
-  {tab==="profile"&&<section className="member-panel member-account"><h2>Account</h2>{init&&web.enabled&&<OpenWebsite init={init}/>}
+  {tab==="profile"&&<section className="member-panel member-account"><h2>Account</h2><NotificationPreference init={init}/>{init&&web.enabled&&<OpenWebsite init={init}/>}
   {!init&&(web.signedIn||emailWeb.signedIn)&&<button type="button" className="member-secondary" onClick={()=>void (web.signedIn?telegramWeb("logout"):emailAction("logout")).then(()=>location.reload()).catch(e=>setStatus(e.message))}>Sign out</button>}
   <a className="member-secondary" href="/safety">Safety and privacy</a></section>}
   {tab==="discover"&&<section className="member-panel experience-enter"><p className="member-kicker">FIND SOMEONE</p><h2>Discover</h2><p className="member-note">Find people looking for the same kind of connection.</p>{!canMatch&&<p className="member-alert">Complete age verification before searching. <button type="button" className="member-inline" onClick={()=>navigate("profile")}>Go to profile</button></p>}

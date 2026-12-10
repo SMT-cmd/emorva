@@ -25,6 +25,7 @@ try{
   }
   if(path==="/api/free-availability")return r.fulfill({json:{available:false,endsAt:null}});
   if(path==="/api/founder-signin")return r.fulfill({json:{signedIn:true,provider:"telegram"}});
+  if(path==="/api/operations-access")return r.fulfill({json:{memberId:"synthetic-reviewer",roles:["trust_safety"],eligible:true}});
   if(path==="/api/founder-workspace")return r.fulfill({json:{agents:[],founderId:"fixture-founder",canIssue:false}});
   if(path==="/api/media-moderation")return r.fulfill({json:{items:[{id:"media-fixture",type:"photo",createdAt:"2026-01-01",readyForReview:false,ownerEligible:true}],playbackEnabled:false,nextCursor:null}});
   if(path==="/api/report-review")return r.fulfill({json:{items:[]}});
@@ -64,6 +65,7 @@ try{
  assert.equal(reports,1);
  await page.goto(origin+"/founder");
  await page.getByText("No applications yet",{exact:true}).waitFor();
+ await page.goto(origin+"/operations");
  await page.getByText("No open safety reports",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Review item",exact:true}).click();
  await page.getByText("Preview is unavailable.",{exact:false}).waitFor();

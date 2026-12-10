@@ -28,3 +28,9 @@
 /sign-in/telegram
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow
+
+/operations
+  X-Robots-Tag: noindex, nofollow
+
+/operations/
+  X-Robots-Tag: noindex, nofollow

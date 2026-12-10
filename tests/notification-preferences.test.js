@@ -1,0 +1,25 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHmac} from "node:crypto";
+import {boot} from "./helpers/website-fixture.js";
+import {notifyMember} from "../functions/_lib/notifications.js";
+import {onRequestPost} from "../functions/api/notification-preferences.js";
+test("member notices require current opt-in and adult eligibility; turning them off removes queued notices", async t=>{
+ const {raw,env}=boot();env.TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED="true";env.TELEGRAM_BOT_TOKEN="fixture";
+ raw.exec(`INSERT INTO members(id,telegram_user_id,status,adult_assurance_status) VALUES('member','123','active','passed'),('peer','124','active','passed');
+ INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,expires_at) VALUES('connection','member','peer','fwb','requested','2030-12-01');`);
+ const fake=t.mock.method(globalThis,"fetch",async()=>new Response(null,{status:200}));
+ const p=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id:123})});
+ p.set("hash",createHmac("sha256",createHmac("sha256","WebAppData").update("fixture").digest()).update([...p].map(([k,v])=>k+"="+v).sort().join("\n")).digest("hex"));
+ const set=optedIn=>onRequestPost({env,request:new Request("https://example.test/api/notification-preferences",{method:"POST",headers:{origin:"https://example.test","content-type":"application/json",authorization:"tma "+p.toString()},body:JSON.stringify({optedIn})})});
+ assert.equal(await notifyMember(env,"member","Open Emorva for an update."),false);
+ assert.equal((await set(true)).status,200);
+ assert.equal(await notifyMember(env,"member","Open Emorva for an update."),true);
+ raw.exec("INSERT INTO staged_website_outbox(connection_id,member_id,kind) VALUES('connection','member','request')");
+ assert.equal((await set(false)).status,200);
+ assert.equal(raw.prepare("SELECT count(*) n FROM staged_website_outbox").get().n,0);
+ assert.equal(await notifyMember(env,"member","Open Emorva for an update."),false);
+ raw.exec("UPDATE members SET adult_assurance_status='failed' WHERE id='member'");
+ assert.equal((await set(true)).status,403);
+ assert.equal(fake.mock.callCount(),1);
+});

@@ -1,4 +1,4 @@
--- Staged only. Apply after agent-credit-ledger, web-credit-spending, and website-paid-workflow.
+-- Staged only. Apply after operations-roles, agent-credit-ledger, web-credit-spending, and website-paid-workflow.
 -- A reversal restores website-wallet units only; it never issues money, cash refunds, or agent stock.
 CREATE TABLE IF NOT EXISTS staged_web_credit_reversals (
  id TEXT PRIMARY KEY,
@@ -9,18 +9,36 @@ CREATE TABLE IF NOT EXISTS staged_web_credit_reversals (
  created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TRIGGER IF NOT EXISTS staged_web_credit_reverse_guard BEFORE INSERT ON staged_web_credit_reversals
+-- Both read and write use this scope. A role revoked before a statement
+-- runs cannot authorize it; a current or past supplying agent is conflicted.
+CREATE VIEW IF NOT EXISTS staged_finance_operators AS
+ SELECT r.member_id FROM staged_operations_roles r
+ JOIN members m ON m.id=r.member_id
+ WHERE r.role='finance' AND r.revoked_at IS NULL AND m.status='active';
+
+CREATE VIEW IF NOT EXISTS staged_finance_visible_connections AS
+ SELECT w.id AS connection_id,f.member_id AS operator_id
+ FROM staged_website_connections w JOIN introduction_requests i ON i.id=w.id
+ CROSS JOIN staged_finance_operators f
+ WHERE f.member_id NOT IN (i.requester_id,i.recipient_id)
+ AND NOT EXISTS (
+  SELECT 1 FROM referral_credit_members l
+  WHERE l.member_id IN (i.requester_id,i.recipient_id) AND l.agent_id=f.member_id
+ )
+ AND NOT EXISTS (
+  SELECT 1 FROM referral_credit_allocations a
+  WHERE a.recipient_id IN (i.requester_id,i.recipient_id) AND a.agent_id=f.member_id
+ );
+
+DROP TRIGGER IF EXISTS staged_web_credit_reverse_guard;
+CREATE TRIGGER staged_web_credit_reverse_guard BEFORE INSERT ON staged_web_credit_reversals
 BEGIN
  SELECT CASE WHEN NOT EXISTS (
-  SELECT 1 FROM staged_founder_roles f JOIN members m ON m.id=f.member_id
-  WHERE f.member_id=NEW.reviewed_by AND m.status='active'
- ) THEN RAISE(ABORT,'active founder approval required') END;
- SELECT CASE WHEN NOT EXISTS (
   SELECT 1 FROM staged_web_connection_spends s
-  JOIN staged_website_connections w ON w.id=s.connection_id
-  JOIN introduction_requests i ON i.id=w.id
+  JOIN staged_finance_visible_connections v ON v.connection_id=s.connection_id AND v.operator_id=NEW.reviewed_by
+  JOIN introduction_requests i ON i.id=v.connection_id
   WHERE s.id=NEW.spend_id AND i.state='completed' AND s.payer_id=i.requester_id
- ) THEN RAISE(ABORT,'completed website charge required') END;
+ ) THEN RAISE(ABORT,'eligible Finance case required') END;
 END;
 
 CREATE TRIGGER IF NOT EXISTS staged_web_credit_reverse_access AFTER INSERT ON staged_web_credit_reversals

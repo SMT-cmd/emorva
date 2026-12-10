@@ -1,5 +1,5 @@
 import {ApiError} from "./auth.js";
-import {sameOrigin} from "./telegram-web-session.js";
+import {pilotAccessRestricted,sameOrigin} from "./telegram-web-session.js";
 
 const cookie="__Host-emorva-email";
 const lifetime=3600;
@@ -14,7 +14,7 @@ const readToken=request=>{
  return /^[0-9a-f]{64}$/.test(v)?v:null;
 };
 export function emailEnabled(env){
- return env.EMAIL_SIGNIN_ENABLED==="true"&&env.TELEGRAM_FOUNDER_PILOT_ONLY!=="true"&&!!env.DB&&
+ return env.EMAIL_SIGNIN_ENABLED==="true"&&!pilotAccessRestricted(env)&&!!env.DB&&
   /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(env.EMORVA_AUTH_URL||"")&&
   /^sb_publishable_[-_A-Za-z0-9]+$/.test(env.EMORVA_AUTH_PUBLISHABLE_KEY||"");
 }
