@@ -21,6 +21,7 @@ async function api(path:string,body?:object){
 export default function FounderDesk(){
  const [note,setNote]=useState("Checking founder sign-in…"),[data,setData]=useState<Workspace|null>(null);
  const [busy,setBusy]=useState(false),[name,setName]=useState(""),[agentId,setAgentId]=useState(""),[reference,setReference]=useState(""),[units,setUnits]=useState(""),[receivedKobo,setReceived]=useState("");
+ const [telegram,setTelegram]=useState(false);
  const mount=useRef<HTMLDivElement|null>(null);
  const workspace=async()=>{const result=await api("/api/founder-workspace");setData(result as unknown as Workspace);};
  useEffect(()=>{
@@ -30,6 +31,7 @@ export default function FounderDesk(){
     const state=await api("/api/founder-signin");
     if(stop)return;
     if(state.signedIn===true){await workspace();if(!stop)setNote("");return;}
+    if(state.provider==="telegram"){setTelegram(true);setNote("Open the Emorva Mini App, sign in on the website, then return here using the same browser.");return;}
     if(typeof state.clientId!=="string")throw new Error("Founder sign-in is not active yet.");
     const proof=await api("/api/founder-signin",{action:"start"});
     if(typeof proof.nonce!=="string")throw new Error("Could not prepare sign-in.");
@@ -53,6 +55,7 @@ export default function FounderDesk(){
   <header className="desk-hero"><h1>Founder workspace</h1><p>Applications, referral access and agent stock.</p></header>
   <p className="desk-feedback" role="status" aria-live="polite">{note}</p>
   {!data&&<div ref={mount}/>}
+  {!data&&telegram&&<a href="https://t.me/EmorvaBot">Open Emorva in Telegram</a>}
   {data&&<>
    <button type="button" onClick={()=>{void api("/api/founder-signin",{action:"logout"}).then(()=>window.location.reload()).catch(e=>setNote(String(e.message)));}}>Sign out</button>
    {!data.agents.some(a=>a.id===data.founderId)&&<form onSubmit={ev=>{ev.preventDefault();void act({action:"enableFounderAgent",name});}}><label>My agent name <input value={name} onChange={ev=>setName(ev.target.value)} required maxLength={60}/></label><button disabled={busy}>Enable my agent profile</button></form>}

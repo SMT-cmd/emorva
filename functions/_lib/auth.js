@@ -5,12 +5,12 @@ const reject=(status,message)=>{throw new ApiError(status,message)};
 async function mac(key,msg){const k=await crypto.subtle.importKey("raw",key,{name:"HMAC",hash:"SHA-256"},false,["sign"]);return new Uint8Array(await crypto.subtle.sign("HMAC",k,encode.encode(msg)))}
 const hex=x=>Array.from(x,b=>b.toString(16).padStart(2,"0")).join("");
 function same(a,b){if(!/^[a-f0-9]{64}$/.test(a||"")||b.length!==64)return false;let v=0;for(let i=0;i<64;i++)v|=a.charCodeAt(i)^b.charCodeAt(i);return v===0}
-export async function authenticate(request,env){
+export async function authenticate(request,env,maxAge=86400){
  const header=request.headers.get("authorization")||"";
  if(!header.startsWith("tma ")||header.length>8196)reject(401,"Open Emorva through Telegram to sign in.");
  if(!env.TELEGRAM_BOT_TOKEN)reject(503,"Telegram authentication is not configured.");
  const qs=new URLSearchParams(header.slice(4)),hash=qs.get("hash"),date=Number(qs.get("auth_date")),now=Math.floor(Date.now()/1000);
- if(!Number.isSafeInteger(date)||date<now-86400||date>now+60)reject(401,"Session expired. Reopen the Mini App.");
+ if(!Number.isSafeInteger(date)||date<now-maxAge||date>now+60)reject(401,"Session expired. Reopen the Mini App.");
  if(new Set(qs.keys()).size!==[...qs.keys()].length)reject(401,"Invalid Telegram data.");
  const pairs=[...qs.entries()].filter(([k])=>k!=="hash").map(([k,v])=>k+"="+v).sort();
  const key=await mac(encode.encode("WebAppData"),env.TELEGRAM_BOT_TOKEN);

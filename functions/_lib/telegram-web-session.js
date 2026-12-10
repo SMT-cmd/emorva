@@ -1,0 +1,58 @@
+import {ApiError} from "./auth.js";
+
+const cookieName="__Host-emorva-web";
+const lifetime=14400;
+const now=()=>Math.floor(Date.now()/1000);
+const encode=new TextEncoder();
+const hex=bytes=>Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+const fresh=()=>hex(crypto.getRandomValues(new Uint8Array(32)));
+const valid=value=>typeof value==="string"&&/^[0-9a-f]{64}$/.test(value);
+const digest=async value=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",encode.encode(value))));
+const available="m.status IN ('active','pending') AND m.telegram_user_id IS NOT NULL";
+export const webSigninEnabled=env=>env.TELEGRAM_WEB_SIGNIN_ENABLED==="true"&&!!env.DB&&!!env.TELEGRAM_BOT_TOKEN;
+export const webCookie=(token="",age=lifetime)=>cookieName+"="+token+"; Path=/; Max-Age="+age+"; Secure; HttpOnly; SameSite=Strict";
+export function sameOrigin(request){
+ if(request.headers.get("origin")!==new URL(request.url).origin)throw new ApiError(403,"Open Emorva directly to continue.");
+}
+function cookie(request){
+ const pairs=(request.headers.get("cookie")||"").split(";").map(v=>v.trim()).filter(v=>v.startsWith(cookieName+"="));
+ return pairs.length===1?pairs[0].slice(cookieName.length+1):"";
+}
+export async function issueHandoff(env,telegramId){
+ const token=fresh(),pin=fresh().slice(0,8),hash=await digest(token+pin),t=now();
+ await env.DB.prepare("INSERT OR IGNORE INTO members(id,telegram_user_id) VALUES (?,?)").bind(crypto.randomUUID(),telegramId).run();
+ const out=await env.DB.batch([
+  env.DB.prepare("DELETE FROM telegram_web_handoffs WHERE token_hash IN (SELECT token_hash FROM telegram_web_handoffs WHERE expires_at<=? LIMIT 32)").bind(t),
+  env.DB.prepare("INSERT INTO telegram_web_handoffs(token_hash,member_id,expires_at) SELECT ?,m.id,? FROM members m WHERE m.telegram_user_id=? AND "+available).bind(hash,t+90,telegramId)
+ ]);
+ if(out[1]?.meta?.changes!==1)throw new ApiError(403,"Account unavailable.");
+ return {code:token,pin};
+}
+export async function redeemHandoff(env,code,pin){
+ if(!valid(code)||typeof pin!=="string"||!/^[0-9a-f]{8}$/.test(pin))throw new ApiError(401,"This link is invalid or expired. Open a fresh link in Telegram.");
+ const t=now(),token=fresh(),codeHash=await digest(code+pin),sessionHash=await digest(token);
+ const out=await env.DB.batch([
+  env.DB.prepare("DELETE FROM telegram_web_sessions WHERE token_hash IN (SELECT token_hash FROM telegram_web_sessions WHERE expires_at<=? LIMIT 32)").bind(t),
+  env.DB.prepare("INSERT INTO telegram_web_sessions(token_hash,member_id,expires_at) SELECT ?,m.id,? FROM telegram_web_handoffs h JOIN members m ON m.id=h.member_id WHERE h.token_hash=? AND h.expires_at>? AND "+available).bind(sessionHash,t+lifetime,codeHash,t),
+  env.DB.prepare("DELETE FROM telegram_web_handoffs WHERE token_hash=?").bind(codeHash)
+ ]);
+ if(out[1]?.meta?.changes!==1)throw new ApiError(401,"This link is invalid or expired. Open a fresh link in Telegram.");
+ return token;
+}
+export async function getWebMember(request,env){
+ const token=cookie(request);
+ if(!webSigninEnabled(env)||!valid(token))return null;
+ if(!["GET","HEAD"].includes(request.method))sameOrigin(request);
+ return env.DB.prepare("SELECT m.* FROM telegram_web_sessions s JOIN members m ON m.id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND "+available).bind(await digest(token),now()).first();
+}
+export async function dropWebSession(request,env){
+ const token=cookie(request);
+ if(valid(token))await env.DB.prepare("DELETE FROM telegram_web_sessions WHERE token_hash=?").bind(await digest(token)).run();
+}
+
+export async function getTelegramFounder(request,env){
+ if(env.FOUNDER_TELEGRAM_SIGNIN_ENABLED!=="true"||!/^\d{1,20}$/.test(env.FOUNDER_TELEGRAM_USER_ID||""))return null;
+ const member=await getWebMember(request,env);
+ if(!member||member.status!=="active"||member.telegram_user_id!==env.FOUNDER_TELEGRAM_USER_ID)return null;
+ return env.DB.prepare("SELECT member_id AS memberId FROM staged_founder_roles WHERE member_id=?").bind(member.id).first();
+}

@@ -24,3 +24,7 @@
   ! Content-Security-Policy
   X-Robots-Tag: noindex, nofollow
   Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' https://accounts.google.com/gsi/style; script-src 'self' https://accounts.google.com/gsi/client; connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
+
+/sign-in/telegram
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow

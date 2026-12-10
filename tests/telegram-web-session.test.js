@@ -1,0 +1,64 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHmac} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {DatabaseSync} from "node:sqlite";
+import {binding} from "./helpers/d1-sqlite.js";
+import {getTelegramFounder} from "../functions/_lib/telegram-web-session.js";
+import {onRequestGet as get,onRequestPost as post} from "../functions/api/telegram-web-signin.js";
+import {onRequestGet as me} from "../functions/api/me.js";
+
+const origin="https://emorva.example";
+const bot="fixture-only";
+const epoch=()=>Math.floor(Date.now()/1000);
+function signed(id,date=epoch()){
+ const query=new URLSearchParams({auth_date:String(date),user:JSON.stringify({id,first_name:"Fixture"})});
+ const fields=[...query].map(([k,v])=>k+"="+v).sort().join("\n");
+ query.set("hash",createHmac("sha256",createHmac("sha256","WebAppData").update(bot).digest()).update(fields).digest("hex"));
+ return "tma "+query.toString();
+}
+function boot(){
+ const sql=new DatabaseSync(":memory:");
+ for(const path of ["schema.sql","0002_member_features.sql","staged/agent-credit-ledger.sql","staged/telegram-web-session.sql"])sql.exec(readFileSync(new URL("../database/"+path,import.meta.url),"utf8"));
+ const env={DB:binding(sql),TELEGRAM_BOT_TOKEN:bot,TELEGRAM_WEB_SIGNIN_ENABLED:"true"};
+ const req=headers=>new Request(origin+"/api/telegram-web-signin",{headers});
+ const write=(data,headers={})=>post({env,request:new Request(origin+"/api/telegram-web-signin",{method:"POST",headers:{origin,"content-type":"application/json",...headers},body:JSON.stringify(data)})});
+ const issue=async id=>(await (await write({action:"issue"},{authorization:signed(id)} )).json());
+ const redeem=async proof=>{const response=await write({action:"redeem",...proof});assert.equal(response.status,200);assert.match(response.headers.get("set-cookie"),/Secure; HttpOnly; SameSite=Strict/);return response.headers.get("set-cookie").split(";")[0];};
+ return {sql,env,write,issue,redeem,req};
+}
+
+test("signed Mini App switches to the same website account without age or payment changes",async()=>{
+ const {sql,env,write,issue,redeem,req}=boot();
+ assert.equal((await write({action:"issue"},{authorization:signed(1234,epoch()-301)})).status,401);
+ assert.equal((await write({action:"issue"},{authorization:signed(1234).replace("1234","1235")})).status,401);
+ const proof=await issue(1234);
+ assert.equal((await write({action:"redeem",...proof},{origin:"https://another.example"})).status,403);
+ assert.equal((await write({action:"redeem",code:proof.code,pin:"not-the-pin"})).status,401);
+ const cookie=await redeem(proof);
+ assert.equal((await write({action:"redeem",...proof})).status,401);
+ assert.deepEqual(await (await get({env,request:req({cookie})})).json(),{enabled:true,signedIn:true});
+ const member=await (await me({env,request:req({cookie})})).json();
+ assert.equal(member.id,sql.prepare("SELECT id FROM members WHERE telegram_user_id='1234'").get().id);
+ assert.equal(member.status,"pending");assert.equal(member.ageAssurance,"unverified");
+ assert.equal((await write({action:"logout"},{cookie})).status,200);
+ assert.equal((await (await get({env,request:req({cookie})})).json()).signedIn,false);
+});
+
+test("expired and suspended accounts stay locked; only a configured role can open Founder",async()=>{
+ const {sql,env,write,issue,redeem,req}=boot();
+ const expired=await issue(4567);
+ sql.exec("UPDATE telegram_web_handoffs SET expires_at=0");
+ assert.equal((await write({action:"redeem",...expired})).status,401);
+ const cookie=await redeem(await issue(4567));
+ const outsider=await redeem(await issue(9999));
+ env.FOUNDER_TELEGRAM_SIGNIN_ENABLED="true";
+ env.FOUNDER_TELEGRAM_USER_ID="4567";
+ assert.equal(await getTelegramFounder(req({cookie}),env),null);
+ sql.exec("UPDATE members SET status='active' WHERE telegram_user_id='4567'; INSERT INTO staged_founder_roles(member_id) SELECT id FROM members WHERE telegram_user_id='4567'");
+ assert.ok(await getTelegramFounder(req({cookie}),env));
+ assert.equal(await getTelegramFounder(req({cookie:outsider}),env),null);
+ sql.exec("UPDATE members SET status='suspended' WHERE telegram_user_id='4567'");
+ assert.equal(await getTelegramFounder(req({cookie}),env),null);
+ assert.equal((await (await get({env,request:req({cookie})})).json()).signedIn,false);
+});

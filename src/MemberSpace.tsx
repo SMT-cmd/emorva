@@ -1,20 +1,24 @@
 import {useEffect,useMemo,useState,type FormEvent} from "react";
 import {GROUPS,INTENTS,type GroupId} from "../shared/catalog";
 import "./members.css";
+import {OpenWebsite,telegramWeb} from "./TelegramWebSignin";
 type Member={id:string;status:string;ageAssurance:string;identityVerification:string;profile:{public_name?:string;age_years?:number;city?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string};
 type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string};
-declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void}}}}
+declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void;openLink?:(url:string)=>void}}}}
 type Availability={available:boolean;endsAt:number|null};
 function parseAvailability(value:unknown):Availability|null{
  if(!value||typeof value!=="object"||!("available" in value)||!("endsAt" in value)||typeof value.available!=="boolean")return null;
  const endsAt=value.endsAt;
  return endsAt===null||(typeof endsAt==="number"&&Number.isSafeInteger(endsAt))?{available:value.available,endsAt}:null;
 }
-function authHeaders(init:string){return {"authorization":"tma "+init,"content-type":"application/json"}}
+function authHeaders(init:string){return {...(init?{"authorization":"tma "+init}:{}),"content-type":"application/json"}}
 const fmt=(x:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(x);
 export default function MemberSpace(){
  const init=window.Telegram?.WebApp?.initData||"";
+ const [web,setWeb]=useState({enabled:false,signedIn:false});
+ const signedIn=!!init||web.signedIn;
+ useEffect(()=>{let live=true;void fetch("/api/telegram-web-signin").then(r=>r.json()).then(x=>{const state=x as {enabled?:boolean;signedIn?:boolean};if(live)setWeb({enabled:state.enabled===true,signedIn:state.signedIn===true});}).catch(()=>{});return ()=>{live=false;};},[]);
  const intentParam=new URLSearchParams(window.location.search).get("intent");
  const requestedIntent=INTENTS.find(item=>item.id===intentParam);
  const [member,setMember]=useState<Member|null>(null),[status,setStatus]=useState(init?"Loading your account…":"Open Emorva inside Telegram to link your account.");
@@ -33,8 +37,8 @@ export default function MemberSpace(){
   setSearchCity(body.profile?.city||"");setIntentIds(body.intents||[]);setDiscoverable(body.profile?.visibility==="discovery");
   setStatus(body.ageAssurance==="passed"?"Account ready":"Complete age assurance before profiles become discoverable.");
  };
- useEffect(()=>{if(!init)return;window.Telegram?.WebApp?.ready?.();window.Telegram?.WebApp?.expand?.();void load().catch(e=>setStatus(e instanceof Error?e.message:"Unable to load"));},[init]);
- const submit=async(e:FormEvent)=>{e.preventDefault();if(!init||busy)return;setBusy(true);setStatus("Saving your profile…");
+ useEffect(()=>{if(!signedIn)return;window.Telegram?.WebApp?.ready?.();window.Telegram?.WebApp?.expand?.();void load().catch(e=>setStatus(e instanceof Error?e.message:"Unable to load"));},[init,signedIn]);
+ const submit=async(e:FormEvent)=>{e.preventDefault();if(!signedIn||busy)return;setBusy(true);setStatus("Saving your profile…");
   try{const r=await fetch("/api/me",{method:"POST",headers:authHeaders(init),body:JSON.stringify({name,age:Number(age),city,area,bio,intents:intentIds,discoverable})});
     const body=await r.json() as {error?:string};if(!r.ok)throw new Error(body.error||"Unable to save");
     await load();setStatus("Profile saved securely.");}
@@ -78,15 +82,15 @@ export default function MemberSpace(){
   finally{setBusy(false);}
  };
  useEffect(()=>{
-  if(!init)return;
+  if(!signedIn)return;
   let cancelled=false;
   void fetch("/api/free-availability",{headers:authHeaders(init)})
    .then(async r=>{if(r.ok&&!cancelled){const state=parseAvailability(await r.json());if(!cancelled&&state)setAvailability(state);}})
    .catch(()=>{});
   return ()=>{cancelled=true;};
- },[init]);
+ },[init,signedIn]);
  const updateAvailability=async(action:"start"|"pause")=>{
-  if(!init||busy)return;
+  if(!signedIn||busy)return;
   setBusy(true);
   try{
    const r=await fetch("/api/free-availability",{method:"POST",headers:authHeaders(init),body:JSON.stringify({action})});
@@ -102,9 +106,11 @@ export default function MemberSpace(){
  };
  return <main className="member-app">
   <header className="member-header"><a href="/app/desk" className="member-brand" style={{fontSize:14}}>Connection centre →</a><a className="member-brand" href="/"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span>.</span></a><span>Where chemistry begins.</span></header>
-  <section className="member-head"><div><p className="member-kicker">YOUR PRIVATE SPACE</p><h1>Connections, on <em>your terms.</em></h1><p>Your profile, preferences and mutual introductions—thoughtfully in one place.</p></div><div className="member-balance"><small>Monthly search credits</small><strong>{init?credit:"—"}</strong><span>Free credits · never cash</span></div></section>
-  {!init?<section className="member-panel"><h2>Connect your Telegram account</h2><p>For account security, this space opens inside the official Emorva Telegram Mini App. An ordinary website link does not authenticate you automatically.</p><a className="member-primary" href="https://t.me/EmorvaBot">Open the Emorva bot</a></section>:
-  <><p role="status" className="member-status">{status}</p>
+  <section className="member-head"><div><p className="member-kicker">YOUR PRIVATE SPACE</p><h1>Connections, on <em>your terms.</em></h1><p>Your profile, preferences and mutual introductions—thoughtfully in one place.</p></div><div className="member-balance"><small>Monthly search credits</small><strong>{signedIn?credit:"—"}</strong><span>Free credits · never cash</span></div></section>
+  {!signedIn?<section className="member-panel"><h2>Connect your Telegram account</h2><p>Open the official Emorva Mini App to sign in securely. You can use your same account on the website once signed in.</p><a className="member-primary" href="https://t.me/EmorvaBot">Open the Emorva bot</a></section>:
+  <>{init&&web.enabled&&<OpenWebsite init={init}/>}
+  {!init&&web.signedIn&&<button type="button" onClick={()=>void telegramWeb("logout").then(()=>location.reload()).catch(e=>setStatus(e.message))}>Sign out</button>}
+  <p role="status" className="member-status">{status}</p>
   <nav aria-label="Member space" className="member-tabs"><button className={tab==="profile"?"active":""} onClick={()=>setTab("profile")}>My profile</button><button className={tab==="discover"?"active":""} onClick={()=>setTab("discover")}>Discover</button><button className={tab==="requests"?"active":""} onClick={()=>void loadRequests()}>Introductions</button></nav>
  {availability&&<section className="member-panel" aria-label="Availability"><h2>Availability</h2><p>{availability.available?"You’re available for introductions.":"Your availability is off."} Turning it on is free and lasts 24 hours.</p><button type="button" className="member-primary" disabled={busy||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button></section>}
   {tab==="profile"&&<section className="member-panel"><div className="member-panel-head"><div><p className="member-kicker">A GOOD FIRST IMPRESSION</p><h2>Your profile</h2></div><span className="member-verification">{member?.identityVerification==="verified"?"Identity verified":"Identity check optional"}</span></div>
