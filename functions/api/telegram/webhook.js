@@ -3,7 +3,7 @@ import {changeFreeAvailability} from "../../_lib/free-availability.js";
 const GROUPS=[
  {id:"social",label:"Friendship & Social",items:["friends","activity","study","gaming"]},
  {id:"romance",label:"Dating & Romance",items:["casual","serious","private","marriage"]},
- {id:"adult",label:"Adult Connections",items:["fwb","noncommercial"]},
+ {id:"adult",label:"Adult Connections",items:["fwb","noncommercial","sfmate"]},
  {id:"fitness",label:"Activities & Fitness",items:["jog","gym","travel","event"]},
  {id:"creators",label:"Creators & Networking",items:["creator"]}
 ];
@@ -40,7 +40,7 @@ async function handleCallback(env,callback){
   const group=GROUPS.find(x=>x.id===data.slice(6));
   if(!group)return;
   const options=group.items.map(id=>{
-    const x=infoFor(id);return [btn(x.label+" · "+ngn.format(x.ngn),"intent:"+id)];
+    const x=infoFor(id);return [btn(x.label+(x.ngn===null?"": " · "+ngn.format(x.ngn)),"intent:"+id)];
   });
   options.push([btn("‹ Back to categories","back")]);
   await send(env,chatId,group.label+"\n\nChoose an intention to learn more:",keyboard(options));return;
@@ -49,7 +49,7 @@ async function handleCallback(env,callback){
   const intent=infoFor(data.slice(7));
   if(!intent)return;
   const appUrl="https://emorva.pages.dev/app?intent="+encodeURIComponent(intent.id);
-  await send(env,chatId,intent.label+(intent.description?"\n"+intent.description:"")+"\nConnection fee at launch: "+ngn.format(intent.ngn)+"\n\nOpen Emorva to see this category. When matching opens, the fee is for a private introduction after you both agree. No payment is due now.",keyboard([[{text:"View in Emorva",web_app:{url:appUrl}}],[btn("Other connections","back")]]));return;
+  await send(env,chatId,intent.label+(intent.description?"\n"+intent.description:"")+(intent.ngn===null?"\nConnection fee not set yet.":"\nConnection fee at launch: "+ngn.format(intent.ngn))+"\n\nOpen Emorva to see this category. The fee is for the introduction after mutual interest. No payment is due now.",keyboard([[{text:"View in Emorva",web_app:{url:appUrl}}],[btn("Other connections","back")]]));return;
  }
 }
 export async function onRequestPost({request,env}){

@@ -1,5 +1,5 @@
 export type GroupId="social"|"dating"|"adult"|"activities"|"creators";
-export interface ConnectionIntent {id:string;label:string;description:string;group:GroupId;feeNgn:number;icon:string;}
+export interface ConnectionIntent {id:string;label:string;description:string;group:GroupId;feeNgn:number|null;icon:string;}
 export interface ConnectionGroup {id:GroupId;label:string;}
 export const GROUPS:ReadonlyArray<ConnectionGroup>=[
   {id:"social",label:"Friendship & social"},
@@ -18,7 +18,8 @@ export const INTENTS:ReadonlyArray<ConnectionIntent>=[
  {id:"private",group:"dating",label:"Private dating",feeNgn:7500,description:"Discreet discovery with enhanced visibility controls.",icon:"✧"},
  {id:"marriage",group:"dating",label:"Marriage-minded",feeNgn:15000,description:"Discover someone seeking lasting commitment.",icon:"◈"},
  {id:"fwb",group:"adult",label:"Friends with Benefits",feeNgn:5000,description:"A friendship with consensual intimacy, without expecting a committed relationship.",icon:"✦"},
- {id:"noncommercial",group:"adult",label:"HK",feeNgn:8000,description:"Hookups (S/F Mates). Connect with adults who are looking for the same thing.",icon:"♡"},
+ {id:"noncommercial",group:"adult",label:"HK",feeNgn:8000,description:"Meet for a specific time or plan, by mutual agreement.",icon:"♡"},
+ {id:"sfmate",group:"adult",label:"S/F Mates",feeNgn:5000,description:"For adults who want a consensual sexual connection without dating or friendship.",icon:"✦"},
  {id:"jog",group:"activities",label:"Running or jogging buddy",feeNgn:2000,description:"Find someone who enjoys running alongside you.",icon:"↗"},
  {id:"gym",group:"activities",label:"Workout buddy",feeNgn:2000,description:"Share workout goals, encouragement and fitness routines.",icon:"✧"},
  {id:"travel",group:"activities",label:"Adventure companion",feeNgn:3000,description:"Discover people with similar travel and activity interests.",icon:"✦"},

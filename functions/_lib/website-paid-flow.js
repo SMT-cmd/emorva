@@ -119,6 +119,7 @@ export function createWebsitePaidFlow(env) {
    const intent=getIntent(i.intent_id);
    // Pilot pricing must be supplied server-side in credit units, never inferred from naira.
    const units=env.WEBSITE_CONNECTION_PRICES?.[intent?.id];
+   if(intent?.ngn===null)fail(409,"This category has no approved connection fee yet.");
    if(!Number.isSafeInteger(units)||units<=0)fail(503,"Website pricing is not configured.");
    const q=uuid();
    const r=await run("INSERT INTO staged_web_connection_quotes(id,connection_id,payer_id,required_units,expires_at) SELECT ?,id,requester_id,?,datetime('now','+10 minutes') FROM introduction_requests WHERE id=? AND requester_id=? AND state='pending_payment' AND julianday(expires_at)>julianday('now') AND requester_approved_at IS NOT NULL AND recipient_approved_at IS NOT NULL AND EXISTS (SELECT 1 FROM members WHERE id=recipient_id AND "+active("members")+")",q,units,id,m);

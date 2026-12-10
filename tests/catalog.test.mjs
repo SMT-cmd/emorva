@@ -4,7 +4,7 @@ import {CATALOG,SEARCH_CREDIT_GRANT,AVAILABILITY_FRACTION,availabilityPrice,getI
 test("catalog contains unique stable IDs and non-negative integer NGN fees",()=>{
  const ids=CATALOG.map(item=>item.id);
  assert.equal(new Set(ids).size,ids.length);
- assert.ok(CATALOG.every(x=>Number.isInteger(x.ngn)&&x.ngn>=0));
+ assert.ok(CATALOG.every(x=>Number.isInteger(x.ngn)&&x.ngn>0));
 });
 test("key approved planning prices",()=>{
  assert.equal(getIntent("friends").ngn,2000);
@@ -24,8 +24,10 @@ test("unknown intent never acquires an implicit price",()=>{
  assert.equal(availabilityPrice("unknown"),null);
 });
 
-test('HK and S/F Mates remain one option without a duplicate fee',()=>{
- assert.equal(getIntent('noncommercial').label,'HK');
- assert.match(getIntent('noncommercial').description,/S\/F Mates/);
- assert.equal(getIntent('noncommercial').ngn,8000);
+test("adult categories are distinct and keep their planned connection fees",()=>{
+ assert.equal(getIntent("noncommercial").label,"HK");
+ assert.equal(getIntent("noncommercial").ngn,8000);
+ assert.equal(getIntent("sfmate").label,"S/F Mates");
+ assert.equal(getIntent("sfmate").ngn,5000);
+ assert.equal(availabilityPrice("sfmate"),3750);
 });

@@ -91,7 +91,7 @@ async function handleTelegram(env:Env,request:Request){
   if(cb.data?.startsWith("group:")){
    const group=groups.find(g=>g.id===cb.data?.slice(6));
    if(!group)return json({ok:true});
-   const choices=group.items.map(i=>[b(i.label+" · "+cash(i.feeNgn),"intent:"+i.id)]);
+   const choices=group.items.map(i=>[b(i.label+(i.feeNgn===null?"":" · "+cash(i.feeNgn)),"intent:"+i.id)]);
    choices.push([b("‹ Back","back")]);
    await send(env,id,group.name+"\nChoose a specific intention:",choices);
    return json({ok:true});
@@ -99,7 +99,7 @@ async function handleTelegram(env:Env,request:Request){
   if(cb.data?.startsWith("intent:")){
    const intent=getIntent(cb.data.slice(7));
    if(!intent)return json({ok:true});
-   await send(env,id,intent.label+"\n\nProposed introduction fee: "+cash(intent.feeNgn)+
+   await send(env,id,intent.label+"\n\n"+(intent.feeNgn===null?"Connection fee not set yet.":"Connection fee at launch: "+cash(intent.feeNgn))+
     "\n\nThis is for a mutual platform introduction—not dates, intimacy, or guaranteed meetings.\n\nEmorva is not accepting payments or matchmaking requests yet.",[[b("‹ Back to categories","back")]]);
    return json({ok:true});
   }

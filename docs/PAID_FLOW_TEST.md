@@ -20,3 +20,7 @@ Open http://127.0.0.1:18273 on that computer. The loopback lab prepares two fict
 - Test base schema, 0002, handoff 0003, then staged link, agent, media/availability, wallet, website workflow and founder-auth schemas in dependency order. Compare with the production schema and take a backup; don't blindly replay ALTER TABLE statements.
 - Founder sign-in requires a Google Identity Services Web OAuth client ID for https://emorva.pages.dev, verified-email allowlisting, an active canonical founder role, the sign-in schema, and FOUNDER_SIGNIN_ENABLED=true. The two allowed Gmail addresses map to one founder role. No real email addresses, client secrets or bootstrap credentials are in this branch. Rate-limit sign-in before activation.
 - Real agent and member flows still need live standalone member sign-in, provider-backed eligibility, moderation, agent verification, reversals and refunds, audit, and financial reconciliation. Stock issuance stays off by default. Only the authorized website server may serve approved private preview assets.
+
+## Adult category pricing for review
+
+Friends with Benefits: ₦5,000. S/F Mates: ₦5,000. HK: ₦8,000. The label is Connection fee. There are no short-time or overnight sales. The catalog shows naira guide prices; live website credit pricing is a separate reviewed server setting and remains disabled.

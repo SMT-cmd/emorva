@@ -4,7 +4,7 @@ import {GROUPS,INTENTS,FREE_MONTHLY_SEARCH_CREDITS,AVAILABILITY_RESERVE_RATE,ava
 test("unique intent identifiers and integer naira fees",()=>{
  const ids=INTENTS.map(x=>x.id);
  assert.equal(ids.length,new Set(ids).size);
- assert.ok(INTENTS.every(x=>Number.isInteger(x.feeNgn)&&x.feeNgn>0));
+ assert.ok(INTENTS.every(x=>x.feeNgn!==null&&Number.isInteger(x.feeNgn)&&x.feeNgn>0));
 });
 test("approved price structure",()=>{
  assert.equal(getIntent("friends")?.feeNgn,2000);
@@ -24,5 +24,7 @@ test("all five connection groups remain available",()=>{
  assert.equal(GROUPS.length,5);
  assert.deepEqual(GROUPS.map(g=>g.id),categories);
  for(const g of GROUPS) assert.ok(INTENTS.some(i=>i.group===g.id),`No options for ${g.id}`);
- assert.equal(INTENTS.length,15);
+ assert.equal(INTENTS.length,16);
+ assert.equal(getIntent("sfmate")?.label,"S/F Mates");
+ assert.equal(getIntent("sfmate")?.feeNgn,5000);
 });

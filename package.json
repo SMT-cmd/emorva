@@ -11,7 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
-    "test": "node --import tsx --test tests/*.test.ts tests/*.test.js",
+    "test": "node --import tsx --test tests/*.test.ts tests/*.test.js tests/*.test.mjs",
     "cf-typegen": "wrangler types",
     "build:pages": "tsc --noEmit && vite build --config vite.pages.config.ts",
     "lab:paid-flow": "node scripts/paid-flow-lab/server.mjs"
