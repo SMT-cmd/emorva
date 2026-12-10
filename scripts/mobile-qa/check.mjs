@@ -4,7 +4,8 @@ import {join} from "node:path";
 import {pathToFileURL} from "node:url";
 
 const origin=process.env.EMORVA_QA_URL||"http://127.0.0.1:4187";
-assert.match(origin,/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/,"For local synthetic QA only.");
+assert.match(origin,/^(?:http:\/\/(?:localhost|127\.0\.0\.1):\d+|https:\/\/[a-f0-9]{8}\.emorva\.pages\.dev)$/,"For local QA or an immutable Emorva Preview only.");
+const externalRequest=url=>new URL(url).origin!==origin;
 const entry=process.env.PLAYWRIGHT_ENTRY;
 const {chromium}=entry?await import(pathToFileURL(entry).href):await import("playwright-core");
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});
@@ -30,7 +31,7 @@ try{
  for(const width of [320,375,390,768,1024,1440]){
   const context=await browser.newContext({viewport:{width,height:width<420?780:900},hasTouch:width<768});
   const page=await context.newPage();
-  await context.route("https://**/*",route=>route.abort());
+  await context.route(externalRequest,route=>route.abort());
   await context.route(origin+"/api/**",r=>{
    const path=new URL(r.request().url()).pathname;
    const answer={
@@ -73,7 +74,7 @@ try{
  const offline=await browser.newContext({viewport:{width:390,height:780},hasTouch:true});
  const page=await offline.newPage();
  const sdk=[];
- await offline.route("https://**/*",r=>{if(r.request().url().includes("telegram-web-app.js"))sdk.push(r.request().url());return r.abort();});
+ await offline.route(externalRequest,r=>{if(r.request().url().includes("telegram-web-app.js"))sdk.push(r.request().url());return r.abort();});
  await page.goto(origin+"/app");
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  const guide=page.getByText("Add Emorva to your home screen",{exact:true});
@@ -92,14 +93,24 @@ try{
   }
   return result;
  });
- assert.deepEqual(keys,["/app-offline.html"]);
+ assert.deepEqual(keys,["/app-offline/"]);
+ const offlineAsset=await page.evaluate(async()=>{
+   const response=await fetch("/app-offline/",{cache:"no-store",credentials:"omit",redirect:"error"});
+   return {ok:response.ok,type:response.headers.get("content-type")};
+ });
+ assert.equal(offlineAsset.ok,true);
+ assert.match(offlineAsset.type,/text\/html/);
  await offline.setOffline(true);
  await page.reload();
- await page.getByRole("heading",{name:/offline|connection/i}).first().waitFor();
+ await page.getByRole("heading",{name:"You’re offline",exact:true}).waitFor();
+ await page.close();
+ const reopened=await offline.newPage();
+ await reopened.goto(origin+manifest.start_url);
+ await reopened.getByRole("heading",{name:"You’re offline",exact:true}).waitFor();
  await offline.setOffline(false);
- await page.reload();
- await page.getByRole("heading",{name:/your space to connect|sign-in check incomplete/i}).waitFor();
- console.log("Standalone install guide, manifest, no Telegram SDK, and private-cache isolation verified");
+ await reopened.reload();
+ await reopened.getByRole("heading",{name:/your space to connect|sign-in check incomplete/i}).waitFor();
+ console.log("Standalone install, canonical offline asset, offline reopen, reconnect and private-cache isolation verified");
  await offline.close();
 
  const miniApp=await browser.newContext({
@@ -109,7 +120,7 @@ try{
  const mini=await miniApp.newPage();
  const code="a".repeat(64),pin="1234abcd";
  const apiRequests=[];
- await miniApp.route("https://**/*",route=>{
+ await miniApp.route(externalRequest,route=>{
   if(!route.request().url().includes("telegram-web-app.js"))return route.abort();
   return route.fulfill({contentType:"application/javascript",body:`window.Telegram={WebApp:{
     initData:"auth_date=1700000000&hash=synthetic",ready(){},expand(){},

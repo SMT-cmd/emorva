@@ -5,8 +5,8 @@ import {test} from "node:test";
 
 const base=new URL("../public/",import.meta.url);
 const origin="https://emorva.example";
-const PAGE="/app-offline.html";
-const offlineHTML=await readFile(new URL(PAGE.slice(1),base),"utf8");
+const PAGE="/app-offline/";
+const offlineHTML=await readFile(new URL(PAGE.slice(1)+"index.html",base),"utf8");
 const script=await readFile(new URL("emorva-sw.js",base),"utf8");
 function harness({rejectNetwork=false,cached=true,assetsOK=true}={}){
   const handlers=new Map(),fetched=[],writes=[],deletes=[],reads=[];
@@ -21,7 +21,7 @@ function harness({rejectNetwork=false,cached=true,assetsOK=true}={}){
       clients:{async claim(){claimed=true;}},
     },
     caches:{
-      async keys(){return ["other-app","emorva-offline-v0","emorva-offline-v1"];},
+      async keys(){return ["other-app","emorva-offline-v1","emorva-offline-v2"];},
       async delete(key){deletes.push(key);},
       async open(){return {
         async put(path,res){writes.push(path);entries.set(path,res);},
@@ -71,7 +71,7 @@ test("offline install fetches and stores only its static page without credential
   assert.equal(sw.fetched[0][1].redirect,"error");
   assert.equal(sw.fetched[0][1].cache,"no-store");
   await sw.life("activate");
-  assert.deepEqual(sw.deletes,["emorva-offline-v0"]);
+  assert.deepEqual(sw.deletes,["emorva-offline-v1"]);
   assert.equal(sw.claimed(),true);
   await assert.rejects(harness({assetsOK:false}).life("install"),/Offline page unavailable/);
 });

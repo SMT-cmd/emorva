@@ -1,6 +1,7 @@
 const CACHE_PREFIX = "emorva-offline-";
-const CACHE_NAME = CACHE_PREFIX + "v1";
-const OFFLINE_PATH = "/app-offline.html";
+const CACHE_NAME = CACHE_PREFIX + "v2";
+// Pages serves a directory index at its canonical trailing-slash URL.
+const OFFLINE_PATH = "/app-offline/";
 
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
