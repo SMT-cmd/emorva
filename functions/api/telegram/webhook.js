@@ -1,4 +1,5 @@
 import {CATALOG} from "../../_lib/catalog.js";
+import {changeFreeAvailability} from "../../_lib/free-availability.js";
 const GROUPS=[
  {id:"social",label:"Friendship & Social",items:["friends","activity","study","gaming"]},
  {id:"romance",label:"Dating & Romance",items:["casual","serious","private","marriage"]},
@@ -61,7 +62,15 @@ export async function onRequestPost({request,env}){
   if(data.callback_query)await handleCallback(env,data.callback_query);
   else if(data.message?.chat?.type==="private"&&data.message.chat.id){
    const chatId=data.message.chat.id;const userText=(data.message.text||"").trim();
-   if(/^\/(?:start|help)(?:\s|$)/i.test(userText)||!userText){
+   const availabilityCommand=/^\/(available|pause|availability)(?:@EmorvaBot)?$/i.exec(userText)?.[1]?.toLowerCase();
+   if(availabilityCommand&&env.FREE_AVAILABILITY_ENABLED==="true"&&data.message.from?.id===chatId){
+    const action=availabilityCommand==="available"?"start":availabilityCommand==="pause"?"pause":"status";
+    const state=await changeFreeAvailability(env.DB,String(chatId),action);
+    const message=state.eligible===false?"Verify your age and enable profile visibility first.":state.available
+      ?(action==="start"?"Availability is on for 24 hours. No credits were charged. Use /pause to switch it off.":"Your availability is on. Use /pause to switch it off.")
+      :"Availability is off. Use /available to switch it on without spending credits.";
+    await send(env,chatId,message);
+   }else if(/^\/(?:start|help)(?:\s|$)/i.test(userText)||!userText){
     await send(env,chatId,"Welcome to Emorva ♡\nWhere chemistry begins.\n\nExplore our connection types below. Private matchmaking is coming soon. Adults 18+ only.",keyboard([[{text:"Open Emorva",web_app:{url:"https://emorva.pages.dev/app"}}],...menu().inline_keyboard]));
    }else{
     await send(env,chatId,"Thanks for reaching out. Automated matching is not live yet. For now, explore the categories and proposed prices below.",menu());
