@@ -1,6 +1,7 @@
 import {getIntent} from "./catalog.js";
 import {seal,unseal,checkPhone} from "./private.js";
 import {ApiError} from "./auth.js";
+import {chargeReceiptSql,chargeReceiptView,websiteBalanceSql} from "./web-credit-recovery.js";
 
 const active = a=>a+".status='active' AND "+a+".adult_assurance_status='passed'";
 const validText=(v,n)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
@@ -124,15 +125,16 @@ export function createWebsitePaidFlow(env) {
    const q=uuid();
    const r=await run("INSERT INTO staged_web_connection_quotes(id,connection_id,payer_id,required_units,expires_at) SELECT ?,id,requester_id,?,datetime('now','+10 minutes') FROM introduction_requests WHERE id=? AND requester_id=? AND state='pending_payment' AND julianday(expires_at)>julianday('now') AND requester_approved_at IS NOT NULL AND recipient_approved_at IS NOT NULL AND EXISTS (SELECT 1 FROM members WHERE id=recipient_id AND "+active("members")+")",q,units,id,m);
    if(n(r)!==1)fail(409,"Both people must agree before a fee can be quoted.");
-   const b=await row("SELECT (SELECT COALESCE(SUM(units),0) FROM referral_credit_allocations WHERE recipient_id=?)-(SELECT COALESCE(SUM(units),0) FROM staged_web_connection_spends WHERE payer_id=?) balance",m,m);
+   const b=await row(websiteBalanceSql,m);
    return {quoteId:q,units,balance:Number(b.balance),shortfall:Math.max(0,units-Number(b.balance))};
   },
   async settle(actor,{connectionId,quoteId}){
    const m=await who(actor), i=await participants(connectionId,m);
    if(!i||i.requester_id!==m)fail(404,"Request not found.");
-   const receipt=async()=>row("SELECT id,units FROM staged_web_connection_spends WHERE connection_id=? AND payer_id=?",connectionId,m);
+   const receipt=async()=>chargeReceiptView(await row(chargeReceiptSql,connectionId,m));
+   const resolved=(entry,replayed)=>({state:entry.reversalId?"credits_restored":"completed",receipt:entry,replayed});
    const previous=await receipt();
-   if(previous)return {state:"completed",receipt:previous,replayed:true};
+   if(previous)return resolved(previous,true);
    const id=uuid();
    let outcome;
    try{
@@ -142,16 +144,18 @@ export function createWebsitePaidFlow(env) {
     ]);
    }catch(e){
     const replay=await receipt();
-    if(replay)return {state:"completed",receipt:replay,replayed:true};
+    if(replay)return resolved(replay,true);
     if(/insufficient website credits/i.test(String(e)))fail(402,"Not enough website credits.");
     throw e;
    }
    if(n(outcome[0])!==1){
     const replay=await receipt();
-    if(replay)return {state:"completed",receipt:replay,replayed:true};
+    if(replay)return resolved(replay,true);
     fail(409,"The quote or connection is no longer payable.");
    }
-   return {state:"completed",receipt:await receipt(),replayed:false};
+   const confirmed=await receipt();
+   if(!confirmed)fail(503,"The charge outcome could not be confirmed. Check the receipt before retrying.");
+   return resolved(confirmed,false);
   },
   async contactConsent(actor,id,phone){
    const m=await who(actor), i=await participants(id,m);
@@ -159,13 +163,14 @@ export function createWebsitePaidFlow(env) {
    if(phone===null){await run("UPDATE introduction_contact_consents SET withdrawn_at=datetime('now') WHERE introduction_id=? AND member_id=?",id,m);return;}
    if(!["pending_payment","completed"].includes(i.state))fail(409,"Contact permission requires a mutual match.");
    const secured=await seal(env,checkPhone(phone));
-   await run("INSERT INTO introduction_contact_consents(introduction_id,member_id,channel,encrypted_value,encrypted_iv) VALUES (?,?,'phone',?,?) ON CONFLICT(introduction_id,member_id) DO UPDATE SET encrypted_value=excluded.encrypted_value,encrypted_iv=excluded.encrypted_iv,approved_at=datetime('now'),withdrawn_at=NULL",id,m,secured.encrypted,secured.iv);
+   const consent=await run("INSERT INTO introduction_contact_consents(introduction_id,member_id,channel,encrypted_value,encrypted_iv) SELECT ?,?,'phone',?,? WHERE EXISTS(SELECT 1 FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE i.id=? AND i.state IN ('pending_payment','completed') AND (i.requester_id=? OR i.recipient_id=?) AND NOT EXISTS (SELECT 1 FROM staged_web_connection_spends s JOIN staged_web_credit_reversals r ON r.spend_id=s.id WHERE s.connection_id=i.id)) ON CONFLICT(introduction_id,member_id) DO UPDATE SET encrypted_value=excluded.encrypted_value,encrypted_iv=excluded.encrypted_iv,approved_at=datetime('now'),withdrawn_at=NULL",id,m,secured.encrypted,secured.iv,id,m,m);
+   if(n(consent)!==1)fail(409,"Contact permission requires an active mutual match.");
   },
   async getContact(actor,id){
    const m=await who(actor), i=await participants(id,m);
    if(!i)fail(404,"Request not found.");
    const other=i.recipient_id===m?i.requester_id:i.recipient_id;
-   const result=await row("SELECT c.encrypted_value,c.encrypted_iv FROM introduction_contact_consents c JOIN members m ON m.id=c.member_id JOIN introduction_requests i ON i.id=c.introduction_id JOIN staged_web_connection_spends s ON s.connection_id=i.id WHERE c.introduction_id=? AND c.member_id=? AND c.withdrawn_at IS NULL AND i.state='completed' AND "+active("m")+" AND EXISTS(SELECT 1 FROM introduction_contact_consents mine WHERE mine.introduction_id=i.id AND mine.member_id=? AND mine.withdrawn_at IS NULL)",id,other,m);
+   const result=await row("SELECT c.encrypted_value,c.encrypted_iv FROM introduction_contact_consents c JOIN members m ON m.id=c.member_id JOIN introduction_requests i ON i.id=c.introduction_id JOIN staged_web_connection_spends s ON s.connection_id=i.id WHERE c.introduction_id=? AND c.member_id=? AND c.withdrawn_at IS NULL AND i.state='completed' AND NOT EXISTS(SELECT 1 FROM staged_web_credit_reversals r WHERE r.spend_id=s.id) AND "+active("m")+" AND EXISTS(SELECT 1 FROM introduction_contact_consents mine WHERE mine.introduction_id=i.id AND mine.member_id=? AND mine.withdrawn_at IS NULL)",id,other,m);
    if(!result)return {contact:null};
    return {contact:await unseal(env,result.encrypted_value,result.encrypted_iv)};
   }

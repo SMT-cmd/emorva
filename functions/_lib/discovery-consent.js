@@ -1,0 +1,29 @@
+// Discovery only returns current, opted-in profile fields. A search receipt is not permission.
+const visibleSql=`
+ SELECT p.member_id id,p.public_name name,p.age_years age,p.city,p.bio,m.identity_status identityStatus
+ FROM member_profiles p
+ JOIN members m ON m.id=p.member_id
+ JOIN member_intents i ON i.member_id=p.member_id AND i.intent_id=? AND i.enabled=1
+ WHERE p.member_id<>? AND m.status='active' AND m.adult_assurance_status='passed'
+ AND p.visibility='discovery' AND p.permits_invites=1
+ AND EXISTS (SELECT 1 FROM availability_sessions a WHERE a.member_id=p.member_id AND a.intent_id=? AND a.state='reserved' AND a.expires_at>?)
+ AND LOWER(p.city)=LOWER(?) AND p.age_years BETWEEN ? AND ?
+`;
+const fields=({id,name,age,city,bio,identityStatus})=>({id,name,age,city,bio,identityStatus});
+export async function eligibleDiscovery(db,{intent,viewer,now,city,minAge,maxAge},receiptIds){
+ if(receiptIds&&receiptIds.length===0)return [];
+ const args=[intent,viewer,intent,now,city,minAge,maxAge];
+ const where=receiptIds?" AND p.member_id IN ("+receiptIds.map(()=>"?").join(",")+")":"";
+ const found=(await db.prepare(visibleSql+where+" ORDER BY p.updated_at DESC LIMIT 5").bind(...args,...(receiptIds||[])).all()).results||[];
+ if(!receiptIds)return found.map(fields);
+ const byId=new Map(found.map(v=>[v.id,fields(v)]));
+ return receiptIds.map(id=>byId.get(id)).filter(Boolean);
+}
+export function receiptMemberIds(value){
+ let receipt;
+ try{receipt=JSON.parse(value);}catch{return [];}
+ if(!Array.isArray(receipt))return [];
+ // Older receipts contained profile snapshots. Discard every field but the ID.
+ return [...new Set(receipt.slice(0,5).map(row=>typeof row==="string"?row:row?.id)
+  .filter(id=>typeof id==="string"&&id.length>0&&id.length<=120))];
+}

@@ -1,4 +1,5 @@
 import {ApiError} from "./auth.js";
+import {expectedFounderId,founderPairingRequired} from "./telegram-founder-pairing.js";
 
 const cookieName="__Host-emorva-web";
 const lifetime=14400;
@@ -12,7 +13,7 @@ const available="m.status IN ('active','pending') AND m.telegram_user_id IS NOT 
 export const webSigninEnabled=env=>env.TELEGRAM_WEB_SIGNIN_ENABLED==="true"&&!!env.DB&&!!env.TELEGRAM_BOT_TOKEN;
 export function pilotAllows(env,telegramId){
  return env.TELEGRAM_FOUNDER_PILOT_ONLY!=="true"||
-  (/^\d{1,20}$/.test(env.FOUNDER_TELEGRAM_USER_ID||"")&&telegramId===env.FOUNDER_TELEGRAM_USER_ID);
+  !!expectedFounderId(env)&&telegramId===expectedFounderId(env);
 }
 export function requirePilotAccess(env,telegramId){
  if(!pilotAllows(env,telegramId))throw new ApiError(403,"Emorva is not open for public signup yet.");
@@ -60,8 +61,18 @@ export async function dropWebSession(request,env){
 }
 
 export async function getTelegramFounder(request,env){
- if(env.FOUNDER_TELEGRAM_SIGNIN_ENABLED!=="true"||!/^\d{1,20}$/.test(env.FOUNDER_TELEGRAM_USER_ID||""))return null;
+ const founderId=expectedFounderId(env);
+ if(env.FOUNDER_TELEGRAM_SIGNIN_ENABLED!=="true"||!founderId)return null;
  const member=await getWebMember(request,env);
- if(!member||member.status!=="active"||member.telegram_user_id!==env.FOUNDER_TELEGRAM_USER_ID)return null;
+ if(!member||member.telegram_user_id!==founderId)return null;
+ if(founderPairingRequired(env)){
+  // A pending member can hold a paired administrative role. Consumer matching
+  // still requires the existing member activation and adult-assurance checks.
+  return env.DB.prepare(`SELECT f.member_id AS memberId FROM staged_founder_roles f
+   JOIN staged_telegram_founder_pairings p ON p.redeemed_member_id=f.member_id
+   WHERE f.member_id=? AND p.telegram_user_id=? AND p.redeemed_at IS NOT NULL AND p.revoked_at IS NULL`)
+   .bind(member.id,founderId).first();
+ }
+ if(member.status!=="active")return null;
  return env.DB.prepare("SELECT member_id AS memberId FROM staged_founder_roles WHERE member_id=?").bind(member.id).first();
 }

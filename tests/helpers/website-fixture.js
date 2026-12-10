@@ -10,7 +10,7 @@ import {extractTelegramProfileMedia} from "../../functions/_lib/telegram-profile
 const files=[
  "schema.sql","0002_member_features.sql","0003_connection_workflow.sql",
  "staged/telegram-account-link.sql","staged/agent-credit-ledger.sql","staged/agent-applications.sql",
- "staged/web-credit-spending.sql","staged/website-paid-workflow.sql"
+ "staged/web-credit-spending.sql","staged/website-paid-workflow.sql","staged/website-credit-recovery.sql"
 ];
 export const person=memberId=>({channel:"website",memberId});
 export const valid=(status)=>e=>e?.status===status;

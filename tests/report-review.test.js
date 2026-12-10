@@ -1,0 +1,28 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {DatabaseSync} from "node:sqlite";
+import {binding} from "./helpers/d1-sqlite.js";
+import {issueHandoff,redeemHandoff,webCookie} from "../functions/_lib/telegram-web-session.js";
+import {onRequestGet,onRequestPost} from "../functions/api/report-review.js";
+test("founder can review incoming reports with no reporter payload and only one audited closure",async()=>{
+ const raw=new DatabaseSync(":memory:");
+ for(const f of ["schema.sql","staged/agent-credit-ledger.sql","staged/telegram-web-session.sql"])raw.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
+ raw.exec(`INSERT INTO members(id,telegram_user_id,status) VALUES ('founder','123','active'),('member','124','active'),('subject','125','active');
+ INSERT INTO staged_founder_roles(member_id) VALUES ('founder');
+ INSERT INTO reports(id,reporter_id,reported_member_id,kind) VALUES ('fixture','member','subject','unsafe_behavior'),('own','founder','subject','other');`);
+ const env={DB:binding(raw),TELEGRAM_BOT_TOKEN:"fixture",TELEGRAM_WEB_SIGNIN_ENABLED:"true",FOUNDER_TELEGRAM_SIGNIN_ENABLED:"true",FOUNDER_TELEGRAM_USER_ID:"123",MEMBER_REPORTS_ENABLED:"true",REPORT_REVIEW_ENABLED:"true"};
+ const signed=async id=>{const {code,pin}=await issueHandoff(env,id);return webCookie(await redeemHandoff(env,code,pin)).split(";")[0];};
+ const draft=await signed("123"),ordinary=await signed("124");
+ const address="https://example.test/api/report-review";
+ const get=cookie=>onRequestGet({env,request:new Request(address,{headers:{cookie}})});
+ const close=(id,origin="https://example.test")=>onRequestPost({env,request:new Request(address,{method:"POST",headers:{origin,cookie:draft,"content-type":"application/json"},body:JSON.stringify({id,outcome:"reviewed_no_action"})})});
+ assert.equal((await get(ordinary)).status,403);
+ const res=await get(draft);assert.equal(res.status,200);
+ assert.ok((await res.json()).items.every(v=>!("reporter_id" in v)&&!("reporter" in v)));
+ assert.equal((await close("fixture","https://external.test")).status,403);
+ assert.equal((await close("own")).status,409);
+ assert.equal((await close("fixture")).status,200);
+ assert.equal((await close("fixture")).status,409);
+ assert.deepEqual({...raw.prepare("SELECT actor,action,subject FROM admin_audit").get()},{actor:"founder",action:"report:reviewed_no_action",subject:"fixture"});
+});

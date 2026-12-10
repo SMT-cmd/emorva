@@ -1,3 +1,5 @@
+import MediaModerationPanel from "./MediaModerationPanel";
+import SafetyReportsPanel from "./SafetyReportsPanel";
 import {NetworkNotice,Notice,useOnline} from "./ExperienceState";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import "./connection-desk.css";
@@ -75,6 +77,8 @@ export default function FounderDesk(){
     <label>Amount received in kobo (0 for founder stock) <input required type="number" min="0" value={receivedKobo} onChange={e=>setReceived(e.target.value)}/></label>
     <button className="desk-primary" disabled={busy||!online}>Record issuance</button>
    </form>}</section>
+   <MediaModerationPanel/>
+   <SafetyReportsPanel/>
   </>}
  </main>;
 }
