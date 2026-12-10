@@ -1,3 +1,4 @@
+import {unblockedPairSql} from "./member-blocking.js";
 import {matchingAvailability} from "./free-availability.js";
 // Discovery only returns current, opted-in profile fields. A search receipt is not permission.
 const visibleSql=`
@@ -10,12 +11,13 @@ const visibleSql=`
  AND LOWER(p.city)=LOWER(?) AND p.age_years BETWEEN ? AND ?
 `;
 const fields=({id,name,age,city,bio,identityStatus})=>({id,name,age,city,bio,identityStatus});
-export async function eligibleDiscovery(db,{intent,viewer,now,city,minAge,maxAge,freeAvailability=false},receiptIds){
+export async function eligibleDiscovery(db,{intent,viewer,now,city,minAge,maxAge,freeAvailability=false,blocking=false},receiptIds){
  if(receiptIds&&receiptIds.length===0)return [];
  const availability=matchingAvailability(freeAvailability,intent,now);
- const args=[intent,viewer,city,minAge,maxAge,...availability.args];
+ const pair=blocking?" AND "+unblockedPairSql(true,"?","p.member_id"):"";
+ const args=[intent,viewer,city,minAge,maxAge,...availability.args,...(blocking?[viewer]:[])];
  const where=receiptIds?" AND p.member_id IN ("+receiptIds.map(()=>"?").join(",")+")":"";
- const found=(await db.prepare(visibleSql+" AND "+availability.sql+where+" ORDER BY p.updated_at DESC LIMIT 5").bind(...args,...(receiptIds||[])).all()).results||[];
+ const found=(await db.prepare(visibleSql+" AND "+availability.sql+pair+where+" ORDER BY p.updated_at DESC LIMIT 5").bind(...args,...(receiptIds||[])).all()).results||[];
  if(!receiptIds)return found.map(fields);
  const byId=new Map(found.map(v=>[v.id,fields(v)]));
  return receiptIds.map(id=>byId.get(id)).filter(Boolean);

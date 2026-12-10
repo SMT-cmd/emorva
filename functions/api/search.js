@@ -1,3 +1,4 @@
+import {memberBlockingGuardEnabled} from "../_lib/member-blocking.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
 import {getIntent} from "../_lib/catalog.js";
@@ -10,7 +11,7 @@ export async function onRequestPost({request,env}){
   if(!getIntent(intent)||city.length<2||city.length>60||!Number.isInteger(minAge)||!Number.isInteger(maxAge)||minAge<18||maxAge>99||minAge>maxAge)throw new ApiError(400,"Invalid search filters.");
   const key=String(request.headers.get("idempotency-key")||"");
   if(!/^[a-zA-Z0-9-]{16,80}$/.test(key))throw new ApiError(400,"Search request ID required.");
-  const filters={intent,viewer:m.id,now:new Date().toISOString(),city,minAge,maxAge,freeAvailability:env.FREE_AVAILABILITY_ENABLED==="true"};
+  const filters={intent,viewer:m.id,now:new Date().toISOString(),city,minAge,maxAge,freeAvailability:env.FREE_AVAILABILITY_ENABLED==="true",blocking:memberBlockingGuardEnabled(env)};
   const findReceipt=()=>env.DB.prepare("SELECT intent_id,results_json,units FROM search_requests WHERE id=? AND member_id=?").bind(key,m.id).first();
   const replay=async(receipt)=>{
    if(receipt.intent_id!==intent)throw new ApiError(409,"Use a new search request when changing the connection type.");
@@ -36,6 +37,9 @@ export async function onRequestPost({request,env}){
     if(e instanceof ApiError)throw e;
     throw new ApiError(503,"Search temporarily unavailable.");
   }
-  return reply({matches,creditsUsed:cost,message:matches.length?"Only opted-in adults appear in matching.":"No compatible profiles found; no credits charged."});
+  // A block may have committed during the receipt write. Re-check current
+  // availability and reciprocal permission before showing any captured row.
+  const safe=filters.blocking?await eligibleDiscovery(env.DB,{...filters,now:new Date().toISOString()},matches.map(m=>m.id)):matches;
+  return reply({matches:safe,creditsUsed:cost,message:safe.length?"Only opted-in adults appear in matching.":cost?"Some matches are no longer available.":"No compatible profiles found; no credits charged."});
  }catch(e){return responseError(e)}
 }

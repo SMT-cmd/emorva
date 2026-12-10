@@ -59,3 +59,7 @@
  .member-content .member-panel{padding:15px}
  .member-request strong,.member-request span{flex-basis:100%}
 }
+
+.member-safety-actions{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;min-width:0;margin-block:8px}
+.member-safety-actions>p,.member-safety-actions>strong,.member-safety-actions>small{flex-basis:100%;margin:0}
+.member-safety-actions>button{min-height:44px}

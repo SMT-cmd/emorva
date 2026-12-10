@@ -1,3 +1,4 @@
+import {interactionOpenSql,memberBlockingGuardEnabled,unblockedPairSql} from "../_lib/member-blocking.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
 import {getIntent} from "../_lib/catalog.js";
@@ -6,7 +7,9 @@ import {notifyMember} from "../_lib/notifications.js";
 const reply=x=>Response.json(x,{headers:{"cache-control":"no-store"}});
 export async function onRequestGet({request,env}){
  try{const m=await memberSession(request,env);requireAssured(m);
- const v=await env.DB.prepare("SELECT id,intent_id,state,created_at,expires_at,CASE WHEN requester_id=? THEN 'sent' ELSE 'received' END direction FROM introduction_requests WHERE requester_id=? OR recipient_id=? ORDER BY created_at DESC LIMIT 50").bind(m.id,m.id,m.id).all();
+ const blocking=memberBlockingGuardEnabled(env);
+ const gate=interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id");
+ const v=await env.DB.prepare("SELECT id,intent_id,state,created_at,expires_at,CASE WHEN requester_id=? THEN 'sent' ELSE 'received' END direction FROM introduction_requests i WHERE (requester_id=? OR recipient_id=?) AND "+gate+" ORDER BY created_at DESC LIMIT 50").bind(m.id,m.id,m.id).all();
  return reply({requests:v.results||[]})}catch(e){return responseError(e)}
 }
 export async function onRequestPost({request,env}){
@@ -14,14 +17,15 @@ export async function onRequestPost({request,env}){
   const m=await memberSession(request,env);requireAssured(m);
   const data=await bodyJson(request),target=String(data.recipientId||""),intent=String(data.intent||"");
   if(!/^[a-f0-9-]{36}$/.test(target)||!getIntent(intent)||target===m.id)throw new ApiError(400,"Invalid introduction request.");
+  const blocking=memberBlockingGuardEnabled(env);
   const matching=(at)=>{
    const availability=matchingAvailability(env.FREE_AVAILABILITY_ENABLED==="true",intent,at);
    return {
-    sql:"SELECT m.id FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents i ON i.member_id=m.id AND i.intent_id=? AND i.enabled=1 WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed' AND p.visibility='discovery' AND p.permits_invites=1 AND "+availability.sql,
-    args:[intent,target,...availability.args]
+    sql:"SELECT m.id FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents i ON i.member_id=m.id AND i.intent_id=? AND i.enabled=1 WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed' AND p.visibility='discovery' AND p.permits_invites=1 AND "+availability.sql+(blocking?" AND "+unblockedPairSql(true,"?","m.id"):""),
+    args:[intent,target,...availability.args,...(blocking?[m.id]:[])]
    };
   };
-  const previous=()=>env.DB.prepare("SELECT id FROM introduction_requests WHERE requester_id=? AND recipient_id=? AND intent_id=? AND state IN ('requested','recipient_accepted','both_accepted','pending_payment') LIMIT 1").bind(m.id,target,intent).first();
+  const previous=()=>env.DB.prepare("SELECT i.id FROM introduction_requests i WHERE requester_id=? AND recipient_id=? AND intent_id=? AND state IN ('requested','recipient_accepted','both_accepted','pending_payment') AND "+interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id")+" LIMIT 1").bind(m.id,target,intent).first();
   const now=new Date();
   const possible=matching(now.toISOString());
   const candidate=await env.DB.prepare(possible.sql).bind(...possible.args).first();
@@ -33,15 +37,15 @@ export async function onRequestPost({request,env}){
   const result=await env.DB.prepare(`INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,expires_at)
    SELECT ?,?,candidate.id,?,'requested',datetime('now'),? FROM (${current.sql}) candidate
    WHERE EXISTS (SELECT 1 FROM members WHERE id=? AND status='active' AND adult_assurance_status='passed')
-    AND NOT EXISTS (SELECT 1 FROM introduction_requests WHERE requester_id=? AND recipient_id=candidate.id
-     AND intent_id=? AND state IN ('requested','recipient_accepted','both_accepted','pending_payment'))`)
+    AND NOT EXISTS (SELECT 1 FROM introduction_requests existing WHERE requester_id=? AND recipient_id=candidate.id
+     AND intent_id=? AND state IN ('requested','recipient_accepted','both_accepted','pending_payment') AND ${interactionOpenSql(blocking,"existing.id")})`)
    .bind(id,m.id,intent,expiry,...current.args,m.id,m.id,intent).run();
   if(result.meta?.changes!==1){
    const replay=await previous();
    if(replay)return reply({ok:true,id:replay.id,state:"requested",replayed:true});
    throw new ApiError(404,"Recipient is not accepting invitations.");
   }
-  await notifyMember(env,target,"You have a new Emorva connection request. Open the Mini App to accept or decline.");
+  await notifyMember(env,target,"You have a new Emorva connection request. Open the Mini App to accept or decline.",{fromMemberId:m.id,interactionId:id});
   return reply({ok:true,id,state:"requested",message:"Interest request saved. No money charged and no private contacts shared."});
  }catch(e){return responseError(e)}
 }

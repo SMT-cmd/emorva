@@ -1,3 +1,4 @@
+import {memberBlockingGuardEnabled} from "./member-blocking.js";
 import {getIntent} from "./catalog.js";
 import {seal,unseal,checkPhone} from "./private.js";
 import {ApiError} from "./auth.js";
@@ -24,8 +25,13 @@ export function createWebsitePaidFlow(env) {
   return m.id;
  }
  const eligible=" AND "+active("m")+" AND p.visibility='discovery' AND p.permits_invites=1 AND EXISTS (SELECT 1 FROM availability_sessions a WHERE a.member_id=p.member_id AND a.intent_id=x.intent_id AND a.state='reserved' AND julianday(a.expires_at)>julianday('now'))";
+ const blocksEnabled=memberBlockingGuardEnabled(env);
+ // Arguments are internal SQL column names or placeholder tokens, never user input.
+ const pairAllowed=(a,b)=>blocksEnabled?" AND NOT EXISTS (SELECT 1 FROM member_block_pairs blocked WHERE blocked.member_a="+a+" AND blocked.member_b="+b+")":"";
+ const relationAllowed=i=>blocksEnabled?pairAllowed(i+".requester_id",i+".recipient_id")+" AND NOT EXISTS (SELECT 1 FROM member_block_closed_interactions c WHERE c.introduction_id="+i+".id)":"";
+ const peerAllowed=memberCol=>pairAllowed("?",memberCol);
+ const peerArgs=memberId=>blocksEnabled?[memberId]:[];
  const participants=async(id,m)=>row("SELECT i.* FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE i.id=? AND (i.requester_id=? OR i.recipient_id=?)",id,m,m);
- const notify=(id,to,kind)=>sql("INSERT OR IGNORE INTO staged_website_outbox(connection_id,member_id,kind) SELECT ?,member_id,? FROM staged_website_notification_optins WHERE member_id=?",id,kind,to);
  const previewJoin=" LEFT JOIN staged_website_preview_choice c ON c.member_id=m.id LEFT JOIN profile_media f ON f.id=c.media_id AND f.member_id=m.id AND f.moderation_status='approved' AND f.audience='discovery' AND f.storage_key IS NOT NULL";
  return {
   async optInNotifications(actor,on){
@@ -69,34 +75,35 @@ export function createWebsitePaidFlow(env) {
    if(!validText(state,70)||!getIntent(intent))fail(400,"Choose a state and an intention.");
    const region=state.trim().replace(/\s+state$/i,"");
    if(region.length<2)fail(400,"Choose a state.");
-   return all("SELECT m.id,p.public_name AS name,p.age_years AS age,p.state_region AS region,f.id AS previewId,f.media_type AS mediaType FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1"+previewJoin+" WHERE m.id<>? AND x.intent_id=? AND LOWER(TRIM(p.state_region)) IN (LOWER(?),LOWER(?))"+eligible+" ORDER BY p.updated_at DESC,m.id LIMIT 12",m,intent,region,region+" State");
+   return all("SELECT m.id,p.public_name AS name,p.age_years AS age,p.state_region AS region,f.id AS previewId,f.media_type AS mediaType FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1"+previewJoin+" WHERE m.id<>? AND x.intent_id=? AND LOWER(TRIM(p.state_region)) IN (LOWER(?),LOWER(?))"+eligible+peerAllowed("m.id")+" ORDER BY p.updated_at DESC,m.id LIMIT 12",m,intent,region,region+" State",...peerArgs(m));
   },
   async previewLocator(actor,{mediaId,intent}){
    const m=await who(actor);
    if(!validText(mediaId,80)||!getIntent(intent))fail(400,"Invalid preview.");
    // Resolve to a private storage object only in the server; never serialize its key to the browser.
-   const file=await row("SELECT f.storage_key AS key,f.mime_type AS mime FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1"+previewJoin+" WHERE f.id=? AND m.id<>? AND x.intent_id=?"+eligible,mediaId,m,intent);
+   const file=await row("SELECT f.storage_key AS key,f.mime_type AS mime FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1"+previewJoin+" WHERE f.id=? AND m.id<>? AND x.intent_id=?"+eligible+peerAllowed("m.id"),mediaId,m,intent,...peerArgs(m));
    if(!file)fail(404,"This preview is no longer available.");
    return file;
   },
   async inbox(actor){
    const m=await who(actor);
-   return all("SELECT i.id,i.state,i.intent_id AS intent,i.expires_at AS expiresAt,CASE WHEN i.requester_id=? THEN 'sent' ELSE 'received' END AS direction,p.public_name AS name,p.state_region AS region FROM staged_website_connections w JOIN introduction_requests i ON i.id=w.id JOIN members m ON m.id=CASE WHEN requester_id=? THEN recipient_id ELSE requester_id END LEFT JOIN member_profiles p ON p.member_id=m.id WHERE (i.requester_id=? OR i.recipient_id=?) AND "+active("m")+" ORDER BY i.created_at DESC,i.id LIMIT 50",m,m,m,m);
+   return all("SELECT i.id,i.state,i.intent_id AS intent,i.expires_at AS expiresAt,CASE WHEN i.requester_id=? THEN 'sent' ELSE 'received' END AS direction,p.public_name AS name,p.state_region AS region FROM staged_website_connections w JOIN introduction_requests i ON i.id=w.id JOIN members m ON m.id=CASE WHEN requester_id=? THEN recipient_id ELSE requester_id END LEFT JOIN member_profiles p ON p.member_id=m.id WHERE (i.requester_id=? OR i.recipient_id=?) AND "+active("m")+relationAllowed("i")+" ORDER BY i.created_at DESC,i.id LIMIT 50",m,m,m,m);
   },
   async request(actor,{recipientId,intent}){
    const m=await who(actor);
    if(!validText(recipientId,80)||recipientId===m||!getIntent(intent))fail(400,"Choose a valid connection.");
-   const previous=await row("SELECT i.id,i.state FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE requester_id=? AND recipient_id=? AND intent_id=? AND state IN ('requested','pending_payment') AND julianday(expires_at)>julianday('now')",m,recipientId,intent);
+   const findPrevious=()=>row("SELECT i.id,i.state FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE i.requester_id=? AND i.recipient_id=? AND i.intent_id=? AND i.state IN ('requested','pending_payment') AND julianday(i.expires_at)>julianday('now')"+relationAllowed("i"),m,recipientId,intent);
+   const previous=await findPrevious();
    if(previous)return previous;
    const id=uuid(), expiry=hour();
-   const q="INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,expires_at) SELECT ?,?,m.id,?,'requested',datetime('now'),? FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1 WHERE m.id=? AND x.intent_id=?"+eligible+" AND NOT EXISTS(SELECT 1 FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE i.requester_id=? AND i.recipient_id=m.id AND i.intent_id=x.intent_id AND i.state IN ('requested','pending_payment') AND julianday(i.expires_at)>julianday('now'))";
+   const q="INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,expires_at) SELECT ?,?,m.id,?,'requested',datetime('now'),? FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1 WHERE m.id=? AND x.intent_id=?"+eligible+peerAllowed("m.id")+" AND NOT EXISTS(SELECT 1 FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE i.requester_id=? AND i.recipient_id=m.id AND i.intent_id=x.intent_id AND i.state IN ('requested','pending_payment') AND julianday(i.expires_at)>julianday('now')"+relationAllowed("i")+")";
    const result=await db.batch([
-    sql(q,id,m,intent,expiry,recipientId,intent,m),
+    sql(q,id,m,intent,expiry,recipientId,intent,...peerArgs(m),m),
     sql("INSERT INTO staged_website_connections(id) SELECT id FROM introduction_requests WHERE id=?",id),
-    sql("INSERT OR IGNORE INTO staged_website_outbox(connection_id,member_id,kind) SELECT w.id,p.member_id,'request' FROM staged_website_connections w JOIN staged_website_notification_optins p ON p.member_id=? WHERE w.id=?",recipientId,id)
+    sql("INSERT OR IGNORE INTO staged_website_outbox(connection_id,member_id,kind) SELECT i.id,p.member_id,'request' FROM staged_website_connections w JOIN introduction_requests i ON i.id=w.id JOIN staged_website_notification_optins p ON p.member_id=? WHERE w.id=?"+relationAllowed("i"),recipientId,id)
    ]);
    if(n(result[0])===1)return {id,state:"requested"};
-   const replay=await row("SELECT i.id,i.state FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE requester_id=? AND recipient_id=? AND intent_id=? AND state IN ('requested','pending_payment') AND julianday(expires_at)>julianday('now')",m,recipientId,intent);
+   const replay=await findPrevious();
    if(replay)return replay;
    fail(409,"That profile is no longer available.");
   },
@@ -105,13 +112,18 @@ export function createWebsitePaidFlow(env) {
    if(!i)fail(404,"Request not found.");
    const actions={accept:"pending_payment",decline:"declined",cancel:"cancelled"};
    if(!Object.hasOwn(actions,action)||((action==="accept"||action==="decline")&&m!==i.recipient_id))fail(403,"This decision is not available.");
+   // Cancellation remains available and idempotent even if a block closed it first.
+   if(action==="cancel"&&i.state==="cancelled")return {state:"cancelled"};
    const next=actions[action], cols=action==="cancel"?"('requested','pending_payment')":"('requested')";
    const to=i.requester_id===m?i.recipient_id:i.requester_id;
    const result=await db.batch([
-    sql("UPDATE introduction_requests SET state=?,recipient_approved_at=CASE WHEN ?='accept' THEN datetime('now') ELSE recipient_approved_at END WHERE id=? AND state IN "+cols+" AND julianday(expires_at)>julianday('now') AND EXISTS(SELECT 1 FROM staged_website_connections WHERE id=?) AND (?<>'accept' OR (requester_approved_at IS NOT NULL AND EXISTS(SELECT 1 FROM members WHERE id=requester_id AND "+active("members")+")))",next,action,id,id,action),
-    sql("INSERT OR IGNORE INTO staged_website_outbox(connection_id,member_id,kind) SELECT i.id,p.member_id,'reply' FROM introduction_requests i JOIN staged_website_notification_optins p ON p.member_id=? WHERE i.id=? AND i.state=?",to,id,next)
+    sql("UPDATE introduction_requests AS i SET state=?,recipient_approved_at=CASE WHEN ?='accept' THEN datetime('now') ELSE recipient_approved_at END WHERE id=? AND state IN "+cols+" AND julianday(expires_at)>julianday('now') AND EXISTS(SELECT 1 FROM staged_website_connections WHERE id=?) AND (?<>'accept' OR (requester_approved_at IS NOT NULL AND EXISTS(SELECT 1 FROM members WHERE id=requester_id AND "+active("members")+")))"+(action==="accept"?relationAllowed("i"):""),next,action,id,id,action),
+    sql("INSERT OR IGNORE INTO staged_website_outbox(connection_id,member_id,kind) SELECT i.id,p.member_id,'reply' FROM introduction_requests i JOIN staged_website_notification_optins p ON p.member_id=? WHERE i.id=? AND i.state=?"+relationAllowed("i"),to,id,next)
    ]);
-   if(n(result[0])!==1)fail(409,"This request has expired or changed.");
+   if(n(result[0])!==1){
+    if(action==="cancel"&&(await participants(id,m))?.state==="cancelled")return {state:"cancelled"};
+    fail(409,"This request has expired or changed.");
+   }
    return {state:next};
   },
   async quote(actor,id){
@@ -123,7 +135,7 @@ export function createWebsitePaidFlow(env) {
    if(intent?.ngn===null)fail(409,"This category has no approved connection fee yet.");
    if(!Number.isSafeInteger(units)||units<=0)fail(503,"Website pricing is not configured.");
    const q=uuid();
-   const r=await run("INSERT INTO staged_web_connection_quotes(id,connection_id,payer_id,required_units,expires_at) SELECT ?,id,requester_id,?,datetime('now','+10 minutes') FROM introduction_requests WHERE id=? AND requester_id=? AND state='pending_payment' AND julianday(expires_at)>julianday('now') AND requester_approved_at IS NOT NULL AND recipient_approved_at IS NOT NULL AND EXISTS (SELECT 1 FROM members WHERE id=recipient_id AND "+active("members")+")",q,units,id,m);
+   const r=await run("INSERT INTO staged_web_connection_quotes(id,connection_id,payer_id,required_units,expires_at) SELECT ?,i.id,i.requester_id,?,datetime('now','+10 minutes') FROM introduction_requests i WHERE i.id=? AND i.requester_id=? AND i.state='pending_payment' AND julianday(i.expires_at)>julianday('now') AND i.requester_approved_at IS NOT NULL AND i.recipient_approved_at IS NOT NULL AND EXISTS (SELECT 1 FROM members WHERE id=i.recipient_id AND "+active("members")+")"+relationAllowed("i"),q,units,id,m);
    if(n(r)!==1)fail(409,"Both people must agree before a fee can be quoted.");
    const b=await row(websiteBalanceSql,m);
    return {quoteId:q,units,balance:Number(b.balance),shortfall:Math.max(0,units-Number(b.balance))};
@@ -139,13 +151,14 @@ export function createWebsitePaidFlow(env) {
    let outcome;
    try{
     outcome=await db.batch([
-     sql("INSERT INTO staged_web_connection_spends(id,quote_id,connection_id,payer_id,units) SELECT ?,q.id,q.connection_id,q.payer_id,q.required_units FROM staged_web_connection_quotes q JOIN introduction_requests i ON i.id=q.connection_id JOIN staged_website_connections w ON w.id=i.id WHERE q.id=? AND q.connection_id=? AND q.payer_id=? AND i.state='pending_payment'",id,quoteId,connectionId,m),
-     sql("INSERT OR IGNORE INTO staged_website_outbox(connection_id,member_id,kind) SELECT s.connection_id,o.member_id,'settled' FROM staged_web_connection_spends s JOIN introduction_requests i ON i.id=s.connection_id JOIN staged_website_notification_optins o ON o.member_id IN (i.requester_id,i.recipient_id) WHERE s.id=? AND i.state='completed'",id)
+     sql("INSERT INTO staged_web_connection_spends(id,quote_id,connection_id,payer_id,units) SELECT ?,q.id,q.connection_id,q.payer_id,q.required_units FROM staged_web_connection_quotes q JOIN introduction_requests i ON i.id=q.connection_id JOIN staged_website_connections w ON w.id=i.id WHERE q.id=? AND q.connection_id=? AND q.payer_id=? AND i.state='pending_payment'"+relationAllowed("i"),id,quoteId,connectionId,m),
+     sql("INSERT OR IGNORE INTO staged_website_outbox(connection_id,member_id,kind) SELECT s.connection_id,o.member_id,'settled' FROM staged_web_connection_spends s JOIN introduction_requests i ON i.id=s.connection_id JOIN staged_website_notification_optins o ON o.member_id IN (i.requester_id,i.recipient_id) WHERE s.id=? AND i.state='completed'"+relationAllowed("i"),id)
     ]);
    }catch(e){
     const replay=await receipt();
     if(replay)return resolved(replay,true);
     if(/insufficient website credits/i.test(String(e)))fail(402,"Not enough website credits.");
+    if(/blocked (?:pair|connection|interaction)|member block|connection unavailable/i.test(String(e)))fail(409,"The quote or connection is no longer payable.");
     throw e;
    }
    if(n(outcome[0])!==1){
@@ -163,14 +176,14 @@ export function createWebsitePaidFlow(env) {
    if(phone===null){await run("UPDATE introduction_contact_consents SET withdrawn_at=datetime('now') WHERE introduction_id=? AND member_id=?",id,m);return;}
    if(!["pending_payment","completed"].includes(i.state))fail(409,"Contact permission requires a mutual match.");
    const secured=await seal(env,checkPhone(phone));
-   const consent=await run("INSERT INTO introduction_contact_consents(introduction_id,member_id,channel,encrypted_value,encrypted_iv) SELECT ?,?,'phone',?,? WHERE EXISTS(SELECT 1 FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE i.id=? AND i.state IN ('pending_payment','completed') AND (i.requester_id=? OR i.recipient_id=?) AND NOT EXISTS (SELECT 1 FROM staged_web_connection_spends s JOIN staged_web_credit_reversals r ON r.spend_id=s.id WHERE s.connection_id=i.id)) ON CONFLICT(introduction_id,member_id) DO UPDATE SET encrypted_value=excluded.encrypted_value,encrypted_iv=excluded.encrypted_iv,approved_at=datetime('now'),withdrawn_at=NULL",id,m,secured.encrypted,secured.iv,id,m,m);
+   const consent=await run("INSERT INTO introduction_contact_consents(introduction_id,member_id,channel,encrypted_value,encrypted_iv) SELECT ?,?,'phone',?,? WHERE EXISTS(SELECT 1 FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE i.id=? AND i.state IN ('pending_payment','completed') AND (i.requester_id=? OR i.recipient_id=?) AND NOT EXISTS (SELECT 1 FROM staged_web_connection_spends s JOIN staged_web_credit_reversals r ON r.spend_id=s.id WHERE s.connection_id=i.id)"+relationAllowed("i")+") ON CONFLICT(introduction_id,member_id) DO UPDATE SET encrypted_value=excluded.encrypted_value,encrypted_iv=excluded.encrypted_iv,approved_at=datetime('now'),withdrawn_at=NULL",id,m,secured.encrypted,secured.iv,id,m,m);
    if(n(consent)!==1)fail(409,"Contact permission requires an active mutual match.");
   },
   async getContact(actor,id){
    const m=await who(actor), i=await participants(id,m);
    if(!i)fail(404,"Request not found.");
    const other=i.recipient_id===m?i.requester_id:i.recipient_id;
-   const result=await row("SELECT c.encrypted_value,c.encrypted_iv FROM introduction_contact_consents c JOIN members m ON m.id=c.member_id JOIN introduction_requests i ON i.id=c.introduction_id JOIN staged_web_connection_spends s ON s.connection_id=i.id WHERE c.introduction_id=? AND c.member_id=? AND c.withdrawn_at IS NULL AND i.state='completed' AND NOT EXISTS(SELECT 1 FROM staged_web_credit_reversals r WHERE r.spend_id=s.id) AND "+active("m")+" AND EXISTS(SELECT 1 FROM introduction_contact_consents mine WHERE mine.introduction_id=i.id AND mine.member_id=? AND mine.withdrawn_at IS NULL)",id,other,m);
+   const result=await row("SELECT c.encrypted_value,c.encrypted_iv FROM introduction_contact_consents c JOIN members m ON m.id=c.member_id JOIN introduction_requests i ON i.id=c.introduction_id JOIN staged_web_connection_spends s ON s.connection_id=i.id WHERE c.introduction_id=? AND c.member_id=? AND c.withdrawn_at IS NULL AND i.state='completed' AND NOT EXISTS(SELECT 1 FROM staged_web_credit_reversals r WHERE r.spend_id=s.id) AND "+active("m")+relationAllowed("i")+" AND EXISTS(SELECT 1 FROM introduction_contact_consents mine WHERE mine.introduction_id=i.id AND mine.member_id=? AND mine.withdrawn_at IS NULL)",id,other,m);
    if(!result)return {contact:null};
    return {contact:await unseal(env,result.encrypted_value,result.encrypted_iv)};
   }

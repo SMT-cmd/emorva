@@ -18,7 +18,7 @@ test("media access denies outsiders, hidden or unapproved files, unverified memb
   for(const f of ["schema.sql","staged/telegram-media-consent.sql"])db.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
   db.exec("INSERT INTO members(id,telegram_user_id,status,adult_assurance_status) VALUES('a','101','active','passed'),('b','102','active','passed'),('c','103','active','passed'); INSERT INTO member_profiles(member_id,visibility,permits_invites) VALUES('a','discovery',1),('b','discovery',1),('c','discovery',1)");
   db.exec("INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,expires_at) VALUES('req','a','b','fwb','requested',datetime('now'),datetime('now','+1 hour')); INSERT INTO profile_media(id,member_id,telegram_file_id,media_type,audience,moderation_status) VALUES('pic','a','fixture','photo','approved-only','pending'); INSERT INTO staged_telegram_media_grants(connection_id,media_id,recipient_id,scope) VALUES('req','pic','b','preview'),('req','pic','b','mutual'),('req','pic','c','preview')");
-  const q=db.prepare(eligibleMediaSql);
+  const q=db.prepare(eligibleMediaSql());
   assert.equal(q.get("req","pic","preview","102"),undefined);
   db.exec("UPDATE profile_media SET moderation_status='approved' WHERE id='pic'");
   assert.equal(q.get("req","pic","preview","103"),undefined);

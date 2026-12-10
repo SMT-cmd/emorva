@@ -8,11 +8,20 @@ try{
  const context=await browser.newContext({viewport:{width:390,height:780},hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
  await context.route("https://**/*",r=>r.abort());
  let email="error",member="available",search="empty",submits=0,reports=0;
+ let blocked=false;
  await context.route(origin+"/api/**",r=>{
   const path=new URL(r.request().url()).pathname;
   if(path==="/api/email-signin")return r.fulfill({status:email==="error"?503:200,json:email==="error"?{error:"Fixture unavailable"}:{enabled:true,signedIn:email==="signedin"}});
   if(path==="/api/telegram-web-signin")return r.fulfill({json:{enabled:true,signedIn:false}});
   if(path==="/api/me")return r.fulfill(member==="expired"?{status:401,json:{error:"Session ended"}}:{json:{id:"fixture",status:"active",ageAssurance:"passed",identityVerification:"verified",profile:{public_name:"Fixture",age_years:27,city:"Lagos",visibility:"discovery"},wallets:[],intents:[]}});
+  if(path==="/api/member-blocking"){
+   if(r.request().method()==="POST"){
+    const action=r.request().postDataJSON().action;
+    blocked=action==="block";
+    return r.fulfill({json:{blocked}});
+   }
+   return r.fulfill({json:{enabled:true,managed:true,items:blocked?[{memberId:"report-fixture",createdAt:"2026-12-10 21:00:00"}]:[]}});
+  }
   if(path==="/api/member-report"){
    if(r.request().method()==="GET")return r.fulfill({json:{enabled:true}});
    const body=r.request().postDataJSON();
@@ -63,6 +72,15 @@ try{
  await page.getByRole("button",{name:"Send report",exact:true}).click();
  await page.getByText("Report received.",{exact:true}).waitFor();
  assert.equal(reports,1);
+ await page.getByRole("button",{name:"Block account",exact:true}).click();
+ await page.getByRole("button",{name:"Confirm block",exact:true}).click();
+ await page.getByText("Account blocked. No notice was sent.",{exact:true}).waitFor();
+ assert.equal(await page.getByRole("heading",{name:/Example Profile/}).count(),0);
+ await page.getByRole("navigation",{name:"Member space"}).getByRole("button",{name:"Profile"}).click();
+ await page.getByText("Blocked accounts (1)",{exact:true}).click();
+ await page.getByRole("button",{name:"Unblock account",exact:true}).click();
+ await page.getByRole("button",{name:"Confirm unblock",exact:true}).click();
+ await page.getByText("Account unblocked. Old requests and contact permissions stay closed.",{exact:true}).waitFor();
  await page.goto(origin+"/founder");
  await page.getByText("No applications yet",{exact:true}).waitFor();
  await page.goto(origin+"/operations");

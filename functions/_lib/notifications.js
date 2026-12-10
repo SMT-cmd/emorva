@@ -1,8 +1,16 @@
+import {interactionOpenSql,memberBlockingGuardEnabled,unblockedPairSql} from "./member-blocking.js";
+
 // Notifications are best-effort. Never make the database transaction depend on delivery.
-export async function notifyMember(env,memberId,text){
+export async function notifyMember(env,memberId,text,context){
  if(env.TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED!=="true"||!env.TELEGRAM_BOT_TOKEN||!env.DB)return false;
+ const blocking=memberBlockingGuardEnabled(env);
+ const {fromMemberId,interactionId}=context||{};
+ if(blocking&&(!fromMemberId||!interactionId||fromMemberId===memberId))return false;
  try{
-  const member=await env.DB.prepare("SELECT m.telegram_user_id FROM members m JOIN staged_website_notification_optins o ON o.member_id=m.id WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed'").bind(memberId).first();
+  const gate=blocking?" AND EXISTS (SELECT 1 FROM introduction_requests i WHERE i.id=? AND ? IN (i.requester_id,i.recipient_id) AND m.id IN (i.requester_id,i.recipient_id) AND "+
+   interactionOpenSql(true,"i.id")+" AND "+unblockedPairSql(true,"i.requester_id","i.recipient_id")+")":"";
+  const member=await env.DB.prepare("SELECT m.telegram_user_id FROM members m JOIN staged_website_notification_optins o ON o.member_id=m.id WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed'"+gate)
+   .bind(memberId,...(blocking?[interactionId,fromMemberId]:[])).first();
   if(!member?.telegram_user_id)return false;
   const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{
    method:"POST",headers:{"content-type":"application/json"},

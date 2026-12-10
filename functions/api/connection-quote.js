@@ -1,3 +1,4 @@
+import {interactionOpenSql,memberBlockingGuardEnabled,unblockedPairSql} from "../_lib/member-blocking.js";
 import {authenticate,ApiError,responseError} from "../_lib/auth.js";
 import {getIntent} from "../_lib/catalog.js";
 
@@ -19,8 +20,10 @@ export async function onRequestGet({request,env}){
   const id=params.get("id")||"",channel=params.get("channel")||"";
   if(!idPattern.test(id)||!Object.hasOwn(channels,channel))throw new ApiError(400,"Choose a valid connection and payment channel.");
   const rail=channels[channel];
+  const blocking=memberBlockingGuardEnabled(env);
+  const gate=interactionOpenSql(blocking,"r.id")+" AND "+unblockedPairSql(blocking,"a.id","b.id");
   const row=await env.DB.prepare(
-    "SELECT r.intent_id, COALESCE(w.balance-w.reserved,0) AS balance FROM introduction_requests r JOIN members a ON a.id=r.requester_id JOIN members b ON b.id=r.recipient_id LEFT JOIN wallets w ON w.member_id=a.id AND w.kind=? AND w.currency=? WHERE r.id=? AND a.telegram_user_id=? AND r.state='both_accepted' AND r.requester_approved_at IS NOT NULL AND r.recipient_approved_at IS NOT NULL AND julianday(r.expires_at)>julianday('now') AND a.status='active' AND b.status='active' AND a.adult_assurance_status='passed' AND b.adult_assurance_status='passed'"
+    "SELECT r.intent_id, COALESCE(w.balance-w.reserved,0) AS balance FROM introduction_requests r JOIN members a ON a.id=r.requester_id JOIN members b ON b.id=r.recipient_id LEFT JOIN wallets w ON w.member_id=a.id AND w.kind=? AND w.currency=? WHERE r.id=? AND a.telegram_user_id=? AND r.state='both_accepted' AND r.requester_approved_at IS NOT NULL AND r.recipient_approved_at IS NOT NULL AND julianday(r.expires_at)>julianday('now') AND a.status='active' AND b.status='active' AND a.adult_assurance_status='passed' AND b.adult_assurance_status='passed' AND "+gate
   ).bind(rail.kind,rail.currency,id,user.telegramId).first();
   const item=row&&getIntent(row.intent_id);
   if(!item)throw new ApiError(404,"There is no connection ready to review.");
