@@ -29,9 +29,14 @@ export async function telegramSetup(request,env,{now=()=>Math.floor(Date.now()/1
  async function api(method,body={}){
   step=method;
   providerStatus=null;
-  const r=await transport("https://api.telegram.org/bot"+token+"/"+method,{
-   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),
-   redirect:"error",signal:AbortSignal.timeout(12000)});
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),12000);
+  let r;
+  try{
+   r=await transport("https://api.telegram.org/bot"+token+"/"+method,{
+    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),
+    redirect:"manual",signal:controller.signal});
+  }finally{clearTimeout(timeout);}
   providerStatus=r.status;
   if(!r.ok)throw new Error(method);
   const d=await r.json();if(d?.ok!==true)throw new Error(method);return d.result;
@@ -54,7 +59,8 @@ export async function telegramSetup(request,env,{now=()=>Math.floor(Date.now()/1
   return reply(verified?200:502,{verified,username:me.username,webhook:info?.url===webhook,
    pending:Number.isSafeInteger(info?.pending_update_count)?info.pending_update_count:null,menu:menuMatches});
  }catch(e){
-  const cause=/illegal invocation/i.test(String(e?.message||""))?"invocation":e?.name==="TimeoutError"||e?.name==="AbortError"?"timeout":providerStatus===null?"transport":"provider";
+  const message=String(e?.message||"");
+  const cause=/illegal invocation|incorrect this/i.test(message)?"invocation":e?.name==="TimeoutError"||e?.name==="AbortError"?"timeout":/network|connection|dns|resolve|socket/i.test(message)?"network":/fetch failed|fetch error/i.test(message)?"fetch":providerStatus===null?"transport":"provider";
   return reply(502,{error:"Telegram did not confirm the setup. Retry to verify current settings.",step,providerStatus,cause});
  }
 }
