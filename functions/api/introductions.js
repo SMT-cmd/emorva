@@ -4,20 +4,35 @@ import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
 import {getIntent} from "../_lib/catalog.js";
 import {matchingAvailability} from "../_lib/free-availability.js";
 import {notifyMember} from "../_lib/notifications.js";
+import {isStandalone,isWebsiteCandidate,requireWebsiteConnectionGuards,requireWebsiteOrigin,websiteConnectionsTracked,websiteRow} from "../_lib/website-connections.js";
 const reply=x=>Response.json(x,{headers:{"cache-control":"no-store"}});
+
 export async function onRequestGet({request,env}){
- try{const m=await memberSession(request,env);requireAssured(m);
- const blocking=memberBlockingGuardEnabled(env);
- const gate=interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id");
- const v=await env.DB.prepare("SELECT id,intent_id,state,created_at,expires_at,CASE WHEN requester_id=? THEN 'sent' ELSE 'received' END direction FROM introduction_requests i WHERE (requester_id=? OR recipient_id=?) AND "+gate+" ORDER BY created_at DESC LIMIT 50").bind(m.id,m.id,m.id).all();
- return reply({requests:v.results||[]})}catch(e){return responseError(e)}
+ try{
+  if(isStandalone(request))requireWebsiteOrigin(request);
+  const m=await memberSession(request,env);
+  requireAssured(m);
+  const blocking=memberBlockingGuardEnabled(env),tracked=websiteConnectionsTracked(env);
+  if(tracked)requireWebsiteConnectionGuards(env);
+  const checkout=tracked?websiteRow("i"):"0";
+  const channel=tracked&&!isStandalone(request)?" AND NOT "+checkout:"";
+  const gate=interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id");
+  const v=await env.DB.prepare("SELECT id,intent_id,state,created_at,expires_at,CASE WHEN requester_id=? THEN 'sent' ELSE 'received' END direction,"+checkout+" website_checkout FROM introduction_requests i WHERE (requester_id=? OR recipient_id=?) AND "+gate+channel+" ORDER BY created_at DESC LIMIT 50").bind(m.id,m.id,m.id).all();
+  return reply({requests:(v.results||[]).map(({website_checkout,...row})=>({...row,websiteCheckout:website_checkout===1}))});
+ }catch(error){return responseError(error);}
 }
+
 export async function onRequestPost({request,env}){
  try{
-  const m=await memberSession(request,env);requireAssured(m);
+  if(isStandalone(request))requireWebsiteOrigin(request);
+  const m=await memberSession(request,env);
+  requireAssured(m);
   const data=await bodyJson(request),target=String(data.recipientId||""),intent=String(data.intent||"");
   if(!/^[a-f0-9-]{36}$/.test(target)||!getIntent(intent)||target===m.id)throw new ApiError(400,"Invalid introduction request.");
-  const blocking=memberBlockingGuardEnabled(env);
+  const blocking=memberBlockingGuardEnabled(env),tracked=websiteConnectionsTracked(env);
+  const website=isWebsiteCandidate(request,env);
+  if(tracked)requireWebsiteConnectionGuards(env);
+  const sameChannel=alias=>tracked?" AND "+(website?"":"NOT ")+websiteRow(alias):"";
   const matching=(at)=>{
    const availability=matchingAvailability(env.FREE_AVAILABILITY_ENABLED==="true",intent,at);
    return {
@@ -25,27 +40,38 @@ export async function onRequestPost({request,env}){
     args:[intent,target,...availability.args,...(blocking?[m.id]:[])]
    };
   };
-  const previous=()=>env.DB.prepare("SELECT i.id FROM introduction_requests i WHERE requester_id=? AND recipient_id=? AND intent_id=? AND state IN ('requested','recipient_accepted','both_accepted','pending_payment') AND "+interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id")+" LIMIT 1").bind(m.id,target,intent).first();
+  const open="state IN ('requested','recipient_accepted','both_accepted','pending_payment') AND julianday(expires_at)>julianday('now')";
+  const previous=()=>env.DB.prepare("SELECT i.id,i.state FROM introduction_requests i WHERE requester_id=? AND recipient_id=? AND intent_id=? AND "+open+" AND "+interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id")+sameChannel("i")+" LIMIT 1").bind(m.id,target,intent).first();
   const now=new Date();
   const possible=matching(now.toISOString());
   const candidate=await env.DB.prepare(possible.sql).bind(...possible.args).first();
   if(!candidate)throw new ApiError(404,"Recipient is not accepting invitations.");
   const prev=await previous();
-  if(prev)return reply({ok:true,id:prev.id,state:"requested",replayed:true});
+  if(prev)return reply({ok:true,...prev,replayed:true,websiteCheckout:website});
   const id=crypto.randomUUID(),expiry=new Date(now.getTime()+24*3600*1000).toISOString();
   const current=matching(new Date().toISOString());
-  const result=await env.DB.prepare(`INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,expires_at)
-   SELECT ?,?,candidate.id,?,'requested',datetime('now'),? FROM (${current.sql}) candidate
-   WHERE EXISTS (SELECT 1 FROM members WHERE id=? AND status='active' AND adult_assurance_status='passed')
-    AND NOT EXISTS (SELECT 1 FROM introduction_requests existing WHERE requester_id=? AND recipient_id=candidate.id
-     AND intent_id=? AND state IN ('requested','recipient_accepted','both_accepted','pending_payment') AND ${interactionOpenSql(blocking,"existing.id")})`)
-   .bind(id,m.id,intent,expiry,...current.args,m.id,m.id,intent).run();
+  const insert=env.DB.prepare(
+   "INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,expires_at)"+
+   " SELECT ?,?,candidate.id,?,'requested',datetime('now'),? FROM ("+current.sql+") candidate"+
+   " WHERE EXISTS (SELECT 1 FROM members WHERE id=? AND status='active' AND adult_assurance_status='passed')"+
+   " AND NOT EXISTS (SELECT 1 FROM introduction_requests existing WHERE requester_id=? AND recipient_id=candidate.id"+
+   " AND intent_id=? AND "+open+" AND "+interactionOpenSql(blocking,"existing.id")+sameChannel("existing")+")"
+  ).bind(id,m.id,intent,expiry,...current.args,m.id,m.id,intent);
+  let result;
+  if(website){
+   [result]=await env.DB.batch([
+    insert,
+    env.DB.prepare("INSERT INTO staged_website_connections(id) SELECT id FROM introduction_requests WHERE id=?").bind(id)
+   ]);
+  }else{
+   result=await insert.run();
+  }
   if(result.meta?.changes!==1){
    const replay=await previous();
-   if(replay)return reply({ok:true,id:replay.id,state:"requested",replayed:true});
+   if(replay)return reply({ok:true,...replay,replayed:true,websiteCheckout:website});
    throw new ApiError(404,"Recipient is not accepting invitations.");
   }
-  await notifyMember(env,target,"You have a new Emorva connection request. Open the Mini App to accept or decline.",{fromMemberId:m.id,interactionId:id});
-  return reply({ok:true,id,state:"requested",message:"Interest request saved. No money charged and no private contacts shared."});
- }catch(e){return responseError(e)}
+  await notifyMember(env,target,website?"You have a new Emorva connection request. Sign in on the Emorva website to respond.":"You have a new Emorva connection request. Open the Mini App to accept or decline.",{fromMemberId:m.id,interactionId:id});
+  return reply({ok:true,id,state:"requested",websiteCheckout:website,message:"Interest request saved. No money charged and no private contacts shared."});
+ }catch(error){return responseError(error);}
 }
