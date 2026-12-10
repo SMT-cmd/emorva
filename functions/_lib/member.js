@@ -1,8 +1,9 @@
 import {authenticate,ApiError} from "./auth.js";
 import {getWebMember,requirePilotAccess} from "./telegram-web-session.js";
+import {emailMember} from "./email-signin.js";
 export async function memberSession(request,env){
  if(!env.DB)throw new ApiError(503,"Member database unavailable.");
- let member=request.headers.has("authorization")?null:await getWebMember(request,env);
+ let member=request.headers.has("authorization")?null:(await getWebMember(request,env)||await emailMember(request,env));
  if(!member){
  const identity=await authenticate(request,env);
  requirePilotAccess(env,identity.telegramId);

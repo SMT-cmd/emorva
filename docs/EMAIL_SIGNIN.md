@@ -1,0 +1,6 @@
+# Email/password rollout
+Email auth is additive and disabled by default. Supabase Auth stores credentials; D1 stores only the provider UUID, Emorva account mapping, and hashes of browser sessions. No automatic merge by email or Telegram name. Email verification does not confer adult verification, founder status, or payment access. Founder-only pilot mode keeps email onboarding off.
+
+Before enabling: create isolated test configuration and apply email-web-session.sql; configure the Emorva Auth project's production site URL, SMTP sender, confirmation requirement and rate limits; set both confirmation and recovery email templates to show the six-digit token; exercise signup and forgotten-password delivery. Keep the SMTP credential server-side only. Configure signup abuse controls (including CAPTCHA if needed; provide a compatible UI before enabling mandatory CAPTCHA). Link an existing Telegram account only after verifying both current sessions in a future flow.
+
+Use EMORVA_AUTH_URL, EMORVA_AUTH_PUBLISHABLE_KEY, and EMAIL_SIGNIN_ENABLED only after provider configuration and live acceptance tests. Verify that passwords and Supabase session tokens never appear in logs, that email signup creates only an unverified member, and that a password reset revokes all app-issued email sessions. Do not use this as proof that public matching or checkout is ready.

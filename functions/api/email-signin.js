@@ -1,0 +1,65 @@
+import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
+import {getWebMember,sameOrigin} from "../_lib/telegram-web-session.js";
+import {dropEmailSession,dropSubjectSessions,emailCookie,emailEnabled,emailMember,emailSession,provider} from "../_lib/email-signin.js";
+
+const reply=(body,cookie)=>Response.json(body,{headers:{"cache-control":"no-store",...(cookie?{"set-cookie":cookie}:{})}});
+const emailOf=value=>{
+ const email=typeof value==="string"?value.trim().toLowerCase():"";
+ if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new ApiError(400,"Enter a valid email address.");
+ return email;
+};
+const passwordOf=(value,min)=>{
+ if(typeof value!=="string"||value.length<min||new TextEncoder().encode(value).length>72)throw new ApiError(400,min>1?"Choose a password of at least 12 characters (up to 72 bytes).":"Enter your password.");
+ return value;
+};
+export async function onRequestGet({env,request}){
+ try{return reply({enabled:emailEnabled(env),signedIn:!!(await emailMember(request,env))});}
+ catch(error){return responseError(error);}
+}
+export function postWith(fetcher){
+ return async ({env,request})=>{
+  try{
+   if(!emailEnabled(env))throw new ApiError(404,"Email sign-in is not open yet.");
+   sameOrigin(request);
+   const body=await bodyJson(request,6000);
+   if(body.action==="logout"){
+    await dropEmailSession(env,request);
+    return reply({signedIn:false},emailCookie("",0));
+   }
+   if(await getWebMember(request,env))throw new ApiError(409,"Sign out of Telegram on this browser before using email sign-in.");
+   const email=emailOf(body.email);
+   const call=(path,data,access)=>provider(env,path,data,{access,fetcher});
+   const proof=typeof body.captchaToken==="string"&&body.captchaToken.length<=3500?body.captchaToken:undefined;
+   const meta=proof?{gotrue_meta_security:{captcha_token:proof}}:{};
+   if(body.action==="signup"){
+    const response=await call("signup",{email,password:passwordOf(body.password,12),...meta});
+    if(response.out?.access_token)throw new ApiError(503,"Email confirmation needs configuration.");
+    return reply({checkEmail:true});
+   }
+   if(body.action==="recover"){
+    await call("recover",{email,...meta});
+    return reply({checkEmail:true});
+   }
+   if(body.action==="login"){
+    const response=await call("token?grant_type=password",{email,password:passwordOf(body.password,1),...meta});
+    if(!response.ok)throw new ApiError(401,"Check your email and password, and confirm your email before signing in.");
+    return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user)));
+   }
+   if(body.action==="confirm"||body.action==="reset"){
+    if(typeof body.code!=="string"||!/^\d{6}$/.test(body.code))throw new ApiError(400,"Enter the six-digit code from your email.");
+    const recovery=body.action==="reset";
+    const password=recovery?passwordOf(body.password,12):null;
+    const response=await call("verify",{email,token:body.code,type:recovery?"recovery":"signup",...meta});
+    if(!response.ok||typeof response.out?.access_token!=="string"||typeof response.out?.user?.id!=="string")throw new ApiError(401,"This email code is invalid or expired.");
+    if(!recovery)return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user)));
+    await dropSubjectSessions(env,response.out.user.id);
+    const result=await call("user",{password},response.out.access_token);
+    if(!result.ok)throw new ApiError(400,"Password reset could not finish. Request a new code and try again.");
+    await dropSubjectSessions(env,response.out.user.id);
+    return reply({passwordUpdated:true},emailCookie("",0));
+   }
+   throw new ApiError(400,"Choose a sign-in action.");
+  }catch(error){return responseError(error);}
+ };
+}
+export const onRequestPost=postWith();

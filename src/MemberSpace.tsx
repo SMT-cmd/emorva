@@ -1,6 +1,7 @@
 import {useEffect,useMemo,useState,type FormEvent} from "react";
 import {GROUPS,INTENTS,type GroupId} from "../shared/catalog";
 import "./members.css";
+import {emailAction} from "./EmailSignin";
 import {OpenWebsite,telegramWeb} from "./TelegramWebSignin";
 type Member={id:string;status:string;ageAssurance:string;identityVerification:string;profile:{public_name?:string;age_years?:number;city?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string};
@@ -17,7 +18,9 @@ const fmt=(x:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"
 export default function MemberSpace(){
  const init=window.Telegram?.WebApp?.initData||"";
  const [web,setWeb]=useState({enabled:false,signedIn:false});
- const signedIn=!!init||web.signedIn;
+ const [emailWeb,setEmailWeb]=useState({enabled:false,signedIn:false});
+ const signedIn=!!init||web.signedIn||emailWeb.signedIn;
+ useEffect(()=>{let live=true;void fetch("/api/email-signin").then(r=>r.json()).then(x=>{const state=x as {enabled?:boolean;signedIn?:boolean};if(live)setEmailWeb({enabled:state.enabled===true,signedIn:state.signedIn===true});}).catch(()=>{});return ()=>{live=false;};},[]);
  useEffect(()=>{let live=true;void fetch("/api/telegram-web-signin").then(r=>r.json()).then(x=>{const state=x as {enabled?:boolean;signedIn?:boolean};if(live)setWeb({enabled:state.enabled===true,signedIn:state.signedIn===true});}).catch(()=>{});return ()=>{live=false;};},[]);
  const intentParam=new URLSearchParams(window.location.search).get("intent");
  const requestedIntent=INTENTS.find(item=>item.id===intentParam);
@@ -107,9 +110,9 @@ export default function MemberSpace(){
  return <main className="member-app">
   <header className="member-header"><a href="/app/desk" className="member-brand" style={{fontSize:14}}>Connection centre →</a><a className="member-brand" href="/"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span>.</span></a><span>Where chemistry begins.</span></header>
   <section className="member-head"><div><p className="member-kicker">YOUR PRIVATE SPACE</p><h1>Connections, on <em>your terms.</em></h1><p>Your profile, preferences and mutual introductions—thoughtfully in one place.</p></div><div className="member-balance"><small>Monthly search credits</small><strong>{signedIn?credit:"—"}</strong><span>Free credits · never cash</span></div></section>
-  {!signedIn?<section className="member-panel"><h2>Connect your Telegram account</h2><p>Open the official Emorva Mini App to sign in securely. You can use your same account on the website once signed in.</p><a className="member-primary" href="https://t.me/EmorvaBot">Open the Emorva bot</a></section>:
+  {!signedIn?<section className="member-panel"><h2>Connect your Telegram account</h2><p>Open the official Emorva Mini App to sign in securely. You can use your same account on the website once signed in.</p><a className="member-primary" href="https://t.me/EmorvaBot">Open the Emorva bot</a>{emailWeb.enabled&&<p><a href="/sign-in/email">Use email and password</a></p>}</section>:
   <>{init&&web.enabled&&<OpenWebsite init={init}/>}
-  {!init&&web.signedIn&&<button type="button" onClick={()=>void telegramWeb("logout").then(()=>location.reload()).catch(e=>setStatus(e.message))}>Sign out</button>}
+  {!init&&(web.signedIn||emailWeb.signedIn)&&<button type="button" onClick={()=>void (web.signedIn?telegramWeb("logout"):emailAction("logout")).then(()=>location.reload()).catch(e=>setStatus(e.message))}>Sign out</button>}
   <p role="status" className="member-status">{status}</p>
   <nav aria-label="Member space" className="member-tabs"><button className={tab==="profile"?"active":""} onClick={()=>setTab("profile")}>My profile</button><button className={tab==="discover"?"active":""} onClick={()=>setTab("discover")}>Discover</button><button className={tab==="requests"?"active":""} onClick={()=>void loadRequests()}>Introductions</button></nav>
  {availability&&<section className="member-panel" aria-label="Availability"><h2>Availability</h2><p>{availability.available?"You’re available for introductions.":"Your availability is off."} Turning it on is free and lasts 24 hours.</p><button type="button" className="member-primary" disabled={busy||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button></section>}

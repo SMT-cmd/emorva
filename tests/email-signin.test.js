@@ -1,0 +1,74 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {DatabaseSync} from "node:sqlite";
+import {binding} from "./helpers/d1-sqlite.js";
+import {postWith,onRequestGet} from "../functions/api/email-signin.js";
+import {onRequestGet as me} from "../functions/api/me.js";
+
+const origin="https://emorva.example";
+const email="person@example.test",password="Long Password Example",code="123456";
+const user={id:"df71e73e-8803-4a4b-a22b-8870bb676caa",email_confirmed_at:"2026-01-01T00:00:00Z"};
+function setup(){
+ const sql=new DatabaseSync(":memory:");
+ for(const f of ["schema.sql","0002_member_features.sql","staged/email-web-session.sql"])sql.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
+ const env={DB:binding(sql),EMAIL_SIGNIN_ENABLED:"true",EMORVA_AUTH_URL:"https://project.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_fixture"};
+ const calls=[];
+ const state={confirmed:false,verifiedOtp:false,recoveryOtp:false,openSignup:false};
+ let saved=password;
+ const post=postWith(async(url,options)=>{
+  const route=url.split("/auth/v1/")[1], body=JSON.parse(options.body);
+  calls.push([route,body,options.headers]);
+  if(route==="signup")return Response.json(state.openSignup?{access_token:"bad-config"}:{user:{id:user.id}});
+  if(route==="recover")return Response.json({});
+  if(route==="verify"){
+   if(body.token!==code||(body.type==="signup"?state.verifiedOtp:state.recoveryOtp))return Response.json({}, {status:400});
+   if(body.type==="signup"){state.verifiedOtp=true;state.confirmed=true;}else{state.recoveryOtp=true;}
+   return Response.json({user,access_token:"provider-secret",refresh_token:"provider-refresh"});
+  }
+  if(route==="user"){assert.equal(options.headers.authorization,"Bearer provider-secret");saved=body.password;return Response.json(user);}
+  if(route==="token?grant_type=password")return state.confirmed&&body.password===saved?Response.json({user,access_token:"provider-secret"}):Response.json({}, {status:400});
+  throw Error("Unexpected route");
+ });
+ const get=cookie=>new Request(origin+"/api/email-signin",{headers:cookie?{cookie}:{}});
+ const write=(action,data={},headers={})=>post({env,request:new Request(origin+"/api/email-signin",{method:"POST",headers:{origin,"content-type":"application/json",...headers},body:JSON.stringify({action,email,...data})})});
+ return {sql,env,get,write,state,calls};
+}
+test("verification is required; confirmed signup and password login share one pending member",async()=>{
+ const {sql,env,get,write,calls}=setup();
+ assert.equal((await write("signup",{password},{origin:"https://elsewhere.example"})).status,403);
+ assert.equal(calls.length,0);
+ assert.equal((await write("signup",{password})).status,200);
+ assert.equal((await write("login",{password})).status,401);
+ assert.equal(sql.prepare("SELECT count(*) n FROM members").get().n,0);
+ const result=await write("confirm",{code});
+ assert.equal(result.status,200);
+ assert.deepEqual(await result.json(),{signedIn:true});
+ const header=result.headers.get("set-cookie");
+ assert.match(header,/Secure; HttpOnly; SameSite=Strict/);
+ assert.doesNotMatch(header,/provider-|person@/);
+ const cookie=header.split(";")[0];
+ const member=await (await me({env,request:get(cookie)})).json();
+ assert.equal(member.status,"pending");assert.equal(member.ageAssurance,"unverified");
+ assert.equal((await write("confirm",{code})).status,401);
+ assert.equal((await write("login",{password})).status,200);
+ assert.equal(sql.prepare("SELECT count(*) n FROM members").get().n,1);
+});
+test("password recovery revokes sessions; the founder pilot and misconfigured signup fail closed",async()=>{
+ const {env,get,write,state}=setup();
+ state.openSignup=true;
+ assert.equal((await write("signup",{password})).status,503);
+ state.openSignup=false;
+ const session=(await write("confirm",{code})).headers.get("set-cookie").split(";")[0];
+ const status=async()=>await (await onRequestGet({env,request:get(session)})).json();
+ assert.equal((await status()).signedIn,true);
+ assert.equal((await write("recover")).status,200);
+ const reset=await write("reset",{code,password:"A different password"});
+ assert.equal(reset.status,200);
+ assert.equal((await status()).signedIn,false);
+ assert.equal((await write("login",{password})).status,401);
+ assert.equal((await write("login",{password:"A different password"})).status,200);
+ env.TELEGRAM_FOUNDER_PILOT_ONLY="true";
+ assert.equal((await status()).enabled,false);
+ assert.equal((await write("signup",{password})).status,404);
+});

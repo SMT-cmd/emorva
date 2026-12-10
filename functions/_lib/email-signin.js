@@ -1,0 +1,59 @@
+import {ApiError} from "./auth.js";
+import {sameOrigin} from "./telegram-web-session.js";
+
+const cookie="__Host-emorva-email";
+const lifetime=3600;
+const subjectOk=x=>typeof x==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x);
+const lex=x=>Array.from(x,b=>b.toString(16).padStart(2,"0")).join("");
+const digest=async x=>lex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(x))));
+const time=()=>Math.floor(Date.now()/1000);
+export const emailCookie=(token="",age=lifetime)=>cookie+"="+token+"; Path=/; Max-Age="+age+"; Secure; HttpOnly; SameSite=Strict";
+const readToken=request=>{
+ const values=(request.headers.get("cookie")||"").split(";").map(s=>s.trim()).filter(s=>s.startsWith(cookie+"="));
+ const v=values.length===1?values[0].slice(cookie.length+1):"";
+ return /^[0-9a-f]{64}$/.test(v)?v:null;
+};
+export function emailEnabled(env){
+ return env.EMAIL_SIGNIN_ENABLED==="true"&&env.TELEGRAM_FOUNDER_PILOT_ONLY!=="true"&&!!env.DB&&
+  /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(env.EMORVA_AUTH_URL||"")&&
+  /^sb_publishable_[-_A-Za-z0-9]+$/.test(env.EMORVA_AUTH_PUBLISHABLE_KEY||"");
+}
+export async function provider(env,path,data,options={}){
+ const {access,fetcher=fetch}=options;
+ const headers={"apikey":env.EMORVA_AUTH_PUBLISHABLE_KEY,"content-type":"application/json"};
+ if(access)headers.authorization="Bearer "+access;
+ let r;
+ try{r=await fetcher(env.EMORVA_AUTH_URL+"/auth/v1/"+path,{method:path==="user"?"PUT":"POST",headers,body:JSON.stringify(data),redirect:"error",signal:AbortSignal.timeout(6000)});}
+ catch{throw new ApiError(503,"Email sign-in is temporarily unavailable.");}
+ if(r.status===429)throw new ApiError(429,"Too many attempts. Try again shortly.");
+ if(r.status>=500)throw new ApiError(503,"Email sign-in is temporarily unavailable.");
+ let out={};try{out=await r.json();}catch{}
+ return {ok:r.ok,out};
+}
+export async function emailSession(env,user){
+ if(!subjectOk(user?.id)||typeof user.email_confirmed_at!=="string"||!user.email_confirmed_at)throw new ApiError(401,"Confirm your email before signing in.");
+ const id="email:"+user.id;
+ const t=time(),token=lex(crypto.getRandomValues(new Uint8Array(32))),hash=await digest(token);
+ const out=await env.DB.batch([
+  env.DB.prepare("INSERT OR IGNORE INTO members(id) VALUES(?)").bind(id),
+  env.DB.prepare("INSERT OR IGNORE INTO email_member_identities(provider_subject,member_id) VALUES(?,?)").bind(user.id,id),
+  env.DB.prepare("DELETE FROM email_web_sessions WHERE token_hash IN (SELECT token_hash FROM email_web_sessions WHERE expires_at<=? LIMIT 32)").bind(t),
+  env.DB.prepare("INSERT INTO email_web_sessions(token_hash,member_id,expires_at) SELECT ?,m.id,? FROM email_member_identities i JOIN members m ON i.member_id=m.id WHERE i.provider_subject=? AND m.status IN ('active','pending')").bind(hash,t+lifetime,user.id)
+ ]);
+ if(out[3]?.meta?.changes!==1)throw new ApiError(403,"Account unavailable.");
+ return token;
+}
+export async function emailMember(request,env){
+ const t=readToken(request);
+ if(!t||!emailEnabled(env))return null;
+ if(!["GET","HEAD"].includes(request.method))sameOrigin(request);
+ return env.DB.prepare("SELECT m.* FROM email_web_sessions s JOIN members m ON m.id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND m.status IN ('active','pending')").bind(await digest(t),time()).first();
+}
+export async function dropEmailSession(env,request){
+ const token=readToken(request);
+ if(token)await env.DB.prepare("DELETE FROM email_web_sessions WHERE token_hash=?").bind(await digest(token)).run();
+}
+export async function dropSubjectSessions(env,subject){
+ if(!subjectOk(subject))throw new ApiError(401,"Recovery code is invalid or expired.");
+ await env.DB.prepare("DELETE FROM email_web_sessions WHERE member_id=(SELECT member_id FROM email_member_identities WHERE provider_subject=?)").bind(subject).run();
+}
