@@ -2,7 +2,7 @@ import {useState} from "react";
 
 export async function telegramWeb(action:string,init="",proof?:{code:string;pin:string}){
  const response=await fetch("/api/telegram-web-signin",{method:"POST",headers:{"content-type":"application/json",...(init?{authorization:"tma "+init}:{})},body:JSON.stringify({action,...proof})});
- const payload=await response.json() as {error?:string;code?:string;pin?:string;signedIn?:boolean};
+ const payload=await response.json() as {error?:string;code?:string;pin?:string;signedIn?:boolean;workspace?:"member"|"founder"};
  if(!response.ok)throw new Error(payload.error||"Sign-in could not finish.");
  return payload;
 }
@@ -15,7 +15,7 @@ export function TelegramWebFinish(){
  const [pin,setPin]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false);
  const available=/^[0-9a-f]{64}$/.test(handoffCode);
  return <main className="member-app"><section className="member-panel"><h1>Emorva sign-in</h1>
- {available?<form onSubmit={event=>{event.preventDefault();if(busy)return;setBusy(true);void telegramWeb("redeem","",{code:handoffCode,pin:pin.trim().toLowerCase()}).then(()=>{handoffCode="";window.location.replace("/app");}).catch(e=>{setNote(e.message);setBusy(false);});}}>
+ {available?<form onSubmit={event=>{event.preventDefault();if(busy)return;setBusy(true);void telegramWeb("redeem","",{code:handoffCode,pin:pin.trim().toLowerCase()}).then(({workspace})=>{handoffCode="";window.location.replace(workspace==="founder"?"/founder":"/app");}).catch(e=>{setNote(e.message);setBusy(false);});}}>
  <label>Code shown in your Mini App <input value={pin} onChange={e=>setPin(e.target.value)} required minLength={8} maxLength={8} autoComplete="off" autoCapitalize="none"/></label>
  <p>Use only the code shown in your own Emorva Mini App. Never use a code from someone else.</p><button type="submit" className="member-primary" disabled={busy}>Sign in</button></form>:<p>Open a fresh sign-in link from the Emorva Mini App.</p>}
  <p role="status">{note}</p><a href="https://t.me/EmorvaBot">Open Emorva on Telegram</a></section></main>;

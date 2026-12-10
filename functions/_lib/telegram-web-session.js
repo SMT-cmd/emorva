@@ -10,6 +10,13 @@ const valid=value=>typeof value==="string"&&/^[0-9a-f]{64}$/.test(value);
 const digest=async value=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",encode.encode(value))));
 const available="m.status IN ('active','pending') AND m.telegram_user_id IS NOT NULL";
 export const webSigninEnabled=env=>env.TELEGRAM_WEB_SIGNIN_ENABLED==="true"&&!!env.DB&&!!env.TELEGRAM_BOT_TOKEN;
+export function pilotAllows(env,telegramId){
+ return env.TELEGRAM_FOUNDER_PILOT_ONLY!=="true"||
+  (/^\d{1,20}$/.test(env.FOUNDER_TELEGRAM_USER_ID||"")&&telegramId===env.FOUNDER_TELEGRAM_USER_ID);
+}
+export function requirePilotAccess(env,telegramId){
+ if(!pilotAllows(env,telegramId))throw new ApiError(403,"Emorva is not open for public signup yet.");
+}
 export const webCookie=(token="",age=lifetime)=>cookieName+"="+token+"; Path=/; Max-Age="+age+"; Secure; HttpOnly; SameSite=Strict";
 export function sameOrigin(request){
  if(request.headers.get("origin")!==new URL(request.url).origin)throw new ApiError(403,"Open Emorva directly to continue.");
@@ -19,6 +26,7 @@ function cookie(request){
  return pairs.length===1?pairs[0].slice(cookieName.length+1):"";
 }
 export async function issueHandoff(env,telegramId){
+ requirePilotAccess(env,telegramId);
  const token=fresh(),pin=fresh().slice(0,8),hash=await digest(token+pin),t=now();
  await env.DB.prepare("INSERT OR IGNORE INTO members(id,telegram_user_id) VALUES (?,?)").bind(crypto.randomUUID(),telegramId).run();
  const out=await env.DB.batch([
@@ -33,7 +41,7 @@ export async function redeemHandoff(env,code,pin){
  const t=now(),token=fresh(),codeHash=await digest(code+pin),sessionHash=await digest(token);
  const out=await env.DB.batch([
   env.DB.prepare("DELETE FROM telegram_web_sessions WHERE token_hash IN (SELECT token_hash FROM telegram_web_sessions WHERE expires_at<=? LIMIT 32)").bind(t),
-  env.DB.prepare("INSERT INTO telegram_web_sessions(token_hash,member_id,expires_at) SELECT ?,m.id,? FROM telegram_web_handoffs h JOIN members m ON m.id=h.member_id WHERE h.token_hash=? AND h.expires_at>? AND "+available).bind(sessionHash,t+lifetime,codeHash,t),
+  env.DB.prepare("INSERT INTO telegram_web_sessions(token_hash,member_id,expires_at) SELECT ?,m.id,? FROM telegram_web_handoffs h JOIN members m ON m.id=h.member_id WHERE h.token_hash=? AND h.expires_at>? AND "+available+" AND (?<>1 OR m.telegram_user_id=?)").bind(sessionHash,t+lifetime,codeHash,t,env.TELEGRAM_FOUNDER_PILOT_ONLY==="true"?1:0,env.FOUNDER_TELEGRAM_USER_ID||""),
   env.DB.prepare("DELETE FROM telegram_web_handoffs WHERE token_hash=?").bind(codeHash)
  ]);
  if(out[1]?.meta?.changes!==1)throw new ApiError(401,"This link is invalid or expired. Open a fresh link in Telegram.");
@@ -43,7 +51,8 @@ export async function getWebMember(request,env){
  const token=cookie(request);
  if(!webSigninEnabled(env)||!valid(token))return null;
  if(!["GET","HEAD"].includes(request.method))sameOrigin(request);
- return env.DB.prepare("SELECT m.* FROM telegram_web_sessions s JOIN members m ON m.id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND "+available).bind(await digest(token),now()).first();
+ const member=await env.DB.prepare("SELECT m.* FROM telegram_web_sessions s JOIN members m ON m.id=s.member_id WHERE s.token_hash=? AND s.expires_at>? AND "+available).bind(await digest(token),now()).first();
+ return member&&pilotAllows(env,member.telegram_user_id)?member:null;
 }
 export async function dropWebSession(request,env){
  const token=cookie(request);

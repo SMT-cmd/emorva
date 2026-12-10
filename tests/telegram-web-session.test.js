@@ -62,3 +62,20 @@ test("expired and suspended accounts stay locked; only a configured role can ope
  assert.equal(await getTelegramFounder(req({cookie}),env),null);
  assert.equal((await (await get({env,request:req({cookie})})).json()).signedIn,false);
 });
+
+test("founder-only pilot stops creation at both entry points, invalidates pre-pilot links and routes the approved founder",async()=>{
+ const {sql,env,write,issue,req}=boot();
+ const pending=await issue(9999);
+ env.TELEGRAM_FOUNDER_PILOT_ONLY="true";
+ env.FOUNDER_TELEGRAM_SIGNIN_ENABLED="true";
+ assert.equal((await write({action:"issue"},{authorization:signed(2010)})).status,403);
+ assert.equal((await me({env,request:req({authorization:signed(2010)})})).status,403);
+ assert.equal(sql.prepare("SELECT count(*) n FROM members WHERE telegram_user_id='2010'").get().n,0);
+ env.FOUNDER_TELEGRAM_USER_ID="4567";
+ assert.equal((await write({action:"redeem",...pending})).status,401);
+ const founder=await issue(4567);
+ sql.exec("UPDATE members SET status='active' WHERE telegram_user_id='4567'; INSERT INTO staged_founder_roles(member_id) SELECT id FROM members WHERE telegram_user_id='4567'");
+ const response=await write({action:"redeem",...founder});
+ assert.equal(response.status,200);
+ assert.equal((await response.json()).workspace,"founder");
+});

@@ -1,10 +1,11 @@
 import {authenticate,ApiError} from "./auth.js";
-import {getWebMember} from "./telegram-web-session.js";
+import {getWebMember,requirePilotAccess} from "./telegram-web-session.js";
 export async function memberSession(request,env){
  if(!env.DB)throw new ApiError(503,"Member database unavailable.");
  let member=request.headers.has("authorization")?null:await getWebMember(request,env);
  if(!member){
  const identity=await authenticate(request,env);
+ requirePilotAccess(env,identity.telegramId);
  await env.DB.prepare("INSERT OR IGNORE INTO members (id,telegram_user_id) VALUES (?,?)").bind(crypto.randomUUID(),identity.telegramId).run();
  member=await env.DB.prepare("SELECT * FROM members WHERE telegram_user_id=?").bind(identity.telegramId).first();
  if(!member||member.status==="suspended"||member.status==="deleted")throw new ApiError(403,"Account unavailable.");
