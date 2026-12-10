@@ -1,0 +1,38 @@
+.emorva-install {
+  width: min(100%, 52rem);
+  color: #f6e5ed;
+  background: #351a32;
+  border: 1px solid #8b516b;
+  border-radius: .85rem;
+}
+.emorva-install summary {
+  min-height: 44px;
+  padding: .7rem .95rem;
+  cursor: pointer;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.emorva-install summary:focus-visible,
+.emorva-install button:focus-visible {
+  outline: 2px solid #fff5f8;
+  outline-offset: 3px;
+}
+.emorva-install-content {
+  padding: 0 .95rem .9rem;
+  line-height: 1.55;
+  font-size: .95rem;
+}
+.emorva-install-content p { margin: .25rem 0 .65rem; }
+.emorva-install-content ul { padding-inline-start: 1.25rem; margin: .55rem 0 0; }
+.emorva-install-content li + li { margin-top: .45rem; }
+.emorva-install-button {
+  min-height: 44px;
+  padding: .6rem .9rem;
+  border: 0;
+  border-radius: .7rem;
+  background: #ec9ab9;
+  color: #240c22;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

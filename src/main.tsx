@@ -1,10 +1,11 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
 import App from "./App";
+import {isTelegramMiniApp,rememberTelegramLaunch} from "./InstallEmorva";
 import "./site.css";
 
 function loadTelegram() {
- if (!/^\/app(?:\/|$)/.test(window.location.pathname)||window.Telegram?.WebApp) return Promise.resolve();
+ if (!isTelegramMiniApp()||window.Telegram?.WebApp) return Promise.resolve();
  return new Promise<void>(resolve=>{
   const script=document.createElement("script");
   const finish=()=>{window.clearTimeout(timer);resolve();};
@@ -18,4 +19,16 @@ function loadTelegram() {
 }
 const root=document.getElementById("root");
 if(!root)throw new Error("Emorva root element missing");
-void loadTelegram().then(()=>createRoot(root).render(<React.StrictMode><App/></React.StrictMode>));
+const telegram=isTelegramMiniApp();
+function mount(){
+ if(telegram)rememberTelegramLaunch();
+ createRoot(root!).render(<React.StrictMode><App/></React.StrictMode>);
+}
+if(telegram)void loadTelegram().then(mount);
+else mount();
+
+if(import.meta.env.PROD&&window.self===window.top&&!telegram&&"serviceWorker" in navigator){
+ const register=()=>{void navigator.serviceWorker.register("/emorva-sw.js",{updateViaCache:"none"}).catch(()=>{/* The site still works without offline support. */});};
+ if(document.readyState==="complete")register();
+ else window.addEventListener("load",register,{once:true});
+}

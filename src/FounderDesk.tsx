@@ -53,14 +53,14 @@ export default function FounderDesk(){
  const issue=(ev:FormEvent)=>{ev.preventDefault();void act({action:"issue",agentId,reference,units:Number(units),receivedKobo:Number(receivedKobo)});};
  return <main className="connection-desk">
   <header className="desk-hero"><h1>Founder workspace</h1><p>Applications, referral access and agent stock.</p></header>
-  <p className="desk-feedback" role="status" aria-live="polite">{note}</p>
+  <div role="status" aria-live="polite">{note&&<p className="desk-feedback">{note}</p>}</div>
   {!data&&<div ref={mount}/>}
   {!data&&telegram&&<a href="https://t.me/EmorvaBot">Open Emorva in Telegram</a>}
   {data&&<>
-   <button type="button" onClick={()=>{void api("/api/founder-signin",{action:"logout"}).then(()=>window.location.reload()).catch(e=>setNote(String(e.message)));}}>Sign out</button>
-   {!data.agents.some(a=>a.id===data.founderId)&&<form onSubmit={ev=>{ev.preventDefault();void act({action:"enableFounderAgent",name});}}><label>My agent name <input value={name} onChange={ev=>setName(ev.target.value)} required maxLength={60}/></label><button disabled={busy}>Enable my agent profile</button></form>}
-   <section className="desk-panel"><h2>Agents and applications</h2>{data.agents.map(a=><article className="desk-entry" key={a.id}><h3>{a.name}</h3><p>{a.state} · {a.stock.toLocaleString()} units</p>
-    {a.state==="pending"&&<><button disabled={busy} onClick={()=>void act({action:"approve",memberId:a.id})}>Approve</button> <button disabled={busy} onClick={()=>void act({action:"decline",memberId:a.id})}>Decline</button></>}
+   <div className="desk-actions"><button type="button" onClick={()=>{void api("/api/founder-signin",{action:"logout"}).then(()=>window.location.reload()).catch(e=>setNote(String(e.message)));}}>Sign out</button></div>
+   {!data.agents.some(a=>a.id===data.founderId)&&<section className="desk-panel"><h2>My agent profile</h2><form onSubmit={ev=>{ev.preventDefault();void act({action:"enableFounderAgent",name});}}><label>My agent name <input value={name} onChange={ev=>setName(ev.target.value)} required maxLength={60}/></label><button className="desk-primary" disabled={busy}>Enable my agent profile</button></form></section>}
+   <section className="desk-panel"><h2>Agents and applications</h2>{data.agents.map(a=><article className="desk-entry" key={a.id}><div><strong>{a.name}</strong><small>{a.state} · {a.stock.toLocaleString()} units</small></div>
+    {a.state==="pending"&&<div className="desk-actions"><button disabled={busy} onClick={()=>void act({action:"approve",memberId:a.id})}>Approve</button> <button disabled={busy} onClick={()=>void act({action:"decline",memberId:a.id})}>Decline</button></div>}
     {a.referralCode&&a.agentState==="active"&&<p>Referral code: <code>{a.referralCode}</code> · Website signup is required before a referral can be redeemed.</p>}
    </article>)}</section>
    <section className="desk-panel"><h2>Issue stock</h2>{!data.canIssue?<p>Live credit issuance is off.</p>:<form onSubmit={issue}>
@@ -68,7 +68,7 @@ export default function FounderDesk(){
     <label>Verified receipt reference <input required value={reference} onChange={e=>setReference(e.target.value)}/></label>
     <label>Credit units <input required type="number" min="1" value={units} onChange={e=>setUnits(e.target.value)}/></label>
     <label>Amount received in kobo (0 for founder stock) <input required type="number" min="0" value={receivedKobo} onChange={e=>setReceived(e.target.value)}/></label>
-    <button disabled={busy}>Record issuance</button>
+    <button className="desk-primary" disabled={busy}>Record issuance</button>
    </form>}</section>
   </>}
  </main>;
