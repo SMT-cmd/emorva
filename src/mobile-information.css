@@ -1,0 +1,34 @@
+/* Mobile app information screens: no editorial hero, website footer or nested panels. */
+.app-info-screen{position:relative;isolation:isolate;min-height:100svh;min-height:100dvh;display:flex;flex-direction:column;background:radial-gradient(ellipse at 20% 0%,#4b1740,transparent 60%),#17061a;color:#fbeaf0}
+.app-info-header{position:sticky;top:0;z-index:20;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));background:#230e25f5;border-bottom:1px solid #ffbed729}
+.app-info-back,.app-info-brand,.app-info-menu-button{display:inline-flex;align-items:center;gap:4px;min-height:44px;max-width:100%;color:#ffe2ef;text-decoration:none;background:none;border:0;font:inherit}
+.app-info-back{justify-self:start;font-size:.875rem}.app-info-brand{font:22px "DM Serif Display",Georgia,serif;white-space:nowrap;gap:5px}.app-info-brand img{flex:none}.app-info-menu-button{justify-self:end;padding:0 8px;font-size:.875rem}
+.app-info-main{flex:1;width:min(100%,600px);align-self:center;min-width:0;padding:clamp(22px,6vw,38px) max(20px,env(safe-area-inset-left),env(safe-area-inset-right)) 28px;overflow-wrap:anywhere}
+.app-info-main h1{font:400 clamp(29px,7.8vw,40px)/1.13 "DM Serif Display",Georgia,serif;margin:0 0 14px;color:#fff0f6}
+.app-info-main p{font-size:1rem;line-height:1.6;color:#e4c6d6;margin:0 0 16px}
+.app-info-list,.app-info-menu{display:grid;min-width:0}
+.app-info-row{min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 2px;color:#fff1f7;border-bottom:1px solid #ffbed72b;text-decoration:none;line-height:1.4;font-weight:600}
+.app-info-row svg{flex:none;color:#ee9fbc}
+.app-info-row span{min-width:0;overflow-wrap:anywhere}
+.app-info-screen :is(a,button,input):focus-visible{outline:2px solid #ffc7df;outline-offset:2px}
+.app-info-menu{position:sticky;top:calc(61px + env(safe-area-inset-top));z-index:19;padding:8px max(20px,env(safe-area-inset-left),env(safe-area-inset-right));background:#2b142e;border-bottom:1px solid #ffbed744;max-height:calc(100dvh - 150px);overflow:auto}
+.app-info-menu .app-info-row{min-height:44px}
+.app-info-topic p{white-space:normal}
+.app-info-main .app-info-warning{margin-top:18px;color:#f5c4cf;font-size:.9rem}
+.app-info-primary{width:100%;max-width:none;margin:18px 0 8px;border-radius:999px}
+.app-info-screen .app-access-dock{position:sticky;bottom:var(--app-keyboard-inset,0px);margin-top:auto;background:#220d23}
+.app-info-main .adult-browsing{background:transparent;color:#fbeaf0;border:0;box-shadow:none;margin:0;padding:0;max-width:none}
+.app-info-main .adult-browsing h3,.app-info-main .adult-browsing label,.app-info-main .adult-browsing span{color:#fbeaf0}
+.app-info-main .adult-browsing input:not([type=checkbox]),.app-info-main .join-controls input{background:#251126;color:#fff5f8;border:1px solid #84506c;border-radius:12px;padding:12px 14px;min-height:48px;width:100%;font-size:1rem}
+.app-info-main .adult-browsing .button{min-height:48px;width:100%;border-radius:999px;background:#ec9ab9;color:#2a1127}
+.app-info-main .join-panel{display:block;background:transparent;border:0;padding:0;margin:18px 0;box-shadow:none}
+.app-info-main .join-panel form,.app-info-main .join-controls{display:grid;gap:12px;min-width:0}
+.app-info-main .join-controls button{min-height:48px;border:0;border-radius:999px;background:#ec9ab9;color:#2a1127;font-weight:700}
+.app-info-main .join-consent{color:#fbeaf0;line-height:1.5;min-height:44px;display:flex;align-items:flex-start;gap:10px}
+.app-info-main .join-consent input{margin-top:4px;accent-color:#ec9ab9;flex:none}
+.app-info-main .join-status{color:#fbeaf0}
+@media(prefers-reduced-motion:no-preference){.app-info-main{animation:info-enter .18s ease-out both}@keyframes info-enter{from{opacity:.7;transform:translateY(4px)}to{opacity:1;transform:none}}}
+@media(max-width:360px){.app-info-header{padding-inline:9px}.app-info-brand{font-size:20px}.app-info-main{padding-inline:16px}}
+
+.app-info-main .adult-browsing .adult-browsing-confirmation{min-height:44px;align-items:center}
+.app-info-main [tabindex='-1']:focus-visible{outline:2px solid #ffc7df;outline-offset:4px}

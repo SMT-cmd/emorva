@@ -60,7 +60,8 @@ try{
  assert.equal(await p.locator(".member-welcome,.home-hero,.public-footer").count(),0);
  assert.equal(await p.getByRole("navigation",{name:"Member space"}).getByRole("button",{name:"Home",exact:true}).getAttribute("aria-current"),"page");
  await p.goto(origin+"/privacy");
- await p.locator(".public-footer").waitFor();
+ await p.locator(".app-info-screen").waitFor();
+ assert.equal(await p.locator(".public-footer,.public-header").count(),0);
  assert.equal(await writes,0);
  await c.close();
  const desktop=await browser.newContext({viewport:{width:1440,height:900},hasTouch:false,serviceWorkers:"block"});
@@ -73,7 +74,9 @@ try{
  await desktop.close();
  const explicit=await browser.newContext({viewport:{width:390,height:780},hasTouch:true,serviceWorkers:"block"});
  await explicit.route("https://**/*",r=>r.abort());
- const m=await explicit.newPage();await m.goto(origin+"/website");await m.locator(".home-hero").waitFor();
+ await explicit.route(origin+"/api/email-signin",r=>r.fulfill({json:{enabled:true,signedIn:false,signupEnabled:true}}));
+ await explicit.route(origin+"/api/telegram-web-signin",r=>r.fulfill({json:{enabled:true,signedIn:false}}));
+ const m=await explicit.newPage();await m.goto(origin+"/website",{waitUntil:"commit"});await m.waitForURL(origin+"/app");await m.locator(".member-welcome").waitFor();
  await explicit.close();
  console.log(engine+": mobile root, direct login/registration, returning member home, signup gate, referral retention, legacy signup, legal page and desktop website verified; zero account writes");
 }finally{await browser.close();}

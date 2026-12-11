@@ -6,9 +6,9 @@ assert.ok(local||/^https:\/\/(emorva\.afrinethub\.com\.ng|emorva\.pages\.dev)$/.
 const {chromium}=process.env.PLAYWRIGHT_ENTRY?await import(pathToFileURL(process.env.PLAYWRIGHT_ENTRY).href):await import("playwright-core");
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});
 try{
- const page=await browser.newPage({viewport:{width:320,height:700},hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+ const page=await browser.newPage({viewport:{width:1024,height:700},hasTouch:false,reducedMotion:"reduce",serviceWorkers:"block"});
  await page.context().route("**/*",r=>r.request().url().startsWith(origin+"/")&&["GET","HEAD"].includes(r.request().method())?r.continue():r.abort());
- for(const width of [320,375,390,768,1024,1440]){
+ for(const width of [768,1024,1440]){
   await page.setViewportSize({width,height:700});
   for(const path of ["/website","/discover","/how-it-works","/safety","/creators","/about","/privacy","/terms","/early-access"]){
    await page.goto(origin+path,{waitUntil:"domcontentloaded",timeout:25000});

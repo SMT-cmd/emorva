@@ -3,7 +3,7 @@ import {GROUPS,INTENTS,type GroupId} from "../shared/catalog";
 import {PageIntro,MemberSignupNudge} from "./SiteShared";
 import "./adult-browsing.css";
 const groupIcons:Record<GroupId,string>={social:"01",dating:"02",adult:"03",activities:"04",creators:"05"};
-function AdultBrowsingForm({onConfirm}:{onConfirm:()=>void}){
+export function AdultBrowsingForm({onConfirm}:{onConfirm:()=>void}){
  const [age,setAge]=useState("");
  const [confirmed,setConfirmed]=useState(false);
  const [error,setError]=useState<"age"|"confirmation"|null>(null);

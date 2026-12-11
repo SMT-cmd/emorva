@@ -5,6 +5,9 @@ import OperationsDesk from "./OperationsDesk";
 import EmailSignin from "./EmailSignin";
 import {TelegramWebFinish} from "./TelegramWebSignin";
 import Site from "./Site";
+import MobileInformation from "./MobileInformation";
+import {usesAppPresentation} from "../shared/entry-routing";
+import {entryDevice} from "./entry-device";
 import MemberSpace from "./MemberSpace";
 import ConnectionDesk from "./ConnectionDesk";
 import FounderDesk from "./FounderDesk";
@@ -24,5 +27,6 @@ export default function App(){
  if(path==="/app/credits")return isTelegramMiniApp()?<MemberSpace/>:<CreditWorkspace/>;
  if(path==="/app/desk")return <ConnectionDesk/>;
  if(path==="/app")return <MemberSpace/>;
+ if(usesAppPresentation(entryDevice()))return <MobileInformation path={path||"/"}/>;
  return <Site/>;
 }
