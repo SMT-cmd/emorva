@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "include": ["/*"],
+  "exclude": [
+    "/assets/*",
+    "/icons/*",
+    "/app-offline/*",
+    "/app.webmanifest",
+    "/emorva-sw.js",
+    "/favicon.ico",
+    "/startup.css",
+    "/robots.txt",
+    "/sitemap.xml"
+  ]
+}

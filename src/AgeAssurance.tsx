@@ -3,7 +3,7 @@ import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceStat
 import "./age-declaration.css";
 
 type AssuranceState="unverified"|"pending"|"passed"|"failed"|"expired"|"capacity";
-type Assurance={enabled?:boolean;mode?:"declaration";state?:AssuranceState;url?:string;retryAt?:number};
+type Assurance={enabled?:boolean;mode?:"declaration";state?:AssuranceState;url?:string;retryAt?:number;canonicalStartUrl?:string};
 
 type DeclarationStatus="disabled"|"loading"|"needed"|"recorded"|"unavailable"|"save-uncertain";
 const declarationEndpoint="/api/age-declaration";
@@ -141,6 +141,13 @@ function verificationUrl(value:unknown){
  return "";
 }
 
+function canonicalVerificationUrl(value:unknown){
+ const external=verificationUrl(value);
+ if(!external)return "";
+ const url=new URL(external);
+ return url.pathname==="/app"&&url.search==="?view=profile"&&url.hash==="#age-verification"?url.href:"";
+}
+
 const messages:Record<AssuranceState,{title:string;detail:string}>={
  unverified:{title:"Confirm you’re 18 or older",detail:"ProofAge checks a supported photo ID and a live selfie in its own secure window. Emorva uses the 18+ decision, not your ID image or date of birth. You don’t pay Emorva for this check."},
  pending:{title:"Age check in progress",detail:"Finish the check with the verification provider. When you return, Emorva will check the result."},
@@ -155,6 +162,7 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
  const [enabled,setEnabled]=useState<boolean|null>(null);
  const [state,setState]=useState<AssuranceState>("unverified");
  const [link,setLink]=useState("");
+ const [canonicalStart,setCanonicalStart]=useState("");
  const [retryAt,setRetryAt]=useState(0);
  const [waiting,setWaiting]=useState(false);
  const [busy,setBusy]=useState<"load"|"begin"|"check"|null>(null);
@@ -198,6 +206,7 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
    if(action==="load"){
     const showProvider=value.enabled===true&&value.mode!=="declaration";
     setEnabled(showProvider);
+    setCanonicalStart(showProvider?canonicalVerificationUrl(value.canonicalStartUrl):"");
     if(!showProvider){clearReturn();return;}
     // The return marker only requests a server check of the signed-in member's
     // existing attempt. No query, referrer, URL token or storage entry is proof.
@@ -281,7 +290,11 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
    {syncNeeded&&<Notice kind="info" title="Your account status hasn’t updated yet." detail="Check your result again. You don’t need to redo verification."/>}
    <div className="member-action-row">
     {enabled===null&&error&&<button className="member-secondary" type="button" disabled={locked} onClick={()=>void run("load")}>Try loading again</button>}
-    {enabled===true&&state!=="passed"&&!link&&<button className="member-secondary" type="button" disabled={locked||waiting} onClick={()=>void run("begin")}>{startLabel}</button>}
+    {enabled===true&&state!=="passed"&&canonicalStart&&<div>
+     <p>Start new checks on Emorva’s main website so you return to the same sign-in. Use your existing account there.</p>
+     <a className="member-secondary" href={canonicalStart} rel="noreferrer">Open Emorva to verify</a>
+    </div>}
+    {enabled===true&&state!=="passed"&&!link&&!canonicalStart&&<button className="member-secondary" type="button" disabled={locked||waiting} onClick={()=>void run("begin")}>{startLabel}</button>}
     {link&&online&&!busy&&<a className="member-secondary" href={link} rel="noreferrer" referrerPolicy="no-referrer" onClick={()=>{
      resume.current=true;readReturn.current=true;
      history.replaceState(history.state,"","/app?view=profile&age-check=return#age-verification");

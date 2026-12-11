@@ -51,11 +51,12 @@ try{
   // Simulate a render failure in Discover, not a network write.
   await page.addInitScript(()=>{
    if(sessionStorage.getItem("qa-render-recovered"))return;
-   const original=Intl.NumberFormat;
-   Object.defineProperty(Intl,"NumberFormat",{value:function(locale,options){
-    if(options?.maximumFractionDigits===0)throw new Error("Fixture-only render error");
-    return new original(locale,options);
-   }});
+   const original=Array.prototype.find;
+   const catalogIds=["social","dating","adult","activities","creators"];
+   Array.prototype.find=function(predicate,thisArg){
+    if(location.pathname==="/discover"&&this.length===catalogIds.length&&catalogIds.every((id,i)=>this[i]?.id===id))throw new Error("Fixture-only render error");
+    return original.call(this,predicate,thisArg);
+   };
   });
   await page.goto(new URL("/discover",origin).href);
   const error=page.getByRole("heading",{name:"We couldn’t open this page"});

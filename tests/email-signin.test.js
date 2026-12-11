@@ -5,6 +5,7 @@ import {DatabaseSync} from "node:sqlite";
 import {binding} from "./helpers/d1-sqlite.js";
 import {postWith,onRequestGet} from "../functions/api/email-signin.js";
 import {onRequestGet as resolveOnboardingLink} from "../functions/a/[alias].js";
+import {issueHandoff,redeemHandoff,webCookie} from "../functions/_lib/telegram-web-session.js";
 import {onRequestGet as me} from "../functions/api/me.js";
 
 const origin="https://emorva.example";
@@ -55,6 +56,22 @@ test("verification is required; confirmed signup and password login share one pe
  assert.equal((await write("confirm",{code})).status,401);
  assert.equal((await write("login",{password})).status,200);
  assert.equal(sql.prepare("SELECT count(*) n FROM members").get().n,1);
+});
+
+test("email entry identifies an existing Telegram website session without claiming it is an email session",async t=>{
+ const {sql,env,get,write,calls}=setup();
+ t.after(()=>sql.close());
+ sql.exec(readFileSync(new URL("../database/staged/telegram-web-session.sql",import.meta.url),"utf8"));
+ Object.assign(env,{TELEGRAM_BOT_TOKEN:"test-bot",TELEGRAM_WEB_SIGNIN_ENABLED:"true",TELEGRAM_PUBLIC_SIGNUP_ENABLED:"true"});
+ const handoff=await issueHandoff(env,"301");
+ const cookie=webCookie(await redeemHandoff(env,handoff.code,handoff.pin)).split(";")[0];
+ const status=async request=>await (await onRequestGet({env,request})).json();
+ assert.deepEqual(await status(get()),{enabled:true,signedIn:false,telegramSignedIn:false,signupEnabled:true});
+ assert.deepEqual(await status(get(cookie)),{enabled:true,signedIn:false,telegramSignedIn:true,signupEnabled:true});
+ assert.equal((await write("signup",{password},{cookie})).status,409);
+ assert.equal(calls.length,0);
+ env.EMAIL_SIGNIN_ENABLED="false";
+ assert.deepEqual(await status(get(cookie)),{enabled:false,signedIn:false,telegramSignedIn:true,signupEnabled:false});
 });
 
 test("email delivery failures leave the user on the current form without exposing provider details",async t=>{

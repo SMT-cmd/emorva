@@ -46,6 +46,19 @@ test("adult matching unlocks only for the website member whose trusted provider 
  for(const config of [env,defaultConfig]){
   assert.deepEqual(await (await get(alice,config)).json(),{enabled:true,state:"unverified"});
  }
+ // An alternate host previously opened ProofAge even though its fixed return
+ // went to a different hostname which cannot receive the member's cookie.
+ const canonical={...env,AGE_ASSURANCE_CANONICAL_ORIGIN:"https://main.emorva.test"};
+ const mainAgeLink="https://main.emorva.test/app?view=profile#age-verification";
+ assert.deepEqual(await (await get(alice,canonical)).json(),{enabled:true,state:"unverified",canonicalStartUrl:mainAgeLink});
+ const wrongHost=await post(alice,"begin",{},canonical);
+ assert.equal(wrongHost.status,409);
+ assert.equal((await wrongHost.json()).canonicalStartUrl,mainAgeLink);
+ assert.equal(db.prepare("SELECT count(*) AS n FROM member_age_assurance_attempts").get().n,0);
+ assert.deepEqual(await (await post(alice,"check",{},canonical)).json(),{state:"expired"});
+ const alreadyCanonical={...env,AGE_ASSURANCE_CANONICAL_ORIGIN:origin};
+ assert.deepEqual(await (await get(alice,alreadyCanonical)).json(),{enabled:true,state:"unverified"});
+ assert.equal((await get(alice,{...env,AGE_ASSURANCE_CANONICAL_ORIGIN:"http://main.emorva.test"})).status,503);
  const off={...env,AGE_ASSURANCE_ENABLED:"false"};
  assert.deepEqual(await (await get(alice,off)).json(),{enabled:false});
  assert.equal((await post(alice,"begin",{},off)).status,404);
@@ -77,7 +90,7 @@ test("adult matching unlocks only for the website member whose trusted provider 
  assert.deepEqual(await (await post(alice,"begin",{},defaultConfig)).json(),{state:"pending",url:launchUrl});
  assert.equal(calls[0].attemptId,calls[1].attemptId,"Retry reuses the same provider attempt");
  assert.deepEqual(await (await post(bob,"check")).json(),{state:"expired"});
- assert.deepEqual(await (await post(alice,"check")).json(),{state:"pending"});
+ assert.deepEqual(await (await post(alice,"check",{},canonical)).json(),{state:"pending"});
  assert.deepEqual(member("101"),{status:"pending",adult_assurance_status:"unverified"});
  decision="passed";
  assert.equal((await post(alice,"check")).status,503,"A generic provider success cannot prove age");

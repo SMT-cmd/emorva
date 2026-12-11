@@ -27,7 +27,8 @@ function checkEmailDelivery(response){
 export async function onRequestGet({env,request}){
  try{
   const enabled=emailEnabled(env),access=emailAccessPolicy(env);
-  return reply({enabled,signedIn:!!(await emailMember(request,env)),signupEnabled:enabled&&(access.publicSignup||!!access.pilot?.size)});
+  const [email,telegram]=await Promise.all([emailMember(request,env),getWebMember(request,env)]);
+  return reply({enabled,signedIn:!!email,telegramSignedIn:!!telegram,signupEnabled:enabled&&(access.publicSignup||!!access.pilot?.size)});
  }
  catch(error){return responseError(error);}
 }

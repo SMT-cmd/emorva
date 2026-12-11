@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {GROUPS,INTENTS,type GroupId} from "../shared/catalog";
-import {price,PageIntro,EarlyAccessNudge} from "./SiteShared";
+import {PageIntro,MemberSignupNudge} from "./SiteShared";
 import "./adult-browsing.css";
 const groupIcons:Record<GroupId,string>={social:"01",dating:"02",adult:"03",activities:"04",creators:"05"};
 function AdultBrowsingForm({onConfirm}:{onConfirm:()=>void}){
@@ -102,19 +102,19 @@ export function Discover(){
        <span className="group-count">{INTENTS.filter(i=>i.group===g.id).length} options</span>
      </a>)}
     </nav>
-    <p className="catalog-aside-note">All five categories are shown above. Fees are proposed and checkout is not live.</p>
+    <p className="catalog-aside-note">Browse the categories here. To look for people, open your Emorva account.</p>
    </aside>
    <div className="catalog-main" id="category-options">
     <div className="catalog-heading">
      <p className="micro-label">EXPLORE / {active.label.toUpperCase()}</p>
      <h2 ref={catalogueHeading} tabIndex={-1}>{active.label}</h2>
-     {showOptions?<p>{items.length} ways to connect. Choose an option to read more before joining early access.</p>:
+     {showOptions?<p>{items.length} ways to connect. Choose an option to see how it works.</p>:
      <AdultBrowsingForm onConfirm={confirmAdultBrowsing}/>}
     </div>
     <div className="intent-list">
      {items.map(i=><button key={i.id} className={selected===i.id?"intent-row selected":"intent-row"} onClick={()=>setSelected(selected===i.id?null:i.id)} aria-expanded={selected===i.id}>
       <span className="intent-title"><b>{i.label}</b><small>{i.description}</small></span>
-      <span className="intent-price">{price(i.feeNgn)}<small className="intent-detail-label">{selected===i.id?"Hide details":"View details"}</small></span>
+      <span className="intent-price"><small className="intent-detail-label">{selected===i.id?"Hide details":"View details"}</small></span>
      </button>)}
     </div>
     {intent&&<div className="intent-explainer">
@@ -122,13 +122,13 @@ export function Discover(){
      <p className="micro-label">YOUR SELECTED INTENTION</p>
      <h3>{intent.label}</h3>
      <p>{intent.description} The connection fee is for the introduction, after you both agree.</p>
-     <div><strong>{price(intent.feeNgn)}</strong><span>Connection fee at launch</span></div>
-     <a className="button button-rose" href="/early-access">Get launch updates</a>
+     <div><span>When checkout is available, you’ll see your exact fee before confirming.</span></div>
+     <a className="button button-rose" href="/sign-in/email">Sign up or sign in</a>
     </div>}
    </div>
   </section>
   <section className="shell section-end-note"><p><strong>Good to know.</strong> You can change preferences and explore different intentions. Each member chooses which introductions and approved contact methods they allow. Payment doesn't purchase anyone's consent.</p></section>
-  <EarlyAccessNudge/>
+  <MemberSignupNudge/>
  </>;
 }
 

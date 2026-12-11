@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {checkoutWalletLink} from "./CheckoutWalletLink";
 import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceState";
 
 type Quote={quoteId:string;units:number;balance:number;shortfall:number;checkoutMode?:"two_payer";role?:"finder"|"available_member";confirmed?:boolean;peerConfirmed?:boolean;expiresAt?:string};
@@ -87,7 +88,7 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
    {quote.checkoutMode==="two_payer"&&<p>{quote.role==="available_member"?"Your fee is 80% because you were available when this person found you.":"Your fee is 100% because you found this person."} Neither wallet is charged unless both people confirm and both have enough credits.</p>}
    <p>Connection fee <strong>{quote.units.toLocaleString()} website credits</strong><br/>
     Your balance {quote.balance.toLocaleString()} credits</p>
-   {quote.shortfall>0?<p>You need {quote.shortfall.toLocaleString()} more credits. <a href="/app/credits">Open your website wallet</a>.</p>:<>
+   {quote.shortfall>0?<p>You need {quote.shortfall.toLocaleString()} more credits. <a href={checkoutWalletLink(connectionId,quote.shortfall)}>Open your website wallet</a>.</p>:<>
     <p>Sharing contact details still requires both members’ permission.</p>
     <button type="button" disabled={locked} onClick={()=>void settle()}>{quote.checkoutMode==="two_payer"?(quote.confirmed?"Check and finish connection":"Confirm "+quote.units.toLocaleString()+"-credit fee"):"Confirm and spend "+quote.units.toLocaleString()+" credits"}</button>
    </>}

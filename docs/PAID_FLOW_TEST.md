@@ -11,7 +11,7 @@ Use Node 24, then:
     npm run build:pages
     npm run lab:paid-flow
 
-Open http://127.0.0.1:18273 on that computer. The loopback lab prepares two fictional adult profiles and an agent. It simulates Telegram linking and media moderation locally, searches Ogun State, sends one interest request, waits for mutual approval, calculates the shortfall, funds with test agent stock, charges the website wallet exactly once, and checks that contact permission can be withdrawn. No real Google sign-in, bot calls, R2 transfers, or money are made by the lab.
+Open http://127.0.0.1:18273 on that computer. The loopback lab prepares two fictional adult profiles and an agent. It simulates Telegram linking and media moderation locally, searches Ogun State, sends one interest request, waits for mutual approval, calculates each member’s shortfall, funds both with test agent stock, waits for both to confirm their own fee (100% finder / 80% available member), settles both wallets once, and checks that contact permission can be withdrawn. No real Google sign-in, bot calls, R2 transfers, or money are made by the lab.
 
 ## Safe release boundaries
 

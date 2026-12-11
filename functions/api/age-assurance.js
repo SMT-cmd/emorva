@@ -3,7 +3,7 @@ import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
 
-const reply=payload=>Response.json(payload,{headers:{"cache-control":"private, no-store","referrer-policy":"no-referrer"}});
+const reply=(payload,status=200)=>Response.json(payload,{status,headers:{"cache-control":"private, no-store","referrer-policy":"no-referrer"}});
 const attemptFor=(db,memberId)=>db.prepare("SELECT attempt_id,expires_at,decision FROM member_age_assurance_attempts WHERE member_id=?").bind(memberId).first();
 const now=()=>Math.floor(Date.now()/1000);
 
@@ -18,6 +18,20 @@ function providerOrigin(env){
  try{
   const url=new URL(env.AGE_ASSURANCE_PROVIDER_ORIGIN);
   if(url.protocol==="https:"&&url.href===url.origin+"/")return url.origin;
+ }catch{}
+ throw new ApiError(503,"Age verification is temporarily unavailable.");
+}
+
+// When the provider has a fixed browser return address, don't create checks on
+// another host's cookie scope. Existing signed-in member status checks still work.
+function canonicalStartUrl(request,env){
+ const value=env.AGE_ASSURANCE_CANONICAL_ORIGIN;
+ if(value===undefined)return null;
+ try{
+  const url=new URL(value);
+  if(url.protocol==="https:"&&url.href===url.origin+"/"){
+   return url.origin===new URL(request.url).origin?null:new URL("/app?view=profile#age-verification",url).href;
+  }
  }catch{}
  throw new ApiError(503,"Age verification is temporarily unavailable.");
 }
@@ -45,7 +59,8 @@ export async function onRequestGet({request,env}){
   providerOrigin(env);
   const member=await browserMember(request,env);
   const attempt=await attemptFor(env.DB,member.id);
-  return reply({enabled:true,state:member.adult_assurance_status==="passed"?"passed":
+  const startUrl=canonicalStartUrl(request,env);
+  return reply({enabled:true,...(startUrl?{canonicalStartUrl:startUrl}:{}),state:member.adult_assurance_status==="passed"?"passed":
    attempt?.decision==="pending"?(attempt.expires_at>now()?"pending":"expired"):member.adult_assurance_status});
  }catch(error){return responseError(error);}
 }
@@ -61,6 +76,8 @@ export async function onRequestPost({request,env}){
   if(action!=="begin"&&action!=="check")throw new ApiError(400,"Choose an age verification action.");
   if(member.adult_assurance_status==="passed")return reply({state:"passed"});
   if(action==="begin"){
+   const startUrl=canonicalStartUrl(request,env);
+   if(startUrl)return reply({error:"Open Emorva’s main website to start age verification.",canonicalStartUrl:startUrl},409);
    const at=now();
    await env.DB.prepare(`INSERT INTO member_age_assurance_attempts(member_id,attempt_id,expires_at)
     SELECT id,?,? FROM members WHERE id=? AND status IN ('pending','active') AND adult_assurance_status<>'passed'

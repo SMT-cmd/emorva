@@ -6,7 +6,7 @@ import {BlockMember,BlockingSettings,type BlockEntry} from "./MemberBlocking";
 import NotificationPreference from "./NotificationPreference";
 import ReportProfile from "./ReportProfile";
 import {ExperienceError,NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
-import {useEffect,useMemo,useState,type FormEvent} from "react";
+import {useEffect,useState,type FormEvent} from "react";
 import {GROUPS,INTENTS,type GroupId} from "../shared/catalog";
 import "./members.css";
 import {emailAction} from "./EmailSignin";
@@ -16,6 +16,7 @@ import {TelegramAccountLinkSettings} from "./TelegramAccountLink";
 import {IntroductionMedia,PrivateProfileMedia} from "./IntroductionMedia";
 import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactConsent";
 import WebsiteCheckout from "./WebsiteCheckout";
+import {checkoutConnectionTarget} from "./CheckoutWalletLink";
 import AgeAssurance,{AgeDeclaration,isAgeCheckReturn} from "./AgeAssurance";
 type Member={id:string;status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string};
@@ -89,6 +90,12 @@ export default function MemberSpace(){
  const [intentIds,setIntentIds]=useState<string[]>([]),[discoverable,setDiscoverable]=useState(false),[group,setGroup]=useState<GroupId>("dating");
  const [tab,setTab]=useState<MemberTab>(currentTab),[results,setResults]=useState<Result[]>([]),[requests,setRequests]=useState<Intro[]>([]),[requestStateStatus,setRequestStateStatus]=useState<"loading"|"ready"|"error">("loading");
  const [checkoutAvailable,setCheckoutAvailable]=useState(false);
+ const [checkoutReturn,setCheckoutReturn]=useState(()=>standalone?checkoutConnectionTarget(location.hash):null);
+ useEffect(()=>{
+  if(tab!=="requests"||requestStateStatus!=="ready"||!checkoutReturn||!requests.some(r=>r.id===checkoutReturn))return;
+  document.getElementById("connection-"+checkoutReturn)?.focus();
+  setCheckoutReturn(null);
+ },[tab,requestStateStatus,requests,checkoutReturn]);
  const [requestTime,setRequestTime]=useState(Date.now);
  useEffect(()=>{
   if(tab!=="requests")return;
@@ -119,7 +126,6 @@ export default function MemberSpace(){
   requestAnimationFrame(()=>document.getElementById("member-content")?.focus());
  };
  const credit=member?.wallets.find(x=>x.kind==="search")?.balance??0;
- const selectedIntent=useMemo(()=>INTENTS.find(x=>x.id===targetIntent),[targetIntent]);
  const load=async(refreshProfile=true)=>{
   const body=await readAccountJson<Member>("/api/me",{headers:authHeaders(init)});
   setMember(body);
@@ -267,7 +273,7 @@ export default function MemberSpace(){
    <form className="member-form" onSubmit={search}><label>Connection type<select value={targetIntent} onChange={e=>setTargetIntent(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.label}>{INTENTS.filter(i=>i.group===g.id).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</select></label>
    <LocationFields search state={searchStateRegion} lga={searchLga} onState={value=>{setSearchStateRegion(value);setSearchLga("");}} onLga={setSearchLga}/>
    <label>Town or city (optional)<input value={searchCity} onChange={e=>setSearchCity(e.target.value)} maxLength={60}/></label><label>Neighborhood or area (optional)<input value={searchArea} onChange={e=>setSearchArea(e.target.value)} maxLength={60}/></label><p className="member-note">Choose a state, enter a city, or use both.</p><div className="member-two"><label>Age from<input type="number" min={18} max={99} value={minAge} onChange={e=>setMinAge(Number(e.target.value))}/></label><label>Age to<input type="number" min={18} max={99} value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}/></label></div>
-   <p className="member-note">Search credits: <strong>{credit}</strong>. Connection fee at launch: <strong>{selectedIntent?(selectedIntent.feeNgn===null?"Price not set yet":fmt(selectedIntent.feeNgn)):"—"}</strong>. No payment is due now. Searches cost 5 free credits only when results are found.</p><button className="member-primary" disabled={!canMatch||busy||!online}>Find compatible people</button></form>
+   <p className="member-note">Search credits: <strong>{credit}</strong>. A search uses 5 free credits only if it finds matches. No payment is due when you search.</p><button className="member-primary" disabled={!canMatch||busy||!online}>Find compatible people</button></form>
    {searchState==="loading"&&<Notice kind="loading" title="Looking for compatible profiles…"/>}
    {searchState==="ready"&&!results.length&&<Notice kind="empty" title="No matching profiles yet" detail="Try a nearby city or a wider age range."/>}
    {searchState==="error"&&<Notice kind="error" title="We couldn’t confirm this search." detail="No search was repeated automatically. Check your connection and credit balance before trying again."/>}
@@ -281,7 +287,7 @@ export default function MemberSpace(){
     const accepted=!expired&&["both_accepted","pending_payment"].includes(request.state);
     const checkout=request.websiteCheckout&&standalone&&online&&(request.state==="pending_payment"&&!expired||completed);
     const withdraw=!expired&&(accepted||!incoming&&request.state==="requested");
-    return <div className="member-request" key={request.id}>
+    return <div className="member-request" key={request.id} id={"connection-"+request.id} tabIndex={-1}>
      <strong>{INTENTS.find(intent=>intent.id===request.intent_id)?.label||request.intent_id}</strong>
      <span>{incoming?"Received":"Sent"} · {expired?"Expired":requestState[request.state]??"In progress"}</span>
      {(!request.websiteCheckout||standalone)&&!expired&&incoming&&request.state==="requested"&&<div>

@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from "react";
 import {ExperienceError,NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import "./connection-desk.css";
 import "./credits-workspace.css";
+import {checkoutConnectionReturn,checkoutWalletContext} from "./CheckoutWalletLink";
 import {ReferralLink,referralSignin,referralToken} from "./ReferralLink";
 import AgentContactFields from "./AgentContactFields";
 
@@ -31,7 +32,8 @@ export default function CreditWorkspace(){
  const [charges,setCharges]=useState<Charge[]|null>(null);
  const [chargeError,setChargeError]=useState("");
  const [chargeLoading,setChargeLoading]=useState(false);
- const [agent,setAgent]=useState(""),[name,setName]=useState(""),[units,setUnits]=useState("");
+ const [checkout]=useState(()=>checkoutWalletContext(window.location.hash));
+ const [agent,setAgent]=useState(""),[name,setName]=useState(""),[units,setUnits]=useState(checkout?.suggested??"");
  const [contacts,setContacts]=useState({whatsapp:"",telegram:""});
  const [onboarding]=useState(()=>referralToken(window.location.search));
  const [selected,setSelected]=useState<TopUp|null>(null),[reference,setReference]=useState(""),[reviewed,setReviewed]=useState(false);
@@ -101,7 +103,7 @@ export default function CreditWorkspace(){
  const open=data?.requests.find(item=>item.state==="requested");
  return <main className="connection-desk credits-workspace">
   <NetworkNotice/>
-  <header className="credits-masthead"><a href="/" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a href="/app">Member space</a></header>
+  <header className="credits-masthead"><a href="/" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a href={checkout?checkoutConnectionReturn(checkout.connectionId):"/app"}>{checkout?"Back to connection":"Member space"}</a></header>
   <div className="desk-hero credits-intro"><p>EMORVA WALLET</p><h1>Website credits</h1><p>Check your balance, manage top-ups and find your receipts.</p></div>
   {data&&<nav className="credits-jump" aria-label="Wallet sections"><a href="#your-wallet">Wallet</a><a href="#credit-receipts">Receipts</a><a href="#agent-workspace">Agent workspace</a></nav>}
   {notice&&<Notice kind="success" title={notice}/>}
@@ -118,6 +120,7 @@ export default function CreditWorkspace(){
 
     </>}
     <h3>Top-ups</h3>
+    {checkout&&<p>After your top-up arrives, <a href={checkoutConnectionReturn(checkout.connectionId)}>return to this connection</a> to review the latest fee and balance.</p>}
     {data.canTopUp&&data.selected?.active&&!open?<form onSubmit={event=>void topUp(event)}>
       <label>Credit units<input type="number" min={1} max={1000000} step={1} required value={units} onChange={event=>setUnits(event.target.value)}/></label>
       <button className="desk-primary" disabled={locked}>Request top-up</button>

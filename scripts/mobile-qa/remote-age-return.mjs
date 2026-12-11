@@ -127,6 +127,44 @@ try{
   await context.close();
  }
 
+
+ for(const width of [320,1280]){
+  const alias=await browser.newContext({viewport:{width,height:800},serviceWorkers:"block",reducedMotion:"reduce"});
+  let starts=0,checks=0;
+  const canonical="https://canonical.emorva.fixture.invalid/app?view=profile#age-verification";
+  await alias.route("https://**/*",r=>r.abort());
+  await alias.route(url=>url.origin==="https://canonical.emorva.fixture.invalid"&&url.pathname==="/app"&&url.search==="?view=profile",r=>r.fulfill({contentType:"text/html",body:"<!doctype html><h1>Main Emorva sign-in fixture</h1>"}));
+  await alias.route("**/api/**",r=>{
+   const req=r.request(),path=new URL(req.url()).pathname;
+   if(path==="/api/email-signin")return r.fulfill({json:{enabled:true,signedIn:true}});
+   if(path==="/api/telegram-web-signin")return r.fulfill({json:{enabled:false,signedIn:false}});
+   if(path==="/api/me")return r.fulfill({json:{id:"alias-member",status:"pending",ageAssurance:"unverified",profile:{public_name:"Alias fixture"},intents:[],wallets:[]}});
+   if(path==="/api/age-declaration")return r.fulfill({json:{recorded:true}});
+   if(path==="/api/age-assurance"){
+    if(req.method()==="GET")return r.fulfill({json:{enabled:true,state:"pending",canonicalStartUrl:canonical}});
+    if(req.postDataJSON().action==="begin")starts++;else checks++;
+    return r.fulfill({json:{state:"pending"}});
+   }
+   return r.fulfill({status:404,json:{}});
+  });
+  const p=await alias.newPage();
+  await p.goto(at("/app?view=profile"));
+  const region=p.getByRole("region",{name:"Age verification"});
+  const link=region.getByRole("link",{name:"Open Emorva to verify"});
+  await link.waitFor();
+  assert.equal(await link.getAttribute("href"),canonical);
+  assert.equal(await region.getByRole("button",{name:"Get verification link"}).count(),0);
+  await region.getByRole("button",{name:"Check verification"}).click();
+  await region.getByRole("button",{name:"Check verification"}).waitFor();
+  assert.equal(checks,1,"An existing signed-in attempt can still be checked");
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.ok((await link.boundingBox()).height>=44);
+  await link.click();
+  await p.getByRole("heading",{name:"Main Emorva sign-in fixture"}).waitFor();
+  assert.equal(starts,0,"Leaving the alias does not create a provider attempt");
+  await alias.close();
+  console.log("PASS canonical start on alternate host at "+width+"px");
+ }
  const telegram=await browser.newContext();
  await telegram.addInitScript(()=>{window.Telegram={WebApp:{initData:"fixture-telegram-init",ready(){},expand(){}}};});
  await telegram.route("https://**/*",r=>r.abort());

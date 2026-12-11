@@ -10,7 +10,7 @@ try{
  let email="error",member="available",search="empty",submits=0,reports=0;
  let blocked=false;
  const connectionId="675473fe-d0d6-4bfa-b29a-90d605042927";
- let settled=false,confirmed=0,allowContact=false;
+ let settled=false,confirmed=0,allowContact=false,checkoutAvailable=false;
  await context.route(origin+"/api/**",r=>{
   const path=new URL(r.request().url()).pathname;
   if(path==="/api/email-signin")return r.fulfill({status:email==="error"?503:200,json:email==="error"?{error:"Fixture unavailable"}:{enabled:true,signedIn:email==="signedin"}});
@@ -35,7 +35,7 @@ try{
    return r.fulfill(search==="error"?{status:503,json:{error:"Fixture unavailable"}}:{json:{matches:search==="person"?[{id:"report-fixture",name:"Example Profile",age:28,city:"Lagos",bio:"Synthetic",identityStatus:"verified"}]:[]}});
   }
   if(path==="/api/free-availability")return r.fulfill({json:{available:false,endsAt:null}});
-  if(path==="/api/introductions")return r.fulfill({json:{requests:[
+  if(path==="/api/introductions")return r.fulfill({json:{checkoutAvailable,requests:[
    {id:connectionId,intent_id:"fwb",state:settled?"completed":"pending_payment",direction:"sent",expires_at:"2099-01-01T00:00:00Z",websiteCheckout:true},
    {id:"expired",intent_id:"fwb",state:"requested",direction:"received",expires_at:"2020-01-01 00:00:00",websiteCheckout:true},
   ]}});
@@ -75,6 +75,8 @@ try{
  await page.getByRole("heading",{name:"Your profile"}).waitFor();
  await page.getByRole("navigation",{name:"Member space"}).getByRole("button",{name:"Discover"}).click();
  const panel=page.getByRole("heading",{name:"Discover",exact:true}).locator("..");
+ await panel.getByText("A search uses 5 free credits only if it finds matches. No payment is due when you search.",{exact:false}).waitFor();
+ assert.equal(await panel.getByText("Connection fee at launch:",{exact:false}).count(),0);
  await page.getByRole("button",{name:"Find compatible people"}).click();
  await page.getByText("No matching profiles yet",{exact:true}).waitFor();
  assert.equal(await panel.evaluate(e=>getComputedStyle(e).animationName),"none");
@@ -108,6 +110,10 @@ try{
  await page.getByRole("navigation",{name:"Member space"}).getByRole("button",{name:"Requests"}).click();
  await page.getByText("Received · Expired",{exact:true}).waitFor();
  assert.equal(await page.getByRole("button",{name:"Accept interest",exact:true}).count(),0);
+ await page.getByText("Paid connections aren’t open yet.",{exact:false}).waitFor();
+ assert.equal(await page.getByRole("button",{name:"Review connection fee",exact:true}).count(),0);
+ checkoutAvailable=true;
+ await page.reload();
  await page.getByRole("button",{name:"Review connection fee",exact:true}).click();
  const confirm=page.getByRole("button",{name:"Confirm and spend 500 credits",exact:true});
  await confirm.waitFor();

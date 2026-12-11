@@ -68,16 +68,28 @@ async function verifyLab(){
     assert.equal(started.onboarding.mode.mode,"declaration");
     assert.deepEqual(started.onboarding.declaration,{recorded:true});
    }
-   for(let phase=0;phase<8;phase++){
+   for(let phase=0;phase<9;phase++){
     const step=await labPost("/api/step",{runId:started.runId,phase});
     assert.equal(step.phase,phase+1);
-    if(phase===3)assert.equal(step.contactBeforePayment.contact,null);
-    if(phase===5){
-     assert.equal(step.receipt.units,5000);
-     assert.equal(step.replay.receipt.id,step.receipt.id);
+    if(phase===3){
+     assert.equal(step.contactBeforePayment.contact,null);
+     assert.deepEqual([step.quotes.finder.units,step.quotes.availableMember.units],[5000,4000]);
     }
-    if(phase===6)assert.ok(step.contact.contact);
-    if(phase===7)assert.equal(step.afterWithdrawal.contact,null);
+    if(phase===5){
+     assert.equal(step.checkoutState,"awaiting_peer");
+     assert.deepEqual(step.balances,[6500,5000]);
+     assert.equal(step.receipts,null);
+    }
+    if(phase===6){
+     assert.equal(step.checkoutState,"completed");
+     assert.deepEqual(step.balances,[1500,1000]);
+     assert.deepEqual([step.receipts.finder.units,step.receipts.availableMember.units],[5000,4000]);
+     assert.notEqual(step.receipts.finder.id,step.receipts.availableMember.id);
+     assert.equal(step.replay.receipt.id,step.receipts.availableMember.id);
+     assert.equal(step.replayedFinder,true);
+    }
+    if(phase===7)assert.ok(step.contact.contact);
+    if(phase===8)assert.equal(step.afterWithdrawal.contact,null);
    }
    console.log("Workflow passed with age switch",setting);
   }

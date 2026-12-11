@@ -65,6 +65,17 @@ export function TelegramAccountLinkSettings(){
    .catch(error=>{if(active)setError(error.message);});
   return ()=>{active=false;};
  },[probe]);
+ // Telegram opens outside this tab. When the member returns, fetch the signed
+ // claim automatically, but still require their explicit approval in this tab.
+ const waitingForTelegram=!!state?.pending&&!state.pending.telegramAccount;
+ useEffect(()=>{
+  if(!waitingForTelegram||busy)return;
+  const refresh=()=>{
+   if(document.visibilityState==="visible"){setError("");setProbe(n=>n+1);}
+  };
+  document.addEventListener("visibilitychange",refresh);
+  return ()=>document.removeEventListener("visibilitychange",refresh);
+ },[waitingForTelegram,busy]);
  if(state?.enabled===false)return null;
  async function act(action:"issue"|"confirm",pending?:Pending){
   setBusy(true);

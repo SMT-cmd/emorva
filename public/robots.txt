@@ -1,5 +1,35 @@
+# No unauthorized scraping, AI collection, or mirroring. See /terms#automated-use.
+# Conventional search engines may index public marketing pages only.
+
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: Google-Extended
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Amazonbot
+User-agent: Applebot-Extended
+User-agent: Meta-ExternalAgent
+User-agent: Meta-ExternalFetcher
+User-agent: cohere-ai
+User-agent: YouBot
+User-agent: Diffbot
+User-agent: ImagesiftBot
+User-agent: Webz.io-Extended
+Disallow: /
+
 User-agent: *
 Allow: /
 Disallow: /app
 Disallow: /api/
-Sitemap: https://emorva.pages.dev/sitemap.xml
+Disallow: /a/
+Disallow: /sign-in/
+Disallow: /founder
+Disallow: /operations
+Disallow: /agents/apply
+Sitemap: https://emorva.afrinethub.com.ng/sitemap.xml

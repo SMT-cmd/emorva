@@ -72,7 +72,7 @@ try{
    }
    if(path==="/sign-in/telegram")await page.getByText("Open a fresh sign-in link from the Emorva Mini App.",{exact:true}).waitFor();
    if(path==="/app/desk")await page.getByText("Open this screen through the official Emorva Telegram Mini App.",{exact:true}).waitFor();
-   if(path==="/founder")await page.getByText("Live credit issuance is off.",{exact:true}).waitFor();
+   if(path==="/founder")await page.getByText("Credit allocation is off.",{exact:true}).waitFor();
    if(path==="/app/credits")await page.getByRole("heading",{name:"Agent workspace"}).waitFor();
    await assertFits(page,path,width);
    if(output&&[390,1440].includes(width))await page.screenshot({path:join(output,file+"-"+width+".png"),fullPage:false});

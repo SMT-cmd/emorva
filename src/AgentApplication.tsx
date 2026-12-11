@@ -42,7 +42,7 @@ export default function AgentApplication(){
   <section className="desk-panel agent-apply-card" aria-label="Agent application">
    {state==="loading"?<Notice kind="loading" title="Checking your agent application…"/>:
     state==="signin"?<>
-     <h2>Start with your Emorva account</h2><p>Sign in with your email. If you’ve been invited to create an account, you can do that on the next screen and return here.</p>
+     <h2>Start with your Emorva account</h2><p>Sign in or create an Emorva account to apply. You’ll return here once you’re signed in.</p>
      <a className="desk-primary credits-signin" href="/sign-in/email?next=agent">Continue with email</a>
     </>:state==="locked"?<Notice kind="locked" title="Agent applications aren’t available right now." detail="No application was submitted."/>:
     state==="error"?<Notice kind="error" title="Couldn’t load your application." detail="No changes were made. Try again when you’re connected." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:

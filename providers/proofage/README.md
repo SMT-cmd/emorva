@@ -32,6 +32,10 @@ production accounts, or secrets were used in this repository.
   set AGE_ASSURANCE_PROVIDER_ORIGIN=https://idv.proofage.net on the app. Set
   `PROOFAGE_MODE` explicitly and set `PROOFAGE_RETURN_URL` to the matching
   Emorva host's `/app?age-check=return`; the browser cannot consume other return routes.
+  Set `AGE_ASSURANCE_CANONICAL_ORIGIN` on Pages to the same **origin only**. Do
+  not start a new check on a Pages alias whose cookies the fixed return host
+  cannot see. Alias signup and existing signed-in status checks are unaffected.
+  Announce the canonical hostname for the live pilot.
   Keep AV Sandbox DB, keys and deployment entirely separate from production.
 - The [hosted return](https://docs.proofage.net/integration/web/redirect) carries
   no verdict. The adapter uses signed backend polling. No inbound webhook is

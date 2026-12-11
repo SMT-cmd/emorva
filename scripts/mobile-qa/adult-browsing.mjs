@@ -55,6 +55,11 @@ try{
   await page.reload();
   await cards.first().waitFor();
   assert.equal(await age.count(),0);
+  await cards.first().click();
+  const offer=page.locator(".intent-explainer");
+  assert.equal(await offer.getByRole("link",{name:"Sign up or sign in"}).getAttribute("href"),"/sign-in/email");
+  assert.match(await offer.innerText(),/exact fee before confirming/);
+  assert.equal(await offer.getByText("Connection fee at launch").count(),0);
   assert.deepEqual(writes,[]);
   await context.close();
   console.log(`${width}px: age validation, checkbox confirmation, focus, session privacy and touch targets passed`);
