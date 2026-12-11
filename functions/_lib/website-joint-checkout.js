@@ -1,4 +1,5 @@
 import {ApiError} from "./auth.js";
+import {founderCreditState,founderEntitledSql,founderReceipt} from "./founder-credits.js";
 import {chargeReceiptSql,chargeReceiptView,websiteBalanceSql} from "./web-credit-recovery.js";
 
 // All joins use the connection's stored participants. The signed website session
@@ -21,7 +22,7 @@ export const jointCheckoutEnabled=env=>env.WEBSITE_TWO_PAYER_CHECKOUT_ENABLED===
 export function createWebsiteJointCheckout(env){
  const db=env.DB;
  const sql=(q,...args)=>db.prepare(q).bind(...args);
- const receipt=async(id,member)=>chargeReceiptView(await sql(chargeReceiptSql,id,member).first());
+ const receipt=async(id,member)=>founderReceipt(env,chargeReceiptView(await sql(chargeReceiptSql,id,member).first()));
  const resolved=(entry,replayed)=>({state:entry.reversalId?"credits_restored":"completed",receipt:entry,replayed});
  function requireEnabled(){if(!jointCheckoutEnabled(env))throw new ApiError(404,"This connection's checkout is currently unavailable.");}
  return {
@@ -49,9 +50,10 @@ export function createWebsiteJointCheckout(env){
    `,id,member,member===finder?target:finder,member,quoteId,id,member).first();
    if(!status)throw unavailable();
    const {balance}=await sql(websiteBalanceSql,member).first();
+   const {unlimited}=await founderCreditState(env,member);
    return {checkoutMode:"two_payer",role:member===finder?"finder":"available_member",
     ...status,confirmed:Boolean(status.confirmed),peerConfirmed:Boolean(status.peerConfirmed),balance:Number(balance),
-    shortfall:Math.max(0,status.units-Number(balance))};
+    shortfall:unlimited?0:Math.max(0,status.units-Number(balance)),...(unlimited?{unlimited:true}:{})};
   },
   async settle(connection,member,quoteId){
    const {id}=connection;
@@ -69,7 +71,7 @@ export function createWebsiteJointCheckout(env){
       WHERE i.id=? AND q.payer_id IN (i.requester_id,i.recipient_id) AND ${payable}
        AND q.required_units=CASE WHEN q.payer_id=i.requester_id THEN j.finder_units ELSE j.finder_units-j.finder_units/5 END
        AND julianday(q.expires_at)>julianday('now')
-       AND (SELECT COALESCE(SUM(units),0) FROM staged_website_credit_entries e WHERE e.member_id=q.payer_id)>=q.required_units
+       AND (${founderEntitledSql("q.payer_id")} OR (SELECT COALESCE(SUM(units),0) FROM staged_website_credit_entries e WHERE e.member_id=q.payer_id)>=q.required_units)
       ON CONFLICT(connection_id,payer_id) DO UPDATE SET quote_id=excluded.quote_id,confirmed_at=datetime('now')
        WHERE EXISTS (SELECT 1 FROM staged_web_connection_quotes prev
         WHERE prev.id=staged_website_joint_consents.quote_id AND julianday(prev.expires_at)<=julianday('now'))`,quoteId,member,id),
@@ -91,7 +93,7 @@ export function createWebsiteJointCheckout(env){
     if(/joint participant shortfall|insufficient website credits/i.test(String(error))){
      const balance=await sql(websiteBalanceSql,member).first();
      const quote=await sql("SELECT required_units FROM staged_web_connection_quotes WHERE id=? AND payer_id=? AND connection_id=?",quoteId,member,id).first();
-     if(quote&&Number(balance.balance)<quote.required_units)throw new ApiError(402,"Not enough website credits.");
+     if(quote&&!(await founderCreditState(env,member)).unlimited&&Number(balance.balance)<quote.required_units)throw new ApiError(402,"Not enough website credits.");
      throw new ApiError(409,"Both credit balances must cover their fees. No credits were charged.");
     }
     if(/invalid (?:joint checkout|web quote or) consent|connection unavailable/i.test(String(error)))throw unavailable();
@@ -112,7 +114,7 @@ export function createWebsiteJointCheckout(env){
    const confirmed=await sql("SELECT 1 AS ok FROM ("+currentConfirm+") WHERE payer_id=? AND quote_id=?",id,member,quoteId).first();
    if(confirmed)return {state:"awaiting_peer",replayed:Number(outcome[0]?.meta?.changes)!==1};
    const {balance}=await sql(websiteBalanceSql,member).first();
-   if(Number(balance)<pending.units)throw new ApiError(402,"Not enough website credits.");
+   if(!(await founderCreditState(env,member)).unlimited&&Number(balance)<pending.units)throw new ApiError(402,"Not enough website credits.");
    throw unavailable();
   },
  };

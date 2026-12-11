@@ -1,4 +1,5 @@
 import {ApiError} from "./auth.js";
+import {founderReceipt,founderSponsorships} from "./founder-credits.js";
 
 const isId=(value,max=80)=>typeof value==="string"&&value.length>0&&value.length<=max&&/^[A-Za-z0-9_:-]+$/.test(value);
 const reasons=new Set(["service_unavailable","support_dispute","verified_error"]);
@@ -6,7 +7,7 @@ const reasons=new Set(["service_unavailable","support_dispute","verified_error"]
 export const chargeReceiptSql=
  "SELECT s.id,s.units,s.created_at AS chargedAt,r.id AS reversalId,r.created_at AS reversedAt FROM staged_website_member_receipts s LEFT JOIN staged_web_credit_reversals r ON r.spend_id=s.canonical_spend_id WHERE s.connection_id=? AND s.payer_id=?";
 const reversalSql=
- "SELECT r.id,r.case_ref AS caseRef,r.reason,r.created_at AS reversedAt,s.units,p.units AS pairedUnits FROM staged_web_credit_reversals r JOIN staged_web_connection_spends s ON s.id=r.spend_id LEFT JOIN staged_website_joint_peer_spends p ON p.finder_spend_id=s.id JOIN staged_finance_visible_connections v ON v.connection_id=s.connection_id AND v.operator_id=? WHERE (s.id=? OR p.id=?) AND s.payer_id<>v.operator_id";
+ "SELECT r.id,r.case_ref AS caseRef,r.reason,r.created_at AS reversedAt,s.units,p.units AS pairedUnits,s.id AS spendId,p.id AS pairedSpendId FROM staged_web_credit_reversals r JOIN staged_web_connection_spends s ON s.id=r.spend_id LEFT JOIN staged_website_joint_peer_spends p ON p.finder_spend_id=s.id JOIN staged_finance_visible_connections v ON v.connection_id=s.connection_id AND v.operator_id=? WHERE (s.id=? OR p.id=?) AND s.payer_id<>v.operator_id";
 export const websiteBalanceSql=
  "SELECT COALESCE(SUM(units),0) AS balance FROM staged_website_credit_entries WHERE member_id=?";
 
@@ -69,9 +70,10 @@ export function createWebCreditRecovery(env){
     JOIN staged_website_connections w ON w.id=i.id
     LEFT JOIN staged_web_credit_reversals r ON r.spend_id=s.canonical_spend_id
     WHERE s.payer_id=? AND (s.payer_id=i.requester_id OR (s.id<>s.canonical_spend_id AND s.payer_id=i.recipient_id)) ORDER BY s.created_at DESC,s.id DESC LIMIT 50`,payer).all();
+   const sponsored=await founderSponsorships(env,rows.results.map(row=>row.id));
    return {items:rows.results.map(row=>({
     state:row.state!==(row.reversalId?"cancelled":"completed")?"needs_review":row.reversalId?"credits_restored":"charged",
-    receipt:chargeReceiptView(row),
+    receipt:{...chargeReceiptView(row),...(sponsored.has(row.id)?{founderSponsored:true}:{})},
    }))};
   },
   async status(actor,connectionId){
@@ -85,7 +87,7 @@ export function createWebCreditRecovery(env){
     LEFT JOIN staged_web_credit_reversals r ON r.spend_id=s.canonical_spend_id
     WHERE i.id=? AND (i.requester_id=? OR (j.connection_id IS NOT NULL AND i.recipient_id=?))`,payer,connectionId,payer,payer);
    if(!row)throw new ApiError(404,"Connection not found.");
-   const receipt=row.id?chargeReceiptView(row):null;
+   const receipt=row.id?await founderReceipt(env,chargeReceiptView(row)):null;
    if(receipt){
     const expected=receipt.reversalId?"cancelled":"completed";
     return {state:row.state!==expected?"needs_review":receipt.reversalId?"credits_restored":"charged",receipt};
@@ -99,10 +101,11 @@ export function createWebCreditRecovery(env){
    const reviewer=await finance(actor);
    if(!isId(spendId)||typeof caseRef!=="string"||!/^[A-Za-z0-9_-]{3,80}$/.test(caseRef)||!reasons.has(reason))throw new ApiError(400,"Enter a valid charge, case reference and decision reason.");
    const read=()=>first(reversalSql,reviewer,spendId,spendId);
-   const resolve=(saved,replayed)=>{
+   const resolve=async(saved,replayed)=>{
     if(saved.caseRef!==caseRef||saved.reason!==reason)throw new ApiError(409,"This charge already has a different reversal decision.");
-    const {pairedUnits,...rest}=saved;
-    return {state:"credits_restored",reversal:pairedUnits==null?rest:{...rest,pairedUnits},replayed};
+    const {pairedUnits,spendId,pairedSpendId,...rest}=saved;
+    const sponsored=await founderSponsorships(env,[spendId,pairedSpendId]);
+    return {state:"credits_restored",reversal:{...rest,...(pairedUnits==null?{}:{pairedUnits}),...(sponsored.has(spendId)?{restoredUnits:0}:{}),...(sponsored.has(pairedSpendId)?{pairedRestoredUnits:0}:{})},replayed};
    };
    const existing=await read();
    if(existing)return resolve(existing,true);
@@ -132,7 +135,9 @@ export function createWebCreditRecovery(env){
    return (await reviewRows(actor,"exception")).map(({connectionId,issue})=>({connectionId,issue}));
   },
   async reviewQueue(actor,spendId=null){
-   return (await reviewRows(actor,"eligible",spendId)).map(({connectionId,spendId,units,chargedAt,pairedSpendId,pairedUnits})=>({connectionId,spendId,units,chargedAt,...(pairedSpendId?{pairedSpendId,pairedUnits}:{})}));
+   const rows=await reviewRows(actor,"eligible",spendId);
+   const sponsored=await founderSponsorships(env,rows.flatMap(row=>[row.spendId,row.pairedSpendId]));
+   return rows.map(({connectionId,spendId,units,chargedAt,pairedSpendId,pairedUnits})=>({connectionId,spendId,units,chargedAt,...(pairedSpendId?{pairedSpendId,pairedUnits}:{}),...(sponsored.has(spendId)?{founderSponsored:true}:{}),...(sponsored.has(pairedSpendId)?{pairedFounderSponsored:true}:{})}));
   }
  };
 }

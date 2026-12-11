@@ -1,3 +1,4 @@
+import {founderCreditState} from "../_lib/founder-credits.js";
 import {memberSession} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
 import {canonicalLga,canonicalState} from "../../shared/nigeria-locations.ts";
@@ -7,12 +8,13 @@ const reply=x=>Response.json(x,{headers:{"cache-control":"no-store"}});
 export async function onRequestGet({request,env}){
  try{
   const m=await memberSession(request,env);
-  const [profile,intents,wallets]=await Promise.all([
+  const [profile,intents,wallets,founderCredits]=await Promise.all([
    env.DB.prepare("SELECT public_name,age_years,city,state_region,local_government,area,bio,visibility,permits_invites FROM member_profiles WHERE member_id=?").bind(m.id).first(),
    env.DB.prepare("SELECT intent_id FROM member_intents WHERE member_id=? AND enabled=1").bind(m.id).all(),
-   env.DB.prepare("SELECT kind,currency,balance,reserved FROM wallets WHERE member_id=?").bind(m.id).all()
+   env.DB.prepare("SELECT kind,currency,balance,reserved FROM wallets WHERE member_id=?").bind(m.id).all(),
+   founderCreditState(env,m.id)
   ]);
-  return reply({id:m.id,status:m.status,ageAssurance:m.adult_assurance_status,identityVerification:m.identity_status,telegramAlbumEnabled:env.TELEGRAM_PROFILE_ALBUM_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",profile:profile||null,intents:(intents.results||[]).map(x=>x.intent_id),wallets:wallets.results||[]});
+  return reply({id:m.id,founderCredits,status:m.status,ageAssurance:m.adult_assurance_status,identityVerification:m.identity_status,telegramAlbumEnabled:env.TELEGRAM_PROFILE_ALBUM_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",profile:profile||null,intents:(intents.results||[]).map(x=>x.intent_id),wallets:wallets.results||[]});
  }catch(e){return responseError(e)}
 }
 export async function onRequestPost({request,env}){
