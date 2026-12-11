@@ -84,7 +84,7 @@ export default function FinancePanel(){
      <small>{charge.pairedUnits?`Finder: ${units(charge.units)} · `:""}Receipt <code style={{overflowWrap:"anywhere"}}>{charge.spendId}</code></small>
      {charge.pairedUnits&&<small>Other member: {units(charge.pairedUnits)} · Receipt <code style={{overflowWrap:"anywhere"}}>{charge.pairedSpendId}</code></small>}
     </div>
-    {queue.reversalsEnabled&&<div className="desk-actions"><button type="button" disabled={busy||loading||!online} aria-pressed={selected?.spendId===charge.spendId} onClick={()=>{clear();setSelected(charge);setStatus("");}}>Review credit restore</button></div>}
+    {queue.reversalsEnabled&&<div className="desk-actions"><button type="button" disabled={busy||loading||!online} onClick={()=>{clear();setSelected(charge);setStatus("");}}>Review credit restore</button></div>}
    </article>)}
    {!selected&&<Pager index={cPage} last={last(queue.charges.length)} update={setChargePage} name="Finance charge pages"/>}
    {!queue.reversalsEnabled&&<Notice kind="locked" title="Credit reversals are not enabled."/>}

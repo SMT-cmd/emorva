@@ -146,7 +146,7 @@ export default function CreditWorkspace(){
      {!data.canFulfil&&<Notice kind="locked" title="Top-up fulfilment is unavailable."/>}
      {data.canFulfil&&!waitingCount&&<Notice kind="empty" title="No top-ups waiting." detail="Share your onboarding link. When an assigned member requests credits, you can fund them here."/>}
      {!selected&&data.queue.slice(clippedQueuePage*previewSize,(clippedQueuePage+1)*previewSize).map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
-      {item.state==="requested"&&data.canFulfil&&<button type="button" disabled={locked} aria-pressed={selected?.id===item.id} onClick={()=>{setSelected(item);setReference("");setReviewed(false);}}>Review top-up</button>}
+      {item.state==="requested"&&data.canFulfil&&<button type="button" disabled={locked} onClick={()=>{setSelected(item);setReference("");setReviewed(false);}}>Review top-up</button>}
      </article>)}
      {!selected&&<Pager index={clippedQueuePage} last={lastIndex(data.queue.length)} update={setQueuePage} name="Assigned top-up pages"/>}
      {selected&&data.canFulfil&&<form aria-label="Confirm top-up" onSubmit={event=>void fulfil(event)}>
