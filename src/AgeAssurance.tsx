@@ -3,9 +3,9 @@ import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceStat
 import "./age-declaration.css";
 
 type AssuranceState="unverified"|"pending"|"passed"|"failed"|"expired"|"capacity";
-type Assurance={enabled?:boolean;state?:AssuranceState;url?:string;retryAt?:number};
+type Assurance={enabled?:boolean;mode?:"declaration";state?:AssuranceState;url?:string;retryAt?:number};
 
-type DeclarationStatus="loading"|"needed"|"recorded"|"unavailable"|"save-uncertain";
+type DeclarationStatus="disabled"|"loading"|"needed"|"recorded"|"unavailable"|"save-uncertain";
 const declarationEndpoint="/api/age-declaration";
 
 export function AgeDeclaration({init=""}:{init?:string}){
@@ -26,7 +26,8 @@ export function AgeDeclaration({init=""}:{init?:string}){
  useEffect(()=>{
   if(!online)return;
   let current=true;
-  void readAccountJson<{recorded:boolean}>(declarationEndpoint,{cache:"no-store",headers:authorization}).then(value=>{
+  void readAccountJson<{recorded?:boolean;enabled?:boolean}>(declarationEndpoint,{cache:"no-store",headers:authorization}).then(value=>{
+   if(value?.enabled===false){if(current)setStatus("disabled");return;}
    if(typeof value?.recorded!=="boolean")throw new Error("Declaration status unavailable.");
    if(current)setStatus(existing=>existing==="loading"?value.recorded?"recorded":"needed":existing);
   }).catch(()=>{
@@ -88,6 +89,7 @@ export function AgeDeclaration({init=""}:{init?:string}){
   }
  }
 
+ if(status==="disabled")return null;
  return <section className="account-age-declaration" aria-labelledby="account-age-declaration-title">
   <h3 id="account-age-declaration-title">Age declaration</h3>
   {status==="recorded"?<div tabIndex={-1} ref={resultRegion}><Notice kind="success" title="Declaration recorded" detail="Your age hasn’t been independently verified. The declaration does not unlock member search, matching, payments or media sharing."/></div>:
@@ -194,8 +196,9 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
    let value=await request(action==="load"?undefined:action);
    if(!alive())return;
    if(action==="load"){
-    setEnabled(value.enabled===true);
-    if(value.enabled!==true){clearReturn();return;}
+    const showProvider=value.enabled===true&&value.mode!=="declaration";
+    setEnabled(showProvider);
+    if(!showProvider){clearReturn();return;}
     // The return marker only requests a server check of the signed-in member's
     // existing attempt. No query, referrer, URL token or storage entry is proof.
     if(readReturn.current&&value.state==="pending"){

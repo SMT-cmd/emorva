@@ -1,15 +1,10 @@
+import {ageFlowEnabled} from "../_lib/age-environment.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
 
 const reply=payload=>Response.json(payload,{headers:{"cache-control":"private, no-store","referrer-policy":"no-referrer"}});
 const attemptFor=(db,memberId)=>db.prepare("SELECT attempt_id,expires_at,decision FROM member_age_assurance_attempts WHERE member_id=?").bind(memberId).first();
-function explicitlyDisabled(env){
- const flag=env.AGE_ASSURANCE_ENABLED;
- if(flag==="false")return true;
- if(flag!==undefined&&flag!=="true")throw new ApiError(503,"Age verification is temporarily unavailable.");
- return false;
-}
 const now=()=>Math.floor(Date.now()/1000);
 
 async function browserMember(request,env){
@@ -20,7 +15,6 @@ async function browserMember(request,env){
 }
 
 function providerOrigin(env){
- if(typeof env.AGE_ASSURANCE_PROVIDER?.fetch!=="function")throw new ApiError(503,"Age verification is temporarily unavailable.");
  try{
   const url=new URL(env.AGE_ASSURANCE_PROVIDER_ORIGIN);
   if(url.protocol==="https:"&&url.href===url.origin+"/")return url.origin;
@@ -43,7 +37,11 @@ async function adapter(env,action,attempt){
 
 export async function onRequestGet({request,env}){
  try{
-  if(explicitlyDisabled(env))return reply({enabled:false});
+  if(!ageFlowEnabled(env))return reply({enabled:false});
+  if(typeof env.AGE_ASSURANCE_PROVIDER?.fetch!=="function"){
+   await browserMember(request,env);
+   return reply({enabled:true,mode:"declaration"});
+  }
   providerOrigin(env);
   const member=await browserMember(request,env);
   const attempt=await attemptFor(env.DB,member.id);
@@ -54,7 +52,8 @@ export async function onRequestGet({request,env}){
 
 export async function onRequestPost({request,env}){
  try{
-  if(explicitlyDisabled(env))throw new ApiError(404,"Age verification unavailable.");
+  if(!ageFlowEnabled(env))throw new ApiError(404,"Age verification unavailable.");
+  if(typeof env.AGE_ASSURANCE_PROVIDER?.fetch!=="function")throw new ApiError(503,"Independent age verification is unavailable. You can still record your age declaration.");
   sameOrigin(request);
   const origin=providerOrigin(env);
   const member=await browserMember(request,env);

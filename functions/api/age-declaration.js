@@ -1,3 +1,4 @@
+import {ageFlowEnabled} from "../_lib/age-environment.js";
 import {ApiError,authenticate,bodyJson,responseError} from "../_lib/auth.js";
 import {sameOrigin,telegramMember} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
@@ -22,6 +23,7 @@ const hasDeclaration=(db,id)=>db.prepare("SELECT 1 AS recorded FROM member_age_d
 
 export async function onRequestGet({request,env}){
  try{
+  if(!ageFlowEnabled(env))return Response.json({enabled:false},{headers});
   const current=await member(request,env);
   return reply(!!await hasDeclaration(env.DB,current.id));
  }catch(error){return fail(error);}
@@ -29,6 +31,7 @@ export async function onRequestGet({request,env}){
 
 export async function onRequestPost({request,env}){
  try{
+  if(!ageFlowEnabled(env))throw new ApiError(404,"Age declaration unavailable.");
   sameOrigin(request);
   const current=await member(request,env);
   const {age,confirmed}=await bodyJson(request,500);

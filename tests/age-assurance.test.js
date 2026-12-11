@@ -49,9 +49,12 @@ test("adult matching unlocks only for the website member whose trusted provider 
  const off={...env,AGE_ASSURANCE_ENABLED:"false"};
  assert.deepEqual(await (await get(alice,off)).json(),{enabled:false});
  assert.equal((await post(alice,"begin",{},off)).status,404);
+ for(const config of [defaultConfig,env].map(c=>({...c,AGE_ASSURANCE_PROVIDER:undefined}))){
+  assert.deepEqual(await (await get(alice,config)).json(),{enabled:true,mode:"declaration"});
+  assert.equal((await get("",config)).status,401);
+  assert.equal((await post(alice,"begin",{},config)).status,503);
+ }
  for(const config of [
-  {...defaultConfig,AGE_ASSURANCE_PROVIDER:undefined},
-  {...env,AGE_ASSURANCE_PROVIDER:undefined},
   {...env,AGE_ASSURANCE_PROVIDER_ORIGIN:"http://assurance.test"},
   {...env,AGE_ASSURANCE_ENABLED:"typo"},
  ]){

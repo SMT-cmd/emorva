@@ -17,8 +17,12 @@ test("signed-in adults can save one declaration, but cannot grant age assurance 
  const origin="https://emorva.example";
  const cookie=async id=>emailCookie(await emailSession(env,{id,email_confirmed_at:"2026-01-01"},{enroll:true})).split(";")[0];
  const author=await cookie(subject),another=await cookie(other);
- const read=async c=>onRequestGet({env,request:new Request(origin+"/api/age-declaration",{headers:c?{cookie:c}:{}})});
- const save=async(body,c=author,from=origin)=>onRequestPost({env,request:new Request(origin+"/api/age-declaration",{method:"POST",headers:{origin:from,"content-type":"application/json",...(c?{cookie:c}:{})},body:JSON.stringify(body)})});
+ const read=async(c,config=env)=>onRequestGet({env:config,request:new Request(origin+"/api/age-declaration",{headers:c?{cookie:c}:{}})});
+ const save=async(body,c=author,from=origin,config=env)=>onRequestPost({env:config,request:new Request(origin+"/api/age-declaration",{method:"POST",headers:{origin:from,"content-type":"application/json",...(c?{cookie:c}:{})},body:JSON.stringify(body)})});
+ const off={...env,AGE_ASSURANCE_ENABLED:"false"};
+ assert.deepEqual(await (await read(author,off)).json(),{enabled:false});
+ assert.equal((await save({age:27,confirmed:true},author,origin,off)).status,404);
+ assert.deepEqual(await (await read(author)).json(),{recorded:false});
  assert.equal((await read()).status,401);
  assert.equal((await save({age:22,confirmed:true},"")).status,401);
  assert.equal((await save({age:22,confirmed:true},author,"https://other.example")).status,403);
