@@ -114,7 +114,7 @@ test("a verified email-only website session can set availability but an unverifi
  t.after(()=>raw.close());
  Object.assign(env,{EMAIL_SIGNIN_ENABLED:"true",EMORVA_AUTH_URL:"https://fixture.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_test"});
  const user={id:"a6c1d27b-2c12-4c26-a77e-50bb29094e89",email_confirmed_at:"2026-01-02"};
- const cookie=emailCookie(await emailSession(env,user)).split(";")[0];
+ const cookie=emailCookie(await emailSession(env,user,{enroll:true})).split(";")[0];
  const memberId=raw.prepare("SELECT member_id id FROM email_member_identities").get().id;
  profile(memberId);
  assert.equal((await run(toggle,{action:"start"},{cookie})).status,403);

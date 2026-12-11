@@ -12,7 +12,7 @@ const user={id:"df71e73e-8803-4a4b-a22b-8870bb676caa",email_confirmed_at:"2026-0
 function setup(){
  const sql=new DatabaseSync(":memory:");
  for(const f of ["schema.sql","0002_member_features.sql","staged/email-web-session.sql"])sql.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
- const env={DB:binding(sql),EMAIL_SIGNIN_ENABLED:"true",EMORVA_AUTH_URL:"https://project.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_fixture"};
+ const env={DB:binding(sql),EMAIL_SIGNIN_ENABLED:"true",EMAIL_PUBLIC_SIGNUP_ENABLED:"true",EMORVA_AUTH_URL:"https://project.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_fixture"};
  const calls=[];
  const state={confirmed:false,verifiedOtp:false,recoveryOtp:false,openSignup:false};
  let saved=password;
@@ -89,4 +89,28 @@ test("expired email sessions can sign in again; sign-out clears browser credenti
   assert.equal((await state(resumed)).signedIn,false);
   assert.equal(sql.prepare("SELECT count(*) n FROM members").get().n,1);
  }finally{sql.close();}
+});
+
+test("email sign-in does not open public enrollment and an invite limits provider calls",async t=>{
+ const {sql,env,write,calls, state}=setup();
+ t.after(()=>sql.close());
+ delete env.EMAIL_PUBLIC_SIGNUP_ENABLED;
+ assert.deepEqual(await (await write("signup",{password})).json(),{checkEmail:true});
+ assert.equal(calls.length,0);
+ state.confirmed=true;
+ assert.equal((await write("login",{password})).status,403);
+ assert.equal(sql.prepare("SELECT count(*) n FROM members").get().n,0);
+ env.EMAIL_PILOT_EMAILS=JSON.stringify([email]);
+ env.EMAIL_PUBLIC_SIGNUP_ENABLED="true";
+ const count=calls.length;
+ for(const action of ["signup","recover","login","confirm","reset"]){
+  const reply=await write(action,{email:"uninvited@example.test",password,code});
+  assert.equal(reply.status,["signup","recover"].includes(action)?200:401);
+ }
+ assert.equal(calls.length,count);
+ assert.equal((await write("login",{password})).status,200);
+ assert.equal(sql.prepare("SELECT count(*) n FROM members").get().n,1);
+ delete env.EMAIL_PILOT_EMAILS;
+ delete env.EMAIL_PUBLIC_SIGNUP_ENABLED;
+ assert.equal((await write("login",{password})).status,200,"existing enrolled members can return");
 });

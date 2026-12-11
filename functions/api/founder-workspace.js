@@ -1,12 +1,11 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
-import {getTelegramFounder} from "../_lib/telegram-web-session.js";
-import {getFounder} from "../_lib/founder-signin.js";
+import {founderAccess} from "../_lib/founder-access.js";
 import {agentWorkspaceSql,makeAgentReferral} from "../_lib/agent-workspace.js";
 const reply=data=>Response.json(data,{headers:{"cache-control":"no-store"}});
 const idOk=x=>typeof x==="string"&&/^[A-Za-z0-9_:-]{1,120}$/.test(x);
 async function owner(request,env){
  if(request.headers.has("authorization"))throw new ApiError(401,"Sign in as the founder.");
- const f=env.FOUNDER_TELEGRAM_SIGNIN_ENABLED==="true"?await getTelegramFounder(request,env):await getFounder(request,env);
+ const f=await founderAccess(request,env);
  if(!f?.memberId)throw new ApiError(401,"Sign in as the founder.");
  return f.memberId;
 }

@@ -18,6 +18,13 @@ export function emailEnabled(env){
   /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(env.EMORVA_AUTH_URL||"")&&
   /^sb_publishable_[-_A-Za-z0-9]+$/.test(env.EMORVA_AUTH_PUBLISHABLE_KEY||"");
 }
+export function emailAccessPolicy(env){
+ if(env.EMAIL_PILOT_EMAILS===undefined)return {pilot:null,publicSignup:env.EMAIL_PUBLIC_SIGNUP_ENABLED==="true"};
+ let values;
+ try{values=JSON.parse(env.EMAIL_PILOT_EMAILS);}catch{}
+ const valid=Array.isArray(values)&&values.length<=50&&values.every(value=>typeof value==="string"&&value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
+ return {pilot:new Set(valid?values.map(value=>value.toLowerCase()):[]),publicSignup:false};
+}
 export async function provider(env,path,data,options={}){
  const {access,fetcher=fetch}=options;
  const headers={"apikey":env.EMORVA_AUTH_PUBLISHABLE_KEY,"content-type":"application/json"};
@@ -30,17 +37,20 @@ export async function provider(env,path,data,options={}){
  let out={};try{out=await r.json();}catch{}
  return {ok:r.ok,out};
 }
-export async function emailSession(env,user){
+export async function emailSession(env,user,{enroll=false}={}){
  if(!subjectOk(user?.id)||typeof user.email_confirmed_at!=="string"||!user.email_confirmed_at)throw new ApiError(401,"Confirm your email before signing in.");
  const id="email:"+user.id;
  const t=time(),token=lex(crypto.getRandomValues(new Uint8Array(32))),hash=await digest(token);
- const out=await env.DB.batch([
+ const registration=enroll?[
   env.DB.prepare("INSERT OR IGNORE INTO members(id) VALUES(?)").bind(id),
   env.DB.prepare("INSERT OR IGNORE INTO email_member_identities(provider_subject,member_id) VALUES(?,?)").bind(user.id,id),
+ ]:[];
+ const out=await env.DB.batch([
+  ...registration,
   env.DB.prepare("DELETE FROM email_web_sessions WHERE token_hash IN (SELECT token_hash FROM email_web_sessions WHERE expires_at<=? LIMIT 32)").bind(t),
   env.DB.prepare("INSERT INTO email_web_sessions(token_hash,member_id,expires_at) SELECT ?,m.id,? FROM email_member_identities i JOIN members m ON i.member_id=m.id WHERE i.provider_subject=? AND m.status IN ('active','pending')").bind(hash,t+lifetime,user.id)
  ]);
- if(out[3]?.meta?.changes!==1)throw new ApiError(403,"Account unavailable.");
+ if(out.at(-1)?.meta?.changes!==1)throw new ApiError(403,"Account unavailable.");
  return token;
 }
 export async function emailMember(request,env){

@@ -1,6 +1,8 @@
 import {ApiError,responseError,bodyJson} from "../_lib/auth.js";
 import {founderConfig,issueFounderChallenge,finishFounderSignin,getFounder,endFounderSignin,cookieValue,guardedCookie,challengeCookie,sessionCookie} from "../_lib/founder-signin.js";
-import {dropWebSession,getTelegramFounder,webCookie} from "../_lib/telegram-web-session.js";
+import {dropWebSession,webCookie} from "../_lib/telegram-web-session.js";
+import {dropEmailSession,emailCookie} from "../_lib/email-signin.js";
+import {founderAccess,founderProvider} from "../_lib/founder-access.js";
 const reply=(body,cookies=[])=>{
  const headers=new Headers({"cache-control":"no-store"});
  for(const c of cookies)headers.append("set-cookie",c);
@@ -10,15 +12,25 @@ function requireSameOrigin(request){
  if(request.headers.get("origin")!==new URL(request.url).origin)throw new ApiError(403,"Use the founder workspace to sign in.");
 }
 export async function onRequestGet({request,env}){
- try{if(env.FOUNDER_TELEGRAM_SIGNIN_ENABLED==="true")return reply({signedIn:!!(await getTelegramFounder(request,env)),provider:"telegram"});const config=founderConfig(env);const member=await getFounder(request,env);return reply({signedIn:!!member,...config});}catch(e){return responseError(e);}
+ try{
+  const provider=founderProvider(env);
+  if(provider!=="google")return reply({signedIn:!!(await founderAccess(request,env)),provider});
+  const config=founderConfig(env);
+  return reply({signedIn:!!(await getFounder(request,env)),...config});
+ }catch(e){return responseError(e);}
 }
 export async function onRequestPost({request,env}){
  try{
-  const telegram=env.FOUNDER_TELEGRAM_SIGNIN_ENABLED==="true";
-  if(!telegram)founderConfig(env);
+  const provider=founderProvider(env);
+  if(provider==="google")founderConfig(env);
   requireSameOrigin(request);
   const data=await bodyJson(request,12000);
-  if(telegram){
+  if(provider==="supabase"){
+   if(data.action!=="logout")throw new ApiError(400,"Use email sign-in to open the founder workspace.");
+   await Promise.all([dropEmailSession(env,request),dropWebSession(request,env)]);
+   return reply({signedIn:false},[emailCookie("",0),webCookie("",0)]);
+  }
+  if(provider==="telegram"){
    if(data.action!=="logout")throw new ApiError(400,"Use the Emorva Mini App to sign in.");
    await dropWebSession(request,env);
    return reply({signedIn:false},[webCookie("",0)]);

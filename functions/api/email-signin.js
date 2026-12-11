@@ -1,6 +1,6 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {dropWebSession,getWebMember,sameOrigin,webCookie} from "../_lib/telegram-web-session.js";
-import {dropEmailSession,dropSubjectSessions,emailCookie,emailEnabled,emailMember,emailSession,provider} from "../_lib/email-signin.js";
+import {dropEmailSession,dropSubjectSessions,emailAccessPolicy,emailCookie,emailEnabled,emailMember,emailSession,provider} from "../_lib/email-signin.js";
 
 const reply=(body,...cookies)=>{
  const headers=new Headers({"cache-control":"no-store"});
@@ -17,7 +17,10 @@ const passwordOf=(value,min)=>{
  return value;
 };
 export async function onRequestGet({env,request}){
- try{return reply({enabled:emailEnabled(env),signedIn:!!(await emailMember(request,env))});}
+ try{
+  const enabled=emailEnabled(env),access=emailAccessPolicy(env);
+  return reply({enabled,signedIn:!!(await emailMember(request,env)),signupEnabled:enabled&&(access.publicSignup||!!access.pilot?.size)});
+ }
  catch(error){return responseError(error);}
 }
 export function postWith(fetcher){
@@ -34,6 +37,12 @@ export function postWith(fetcher){
    if(!enabled)throw new ApiError(404,"Email sign-in is not open yet.");
    if(await getWebMember(request,env)||await emailMember(request,env))throw new ApiError(409,"Sign out of Emorva on this browser before signing in again.");
    const email=emailOf(body.email);
+   const access=emailAccessPolicy(env),invited=access.pilot?.has(email)===true;
+   const enroll=access.publicSignup||invited;
+   if((access.pilot&&!invited)||(body.action==="signup"&&!enroll)){
+    if(body.action==="signup"||body.action==="recover")return reply({checkEmail:true});
+    throw new ApiError(401,"Sign-in could not be verified.");
+   }
    const call=(path,data,access)=>provider(env,path,data,{access,fetcher});
    const proof=typeof body.captchaToken==="string"&&body.captchaToken.length<=3500?body.captchaToken:undefined;
    const meta=proof?{gotrue_meta_security:{captcha_token:proof}}:{};
@@ -49,7 +58,7 @@ export function postWith(fetcher){
    if(body.action==="login"){
     const response=await call("token?grant_type=password",{email,password:passwordOf(body.password,1),...meta});
     if(!response.ok)throw new ApiError(401,"Check your email and password, and confirm your email before signing in.");
-    return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user)));
+    return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user,{enroll})));
    }
    if(body.action==="confirm"||body.action==="reset"){
     if(typeof body.code!=="string"||!/^\d{6}$/.test(body.code))throw new ApiError(400,"Enter the six-digit code from your email.");
@@ -57,7 +66,7 @@ export function postWith(fetcher){
     const password=recovery?passwordOf(body.password,12):null;
     const response=await call("verify",{email,token:body.code,type:recovery?"recovery":"signup",...meta});
     if(!response.ok||typeof response.out?.access_token!=="string"||typeof response.out?.user?.id!=="string")throw new ApiError(401,"This email code is invalid or expired.");
-    if(!recovery)return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user)));
+    if(!recovery)return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user,{enroll})));
     await dropSubjectSessions(env,response.out.user.id);
     const result=await call("user",{password},response.out.access_token);
     if(!result.ok)throw new ApiError(400,"Password reset could not finish. Request a new code and try again.");

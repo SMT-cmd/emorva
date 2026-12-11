@@ -44,7 +44,7 @@ function fixture(){
   method:"POST",headers:{origin,"content-type":"application/json",...options.headers},
   body:JSON.stringify({action,...options.fields})
  })});
- const session=async(user=signup)=>emailCookie(await emailSession(env,user)).split(";")[0];
+ const session=async(user=signup)=>emailCookie(await emailSession(env,user,{enroll:true})).split(";")[0];
  const issue=async cookie=>{
   const response=await write("issue",{headers:{cookie}});
   assert.equal(response.status,200);

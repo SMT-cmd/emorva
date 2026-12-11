@@ -26,18 +26,19 @@ export default function FounderDesk(){
  const [busy,setBusy]=useState(false),[name,setName]=useState(""),[agentId,setAgentId]=useState(""),[reference,setReference]=useState(""),[units,setUnits]=useState(""),[receivedKobo,setReceived]=useState("");
  const online=useOnline();
  const [probe,setProbe]=useState(0),[booting,setBooting]=useState(true),[loadFailed,setLoadFailed]=useState(false);
- const [telegram,setTelegram]=useState(false);
+ const [provider,setProvider]=useState<"telegram"|"supabase"|null>(null);
  const mount=useRef<HTMLDivElement|null>(null);
  const workspace=async()=>{const result=await api("/api/founder-workspace");setData(result as unknown as Workspace);};
  useEffect(()=>{
   let stop=false;
-  setBooting(true);setLoadFailed(false);
+  setBooting(true);setLoadFailed(false);setProvider(null);
   void (async()=>{
    try{
     const state=await api("/api/founder-signin");
     if(stop)return;
     if(state.signedIn===true){await workspace();if(!stop)setNote("");return;}
-    if(state.provider==="telegram"){setTelegram(true);setNote("Open the Emorva Mini App, sign in on the website, then return here using the same browser.");return;}
+    if(state.provider==="telegram"){setProvider("telegram");setNote("Open the Emorva Mini App, sign in on the website, then return here using the same browser.");return;}
+    if(state.provider==="supabase"){setProvider("supabase");setNote("Sign in with your approved founder account.");return;}
     if(typeof state.clientId!=="string")throw new Error("Founder sign-in is not active yet.");
     const proof=await api("/api/founder-signin",{action:"start"});
     if(typeof proof.nonce!=="string")throw new Error("Could not prepare sign-in.");
@@ -62,7 +63,8 @@ export default function FounderDesk(){
   <header className="desk-hero"><h1>Founder workspace</h1><p>Applications, referral access and agent stock.</p></header>
   {booting?<Notice kind="loading" title="Checking founder access…"/>:loadFailed?<Notice kind="error" title="Couldn’t open the founder workspace." detail={note} onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:<div role="status">{note&&<p className="desk-feedback">{note}</p>}</div>}
   {!data&&<div ref={mount}/>}
-  {!data&&telegram&&<a href="https://t.me/EmorvaBot">Open Emorva in Telegram</a>}
+  {!data&&provider==="telegram"&&<a href="https://t.me/EmorvaBot">Open Emorva in Telegram</a>}
+  {!data&&provider==="supabase"&&<a className="desk-primary" href="/sign-in/email?next=founder">Sign in with email</a>}
   {data&&<>
    <div className="desk-actions"><button type="button" onClick={()=>{void api("/api/founder-signin",{action:"logout"}).then(()=>window.location.reload()).catch(e=>setNote(String(e.message)));}}>Sign out</button></div>
    {!data.agents.some(a=>a.id===data.founderId)&&<section className="desk-panel"><h2>My agent profile</h2><form onSubmit={ev=>{ev.preventDefault();void act({action:"enableFounderAgent",name});}}><label>My agent name <input value={name} onChange={ev=>setName(ev.target.value)} required maxLength={60}/></label><button className="desk-primary" disabled={busy||!online}>Enable my agent profile</button></form></section>}

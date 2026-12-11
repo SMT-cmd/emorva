@@ -1,12 +1,12 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
-import {getFounder} from "../_lib/founder-signin.js";
-import {getTelegramFounder,sameOrigin} from "../_lib/telegram-web-session.js";
+import {founderAccess} from "../_lib/founder-access.js";
+import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {ROLES,operationsEnabled} from "../_lib/operations-access.js";
 const reply=x=>Response.json(x,{headers:{"cache-control":"private, no-store","vary":"Cookie"}});
 async function founder(request,env){
  if(!operationsEnabled(env))throw new ApiError(404,"Staff operations are not available.");
  if(request.headers.has("authorization"))throw new ApiError(403,"Founder access required.");
- const role=env.FOUNDER_TELEGRAM_SIGNIN_ENABLED==="true"?await getTelegramFounder(request,env):await getFounder(request,env);
+ const role=await founderAccess(request,env);
  if(!role?.memberId)throw new ApiError(403,"Founder access required.");
  return role.memberId;
 }

@@ -5,6 +5,14 @@ Before enabling email sign-in, apply `database/staged/email-web-session.sql` to 
 
 Use EMORVA_AUTH_URL, EMORVA_AUTH_PUBLISHABLE_KEY, and EMAIL_SIGNIN_ENABLED only after provider configuration and live acceptance tests. Verify that passwords and Supabase session tokens never appear in logs, that email signup creates only an unverified member, and that a password reset revokes all app-issued email sessions. Do not use this as proof that public matching or checkout is ready.
 
+Email sign-in is independent of enrollment. For an invite-only run, set `EMAIL_PILOT_EMAILS` to a JSON array of approved addresses in the isolated environment and keep `EMAIL_PUBLIC_SIGNUP_ENABLED` unset. The API rejects other addresses before contacting Supabase. Apply the same restriction at the provider with a [Before User Created hook](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook) for a dedicated pilot project. Outside a pilot, existing enrolled members can sign in with public signup closed. A new Emorva identity requires an approved pilot address or the explicit public signup flag.
+
+## Founder access through Supabase
+
+The owner can sign in at `/founder` without a Telegram account or a Google OAuth client. Use a controlled, confirmed Supabase email account. Independently verify the owner and obtain that account’s immutable Supabase user UUID from the authorized Auth operator. Confirm sign-in creates the expected `email_member_identities` row on the intended Emorva database, then grant the recorded member `staged_founder_roles` through the audited operator process. Record the approval in `admin_audit`. Keep public signup closed.
+
+Set `FOUNDER_SUPABASE_SIGNIN_ENABLED=true` and `FOUNDER_SUPABASE_SUBJECT` to the verified UUID in the intended environment. The server checks both the website cookie from Supabase sign-in and the current Emorva founder role. An email address cannot grant the role. Verify the browser reaches `/founder` and that a different confirmed account is denied both the workspace and staff-role administration. Test sign-out and role revocation. Founder sign-in leaves adult assurance and financial controls gated. Telegram founder mode takes precedence when configured. Disable the Supabase founder flag or remove its configured subject to close this entry point.
+
 ## Link Telegram from the website
 
 Apply `database/staged/telegram-account-link.sql` following the web-session schemas. Leave `TELEGRAM_ACCOUNT_LINK_ENABLED` unset until the authorized Telegram operator verifies an existing Main Mini App or named Mini App launch link for Emorva from both desktop and Android. Set `TELEGRAM_ACCOUNT_LINK_MINI_APP_URL` to that approved bare `https://t.me/EmorvaBot` URL or its registered Mini App path. The start parameter must reach the approved branded host at `/app` in signed Telegram init data. Keep the existing bot menu and entry route during testing.
