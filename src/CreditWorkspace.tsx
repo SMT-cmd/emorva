@@ -104,6 +104,8 @@ export default function CreditWorkspace(){
  const directIssue=Boolean(data?.currentAgent?.directIssue);
  const waitingCount=data?.queue.filter(item=>item.state==="requested").length??0;
  const hasData=Boolean(data);
+ const showAgentFirst=Boolean(data?.currentAgent)&&!checkout;
+ const agentLanding=showAgentFirst&&!directIssue;
  const initialAnchor=useRef(window.location.hash==="#agent-workspace");
  useEffect(()=>{
   if(!hasData||!initialAnchor.current)return;
@@ -111,16 +113,16 @@ export default function CreditWorkspace(){
   if(window.location.hash==="#agent-workspace")document.getElementById("agent-workspace")?.scrollIntoView();
  },[hasData]);
  const agentWorkspace=data&&(
-   <section className="desk-panel" id="agent-workspace" tabIndex={-1}><h2>{directIssue?"Fund members":"Agent workspace"}</h2>
+   <section className="desk-panel" id="agent-workspace" tabIndex={-1}><h2>{directIssue?"Fund members":agentLanding?"Member top-ups":"Agent workspace"}</h2>
     {!data.application?<form onSubmit={event=>{event.preventDefault();void submit({action:"apply",name},"Application submitted.");}}>
      <label>Agent display name<input value={name} onChange={event=>setName(event.target.value)} minLength={2} maxLength={60} required/></label>
      <button className="desk-primary" disabled={locked}>Apply to become an agent</button>
     </form>:!data.currentAgent&&<p>{data.application.state==="pending"?"Your application is awaiting a decision.":data.application.state==="declined"?"Your application was declined.":"Your agent account is unavailable."}</p>}
     {data.currentAgent&&<>
      <p>{data.currentAgent.directIssue?<><strong>No stock top-up needed.</strong> Your personal balance doesn’t limit member funding.</>:<><strong>{credits(data.currentAgent.stock)}</strong> available in your stock</>}</p>
-     <h3>Assigned top-ups{directIssue?" ("+waitingCount+")":""}</h3>
+     <h3>Assigned top-ups{data.canFulfil?" ("+waitingCount+")":""}</h3>
      {!data.canFulfil&&<Notice kind="locked" title="Top-up fulfilment is unavailable."/>}
-     {directIssue?!waitingCount&&<Notice kind="empty" title="No top-ups waiting." detail="Share your onboarding link. When an assigned member requests credits, you can fund them here."/>:!data.queue.length&&<Notice kind="empty" title="No assigned requests."/>}
+     {data.canFulfil&&!waitingCount&&<Notice kind="empty" title="No top-ups waiting." detail="Share your onboarding link. When an assigned member requests credits, you can fund them here."/>}
      {data.queue.map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
       {item.state==="requested"&&data.canFulfil&&<button type="button" disabled={locked} aria-pressed={selected?.id===item.id} onClick={()=>{setSelected(item);setReference("");setReviewed(false);}}>Review top-up</button>}
      </article>)}
@@ -140,18 +142,18 @@ export default function CreditWorkspace(){
     </>}
    </section>
  );
- return <main className="connection-desk credits-workspace">
+ return <main className="connection-desk credits-workspace flagship-workspace">
   <NetworkNotice/>
   <header className="credits-masthead"><a href="/" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a href={checkout?checkoutConnectionReturn(checkout.connectionId):"/app"}>{checkout?"Back to connection":"Member space"}</a></header>
-  <div className="desk-hero credits-intro"><p>EMORVA WALLET</p><h1>Website credits</h1><p>Check your balance, manage top-ups and find your receipts.</p></div>
-  {data&&<nav className="credits-jump" aria-label="Wallet sections">{directIssue&&<a href="#agent-workspace">Fund members</a>}<a href="#your-wallet">{directIssue?"Personal wallet":"Wallet"}</a><a href="#credit-receipts">Receipts</a>{!directIssue&&<a href="#agent-workspace">Agent workspace</a>}</nav>}
+  <div className="desk-hero credits-intro"><p>{agentLanding?"EMORVA AGENTS":"EMORVA WALLET"}</p><h1>{agentLanding?"Agent workspace":"Website credits"}</h1><p>{agentLanding?"Review assigned top-ups, check your credit stock, or share your member onboarding link.":"Check your balance, manage top-ups and find your receipts."}</p></div>
+  {data&&<nav className="credits-jump" aria-label="Wallet sections">{showAgentFirst&&<a href="#agent-workspace">{directIssue?"Fund members":"Member top-ups"}</a>}<a href="#your-wallet">{data.currentAgent?"Personal wallet":"Wallet"}</a><a href="#credit-receipts">Receipts</a>{!showAgentFirst&&<a href="#agent-workspace">Agent workspace</a>}</nav>}
   {notice&&<Notice kind="success" title={notice}/>}
   {error&&<Notice kind="error" title={error.message} retryLabel="Refresh workspace" onRetry={()=>void refresh()} disabled={locked}/>}
   {!data&&error instanceof ExperienceError&&error.status===401&&<a className="desk-primary credits-signin" href={onboarding?referralSignin(onboarding):"/app"}>{onboarding?"Continue to Emorva":"Sign in to member space"}</a>}
   {loading&&<Notice kind="loading" title="Loading website credits…"/>}
   {data&&<>
-   {directIssue&&agentWorkspace}
-   <section className="desk-panel" id="your-wallet"><h2>{directIssue?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{data.balance.toLocaleString()}</strong><span>credits available</span></p>
+   {showAgentFirst&&agentWorkspace}
+   <section className="desk-panel" id="your-wallet"><h2>{data.currentAgent?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{data.balance.toLocaleString()}</strong><span>credits available</span></p>
     {data.selected?<p>{data.selected.active?"Your agent is "+data.selected.name+".":"Your assigned agent is unavailable."}</p>:<>
      {data.agents.length>0?<form onSubmit={event=>{event.preventDefault();void submit({action:"select",agentId:agent},"Agent selected.");}}>
       <label>Verified agent<select value={agent} onChange={event=>setAgent(event.target.value)} required><option value="">Choose an agent</option>{data.agents.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -186,7 +188,7 @@ export default function CreditWorkspace(){
       <small>Receipt <code style={{overflowWrap:"anywhere"}}>{receipt.id}</code></small></div>
     </article>)}
    </section>
-   {!directIssue&&agentWorkspace}
+   {!showAgentFirst&&agentWorkspace}
   </>}
   <footer className="credits-footer"><span>Emorva · For adults 18+</span><nav aria-label="Wallet help and legal"><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
  </main>;

@@ -1,0 +1,18 @@
+# Emorva flagship redesign: implementation review
+
+The supplied HTML and screenshots are visual references, not a replacement for Emorva's React application. This implementation uses the shipped Emorva mark, actual workflows and existing role checks. It does not import the prototype's sample balances, metrics, profiles, receipts, role picker or simulated approvals.
+
+## What changed
+
+- **Founder:** Today surfaces a single next action; the mobile dock separates Today, Fund, Allocate and Team. Fund members opens assigned top-ups without using the founder's personal spending balance. Allocating to approved agents, sharing links, stock history and assigning staff remain separate actions. Dashboard counts are still scoped to the agents displayed.
+- **Agents and credits:** Approved agents land on member top-ups, available stock and onboarding tools before personal spending. Regular members keep their wallet entry, and an explicit checkout continuation still opens the wallet first. Empty and unavailable queues are distinguished.
+- **Member:** The next eligible step is visible, Discover shows one actual result at a time, and request states use plain language. Searching still follows the existing credit rules; reporting, blocking, age checks, contact consent and the receipt flow remain in place.
+- **Sign-in:** Email and Telegram use the real brand with progress labels for the steps that exist. Neither auth provider nor the signed Telegram handoff was replaced.
+- **Operations:** Staff only sees queues for roles they hold. Finance presents website-credit restores separately from cash and disables changes while offline. The founder still grants access, rather than handling staff queues on Founder Home.
+- **Recovery:** Shared loading, empty, offline and error states have distinct cues and bounded, reduce-motion-aware effects. The offline page remains generic and does not cache account content. No forced splash or extra network service was added.
+
+## Evidence and limits
+
+Run `node scripts/release/local-acceptance.mjs --browser` with Chromium to exercise the Pages and Functions builds, synthetic connection flows and browser suite. Browser fixtures use fictional accounts; they do not prove live account linkage, a production age decision, or a real credit transaction.
+
+This review makes no production, provider, pricing or ledger changes. It preserves the existing routing and hosting behavior, including the current SPA fallback for unknown URLs. Real-device Telegram/iOS checks, refinements to a dedicated wide-screen shell, and new step-by-step profile setup are separate follow-ups; the existing flows remain available in this review.

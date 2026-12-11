@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "emorva-offline-";
-const CACHE_NAME = CACHE_PREFIX + "v2";
+const CACHE_NAME = CACHE_PREFIX + "v3";
 // Pages serves a directory index at its canonical trailing-slash URL.
 const OFFLINE_PATH = "/app-offline/";
 

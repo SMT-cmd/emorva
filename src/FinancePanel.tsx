@@ -1,4 +1,5 @@
 import {useEffect,useState,type FormEvent} from "react";
+import {useOnline} from "./ExperienceState";
 
 type Charge={connectionId:string;spendId:string;units:number;chargedAt:string;pairedSpendId?:string;pairedUnits?:number};
 type Exception={connectionId:string;issue:string};
@@ -23,6 +24,7 @@ async function readQueue(receipt=""){
 }
 
 export default function FinancePanel(){
+ const online=useOnline();
  const [queue,setQueue]=useState<Queue|null>(null),[selected,setSelected]=useState<Charge|null>(null);
  const [receipt,setReceipt]=useState(""),[appliedReceipt,setAppliedReceipt]=useState("");
  const [caseRef,setCaseRef]=useState(""),[reason,setReason]=useState(""),[reviewed,setReviewed]=useState(false);
@@ -34,6 +36,7 @@ export default function FinancePanel(){
   return ()=>{active=false;};
  },[]);
  async function refresh(value:string){
+  if(!online||busy||loading)return;
   setLoading(true);setQueue(null);setStatus("");clear();
   try{setQueue(await readQueue(value));setAppliedReceipt(value);}
   catch(error){setStatus(error instanceof Error?error.message:"The Finance queue is not available.");}
@@ -41,7 +44,7 @@ export default function FinancePanel(){
  }
  async function reverse(event:FormEvent){
   event.preventDefault();
-  if(!selected||!caseRef||!reviewed||!reason||busy||loading)return;
+  if(!selected||!caseRef||!reviewed||!reason||busy||loading||!online)return;
   setBusy(true);setStatus("");
   try{
    const response=await fetch(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({spendId:selected.spendId,caseRef,reason,reviewed})});
@@ -64,12 +67,12 @@ export default function FinancePanel(){
  }
  return <section className="desk-panel" aria-labelledby="finance-operations">
   <h2 id="finance-operations">Finance review</h2>
-  <p>Review website-credit charges only. A reversal restores internal credits and closes the paid connection; it does not refund cash or move funds.</p>
+  <p>Review website-credit charges and restore credits when appropriate. A restore closes the paid connection and does not send cash back.</p>
   {status&&<p role="status" aria-live="polite">{status}</p>}
   {loading&&<p role="status">Loading Finance cases…</p>}
   <form onSubmit={event=>{event.preventDefault();void refresh(receipt.trim());}}>
    <label>Website receipt reference<input value={receipt} onChange={event=>setReceipt(event.target.value)} maxLength={80} autoComplete="off" placeholder="Leave blank for the recent queue"/></label>
-   <div className="desk-actions"><button type="submit" disabled={busy||loading}>Find a charge</button><button type="button" disabled={busy||loading} onClick={()=>{setReceipt("");void refresh("");}}>Show recent charges</button></div>
+   <div className="desk-actions"><button type="submit" disabled={busy||loading||!online}>Find a charge</button><button type="button" disabled={busy||loading||!online} onClick={()=>{setReceipt("");void refresh("");}}>Show recent charges</button></div>
   </form>
   {queue&&<>
    {queue.charges.length===0&&<p>{appliedReceipt?"No eligible website charge matches this reference.":"No recent website charges need review."}</p>}
@@ -78,7 +81,7 @@ export default function FinancePanel(){
      <small>{charge.pairedUnits?`Finder: ${units(charge.units)} · `:""}Receipt <code style={{overflowWrap:"anywhere"}}>{charge.spendId}</code></small>
      {charge.pairedUnits&&<small>Other member: {units(charge.pairedUnits)} · Receipt <code style={{overflowWrap:"anywhere"}}>{charge.pairedSpendId}</code></small>}
     </div>
-    {queue.reversalsEnabled&&<div className="desk-actions"><button type="button" disabled={busy||loading} aria-pressed={selected?.spendId===charge.spendId} onClick={()=>{clear();setSelected(charge);setStatus("");}}>Review reversal</button></div>}
+    {queue.reversalsEnabled&&<div className="desk-actions"><button type="button" disabled={busy||loading||!online} aria-pressed={selected?.spendId===charge.spendId} onClick={()=>{clear();setSelected(charge);setStatus("");}}>Review credit restore</button></div>}
    </article>)}
    {!queue.reversalsEnabled&&<p>Credit reversals are not enabled.</p>}
    <h3>Reconciliation exceptions</h3>
@@ -92,7 +95,7 @@ export default function FinancePanel(){
    <label>Internal support case reference<input value={caseRef} onChange={event=>setCaseRef(event.target.value)} required minLength={3} maxLength={80} autoComplete="off" pattern="[A-Za-z0-9_\-]+" placeholder="CASE-12345"/></label>
    <label>Decision reason<select value={reason} onChange={event=>setReason(event.target.value)} required><option value="">Choose a reason</option>{reasons.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
    <label><span><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)} style={{width:"auto",minHeight:0}}/> {selected.pairedUnits?"I matched both receipts to the support case and reviewed the combined reversal.":"I matched this exact receipt to the support case and reviewed the decision."}</span></label>
-   <div className="desk-actions"><button type="submit" disabled={busy||!reviewed||!caseRef||!reason}>Confirm credit reversal</button><button type="button" disabled={busy} onClick={clear}>Cancel review</button></div>
+   <div className="desk-actions"><button type="submit" disabled={busy||!online||!reviewed||!caseRef||!reason}>Confirm credit restore</button><button type="button" disabled={busy} onClick={clear}>Cancel review</button></div>
   </form>}
  </section>;
 }

@@ -21,6 +21,7 @@ try{
  await page.goto(origin+"/sign-in/email?next=founder");
  const signIn=page.getByRole("button",{name:"Sign in with email",exact:true});
  await signIn.waitFor();
+ assert.equal(await page.getByRole("link",{name:"Emorva home"}).locator("img").getAttribute("src"),"/assets/emorva-mark.png");
  for(const width of widths){
   await page.setViewportSize({width,height:760});
   const layout=await signIn.evaluate(el=>({
@@ -39,6 +40,7 @@ try{
  assert.equal(await page.locator("#email-password").getAttribute("type"),"password");
  await page.getByRole("button",{name:"Create an account",exact:true}).press("Enter");
  await page.getByRole("heading",{name:"Create your account",exact:true}).waitFor();
+ await page.getByText("Step 1 of 2",{exact:true}).waitFor();
  assert.equal(await page.locator(":focus").getAttribute("id"),"email-title");
  assert.equal(await page.getByLabel("Email address",{exact:true}).inputValue(),"fixture@example.invalid");
  assert.equal(await page.locator("#email-password").inputValue(),"");
@@ -49,6 +51,7 @@ try{
  assert.equal(await page.getByLabel("Six-digit code").count(),0);
  fail=false;await create.click();
  await page.getByRole("heading",{name:"Confirm your email",exact:true}).waitFor();
+ await page.getByText("Step 2 of 2",{exact:true}).waitFor();
  assert.equal(await page.getByLabel("Six-digit code").getAttribute("autocomplete"),"one-time-code");
  await page.getByRole("button",{name:"Back to sign in",exact:true}).click();
  await page.getByRole("button",{name:"Forgot password?",exact:true}).click();
@@ -59,5 +62,22 @@ try{
  await page.getByRole("button",{name:"Update password",exact:true}).click();
  await page.getByRole("status").getByText("Password updated. Sign in with your new password.",{exact:true}).waitFor();
  assert.deepEqual(submits,["signup","signup","recover","reset"]);
+ await page.goto(origin+"/sign-in/telegram");
+ await page.getByText("Open a fresh sign-in link from the Emorva Mini App.",{exact:true}).waitFor();
+ assert.equal(await page.getByRole("link",{name:"Restart Telegram sign-in"}).getAttribute("href"),"https://t.me/EmorvaBot?start=signin");
+ assert.equal(await page.getByRole("link",{name:"Emorva home"}).locator("img").getAttribute("src"),"/assets/emorva-mark.png");
+ assert.equal(await page.getByLabel("Code shown in your Mini App").count(),0);
+ const handoff="a".repeat(64),pin="b".repeat(8);
+ let redemption;
+ await context.route(origin+"/api/telegram-web-signin",route=>{
+  redemption=route.request().postDataJSON();
+  return route.fulfill({status:400,json:{error:"That sign-in code expired."}});
+ });
+ await page.goto(origin+"/sign-in/telegram?fresh=1#"+handoff);
+ await page.getByLabel("Code shown in your Mini App").fill(pin);
+ assert.equal(new URL(page.url()).hash,"");
+ await page.getByRole("button",{name:"Sign in",exact:true}).click();
+ await page.getByRole("alert").getByText("That sign-in code expired.",{exact:true}).waitFor();
+ assert.deepEqual(redemption,{action:"redeem",code:handoff,pin});
  console.log("Email access passed at "+widths.join(", ")+": themed controls, keyboard focus, password visibility, signup failure/retry, confirmation and recovery.");
 }finally{await browser.close();}

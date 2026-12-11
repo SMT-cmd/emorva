@@ -1,6 +1,7 @@
 import {agentOnboardingToken} from "./ReferralLink";
 import {useEffect,useState,type FormEvent} from "react";
-import {ExperienceError,NetworkNotice,readAccountJson,useOnline} from "./ExperienceState";
+import {ExperienceError,NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
+import "./email-signin.css";
 
 export const telegramSigninLink="https://t.me/EmorvaBot?start=signin";
 export const telegramOnboardingLink=(code:string)=>/^[A-Za-z0-9_-]{3,59}$/.test(code)
@@ -40,12 +41,22 @@ export function TelegramWebFinish(){
    }
   }finally{setBusy(false);}
  }
- return <main className="member-app"><NetworkNotice/><section className="member-panel"><h1>Emorva sign-in</h1>
- {available?<form className="member-form" onSubmit={event=>void finish(event)}>
- <label>Code shown in your Mini App <input value={pin} onChange={e=>setPin(e.target.value)} required pattern="[0-9A-Fa-f]{8}" maxLength={8} autoComplete="off" autoCapitalize="none" spellCheck={false}/></label>
- <p>Use only the code shown in your own Emorva Mini App.</p><button type="submit" className="member-primary" disabled={busy||!online}>{busy?"Signing in…":"Sign in"}</button></form>:<p>Open a fresh sign-in link from the Emorva Mini App.</p>}
+ return <main className="member-app email-access"><div className="email-access-shell">
+ <a className="email-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
+ <NetworkNotice/>
+ <section className="member-panel email-card experience-enter" aria-labelledby="telegram-email-title">
+ <header className="email-header"><p className="email-eyebrow">Telegram access</p><h1 id="telegram-email-title">Emorva sign-in</h1>
+ {available&&<p>Use the code currently shown in your own Emorva Mini App.</p>}
+ </header>
+ {note&&<div className="email-feedback email-feedback-error" role="alert">{note}</div>}
+ {available?<form className="member-form email-form" aria-busy={busy} onSubmit={event=>void finish(event)}>
+ <label>Code shown in your Mini App <input value={pin} onChange={e=>setPin(e.target.value)} required pattern="[0-9A-Fa-f]{8}" maxLength={8} autoComplete="off" autoCapitalize="none" spellCheck={false} readOnly={busy}/></label>
+ <button type="submit" className="member-primary email-primary" disabled={busy||!online}>{busy?"Signing in…":"Sign in"}</button></form>:
+ <Notice kind="locked" title="Open a fresh sign-in link from the Emorva Mini App."/>}
  {accountLink&&<p><a href="/app?view=profile">Go to your account</a></p>}
- <p role="status">{note}</p><a href={telegramOnboardingLink(onboardingCode)||telegramSigninLink}>Restart Telegram sign-in</a></section></main>;
+ <footer className="email-alt"><a className="email-telegram" href={telegramOnboardingLink(onboardingCode)||telegramSigninLink}>Restart Telegram sign-in</a>
+ <nav aria-label="Sign-in help and legal"><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
+ </section></div></main>;
 }
 
 function FounderPairing({init,onPaired}:{init:string;onPaired:()=>void}){

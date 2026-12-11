@@ -7,6 +7,10 @@ import "./members.css";
 import "./email-signin.css";
 
 type Mode="login"|"signup"|"confirm"|"recover"|"reset";
+const steps:Partial<Record<Mode,{name:string;current:number}>>={
+ signup:{name:"Create your account",current:1},confirm:{name:"Create your account",current:2},
+ recover:{name:"Reset your password",current:1},reset:{name:"Reset your password",current:2},
+};
 const views:Record<Mode,{title:string;detail:string;action:string;busy:string}>={
  login:{title:"Sign in with email",detail:"Enter your email and password to continue.",action:"Sign in with email",busy:"Signing in…"},
  signup:{title:"Create your account",detail:"Enter your email address and choose a password. We’ll send you a confirmation code.",action:"Create an account",busy:"Requesting your code…"},
@@ -29,6 +33,7 @@ export default function EmailSignin(){
  const [message,setMessage]=useState<{kind:"error"|"success"|"info";text:string}|null>(null),[busy,setBusy]=useState(false),[visible,setVisible]=useState(false);
  const [signedIn,setSignedIn]=useState(false),[signupEnabled,setSignupEnabled]=useState(false);
  const heading=useRef<HTMLHeadingElement>(null),moveFocus=useRef(false),initialView=useRef(true);
+ const signInStep=steps[mode];
  const telegramLink=onboardingCode?telegramOnboardingLink(onboardingCode):telegramSigninLink;
  const destination=founder?"/founder":agent?"/agents/apply":"/app",view=views[mode];
  const online=useOnline();
@@ -63,10 +68,13 @@ export default function EmailSignin(){
   }).catch((error:unknown)=>setMessage({kind:"error",text:error instanceof Error?error.message:"Couldn’t complete that request. Try again."})).finally(()=>setBusy(false));
  };
  return <main className="member-app email-access"><div className="email-access-shell">
- <a className="email-brand" href="/" aria-label="Emorva home">Emorva<span aria-hidden="true">.</span></a>
+ <a className="email-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
  <NetworkNotice/>
  <section className="member-panel email-card experience-enter" aria-labelledby="email-title">
  <header className="email-header">
+ {enabled===true&&!signedIn&&signInStep&&<div className="email-step" aria-label={signInStep.name}>
+ <span>Step {signInStep.current} of 2</span><span className="email-step-track" aria-hidden="true"><i/><i className={signInStep.current===2?"filled":""}/></span>
+ </div>}
  <p className="email-eyebrow">{founder?"Founder access":agent?"Agent application":"Your Emorva account"}</p>
  <h1 id="email-title" ref={heading} tabIndex={-1}>{signedIn?"You’re signed in":view.title}</h1>
  {enabled===true&&!signedIn&&<p>{view.detail}</p>}
@@ -100,6 +108,6 @@ export default function EmailSignin(){
  </>}
  </div>
  </>}
- <footer className="email-alt"><nav aria-label="Sign-in help and legal"><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>{!signedIn&&!agent&&telegramEnabled&&telegramLink&&<a href={telegramLink}>Continue with Telegram</a>}</footer>
+ <footer className="email-alt">{!signedIn&&!agent&&telegramEnabled&&telegramLink&&<a className="email-telegram" href={telegramLink}>Continue with Telegram</a>}<nav aria-label="Sign-in help and legal"><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
  </section></div></main>;
 }

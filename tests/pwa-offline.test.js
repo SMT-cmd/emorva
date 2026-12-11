@@ -21,7 +21,7 @@ function harness({rejectNetwork=false,cached=true,assetsOK=true}={}){
       clients:{async claim(){claimed=true;}},
     },
     caches:{
-      async keys(){return ["other-app","emorva-offline-v1","emorva-offline-v2"];},
+      async keys(){return ["other-app","emorva-offline-v1","emorva-offline-v2","emorva-offline-v3"];},
       async delete(key){deletes.push(key);},
       async open(){return {
         async put(path,res){writes.push(path);entries.set(path,res);},
@@ -71,7 +71,7 @@ test("offline install fetches and stores only its static page without credential
   assert.equal(sw.fetched[0][1].redirect,"error");
   assert.equal(sw.fetched[0][1].cache,"no-store");
   await sw.life("activate");
-  assert.deepEqual(sw.deletes,["emorva-offline-v1"]);
+  assert.deepEqual(sw.deletes,["emorva-offline-v1","emorva-offline-v2"]);
   assert.equal(sw.claimed(),true);
   await assert.rejects(harness({assetsOK:false}).life("install"),/Offline page unavailable/);
 });
@@ -97,4 +97,18 @@ test("online navigation response and missing offline asset never get written",as
   assert.deepEqual(sw.writes,[]);
   assert.deepEqual(sw.reads,[]);
   assert.equal((await harness({cached:false,rejectNetwork:true}).request("/app")).type,"error");
+});
+
+test("the branded offline page is self-contained and permits only its fixed inline stylesheet",async()=>{
+  const {createHash}=await import("node:crypto");
+  const style=offlineHTML.match(/<style>([\s\S]*?)<\/style>/)?.[1];
+  assert.ok(style);
+  const headers=await readFile(new URL("_headers",base),"utf8");
+  const block=headers.split("\n/app-offline/\n")[1]?.split(/\n\//)[0]||"";
+  const hash=createHash("sha256").update(style).digest("base64");
+  assert.ok(block.includes("style-src 'sha256-"+hash+"';"));
+  assert.ok(!block.includes("'unsafe-inline'"));
+  assert.equal((offlineHTML.match(/<(?:script|link)\b/g)||[]).length,0);
+  assert.deepEqual([...offlineHTML.matchAll(/src="([^"]+)"/g)].map(match=>match[1].slice(0,22)),["data:image/png;base64,"]);
+  assert.match(offlineHTML,/<a href="\/app">/);
 });

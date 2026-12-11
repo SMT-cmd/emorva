@@ -89,6 +89,15 @@ export default function MemberSpace(){
  const [name,setName]=useState(""),[age,setAge]=useState(""),[city,setCity]=useState(""),[stateRegion,setStateRegion]=useState(""),[localGovernment,setLocalGovernment]=useState(""),[area,setArea]=useState(""),[bio,setBio]=useState("");
  const [intentIds,setIntentIds]=useState<string[]>([]),[discoverable,setDiscoverable]=useState(false),[group,setGroup]=useState<GroupId>("dating");
  const [tab,setTab]=useState<MemberTab>(currentTab),[results,setResults]=useState<Result[]>([]),[requests,setRequests]=useState<Intro[]>([]),[requestStateStatus,setRequestStateStatus]=useState<"loading"|"ready"|"error">("loading");
+ const [resultIndex,setResultIndex]=useState(0);
+ const [resultIntent,setResultIntent]=useState<string|null>(null);
+ const [sentInterest,setSentInterest]=useState<string[]>([]);
+ const result=results[Math.min(resultIndex,Math.max(0,results.length-1))];
+ const shownResultIndex=result?results.indexOf(result):0;
+ const goToResult=(index:number)=>{
+  setResultIndex(index);
+  requestAnimationFrame(()=>document.getElementById("discover-result-title")?.focus());
+ };
  const [checkoutAvailable,setCheckoutAvailable]=useState(false);
  const [checkoutReturn,setCheckoutReturn]=useState(()=>standalone?checkoutConnectionTarget(location.hash):null);
  useEffect(()=>{
@@ -151,18 +160,19 @@ export default function MemberSpace(){
     await load();setStatus("Profile saved securely.");}
   catch(e){setStatus(e instanceof Error?e.message:"Unable to save")}finally{setBusy(false)}
  };
- const search=async(e:FormEvent)=>{e.preventDefault();if(!canMatch||busy||!online)return;setBusy(true);setStatus("");setSearchState("loading");setResults([]);
+ const search=async(e:FormEvent)=>{e.preventDefault();if(!canMatch||busy||!online)return;setBusy(true);setStatus("");setSearchState("loading");setResults([]);setResultIndex(0);setResultIntent(null);
   if(!searchCity.trim()&&!searchStateRegion.trim()){setBusy(false);setSearchState("idle");setStatus("Choose a state or enter a city to search.");return;}
   try{const r=await fetch("/api/search",{method:"POST",headers:{...authHeaders(init),"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({intent:targetIntent,city:searchCity,state:searchStateRegion,lga:searchLga,area:searchArea,minAge,maxAge})});
    const data=await r.json() as {matches?:Result[];error?:string;creditsUsed?:number;message?:string};
-   if(!r.ok)throw new Error(data.error||"Search unavailable");setResults(data.matches||[]);
+   if(!r.ok)throw new Error(data.error||"Search unavailable");setResults(data.matches||[]);setResultIntent(targetIntent);
    setSearchState("ready");setStatus(data.message||"Search complete");void load(false).catch(()=>{});}
   catch(e){setSearchState("error");setStatus(e instanceof Error?e.message:"Search unavailable")}finally{setBusy(false)}
  };
- const requestIntro=async(candidate:Result)=>{if(!canMatch||busy||!online)return;setBusy(true);
-  try{const r=await fetch("/api/introductions",{method:"POST",headers:authHeaders(init),body:JSON.stringify({recipientId:candidate.id,intent:targetIntent})});
+ const requestIntro=async(candidate:Result)=>{if(!canMatch||busy||!online||!resultIntent||sentInterest.includes(candidate.id+"|"+resultIntent))return;setBusy(true);
+  try{const r=await fetch("/api/introductions",{method:"POST",headers:authHeaders(init),body:JSON.stringify({recipientId:candidate.id,intent:resultIntent})});
    const data=await r.json() as {error?:string};if(!r.ok)throw new Error(data.error||"Request failed");
-   setStatus("Your interest request is saved. No payment or contact exchange has occurred.");}
+   setSentInterest(items=>[...items,candidate.id+"|"+resultIntent]);
+   setStatus("Interest sent. No one was charged and contact details stay private.");}
   catch(e){setStatus(e instanceof Error?e.message:"Request failed")}finally{setBusy(false)}
  };
  const loadRequests=async(showLoading=true)=>{
@@ -185,7 +195,7 @@ export default function MemberSpace(){
    const d=await r.json() as {error?:string};
    if(!r.ok)throw new Error(d.error||"This request could not be updated.");
    await loadRequests(false);
-   setStatus(decision==="accept"?"You both expressed interest. No contacts were shared and no one was charged.":"Introduction request closed.");
+   setStatus(decision==="accept"?"Your interest is saved. Check the request for what’s next. No one was charged.":"Introduction request closed.");
   }catch(e){setStatus(e instanceof Error?e.message:"This request could not be updated.");await loadRequests(false);}
   finally{setBusy(false);}
  };
@@ -243,6 +253,10 @@ export default function MemberSpace(){
 
   {tab==="profile"&&<section className="member-panel experience-enter"><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>Your profile</h2><span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</span></div>
   <p className="member-note">Your profile stays private until you verify your age and choose to be discoverable.</p>
+  {canMatch?<div className="member-next-card"><p className="member-kicker">YOUR NEXT STEP</p><h3>See who’s looking for the same connection</h3><p>Search when you’re ready. Your visibility and contact-sharing choices stay yours.</p><button type="button" className="member-primary" onClick={()=>navigate("discover")}>Open Discover</button></div>:<>
+   <p className="member-alert">Matching stays locked until an approved provider confirms you’re 18 or older. Paying a fee can’t replace this check.</p>
+   {standalone?<AgeAssurance onVerified={refreshAfterAgeCheck} returned={returnedFromAgeCheck}/>:<AgeDeclaration init={init}/>}
+  </>}
   <form onSubmit={submit} className="member-form"><label>Display name<input required minLength={2} maxLength={40} value={name} onChange={e=>setName(e.target.value)} placeholder="What should we call you?"/></label>
   <div className="member-two"><label>Age<input required type="number" min={18} max={99} value={age} onChange={e=>setAge(e.target.value)}/></label><label>Town or city (optional)<input value={city} maxLength={60} onChange={e=>setCity(e.target.value)} placeholder="Lagos"/></label></div>
   <LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");}} onLga={setLocalGovernment}/>
@@ -253,8 +267,7 @@ export default function MemberSpace(){
   </div></details>
   <label className="member-discovery"><input type="checkbox" checked={discoverable} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults discover my profile after age assurance.</span></label>
   <button className="member-primary" disabled={busy||!online} type="submit">Save profile</button></form>
-  {!canMatch&&<p className="member-alert">Full matching stays locked until adult-age assurance is completed through an approved identity provider. Paying a fee cannot replace this check.</p>}
-  {!canMatch&&(standalone?<AgeAssurance onVerified={refreshAfterAgeCheck} returned={returnedFromAgeCheck}/>:<AgeDeclaration init={init}/>)}
+
   </section>}
   {tab==="profile"&&availability&&<section className="member-panel member-availability" aria-label="Availability"><div><h2>Availability</h2><p>{availability.available?"Available for introductions.":"Not available for introductions."} Turning it on is free and lasts 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button></section>}
   {tab==="profile"&&<section className="member-panel member-account" id="private-details"><h2>Account</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>}<NotificationPreference init={init}/>{init&&web.enabled&&!telegramEntry&&<OpenWebsite init={init}/>}
@@ -269,7 +282,7 @@ export default function MemberSpace(){
   {standalone&&agencyEnabled&&<a className="member-secondary" href="/app/credits">Credits and agents</a>}
   {!init&&(web.signedIn||emailWeb.signedIn)&&<button type="button" className="member-secondary" onClick={()=>void (web.signedIn?telegramWeb("logout"):emailAction("logout")).then(()=>location.reload()).catch(e=>setStatus(e.message))}>Sign out</button>}
   <MemberSupport init={init}/><a className="member-secondary" href="/safety">Safety and privacy</a></section>}
-  {tab==="discover"&&<section className="member-panel experience-enter"><p className="member-kicker">FIND SOMEONE</p><h2>Discover</h2><p className="member-note">Find people looking for the same kind of connection.{standalone&&member?.telegramAlbumEnabled&&" Expressing interest may send the other person the photos and videos you opted to share through the bot."}</p>{!canMatch&&<p className="member-alert">Complete age verification before searching. <button type="button" className="member-inline" onClick={()=>navigate("profile")}>Go to profile</button></p>}
+  {tab==="discover"&&<section className="member-panel experience-enter"><p className="member-kicker">FIND SOMEONE</p><h2>Discover</h2><p className="member-note">Find people looking for the same kind of connection.{standalone&&member?.telegramAlbumEnabled&&" Expressing interest may send the other person the photos and videos you opted to share through the bot."}</p>{!canMatch&&<div className="member-next-card"><p className="member-kicker">NEXT STEP</p><h3>Finish your age check first</h3><p>A verification provider confirms you’re 18 or older. A checkbox or profile photo can’t unlock search.</p><button type="button" className="member-primary" onClick={()=>navigate("profile")}>Go to profile</button></div>}
    <form className="member-form" onSubmit={search}><label>Connection type<select value={targetIntent} onChange={e=>setTargetIntent(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.label}>{INTENTS.filter(i=>i.group===g.id).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</select></label>
    <LocationFields search state={searchStateRegion} lga={searchLga} onState={value=>{setSearchStateRegion(value);setSearchLga("");}} onLga={setSearchLga}/>
    <label>Town or city (optional)<input value={searchCity} onChange={e=>setSearchCity(e.target.value)} maxLength={60}/></label><label>Neighborhood or area (optional)<input value={searchArea} onChange={e=>setSearchArea(e.target.value)} maxLength={60}/></label><p className="member-note">Choose a state, enter a city, or use both.</p><div className="member-two"><label>Age from<input type="number" min={18} max={99} value={minAge} onChange={e=>setMinAge(Number(e.target.value))}/></label><label>Age to<input type="number" min={18} max={99} value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}/></label></div>
@@ -277,21 +290,33 @@ export default function MemberSpace(){
    {searchState==="loading"&&<Notice kind="loading" title="Looking for compatible profiles…"/>}
    {searchState==="ready"&&!results.length&&<Notice kind="empty" title="No matching profiles yet" detail="Try a nearby city or a wider age range."/>}
    {searchState==="error"&&<Notice kind="error" title="We couldn’t confirm this search." detail="No search was repeated automatically. Check your connection and credit balance before trying again."/>}
-   <div className="member-results">{results.map(r=><article key={r.id}><h3>{r.name}, {r.age}</h3><p>{r.city} · {r.identityStatus==="verified"?"Identity verified":"Identity not verified"}</p><p>{r.bio}</p><button type="button" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(r)}>Express interest</button>{reportsEnabled&&<ReportProfile memberId={r.id} headers={authHeaders(init)}/>} {blocking.enabled&&<BlockMember target={{memberId:r.id}} headers={authHeaders(init)} onConfirmed={()=>onBlocked(r.id)}/>}</article>)}</div>
+   {result&&<section className="member-results member-spotlight" aria-label="Search results">
+    <article key={result.id} aria-labelledby="discover-result-title">
+     <p className="member-kicker">PROFILE {shownResultIndex+1} OF {results.length}</p>
+     <h3 id="discover-result-title" tabIndex={-1}>{result.name}, {result.age}</h3>
+     <p>{[result.city,result.identityStatus==="verified"?"Identity verified":"Identity not verified"].filter(Boolean).join(" · ")}</p>{result.bio&&<p>{result.bio}</p>}
+     {sentInterest.includes(result.id+"|"+resultIntent)?<p className="member-result-status">Interest sent</p>:<button type="button" className="member-primary" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(result)}>Show interest</button>}
+     {reportsEnabled&&<ReportProfile memberId={result.id} headers={authHeaders(init)}/>} {blocking.enabled&&<BlockMember target={{memberId:result.id}} headers={authHeaders(init)} onConfirmed={()=>onBlocked(result.id)}/>}
+    </article>
+    {results.length>1&&<nav className="member-result-pager" aria-label="Search profiles">
+     <button type="button" className="member-secondary" disabled={busy||shownResultIndex===0} onClick={()=>goToResult(shownResultIndex-1)}>Previous profile</button>
+     <button type="button" className="member-secondary" disabled={busy||shownResultIndex>=results.length-1} onClick={()=>goToResult(shownResultIndex+1)}>Next profile</button>
+    </nav>}
+   </section>}
   </section>}
   {tab==="requests"&&<section className="member-panel experience-enter"><div className="member-panel-head"><h2>Requests</h2>{canMatch&&<button type="button" className="member-secondary" disabled={busy||!online||requestStateStatus==="loading"} onClick={()=>void loadRequests()}>Refresh requests</button>}</div>
-   {!canMatch?<p className="member-note">Verify your age to send or receive connection requests.</p>:requestStateStatus==="loading"?<p role="status">{online?"Loading requests…":"Reconnect to load requests."}</p>:requestStateStatus==="error"?<Notice kind="error" title="Couldn’t load requests." onRetry={()=>void loadRequests()} disabled={!online}/>:requests.length?requests.map(request=>{
+   {!canMatch?<div className="member-next-card"><h3>Finish your age check first</h3><p>Verify your age to send or receive connection requests.</p><button className="member-primary" type="button" onClick={()=>navigate("profile")}>Go to profile</button></div>:requestStateStatus==="loading"?<p role="status">{online?"Loading requests…":"Reconnect to load requests."}</p>:requestStateStatus==="error"?<Notice kind="error" title="Couldn’t load requests." onRetry={()=>void loadRequests()} disabled={!online}/>:requests.length?requests.map(request=>{
     const incoming=request.direction==="received";
     const expired=timedRequestStates.includes(request.state)&&!(requestExpiresAt(request.expires_at)>requestTime);
     const completed=request.state==="completed";
     const accepted=!expired&&["both_accepted","pending_payment"].includes(request.state);
     const checkout=request.websiteCheckout&&standalone&&online&&(request.state==="pending_payment"&&!expired||completed);
     const withdraw=!expired&&(accepted||!incoming&&request.state==="requested");
-    return <div className="member-request" key={request.id} id={"connection-"+request.id} tabIndex={-1}>
-     <strong>{INTENTS.find(intent=>intent.id===request.intent_id)?.label||request.intent_id}</strong>
+    return <article className="member-request" key={request.id} id={"connection-"+request.id} aria-labelledby={"connection-title-"+request.id} tabIndex={-1}>
+     <strong id={"connection-title-"+request.id}>{INTENTS.find(intent=>intent.id===request.intent_id)?.label||request.intent_id}</strong>
      <span>{incoming?"Received":"Sent"} · {expired?"Expired":requestState[request.state]??"In progress"}</span>
      {(!request.websiteCheckout||standalone)&&!expired&&incoming&&request.state==="requested"&&<div>
-      {request.websiteCheckout&&member?.telegramAlbumEnabled&&<p className="member-note">Accepting may send this person the photos and videos you opted to share through the bot.</p>}<button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"accept")}>Accept interest</button>{" "}
+      {request.websiteCheckout&&member?.telegramAlbumEnabled&&<p className="member-note">Accepting may send this person the photos and videos you opted to share through the bot.</p>}<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"accept")}>Accept interest</button>{" "}
       <button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"decline")}>Decline</button>
      </div>}
      {(!request.websiteCheckout||standalone)&&withdraw&&<button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,incoming?"withdraw":"cancel")}>Withdraw interest</button>}
@@ -304,8 +329,8 @@ export default function MemberSpace(){
      {standalone&&online&&(accepted||completed)&&<IntroductionMedia connectionId={request.id}/>}
      {reportsEnabled&&<ReportProfile connectionId={request.id} headers={authHeaders(init)}/>}
      {blocking.enabled&&<BlockMember target={{connectionId:request.id}} headers={authHeaders(init)} onConfirmed={()=>onBlocked(undefined,request.id)}/>}
-    </div>;
-   }):<p className="member-note">No introductions yet.</p>}
+    </article>;
+   }):<div className="member-next-card"><h3>No introductions yet</h3><p>When someone responds or sends you a request, you’ll see it here.</p><button className="member-primary" type="button" onClick={()=>navigate("discover")}>Open Discover</button></div>}
    </section>}
   </div></>}
   <div className="member-install-region"><InstallEmorva/></div>

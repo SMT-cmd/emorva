@@ -1,3 +1,4 @@
+import "./flagship-workspace.css";
 import AgentApplication from "./AgentApplication";
 import OperationsDesk from "./OperationsDesk";
 import EmailSignin from "./EmailSignin";

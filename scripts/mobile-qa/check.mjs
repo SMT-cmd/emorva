@@ -24,7 +24,7 @@ const assertFits=async(page,path,width)=>{
 const pathChecks=[
  ["/",/chemistry/i,"home"],
  ["/app",/profile/i,"member"],
- ["/app/credits",/website credits/i,"agent"],
+ ["/app/credits",/agent workspace/i,"agent"],
  ["/sign-in/email",/sign in with email/i,"email"],
  ["/sign-in/telegram",/emorva sign-in/i,"telegram-signin"],
  ["/app/desk",/available to connect/i,"connection-centre"],
@@ -74,14 +74,26 @@ try{
    if(path==="/sign-in/telegram")await page.getByText("Open a fresh sign-in link from the Emorva Mini App.",{exact:true}).waitFor();
    if(path==="/app/desk")await page.getByText("Open this screen through the official Emorva Telegram Mini App.",{exact:true}).waitFor();
    if(path==="/founder")await page.getByText("Credit allocation is off.",{exact:true}).waitFor();
-   if(path==="/app/credits")await page.getByRole("heading",{name:"Agent workspace"}).waitFor();
+   if(path==="/app/credits"){
+    await page.getByRole("heading",{name:"Agent workspace"}).waitFor();
+    assert.deepEqual((await page.locator("main h2").allTextContents()).slice(0,2),["Member top-ups","Personal spending balance"]);
+   }
+   if(["/app","/founder","/operations"].includes(path))assert.equal(await page.getByRole("link",{name:"Emorva home",exact:true}).locator("img").getAttribute("src"),"/assets/emorva-mark.png");
    await assertFits(page,path,width);
    if(output&&[390,1440].includes(width))await page.screenshot({path:join(output,file+"-"+width+".png"),fullPage:false});
   }
   if([390,1440].includes(width)){
    founderFunding=true;
    await page.goto(origin+"/founder");
-   await page.getByRole("link",{name:"Fund members",exact:true}).click();
+   const priority=page.getByRole("region",{name:"Fund your members",exact:true});
+   await priority.waitFor();
+   if(width===390){
+    const dock=page.getByRole("navigation",{name:"Founder quick navigation",exact:true});
+    assert.equal(await dock.getByRole("link").count(),4);
+    assert.ok((await dock.getByRole("link",{name:"Fund",exact:true}).boundingBox()).height>=44);
+   }
+   if(output)await page.screenshot({path:join(output,"founder-today-"+width+".png"),fullPage:false});
+   await priority.getByRole("link",{name:"Open member top-ups",exact:true}).click();
    await page.getByRole("heading",{name:"Fund members",exact:true}).waitFor();
    assert.equal(new URL(page.url()).hash,"#agent-workspace");
    assert.deepEqual((await page.locator("main h2").allTextContents()).slice(0,2),["Fund members","Personal spending balance"]);
@@ -96,6 +108,7 @@ try{
    await page.getByRole("form",{name:"Confirm top-up"}).waitFor();
    assert.equal(await page.getByRole("button",{name:"Confirm fulfilment",exact:true}).isEnabled(),false);
    await assertFits(page,"Founder wallet with pending top-up",width);
+   if(output)await page.screenshot({path:join(output,"founder-fund-"+width+".png"),fullPage:false});
   }
   console.log(width+"px: home, member age gate and keyboard navigation, email and Telegram entry, connection centre, agent, founder and staff fit");
   await context.close();

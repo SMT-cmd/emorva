@@ -1,0 +1,45 @@
+/* Emorva's Velvet Night palette, adapted to the existing responsive role screens. */
+.flagship-workspace.connection-desk,.member-app.member-app-signed{
+ --flagship-ink:#fbeaf0;--flagship-muted:#cfb0c1;--flagship-border:#ffbed733;
+ color:var(--flagship-ink);
+ background:radial-gradient(ellipse at 10% 0%,#4b1642 0%,transparent 32rem),
+ radial-gradient(ellipse at 100% 100%,#46182f 0%,transparent 40rem),#17061a;
+}
+.flagship-workspace .desk-hero h1{color:var(--flagship-ink);font-size:clamp(2rem,6vw,3.5rem);letter-spacing:-.02em}
+.flagship-workspace .desk-hero p,.flagship-workspace .desk-panel p{color:var(--flagship-muted)}
+.flagship-workspace .desk-panel,.flagship-workspace .founder-overview{
+ background:#2b132b;border-color:var(--flagship-border);border-radius:22px
+}
+.flagship-workspace .desk-primary,.flagship-workspace .flagship-primary{
+ background:linear-gradient(125deg,#f5a4c0,#ee86a9);color:#301022;border-color:transparent;border-radius:999px;
+}
+.flagship-workspace .flagship-priority{
+ background:linear-gradient(145deg,#7a2650,#39132e);border:1px solid var(--flagship-border);
+ border-radius:22px;padding:clamp(16px,4vw,24px);margin:0 0 18px;
+}
+.flagship-priority h2{font:400 clamp(25px,5vw,34px)/1.14 "DM Serif Display",Georgia,serif;margin:0;color:#fff4f7}
+.flagship-priority p{max-width:54ch;color:#f7deea;line-height:1.5}
+.flagship-priority .flagship-kicker{font-size:.76rem;letter-spacing:.13em;text-transform:uppercase;margin:0 0 8px;color:#ffd4e5}
+.flagship-primary,.flagship-brand a{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:8px 18px;font-weight:750;text-decoration:none}
+.flagship-brand a{padding-inline:0;color:#fff4f7}
+.flagship-brand img{object-fit:contain}
+.flagship-operations .desk-hero{padding-top:14px}
+.flagship-operations [id$="-queue"],.flagship-workspace [id]{scroll-margin-top:12px}
+@media(min-width:768px){.flagship-priority{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:20px}.flagship-priority p{grid-column:1}.flagship-priority a{grid-column:2;grid-row:2 / span 2;align-self:center;justify-self:end}}
+@media(max-width:520px){.flagship-primary{width:100%;justify-content:center}}
+
+.flagship-founder-dock{display:none}
+@media(max-width:767px){
+ .flagship-founder-dock{
+  display:flex;position:fixed;z-index:15;left:0;right:0;bottom:0;
+  padding:5px max(10px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+  background:#200c22;border-top:1px solid #ffbed733;
+ }
+ .flagship-founder-dock a{
+  flex:1;min-width:0;min-height:54px;display:grid;align-content:center;justify-items:center;gap:3px;
+  color:#f6d6e4;text-decoration:none;text-align:center;font-size:.8rem;border-radius:10px;
+ }
+ .flagship-founder-dock a:hover,.flagship-founder-dock a:focus-visible{background:#48203c;color:#fff4f7}
+ .flagship-workspace .flagship-founder-dock~.founder-footer{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+ .flagship-workspace:has(.flagship-founder-dock) :is(a,button,input,select){scroll-margin-bottom:calc(74px + env(safe-area-inset-bottom))}
+}

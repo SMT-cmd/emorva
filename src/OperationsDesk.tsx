@@ -16,7 +16,7 @@ export default function OperationsDesk(){
    .catch(error=>{if(current)setState(error instanceof ExperienceError&&error.status===404?"closed":error instanceof ExperienceError&&error.status===401?"signin":"error");});
   return ()=>{current=false;};
  },[version]);
- return <main className="connection-desk"><NetworkNotice/><header className="desk-hero"><h1>Emorva staff</h1><p>Tools appear only for the role assigned to you.</p></header>
+ return <main className="connection-desk flagship-workspace flagship-operations"><NetworkNotice/><header className="flagship-brand"><a href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva</a></header><div className="desk-hero"><h1>Emorva staff</h1><p>Tools appear only for the role assigned to you.</p></div>
  {state==="loading"&&<Notice kind="loading" title="Checking staff access…"/>}
  {state==="closed"&&<Notice kind="locked" title="Staff operations are not open."/>}
  {state==="signin"&&<><Notice kind="locked" title="Sign in on the website to continue."/><a className="member-secondary" href="/app">Go to sign-in</a></>}
@@ -24,8 +24,12 @@ export default function OperationsDesk(){
  {state==="ready"&&result&&<>
   {!result.roles.length&&<Notice kind="locked" title="No staff role assigned" detail={result.eligible?"Share your account reference with your founder if you should have staff access.":"This account isn’t eligible for a staff role yet."}/>}
   {!result.roles.length&&result.eligible&&<section className="desk-panel"><h2>Your account reference</h2><p><code>{result.memberId}</code></p></section>}
-  {result.roles.includes("trust_safety")&&<><h2>Trust &amp; Safety</h2><MediaModerationPanel/><SafetyReportsPanel/><SupportQueue/></>}
-  {result.roles.includes("finance")&&<FinancePanel/>}
+  {result.roles.length>0&&<nav className="credits-jump" aria-label="Staff queues">
+   {result.roles.includes("trust_safety")&&<a href="#trust-safety-queue">Trust &amp; Safety</a>}
+   {result.roles.includes("finance")&&<a href="#finance-queue">Finance</a>}
+  </nav>}
+  {result.roles.includes("trust_safety")&&<section id="trust-safety-queue" tabIndex={-1} aria-labelledby="staff-safety-heading"><h2 id="staff-safety-heading">Trust &amp; Safety</h2><MediaModerationPanel/><SafetyReportsPanel/><SupportQueue/></section>}
+  {result.roles.includes("finance")&&<section id="finance-queue" tabIndex={-1} aria-label="Finance queue"><FinancePanel/></section>}
  </>}
  </main>;
 }

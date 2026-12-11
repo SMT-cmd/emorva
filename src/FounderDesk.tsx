@@ -23,6 +23,15 @@ const dateLabel=(value:string)=>{
  const date=new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)?value.replace(" ","T")+"Z":value);
  return Number.isNaN(date.getTime())?value:issuanceDate.format(date)+" UTC";
 };
+const dockPaths={
+ today:"M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+ fund:"M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-3v3m2 6h2",
+ allocate:"M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0m6 4v6m-3-3h6",
+ team:"M12 3l8 3v6c0 4.5-3.5 7.5-8 9-4.5-1.5-8-4.5-8-9V6zM9 12l2 2 4-4",
+};
+function DockIcon({name}:{name:keyof typeof dockPaths}){
+ return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={dockPaths[name]}/></svg>;
+}
 function google():GoogleApi|undefined{return (window as Window&{google?:GoogleApi}).google;}
 function loadGoogle(){
  if(google())return Promise.resolve();
@@ -150,7 +159,7 @@ export default function FounderDesk(){
  const hasFounderAgent=data?.founderDirect||data?.agents.some(a=>a.id===data.founderId);
  const founderAgent=data?.agents.find(a=>a.id===data.founderId&&a.agentState==="active");
  const founderReferral=founderAgent?.referralCode;
- return <main className="connection-desk founder-desk" id="founder-top" tabIndex={-1}>
+ return <main className="connection-desk founder-desk flagship-workspace" id="founder-top" tabIndex={-1}>
   <header className="founder-top">
    <a className="founder-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva<span aria-hidden="true">.</span></a>
    {data&&<div className="desk-actions"><button type="button" onClick={()=>{void api("/api/founder-signin",{action:"logout"}).then(()=>window.location.reload()).catch(e=>setNote(String(e.message)));}}>Sign out</button></div>}
@@ -167,6 +176,12 @@ export default function FounderDesk(){
    {provider==="telegram"&&<a className="desk-primary founder-access-link" href={telegramSigninLink}>Open Emorva in Telegram</a>}
    {provider==="supabase"&&<a className="desk-primary founder-access-link" href="/sign-in/email?next=founder">Sign in with email</a>}
   </section>:<>
+   <section className="flagship-priority" aria-labelledby="founder-priority-heading">
+    <p className="flagship-kicker">Today</p>
+    <h2 id="founder-priority-heading">{data.agencyEnabled&&data.founderDirect?"Fund your members":"Manage your agents"}</h2>
+    <p>{data.agencyEnabled&&data.founderDirect?"Open your assigned top-up requests. You don’t need to add credits to your personal wallet first.":"Review applications and find the tools for your approved agents."}</p>
+    <a className="flagship-primary" href={data.agencyEnabled&&data.founderDirect?"/app/credits#agent-workspace":"#founder-agents"}>{data.agencyEnabled&&data.founderDirect?"Open member top-ups":"Review agents"}</a>
+   </section>
    <section className="founder-overview" aria-labelledby="founder-overview-title">
     <div className="founder-overview-heading"><h2 id="founder-overview-title">At a glance</h2><span>From the agents shown here</span></div>
     <dl className="founder-metrics">
@@ -263,6 +278,12 @@ export default function FounderDesk(){
     {data.agencyEnabled&&<a className="founder-action" href="/app/credits#agent-workspace">{data.founderDirect?"Open member top-ups":"Open agent workspace"}</a>}
    </section>}
   </>}
+  {data&&<nav className="flagship-founder-dock" aria-label="Founder quick navigation">
+   <a href="#founder-top"><DockIcon name="today"/>Today</a>
+   {data.agencyEnabled&&data.founderDirect&&<a href="/app/credits#agent-workspace"><DockIcon name="fund"/>Fund</a>}
+   <a href="#founder-stock"><DockIcon name="allocate"/>Allocate</a>
+   <a href="#founder-agents"><DockIcon name="team"/>Team</a>
+  </nav>}
   <footer className="founder-footer"><nav aria-label="Founder help and legal"><a href="/safety">Help &amp; safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="#founder-top">Back to top</a></nav><p>Emorva · Founder workspace</p></footer>
  </main>;
 }

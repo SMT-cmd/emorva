@@ -2,17 +2,29 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex, nofollow">
   <title>You’re offline | Emorva</title>
+  <style>:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 18% 0%,#482049,#250d28 53%,#16091c 100%);color:#fff4f8;font:16px/1.55 system-ui,sans-serif}
+main{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+article{width:min(100%,30rem);padding:clamp(20px,6vw,40px);background:#321a32;border:1px solid #865574;border-radius:24px;overflow-wrap:anywhere}
+.brand{display:flex;align-items:center;gap:9px;margin:0 0 18px;color:#fff4f8;font:700 25px/1 Georgia,serif}
+h1{margin:0;font:400 clamp(29px,5vw,38px)/1.14 Georgia,serif}
+p{margin:8px 0 0;color:#efd6e3}
+a{display:inline-flex;align-items:center;min-height:44px;margin-top:18px;padding:8px 16px;border-radius:999px;background:#f6b6d0;color:#2d1223;font-weight:700;text-decoration:none}
+a:focus-visible{outline:2px solid #ffb9d7;outline-offset:3px}</style>
 </head>
 <body>
   <main>
-    <p>Emorva</p>
-    <h1>You’re offline</h1>
-    <p>Connect to the internet to open your account. Private profiles, messages and account activity aren’t saved for offline access.</p>
-    <p><a href="/app">Try opening Emorva again</a></p>
+    <article>
+      <p class="brand"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAFfUlEQVRIx9VWW29UVRjd376cuZ05c+20nU4LhUIHW25yqxFDQCMmVquBF0x8wHefePHB32D4AzwYiSARlUsgSLgKBIFSK5QitPQ603Y6t3bmzPWc/flQKdPSS4jBxP24s/dae6/9rbU/aHaFyesc9LWi/xcE/FU3IOLLkwDwbwkQUSISRMaY1aIoikIpNUyzWCyVy+UZ1gVplidARCmloigNDXXrW8Lh5qZgbbVDdeh6bnBw5OnTZ/19AxPjsXQ2KxFf5liGQErJOd+8saX9g3c3vbne7XFTwaPjE9eu3Lx18+5oZKxYKBKCQW4PO2se5BLTRonO5ViKwJSyyu/9/JOP2vfs0jxaiYFuGlev3Dh+/OeBgWEpJaWUEIKEJDnpqGls9taciDzSy8XKe/Al0JtWNhw6cODtpnUUuZE3dWYc++nMDydO6bkcpZQxNiuiCcSmaWG3f5yUzg32kAqt6GLoq+tDX+//bLsWLMczZjqPueKxk2ePfn8yly8wxirPKAkG7M46r19zOt+qb7JxsYxEEtHvcn2558MmouYSGW4RgORST9fRk6fK5fKMLJUloFD2/urWYFWACx5QpIXzglFelAARKUBH69YwaNlYiilC2CwT0+kjp89k9RyrQEdEROSM7Wvd1t66xSKE4DxfSBUMY6kbIGKjL9DmqktPJBjnwiKUQul8f/eTyOhsecxAIyFBj/fAtp0ft2yxCgEAyOC3e0/z5TmFxOehA8A2b8hMZJMohRBCUUoUrz7pkYgUwJQSEQXndV7f7tYNHVvbmgK1hCAAlYCnO3+/0NNNAZaqIlWxBKl1LD4BhDDGhRCRYnYoNUkBVKut1uNdV9+wIxze2hwOVVdxIQiQMsrI5OTJq9eOXb6ULeQozHkkqIxriRiya7vVYFLPmFJSzvxVPlrtzrqUcF1obXVwRVXAp2nCIgrEnC7kY1NT/dFo56Pe290PhqNjSAhd1snUxJ70RBLK695o3rmrLdza7PJ77DYbB8hm9OGR6OXux32DQ0PRsbFYPJlOZ3S9VDZmZKHLZhEQki7l3cHaLz5tf69tm9OpmoLmiXwyMHj91p0797qHRiLZrG6YJiFkFpHPOm6hMYdAItaurPvq4MHNoRWYk9QsRPJT3128+OvVG5PxBCLOmGAJxNkwn31nXonu1ZyHOvZtUAO5kSQAuZsYPXz2l97+Z5SQ5xIsmvuEECQECeGUSkR8nha8gly+E27d6KxODUwYhdLt2OA3185NplJ2yp2EFQCn0CAEF/tbEFESbNR8fpt6PzYyXyJEZJSt9wczI/Hp5FTf1OTh+5fimSkXCC8IH7PauOg39Wg5RxAJACFIsPLgqHKlzV+/t37tt31dJkr2vFhf3AAAUC+ND0cTU+kTQ38kMtM+EF6qBIW9WtirrWqbrf56LtaZipZNkwEAACOgUOZTbGGnf2dVQ6uv5vxY3+N0jJKFjGZK+Vd0NGAp9ibGHqdjlEJIqKsUNaDYAzany2rXVOf6xjXdxeSFkd5YLF6FYo3ds0J1Bx2uKofmcTj+zEz+ONxjIi4QFQCAiDcj/TU+EtHTJWmWEQfM3Gqrr9EVcFntNpvNrjo0t2u/b1X79h2907FIdIwmdS8Kt83hUB2d05NH+u4li/l5bpjjZEQMWZ2ruONhPpU0i0iIhbEtnrq9obUt/lqPptldTrvmsDis1KJIlMVCMZ/PP4vHTj28f+5xd6aYn5cTCxAgIRbKOIE8mrMzqmJp9lRvqq1vrqmr8XptVotpmqlsdiAe64oMdUWH4noG5mbcwgSVZqlc/U/PAkShXOF8ptJLhlE0DYmSAoXFW6MFfrSXlwIAA0BEQ5pGyXwxTwinS+UEeaXObon2bYnx/29+/wb+zKosmyaJSAAAAABJRU5ErkJggg==" width="32" height="32" alt="">Emorva</p>
+      <h1>You’re offline</h1>
+      <p>Reconnect to open Emorva. Profiles, messages and account activity aren’t saved for offline access.</p>
+      <a href="/app">Try opening Emorva again</a>
+    </article>
   </main>
 </body>
 </html>

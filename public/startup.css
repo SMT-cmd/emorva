@@ -56,3 +56,27 @@ html:has(.startup-screen),body:has(.startup-screen) { margin: 0; background: #27
 .startup-actions :is(button,a):hover { background: #643450; }
 .startup-actions :is(button,a):focus-visible { outline: 2px solid #ffb9d7; outline-offset: 3px; }
 @media (scripting: none) { .startup-pending { display: none; } }
+
+.startup-screen {
+ background: radial-gradient(ellipse at 20% 0%, #482049, #250d28 50%, #16091c 100%);
+}
+.startup-panel {
+ border-radius: 24px;
+ border-color: #865574;
+ background: #321a32;
+ box-shadow: 0 12px 52px #16091c50;
+}
+.startup-panel .startup-brand img { object-fit: contain; }
+.startup-panel .startup-headline { max-width: 18ch; }
+.startup-panel .startup-actions button {
+ color: #2d1223;
+ background: #f6b6d0;
+ border-color: #f6b6d0;
+ border-radius: 999px;
+ font-weight: 700;
+}
+.startup-panel .startup-actions button:hover { background: #ffd3e4; }
+.startup-panel .startup-actions a { border-radius: 999px; }
+@media (max-width: 420px) {
+ .startup-recovery .startup-actions button { flex-basis: 100%; justify-content: center; }
+}

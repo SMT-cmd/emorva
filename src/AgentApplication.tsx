@@ -35,7 +35,7 @@ export default function AgentApplication(){
    setFeedback(error instanceof Error?error.message:"Couldn’t submit the application. Try again.");
   }finally{setBusy(false);}
  }
- return <main className="connection-desk credits-workspace agent-application" id="agent-application">
+ return <main className="connection-desk credits-workspace agent-application flagship-workspace" id="agent-application">
   <header className="credits-masthead"><a href="/" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a href="/app">Member space</a></header>
   <NetworkNotice/>
   <div className="desk-hero credits-intro"><p>EMORVA AGENT PROGRAMME</p><h1>Become an Emorva agent</h1><p>Approved agents get their own workspace and member onboarding link. Applying doesn’t cost anything.</p></div>

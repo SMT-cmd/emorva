@@ -75,3 +75,29 @@
 .member-location .member-two { min-width:0; }
 .member-location .member-two > label, .member-location select { min-width:0; width:100%; }
 .member-location .member-note { margin:0; }
+
+/* Flagship member journeys: real profile, request and gate states. */
+.member-next-card{
+ margin-block:1rem; padding:clamp(16px,4vw,23px);
+ background:linear-gradient(140deg,#66234b,#3a1939);
+ border:1px solid #e892b760;border-radius:22px;
+}
+.member-next-card .member-kicker{margin:0 0 7px}
+.member-next-card h3,.member-spotlight h3{font:400 clamp(24px,5vw,31px)/1.15 "DM Serif Display",Georgia,serif;margin:0}
+.member-next-card p:not(.member-kicker){margin:8px 0 14px;line-height:1.5;color:#f7deea}
+.member-next-card .member-primary,.member-spotlight article button.member-primary,.member-request button.member-primary{
+ background:linear-gradient(125deg,#f5a4c0,#ee86a9);color:#301022;border:0;
+ border-radius:999px;font-weight:750;padding:10px 18px;min-height:48px;
+}
+.member-content .member-spotlight{grid-template-columns:minmax(0,1fr);gap:10px;margin-top:18px}
+.member-spotlight article{padding:clamp(16px,4vw,24px);border-radius:22px;overflow-wrap:anywhere}
+.member-spotlight article h3:focus-visible{outline:2px solid #ffd4e6;outline-offset:4px}
+.member-spotlight .member-kicker{margin:0 0 7px}
+.member-spotlight .member-result-status{color:#fce3ee;font-weight:750}
+.member-result-pager{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.member-result-pager button{min-width:0;white-space:normal}
+.member-content .member-request{
+ margin-top:12px;padding:clamp(13px,3vw,18px);border:1px solid #e892b74d;border-radius:18px;background:#48203f;
+}
+.member-request>strong{overflow-wrap:anywhere}
+@media(max-width:520px){.member-next-card .member-primary,.member-spotlight article button.member-primary{width:100%;max-width:none}}

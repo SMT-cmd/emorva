@@ -58,3 +58,7 @@
 /agents/apply/
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow
+
+/app-offline/
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'sha256-4CZO7C5CyFBcEzWFxsIhcVnlPWzjs0L2q07qvDMycrs='; font-src 'self' https://fonts.gstatic.com; script-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'

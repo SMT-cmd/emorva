@@ -31,3 +31,21 @@
 .email-alt a{display:inline-flex;align-items:center;min-height:44px;padding:8px 4px;color:#ffd5e6;text-underline-offset:3px;font-size:.9rem}
 .email-card :is(button,a,input):focus-visible{outline:2px solid #ffd4e6;outline-offset:3px}
 @media(min-width:600px){.email-brand{margin-bottom:15px}}
+
+/* Flagship sign-in shell, shared by email and the real Telegram handoff. */
+.member-app.email-access{min-height:100svh;background:
+ radial-gradient(ellipse at 18% 0%,#592048 0%,transparent 29rem),
+ radial-gradient(ellipse at 100% 100%,#441637 0%,transparent 38rem),#17061a;
+ color:#fbeaf0;padding:calc(clamp(16px,5vh,48px) + env(safe-area-inset-top)) max(14px,env(safe-area-inset-left),env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom))}
+.email-access .email-brand{gap:10px;margin-inline-start:0;min-height:48px;font-size:26px}
+.email-brand img{object-fit:contain}
+.email-access .email-card{background:linear-gradient(145deg,#3c1c3a,#2c122b);border-color:#ffbed73b;box-shadow:0 18px 56px #0f050e75}
+.email-access .email-form input:not([type="checkbox"]){border-color:#ab718c;background:#291128}
+.email-card .email-primary{border-radius:999px;color:#351128;background:linear-gradient(120deg,#f5a4c0,#ee84ac);text-decoration:none}
+.email-step{display:grid;gap:7px;margin-bottom:16px;color:#e7bfd2;font-size:.8rem}
+.email-step-track{display:flex;gap:5px}
+.email-step-track i{height:4px;border-radius:99px;background:#ffbed733;flex:1}
+.email-step-track i:first-child,.email-step-track i.filled{background:#f29bbb}
+.email-alt nav{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+.email-alt .email-telegram{display:flex;justify-content:center;padding:8px 12px;min-height:48px;margin:3px 0 7px;border:1px solid #ab718c;border-radius:999px;text-decoration:none;font-weight:700}
+.email-alt .email-telegram:hover{background:#512344}

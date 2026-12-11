@@ -1,3 +1,4 @@
+import {StateGlyph} from "./ExperienceState";
 import {Photo,Join,PageIntro,EarlyAccessNudge,MemberSignupNudge} from "./SiteShared";
 export function EarlyAccess(){
  return <>
@@ -20,8 +21,9 @@ export function EarlyAccess(){
 export function NotFound({memberPath=false}:{memberPath?:boolean}){
  return <section className="shell not-found" aria-labelledby="not-found-title">
   <p className="micro-label">404 · PAGE NOT FOUND</p>
+  <span className="not-found-illustration"><StateGlyph kind="info"/></span>
   <h1 id="not-found-title">We couldn’t find this page.</h1>
-  <p>The link may be out of date, or the address may have been typed incorrectly.</p>
+  <p>The link may be old or mistyped.</p>
   <div>
    <a className="button button-rose" href={memberPath?"/app":"/"}>{memberPath?"Return to member space":"Back to home"}</a>
    <a className="text-arrow" href={memberPath?"/":"/app"}>{memberPath?"Emorva home":"Open member space"}</a>

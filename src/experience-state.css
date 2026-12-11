@@ -14,3 +14,29 @@
 @media(prefers-reduced-motion:reduce){
  .experience-enter{animation:none;scroll-behavior:auto}
 }
+
+/* Flagship states keep text available and never infer an action's outcome. */
+.experience-network,.experience-notice{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:12px;border-radius:18px}
+.experience-network,.experience-locked,.experience-info{background:#3b1b36;color:#ffeaf3;border-color:#855372}
+.experience-empty,.experience-loading{background:#29162c;color:#f9e7f2;border-color:#67405e}
+.experience-error{background:#492130;color:#ffe9ee}
+.experience-success{background:#24322b;color:#e1f8e8;border-color:#537e64}
+.experience-glyph{display:inline-grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:#ffc2e322;color:#ffcce3}
+.experience-glyph svg{display:block}
+.experience-error .experience-glyph{background:#ffb2c827;color:#ffd0dc}
+.experience-success .experience-glyph{background:#b8efc930;color:#d6f9df}
+.experience-copy{min-width:0;align-self:center}
+.experience-copy>strong{color:inherit}
+.experience-network>span:last-child{align-self:center}
+.experience-skeleton{display:grid;gap:6px;margin:10px 0 2px}
+.experience-skeleton span{display:block;height:7px;width:min(75%,14rem);border-radius:9px;background:#f5b3d533}
+.experience-skeleton span+span{width:min(51%,9rem)}
+.experience-retry{border-radius:999px;white-space:normal;max-width:100%}
+.startup-illustration{display:flex;margin-block:0 14px}
+.startup-illustration .experience-glyph,.not-found-illustration .experience-glyph{width:58px;height:58px;color:#ffe3f0;background:linear-gradient(145deg,#8c376b,#4a1f50)}
+.startup-illustration .experience-glyph svg,.not-found-illustration .experience-glyph svg{width:29px;height:29px}
+.not-found-illustration{display:inline-flex;margin-top:8px}
+@media(prefers-reduced-motion:no-preference){
+ .experience-skeleton span{background:linear-gradient(100deg,#f5b3d529 20%,#f5b3d553 50%,#f5b3d529 80%) 0 0/200% 100%;animation:emorva-skeleton .48s ease-in-out 4}
+ @keyframes emorva-skeleton{to{background-position:-200% 0}}
+}
