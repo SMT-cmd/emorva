@@ -1,6 +1,8 @@
 import {useEffect,useState,type FormEvent} from "react";
 import {ExperienceError,NetworkNotice,readAccountJson,useOnline} from "./ExperienceState";
 
+export const telegramSigninLink="https://t.me/EmorvaBot?start=signin";
+
 export async function telegramWeb(action:string,init="",proof?:{code:string;pin:string}){
  return readAccountJson<{code?:string;pin?:string;signedIn?:boolean;workspace?:"member"|"founder"}>("/api/telegram-web-signin",{
   method:"POST",headers:{"content-type":"application/json",...(init?{authorization:"tma "+init}:{})},body:JSON.stringify({action,...proof})
@@ -39,7 +41,7 @@ export function TelegramWebFinish(){
  <label>Code shown in your Mini App <input value={pin} onChange={e=>setPin(e.target.value)} required pattern="[0-9A-Fa-f]{8}" maxLength={8} autoComplete="off" autoCapitalize="none" spellCheck={false}/></label>
  <p>Use only the code shown in your own Emorva Mini App.</p><button type="submit" className="member-primary" disabled={busy||!online}>{busy?"Signing in…":"Sign in"}</button></form>:<p>Open a fresh sign-in link from the Emorva Mini App.</p>}
  {accountLink&&<p><a href="/app?view=profile">Go to your account</a></p>}
- <p role="status">{note}</p><a href="https://t.me/EmorvaBot">Open Emorva on Telegram</a></section></main>;
+ <p role="status">{note}</p><a href={telegramSigninLink}>Restart Telegram sign-in</a></section></main>;
 }
 
 function FounderPairing({init,onPaired}:{init:string;onPaired:()=>void}){

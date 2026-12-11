@@ -8,7 +8,7 @@ import {GROUPS,INTENTS,type GroupId} from "../shared/catalog";
 import "./members.css";
 import {emailAction} from "./EmailSignin";
 import InstallEmorva, {isTelegramMiniApp} from "./InstallEmorva";
-import {OpenWebsite,telegramWeb} from "./TelegramWebSignin";
+import {OpenWebsite,telegramSigninLink,telegramWeb} from "./TelegramWebSignin";
 import {TelegramAccountLinkSettings} from "./TelegramAccountLink";
 import {IntroductionMedia,PrivateProfileMedia} from "./IntroductionMedia";
 import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactConsent";
@@ -48,6 +48,7 @@ const fmt=(x:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"
 export default function MemberSpace(){
  const init=window.Telegram?.WebApp?.initData||"";
  const standalone=!isTelegramMiniApp();
+ const telegramEntry=!!init&&new URLSearchParams(location.search).get("entry")==="telegram-signin";
  const [returnedFromAgeCheck]=useState(()=>standalone&&isAgeCheckReturn());
  useEffect(()=>{
   if(returnedFromAgeCheck&&isAgeCheckReturn())history.replaceState(history.state,"","/app?view=profile#age-verification");
@@ -212,15 +213,16 @@ export default function MemberSpace(){
   <header className="member-header"><a className="member-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span aria-hidden="true">.</span></a>{init&&accountState==="ready"&&<a href="/app/desk" className="member-secondary">Connection centre</a>}</header>
   <NetworkNotice/>
   {!signedIn?(!web.checked||!emailWeb.checked?<section className="member-panel member-entry"><Notice kind="loading" title="Checking your sign-in…" /></section>:
-  web.error||emailWeb.error?<section className="member-panel member-entry"><h1>Sign-in check incomplete</h1><Notice kind="error" title="We couldn’t check your sign-in." detail="Reconnect and try again. You can still open Emorva in Telegram." disabled={!online} onRetry={()=>setProbe(n=>n+1)}/><a className="member-secondary" href="https://t.me/EmorvaBot">Open Telegram</a></section>:
-  <section className="member-panel member-entry"><p className="member-kicker">EMORVA • ADULTS 18+</p><h1>Your space to connect.</h1><p>Sign in to manage your profile and connection requests.</p><a className="member-primary" href="https://t.me/EmorvaBot">Continue with Telegram</a>{emailWeb.enabled&&<p><a className="member-secondary" href="/sign-in/email">Continue with email</a></p>}</section>):
+  web.error||emailWeb.error?<section className="member-panel member-entry"><h1>Sign-in check incomplete</h1><Notice kind="error" title="We couldn’t check your sign-in." detail="Reconnect and try again. You can still open Emorva in Telegram." disabled={!online} onRetry={()=>setProbe(n=>n+1)}/><a className="member-secondary" href={telegramSigninLink}>Open Telegram</a></section>:
+  <section className="member-panel member-entry"><p className="member-kicker">EMORVA • ADULTS 18+</p><h1>Your space to connect.</h1><p>Sign in to manage your profile and connection requests.</p>{web.enabled&&<><a className="member-primary" href={telegramSigninLink}>Continue with Telegram</a><p className="member-note">Tap Start in Telegram, then open Emorva from the bot’s reply.</p></>}{emailWeb.enabled&&<p><a className="member-secondary" href="/sign-in/email">Continue with email</a></p>}</section>):
   accountState!=="ready"?<section className="member-panel member-entry"><h1>Your Emorva account</h1>
   {accountState==="loading"?<Notice kind="loading" title="Loading your account…"/>:accountState==="expired"?<>
    <Notice kind="locked" title="Your session ended." detail="Sign in again to get back to your account."/>
-   <a className="member-primary" href={init?"https://t.me/EmorvaBot":emailWeb.enabled?"/sign-in/email":"https://t.me/EmorvaBot"}>Sign in again</a>
+   <a className="member-primary" href={init?telegramSigninLink:emailWeb.enabled?"/sign-in/email":telegramSigninLink}>Sign in again</a>
   </>:accountState==="locked"?<Notice kind="locked" title="Account access unavailable" detail="This account can’t be opened right now."/>:
   <Notice kind="error" title="Couldn’t load your account." detail={status} onRetry={()=>void startAccount()} disabled={!online}/>}</section>:
   <>
+  {telegramEntry&&web.enabled&&<section className="member-panel" aria-label="Telegram sign-in"><h2>Continue on the Emorva website</h2><p className="member-note">You’re signed in through Telegram. Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init}/></section>}
   <nav aria-label="Member space" className="member-tabs">{memberTabs.map(item=><button type="button" key={item.id} aria-current={tab===item.id?"page":undefined} className={tab===item.id?"active":""} onClick={()=>navigate(item.id)}>{tabIcon(item.id)}<span>{item.label}</span></button>)}</nav>
   <div className="member-content" id="member-content" tabIndex={-1}>
   <p role="status" className="member-status">{status}</p>
@@ -240,7 +242,7 @@ export default function MemberSpace(){
   {!canMatch&&(standalone?<AgeAssurance onVerified={refreshAfterAgeCheck} returned={returnedFromAgeCheck}/>:<AgeDeclaration init={init}/>)}
   </section>}
   {tab==="profile"&&availability&&<section className="member-panel member-availability" aria-label="Availability"><div><h2>Availability</h2><p>{availability.available?"Available for introductions.":"Not available for introductions."} Turning it on is free and lasts 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button></section>}
-  {tab==="profile"&&<section className="member-panel member-account" id="private-details"><h2>Account</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>}<NotificationPreference init={init}/>{init&&web.enabled&&<OpenWebsite init={init}/>}
+  {tab==="profile"&&<section className="member-panel member-account" id="private-details"><h2>Account</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>}<NotificationPreference init={init}/>{init&&web.enabled&&!telegramEntry&&<OpenWebsite init={init}/>}
   {standalone&&emailWeb.signedIn&&<TelegramAccountLinkSettings/>}
   {standalone&&canMatch&&<PrivateContactSettings/>}
   {member?.telegramAlbumEnabled&&<section aria-label="Telegram profile album">

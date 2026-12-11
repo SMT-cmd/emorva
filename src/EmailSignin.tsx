@@ -1,3 +1,4 @@
+import {telegramSigninLink} from "./TelegramWebSignin";
 import {referralPath,referralToken} from "./ReferralLink";
 import {NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {useEffect,useRef,useState} from "react";
@@ -19,6 +20,7 @@ export async function emailAction(action:Mode|"logout",form?:{email:string;passw
  },action==="reset"?35000:action==="logout"?9000:20000);
 }
 export default function EmailSignin(){
+ const [telegramEnabled,setTelegramEnabled]=useState(false);
  const [enabled,setEnabled]=useState<boolean|null>(null),[probe,setProbe]=useState(0),[unavailable,setUnavailable]=useState(false);
  const [mode,setMode]=useState<Mode>("login"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[code,setCode]=useState("");
  const [message,setMessage]=useState<{kind:"error"|"success"|"info";text:string}|null>(null),[busy,setBusy]=useState(false),[visible,setVisible]=useState(false);
@@ -33,6 +35,12 @@ export default function EmailSignin(){
  useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;signupEnabled?:boolean}>("/api/email-signin")
   .then(v=>{if(keep){setEnabled(v.enabled===true);setSignedIn(v.signedIn===true);setSignupEnabled(v.signupEnabled===true);}})
   .catch(()=>{if(keep){setEnabled(false);setUnavailable(true);}});return ()=>{keep=false;};},[probe]);
+ useEffect(()=>{
+  if(referral||agent)return;
+  let keep=true;
+  void readAccountJson<{enabled?:boolean}>("/api/telegram-web-signin").then(v=>{if(keep)setTelegramEnabled(v.enabled===true);}).catch(()=>{});
+  return ()=>{keep=false;};
+ },[referral,agent]);
  useEffect(()=>{if(moveFocus.current){moveFocus.current=false;heading.current?.focus();}},[mode]);
  const switchTo=(next:Mode)=>{
   moveFocus.current=true;setMode(next);setMessage(null);setCode("");setPassword("");setVisible(false);
@@ -87,6 +95,6 @@ export default function EmailSignin(){
  </>}
  </div>
  </>}
- <footer className="email-alt"><nav aria-label="Sign-in help and legal"><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>{!signedIn&&!referral&&<a href="https://t.me/EmorvaBot">Open Emorva in Telegram</a>}</footer>
+ <footer className="email-alt"><nav aria-label="Sign-in help and legal"><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>{!signedIn&&!referral&&!agent&&telegramEnabled&&<a href={telegramSigninLink}>Continue with Telegram</a>}</footer>
  </section></div></main>;
 }

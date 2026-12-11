@@ -142,7 +142,7 @@ function verificationUrl(value:unknown){
 }
 
 const messages:Record<AssuranceState,{title:string;detail:string}>={
- unverified:{title:"Confirm you’re 18 or older",detail:"Our verification partner checks your proof of age. Emorva uses the age decision and does not receive the ID image. You don’t pay Emorva for this check."},
+ unverified:{title:"Confirm you’re 18 or older",detail:"ProofAge checks a supported photo ID and a live selfie in its own secure window. Emorva uses the 18+ decision, not your ID image or date of birth. You don’t pay Emorva for this check."},
  pending:{title:"Age check in progress",detail:"Finish the check with the verification provider. When you return, Emorva will check the result."},
  passed:{title:"Your age check passed",detail:"Emorva is checking whether your account now has access to adult features."},
  failed:{title:"Age wasn’t confirmed",detail:"You can still sign in and edit your profile. Adult features stay locked. Try again when you’re ready."},
@@ -275,6 +275,7 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
    {busy&&<Notice kind="loading" title={busy==="begin"?"Preparing a secure age check…":"Checking with the verification provider…"}/>}
    {enabled===true&&
      <Notice kind={state==="passed"?"success":state==="capacity"?"locked":"info"} {...messages[state]}/>}
+   {enabled===true&&state!=="passed"&&<p className="member-note">You can keep using your account without starting this check. <a href="/privacy#age-check-privacy">How age-check data is handled</a>.</p>}
    {state==="capacity"&&waiting&&<p>Try again after <time dateTime={new Date(retryAt*1000).toISOString()}>{new Date(retryAt*1000).toLocaleString([], {dateStyle:"medium",timeStyle:"short"})}</time>.</p>}
    {error&&<Notice kind="error" title={error}/>}
    {syncNeeded&&<Notice kind="info" title="Your account status hasn’t updated yet." detail="Check your result again. You don’t need to redo verification."/>}

@@ -37,6 +37,13 @@ function menu(env){
  if(!/^https:\/\/[^\s]+$/.test(url))throw Error("Invalid Mini App URL");
  return keyboard([[{text:"Open Emorva Mini App",web_app:{url}}],...GROUPS.map(group=>[btn(group.label,"group:"+group.id)]),[btn("How Emorva works","about")]]);
 }
+function websiteSigninMenu(env){
+ const configured=env.EMORVA_WEB_ORIGIN||"https://emorva.afrinethub.com.ng";
+ const base=new URL(configured);
+ if(base.protocol!=="https:"||base.username||base.password)throw Error("Invalid website origin");
+ const url=new URL("/app?entry=telegram-signin&view=profile",base.origin).href;
+ return keyboard([[{text:"Open Emorva and sign in",web_app:{url}}]]);
+}
 function infoFor(id){
  const item=CATALOG.find(x=>x.id===id);
  return item||null;
@@ -115,7 +122,10 @@ export async function onRequestPost({request,env}){
    const chatId=data.message.chat.id;const userText=typeof data.message.text==="string"?data.message.text.trim():"";
    if(await handleAlbum(env,data.message,userText))return new Response("OK",{status:200});
    const availabilityCommand=/^\/(available|pause|availability)(?:@EmorvaBot)?$/i.exec(userText)?.[1]?.toLowerCase();
-   if(/^\/search(?:@EmorvaBot)?$/i.test(userText)&&env.WEBSITE_CONNECTIONS_ENABLED==="true"&&data.message.from?.id===chatId){
+   if(/^\/start(?:@EmorvaBot)?\s+signin$/i.test(userText)&&data.message.from?.id===chatId&&!data.message.from?.is_bot){
+    const sent=await send(env,chatId,"Welcome to Emorva. Tap below to open the app. To return to your browser, choose Sign in on the website. We’ll show you a short one-time code.",websiteSigninMenu(env));
+    if(!sent)return new Response("Temporary error",{status:503});
+   }else if(/^\/search(?:@EmorvaBot)?$/i.test(userText)&&env.WEBSITE_CONNECTIONS_ENABLED==="true"&&data.message.from?.id===chatId){
     await send(env,chatId,"Open Emorva to search by location and connection type. You can search without making your profile available.",searchButton(env));
    }else if(availabilityCommand&&env.FREE_AVAILABILITY_ENABLED==="true"&&data.message.from?.id===chatId){
     const action=availabilityCommand==="available"?"start":availabilityCommand==="pause"?"pause":"status";

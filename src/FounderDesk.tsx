@@ -1,3 +1,4 @@
+import {telegramSigninLink} from "./TelegramWebSignin";
 import {ReferralLink,ShareLink,agentApplicationLink} from "./ReferralLink";
 import "./agent-application.css";
 import StaffAccessPanel from "./StaffAccessPanel";
@@ -88,7 +89,7 @@ export default function FounderDesk(){
   {!data?<section className="desk-panel founder-access" aria-label="Founder access">
    {booting?<Notice kind="loading" title="Checking founder access…"/>:loadFailed?<Notice kind="error" title="Couldn’t open the founder workspace." detail={note} onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:<p className="founder-access-note" role="status">{note}</p>}
    <div ref={mount} className="founder-google"/>
-   {provider==="telegram"&&<a className="desk-primary founder-access-link" href="https://t.me/EmorvaBot">Open Emorva in Telegram</a>}
+   {provider==="telegram"&&<a className="desk-primary founder-access-link" href={telegramSigninLink}>Open Emorva in Telegram</a>}
    {provider==="supabase"&&<a className="desk-primary founder-access-link" href="/sign-in/email?next=founder">Sign in with email</a>}
   </section>:<>
    <section className="founder-overview" aria-labelledby="founder-overview-title">
