@@ -4,9 +4,9 @@ const isId=(value,max=80)=>typeof value==="string"&&value.length>0&&value.length
 const reasons=new Set(["service_unavailable","support_dispute","verified_error"]);
 
 export const chargeReceiptSql=
- "SELECT s.id,s.units,s.created_at AS chargedAt,r.id AS reversalId,r.created_at AS reversedAt FROM staged_web_connection_spends s LEFT JOIN staged_web_credit_reversals r ON r.spend_id=s.id WHERE s.connection_id=? AND s.payer_id=?";
+ "SELECT s.id,s.units,s.created_at AS chargedAt,r.id AS reversalId,r.created_at AS reversedAt FROM staged_website_member_receipts s LEFT JOIN staged_web_credit_reversals r ON r.spend_id=s.canonical_spend_id WHERE s.connection_id=? AND s.payer_id=?";
 const reversalSql=
- "SELECT r.id,r.case_ref AS caseRef,r.reason,r.created_at AS reversedAt,s.units FROM staged_web_credit_reversals r JOIN staged_web_connection_spends s ON s.id=r.spend_id JOIN staged_finance_visible_connections v ON v.connection_id=s.connection_id AND v.operator_id=? WHERE r.spend_id=? AND s.payer_id<>v.operator_id";
+ "SELECT r.id,r.case_ref AS caseRef,r.reason,r.created_at AS reversedAt,s.units,p.units AS pairedUnits FROM staged_web_credit_reversals r JOIN staged_web_connection_spends s ON s.id=r.spend_id LEFT JOIN staged_website_joint_peer_spends p ON p.finder_spend_id=s.id JOIN staged_finance_visible_connections v ON v.connection_id=s.connection_id AND v.operator_id=? WHERE (s.id=? OR p.id=?) AND s.payer_id<>v.operator_id";
 export const websiteBalanceSql=
  "SELECT COALESCE(SUM(units),0) AS balance FROM staged_website_credit_entries WHERE member_id=?";
 
@@ -36,12 +36,12 @@ export function createWebCreditRecovery(env){
  async function reviewRows(actor,kind,spendId=null){
   const reviewer=await finance(actor);
   if(spendId!==null&&!isId(spendId))throw new ApiError(400,"Enter a valid receipt reference.");
-  const mismatch="(r.id IS NOT NULL AND i.state<>'cancelled') OR (s.id IS NOT NULL AND r.id IS NULL AND (i.state<>'completed' OR s.payer_id<>i.requester_id)) OR (i.state='completed' AND s.id IS NULL)";
-  const filter=kind==="exception"?mismatch:"r.id IS NULL AND s.id IS NOT NULL AND i.state='completed' AND s.payer_id=i.requester_id";
+  const mismatch="(r.id IS NOT NULL AND i.state<>'cancelled') OR (s.id IS NOT NULL AND r.id IS NULL AND (i.state<>'completed' OR s.payer_id<>i.requester_id)) OR (i.state='completed' AND s.id IS NULL) OR (j.connection_id IS NOT NULL AND s.id IS NOT NULL AND (p.id IS NULL OR p.payer_id<>i.recipient_id OR p.units<>j.finder_units-j.finder_units/5))";
+  const filter=kind==="exception"?mismatch:"r.id IS NULL AND s.id IS NOT NULL AND i.state='completed' AND s.payer_id=i.requester_id AND (j.connection_id IS NULL OR (p.id IS NOT NULL AND p.payer_id=i.recipient_id AND p.units=j.finder_units-j.finder_units/5))";
   // A sentinel in the *same statement* distinguishes revoked access from an empty queue.
   const data=await statement(`WITH operator AS (SELECT member_id FROM staged_finance_operators WHERE member_id=?),
    items AS (
-    SELECT i.id AS connectionId,s.id AS spendId,s.units,s.created_at AS chargedAt,
+    SELECT i.id AS connectionId,s.id AS spendId,s.units,s.created_at AS chargedAt,p.id AS pairedSpendId,p.units AS pairedUnits,
      CASE WHEN r.id IS NOT NULL THEN 'reversal_state_mismatch'
           WHEN s.id IS NOT NULL THEN 'charge_state_mismatch'
           ELSE 'missing_charge' END AS issue
@@ -49,12 +49,14 @@ export function createWebCreditRecovery(env){
     JOIN introduction_requests i ON i.id=v.connection_id
     LEFT JOIN staged_web_connection_spends s ON s.connection_id=i.id
     LEFT JOIN staged_web_credit_reversals r ON r.spend_id=s.id
-    WHERE (s.payer_id IS NULL OR s.payer_id<>v.operator_id) AND (${filter}) AND (? IS NULL OR s.id=?)
+    LEFT JOIN staged_website_joint_checkout j ON j.connection_id=i.id
+    LEFT JOIN staged_website_joint_peer_spends p ON p.finder_spend_id=s.id
+    WHERE (s.payer_id IS NULL OR s.payer_id<>v.operator_id) AND (${filter}) AND (? IS NULL OR s.id=? OR p.id=?)
     ORDER BY COALESCE(s.created_at,i.created_at) DESC,i.id LIMIT 50
    )
-   SELECT 1 AS authorized,NULL AS connectionId,NULL AS spendId,NULL AS units,NULL AS chargedAt,NULL AS issue FROM operator
+   SELECT 1 AS authorized,NULL AS connectionId,NULL AS spendId,NULL AS units,NULL AS chargedAt,NULL AS pairedSpendId,NULL AS pairedUnits,NULL AS issue FROM operator
    UNION ALL
-   SELECT 0,connectionId,spendId,units,chargedAt,issue FROM items`,reviewer,spendId,spendId).all();
+   SELECT 0,connectionId,spendId,units,chargedAt,pairedSpendId,pairedUnits,issue FROM items`,reviewer,spendId,spendId,spendId).all();
   if(!data.results.some(r=>r.authorized===1))throw new ApiError(403,"Active Finance access is required.");
   return data.results.filter(r=>r.authorized===0);
  }
@@ -63,10 +65,10 @@ export function createWebCreditRecovery(env){
    const payer=await member(actor);
    const rows=await statement(`SELECT s.id,s.units,s.created_at AS chargedAt,r.id AS reversalId,
     r.created_at AS reversedAt,i.state
-    FROM staged_web_connection_spends s JOIN introduction_requests i ON i.id=s.connection_id
+    FROM staged_website_member_receipts s JOIN introduction_requests i ON i.id=s.connection_id
     JOIN staged_website_connections w ON w.id=i.id
-    LEFT JOIN staged_web_credit_reversals r ON r.spend_id=s.id
-    WHERE s.payer_id=? AND i.requester_id=? ORDER BY s.created_at DESC,s.id DESC LIMIT 50`,payer,payer).all();
+    LEFT JOIN staged_web_credit_reversals r ON r.spend_id=s.canonical_spend_id
+    WHERE s.payer_id=? AND (s.payer_id=i.requester_id OR (s.id<>s.canonical_spend_id AND s.payer_id=i.recipient_id)) ORDER BY s.created_at DESC,s.id DESC LIMIT 50`,payer).all();
    return {items:rows.results.map(row=>({
     state:row.state!==(row.reversalId?"cancelled":"completed")?"needs_review":row.reversalId?"credits_restored":"charged",
     receipt:chargeReceiptView(row),
@@ -78,9 +80,10 @@ export function createWebCreditRecovery(env){
    const row=await first(`SELECT i.state,(julianday(i.expires_at)>julianday('now')) AS unexpired,
     s.id,s.units,s.created_at AS chargedAt,r.id AS reversalId,r.created_at AS reversedAt
     FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id
-    LEFT JOIN staged_web_connection_spends s ON s.connection_id=i.id AND s.payer_id=i.requester_id
-    LEFT JOIN staged_web_credit_reversals r ON r.spend_id=s.id
-    WHERE i.id=? AND i.requester_id=?`,connectionId,payer);
+    LEFT JOIN staged_website_joint_checkout j ON j.connection_id=i.id
+    LEFT JOIN staged_website_member_receipts s ON s.connection_id=i.id AND s.payer_id=?
+    LEFT JOIN staged_web_credit_reversals r ON r.spend_id=s.canonical_spend_id
+    WHERE i.id=? AND (i.requester_id=? OR (j.connection_id IS NOT NULL AND i.recipient_id=?))`,payer,connectionId,payer,payer);
    if(!row)throw new ApiError(404,"Connection not found.");
    const receipt=row.id?chargeReceiptView(row):null;
    if(receipt){
@@ -95,18 +98,19 @@ export function createWebCreditRecovery(env){
    if(env.WEBSITE_CREDIT_REVERSALS_ENABLED!=="true")throw new ApiError(503,"Credit reversals are unavailable.");
    const reviewer=await finance(actor);
    if(!isId(spendId)||typeof caseRef!=="string"||!/^[A-Za-z0-9_-]{3,80}$/.test(caseRef)||!reasons.has(reason))throw new ApiError(400,"Enter a valid charge, case reference and decision reason.");
-   const read=()=>first(reversalSql,reviewer,spendId);
+   const read=()=>first(reversalSql,reviewer,spendId,spendId);
    const resolve=(saved,replayed)=>{
     if(saved.caseRef!==caseRef||saved.reason!==reason)throw new ApiError(409,"This charge already has a different reversal decision.");
-    return {state:"credits_restored",reversal:saved,replayed};
+    const {pairedUnits,...rest}=saved;
+    return {state:"credits_restored",reversal:pairedUnits==null?rest:{...rest,pairedUnits},replayed};
    };
    const existing=await read();
    if(existing)return resolve(existing,true);
    const id=crypto.randomUUID();
    try{
     const write=await statement(
-     "INSERT INTO staged_web_credit_reversals(id,spend_id,reviewed_by,case_ref,reason) SELECT ?,s.id,v.operator_id,?,? FROM staged_web_connection_spends s JOIN staged_finance_visible_connections v ON v.connection_id=s.connection_id AND v.operator_id=? JOIN introduction_requests i ON i.id=v.connection_id WHERE s.id=? AND i.state='completed' AND s.payer_id=i.requester_id",
-     id,caseRef,reason,reviewer,spendId
+     "INSERT INTO staged_web_credit_reversals(id,spend_id,reviewed_by,case_ref,reason) SELECT ?,s.id,v.operator_id,?,? FROM staged_web_connection_spends s JOIN staged_finance_visible_connections v ON v.connection_id=s.connection_id AND v.operator_id=? JOIN introduction_requests i ON i.id=v.connection_id LEFT JOIN staged_website_joint_peer_spends p ON p.finder_spend_id=s.id WHERE (s.id=? OR p.id=?) AND i.state='completed' AND s.payer_id=i.requester_id",
+     id,caseRef,reason,reviewer,spendId,spendId
     ).run();
     if(write?.meta?.changes===1){
      const saved=await read();
@@ -128,7 +132,7 @@ export function createWebCreditRecovery(env){
    return (await reviewRows(actor,"exception")).map(({connectionId,issue})=>({connectionId,issue}));
   },
   async reviewQueue(actor,spendId=null){
-   return (await reviewRows(actor,"eligible",spendId)).map(({connectionId,spendId,units,chargedAt})=>({connectionId,spendId,units,chargedAt}));
+   return (await reviewRows(actor,"eligible",spendId)).map(({connectionId,spendId,units,chargedAt,pairedSpendId,pairedUnits})=>({connectionId,spendId,units,chargedAt,...(pairedSpendId?{pairedSpendId,pairedUnits}:{})}));
   }
  };
 }

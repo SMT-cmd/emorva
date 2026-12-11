@@ -126,3 +126,113 @@ test("a verified email-only website session can set availability but an unverifi
  raw.prepare("UPDATE member_profiles SET visibility='hidden' WHERE member_id=?").run(memberId);
  assert.equal((await (await run(status,undefined,{cookie})).json()).available,false);
 });
+
+test("a member found in discovery can receive an invitation after signing up by email",async t=>{
+ const {raw,env,run,profile,create,as}=boot();
+ t.after(()=>raw.close());
+ Object.assign(env,{EMAIL_SIGNIN_ENABLED:"true",EMORVA_AUTH_URL:"https://fixture.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_test"});
+ const user={id:"bb31823d-a97b-479c-b307-0d63806e99d9",email_confirmed_at:"2026-01-02"};
+ const cookie=emailCookie(await emailSession(env,user,{enroll:true})).split(";")[0];
+ const emailId=raw.prepare("SELECT member_id FROM email_member_identities").get().member_id;
+ assert.equal(emailId,"email:"+user.id);
+ const finder=randomUUID();
+ create(finder,"29");profile(emailId);
+ assert.equal((await run(toggle,{action:"start"},{cookie})).status,403);
+ const interest={intent:"friends",recipientId:emailId};
+ assert.equal((await run(invite,interest,as(29))).status,404);
+ raw.prepare("UPDATE members SET status='active',adult_assurance_status='passed' WHERE id=?").run(emailId);
+ assert.equal((await run(toggle,{action:"start"},{cookie})).status,200);
+ const read=await run(discover,{intent:"friends",city:"Lagos",minAge:18,maxAge:60},{...as(29),"idempotency-key":randomUUID()});
+ assert.equal((await read.json()).matches[0].id,emailId);
+ assert.equal((await run(invite,{...interest,recipientId:"email:bad-value"},as(29))).status,400);
+ assert.equal((await run(invite,{...interest,recipientId:[emailId]},as(29))).status,400);
+ const invited=await run(invite,interest,as(29));
+ assert.equal(invited.status,200);
+ const request=await invited.json();
+ const inbox=await (await run(list,undefined,{cookie})).json();
+ assert.equal(inbox.requests[0].id,request.id);
+ assert.equal(inbox.requests[0].direction,"received");
+ assert.equal((await run(decide,{id:request.id,decision:"accept"},{cookie})).status,200);
+});
+
+test("members find an available profile, exchange Telegram albums privately, and settle both website fees together",async t=>{
+ const {raw,env,run,as,browser,create,profile}=boot();
+ t.after(()=>raw.close());
+ for(const f of ["0003_connection_workflow","staged/agent-credit-ledger","staged/agent-applications",
+  "staged/web-credit-spending","staged/website-paid-workflow","staged/operations-roles",
+  "staged/website-credit-recovery","staged/telegram-media-consent","staged/member-blocking",
+  "staged/telegram-profile-album","staged/website-two-payer-checkout"]){
+  raw.exec(readFileSync(new URL("../database/"+f+".sql",import.meta.url),"utf8"));
+ }
+ const {onRequestPost:webhook}=await import("../functions/api/telegram/webhook.js");
+ const {onRequestPost:checkout}=await import("../functions/api/website-checkout.js");
+ const {onRequestGet:receipt}=await import("../functions/api/connection-receipt.js");
+ Object.assign(env,{TELEGRAM_WEBHOOK_SECRET:"fixture-signature",TELEGRAM_PROFILE_ALBUM_ENABLED:"true",
+  WEBSITE_TWO_PAYER_CHECKOUT_ENABLED:"true",WEBSITE_CONNECTIONS_ENABLED:"true",WEBSITE_CHECKOUT_ENABLED:"true",
+  WEBSITE_CREDIT_RECEIPTS_ENABLED:"true",MEMBER_BLOCKING_GUARDS_REQUIRED:"true",WEBSITE_CONNECTION_PRICES:{fwb:5000}});
+ const finder=randomUUID(),available=randomUUID(),founder=randomUUID(),agent=randomUUID(),other=randomUUID();
+ for(const [id,tg] of [[finder,"10"],[available,"11"],[founder,null],[agent,null],[other,"12"]])create(id,tg);
+ for(const id of [finder,available]){
+  profile(id);
+  raw.prepare("UPDATE member_intents SET intent_id='fwb' WHERE member_id=?").run(id);
+  raw.prepare("UPDATE member_profiles SET city='Abeokuta',state_region='Ogun State',area='Lafenwa' WHERE member_id=?").run(id);
+  raw.prepare("INSERT INTO staged_website_notification_optins(member_id) VALUES(?)").run(id);
+ }
+ raw.prepare("INSERT INTO staged_founder_roles(member_id) VALUES(?)").run(founder);
+ raw.prepare("INSERT INTO referral_credit_agents(agent_id,referral_code) VALUES(?,'fixture-referral-only-123456789')").run(agent);
+ raw.prepare("INSERT INTO referral_credit_lots(id,agent_id,founder_id,receipt_reference,received_kobo,issued_units) VALUES('lot',?,?,'FIXTURE',10000,30000)").run(agent,founder);
+ for(const [id,label] of [[finder,"first"],[available,"second"]]){
+  raw.prepare("INSERT INTO referral_credit_members(member_id,agent_id) VALUES(?,?)").run(id,agent);
+  raw.prepare("INSERT INTO referral_credit_allocations(id,lot_id,agent_id,recipient_id,sale_reference,units) VALUES(?,'lot',?,?,?,6000)").run(label,agent,id,label);
+ }
+ const delivery=[];
+ t.mock.method(globalThis,"fetch",async (url,options)=>{
+  assert.equal(new URL(url).origin,"https://api.telegram.org");
+  const method=new URL(url).pathname.split("/").at(-1);
+  if(method!=="sendMessage")delivery.push([method,JSON.parse(options.body)]);
+  return Response.json({ok:true});
+ });
+ const update=(sender,message_id,detail)=>webhook({env,request:new Request(origin+"/api/telegram/webhook",{
+  method:"POST",headers:{"content-type":"application/json","X-Telegram-Bot-Api-Secret-Token":env.TELEGRAM_WEBHOOK_SECRET},
+  body:JSON.stringify({message:{message_id,chat:{type:"private",id:sender},from:{id:sender},...detail}}),
+ })});
+ for(const [sender,badge] of [[10,"finder"],[11,"available"]]){
+  assert.equal((await update(sender,2,{photo:[{file_id:badge,file_unique_id:badge+"-unique",file_size:500}]})).status,200);
+  assert.equal((await update(sender,3,{text:"/sharealbum"})).status,200);
+ }
+ const actor=await browser(10),peer=await browser(11),outsider=await browser(12);
+ assert.equal((await update(11,4,{text:"/available"})).status,200);
+ const find=await run(discover,{intent:"fwb",state:"Ogun",area:"Lafenwa",minAge:18,maxAge:60},{...actor,"idempotency-key":randomUUID()});
+ const found=await find.json();
+ assert.deepEqual(found.matches.map(x=>x.id),[available]);assert.equal(found.creditsUsed,5);
+ const interest={recipientId:available,intent:"fwb"};
+ const response=await run(invite,interest,actor);assert.equal(response.status,200);
+ const {id}=await response.json();
+ assert.deepEqual(delivery,[["sendPhoto",{chat_id:"11",photo:"finder",protect_content:true}]]);
+ assert.equal((await run(invite,interest,actor)).status,200);
+ assert.equal(delivery.length,1);
+ assert.equal((await run(decide,{id,decision:"accept"},outsider)).status,409);
+ assert.equal((await run(decide,{id,decision:"accept"},peer)).status,200);
+ assert.deepEqual(delivery[1],["sendPhoto",{chat_id:"10",photo:"available",protect_content:true}]);
+ assert.equal((await (await run(list,undefined,peer)).json()).requests[0].checkoutMode,"two_payer");
+ assert.equal((await run(checkout,{action:"quote",connectionId:id},outsider)).status,404);
+ assert.equal((await run(checkout,{action:"quote",connectionId:id},as(10))).status,401);
+ const quote=async auth=>{
+  const result=await run(checkout,{action:"quote",connectionId:id},auth);
+  assert.equal(result.status,200);
+  return result.json();
+ };
+ const a=await quote(actor),b=await quote(peer);
+ assert.deepEqual([a.role,a.units,b.role,b.units],["finder",5000,"available_member",4000]);
+ const settle=(auth,quoteId)=>run(checkout,{action:"settle",connectionId:id,quoteId,confirmed:true},auth);
+ const first=await settle(actor,a.quoteId);assert.equal(first.status,200);assert.equal((await first.json()).state,"awaiting_peer");
+ assert.equal(raw.prepare("SELECT state FROM introduction_requests WHERE id=?").get(id).state,"pending_payment");
+ const second=await settle(peer,b.quoteId);assert.equal(second.status,200);
+ const settled=await second.json();assert.equal(settled.state,"completed");assert.equal(settled.receipt.units,4000);
+ const get=auth=>receipt({env,request:new Request(origin+"/api/connection-receipt?id="+id,{headers:auth})});
+ const charged=await (await get(actor)).json();
+ assert.equal(charged.state,"charged");assert.equal(charged.receipt.units,5000);assert.notEqual(charged.receipt.id,settled.receipt.id);
+ assert.equal((await (await settle(peer,b.quoteId)).json()).receipt.id,settled.receipt.id);
+ assert.equal(raw.prepare("SELECT state FROM introduction_requests WHERE id=?").get(id).state,"completed");
+ assert.equal(raw.prepare("SELECT count(*) AS n FROM introduction_contact_consents").get().n,0);
+});

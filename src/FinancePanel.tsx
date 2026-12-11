@@ -1,9 +1,9 @@
 import {useEffect,useState,type FormEvent} from "react";
 
-type Charge={connectionId:string;spendId:string;units:number;chargedAt:string};
+type Charge={connectionId:string;spendId:string;units:number;chargedAt:string;pairedSpendId?:string;pairedUnits?:number};
 type Exception={connectionId:string;issue:string};
 type Queue={charges:Charge[];exceptions:Exception[];reversalsEnabled:boolean};
-type Result={state:string;reversal:{id:string;units:number};replayed:boolean};
+type Result={state:string;reversal:{id:string;units:number;pairedUnits?:number};replayed:boolean};
 const path="/api/finance-operations";
 const reasons=[
  ["service_unavailable","The service was unavailable"],
@@ -52,7 +52,9 @@ export default function FinancePanel(){
    }
    if(result.state!=="credits_restored"||!Number.isSafeInteger(result.reversal?.units)||!result.reversal.id)throw new Error("The reversal could not be confirmed. Check the case before trying again.");
    clear();
-   setStatus(`${units(result.reversal.units)} restored. No bank refund was issued.`);
+   setStatus(result.reversal.pairedUnits
+    ?`${units(result.reversal.units)} restored to the finder and ${units(result.reversal.pairedUnits)} to the other member. No bank refund was issued.`
+    :`${units(result.reversal.units)} restored. No bank refund was issued.`);
    // Remove the resolved row before requesting a fresh server snapshot.
    setQueue(q=>q?{...q,charges:q.charges.filter(x=>x.spendId!==selected.spendId)}:q);
    try{setQueue(await readQueue(appliedReceipt));}catch{setQueue(null);}
@@ -72,7 +74,10 @@ export default function FinancePanel(){
   {queue&&<>
    {queue.charges.length===0&&<p>{appliedReceipt?"No eligible website charge matches this reference.":"No recent website charges need review."}</p>}
    {queue.charges.map(charge=><article className="desk-entry" key={charge.spendId}>
-    <div><strong>{units(charge.units)}</strong><small>{charge.chargedAt} UTC</small><small>Receipt <code style={{overflowWrap:"anywhere"}}>{charge.spendId}</code></small></div>
+    <div><strong>{charge.pairedUnits?"Two-member checkout":units(charge.units)}</strong><small>{charge.chargedAt} UTC</small>
+     <small>{charge.pairedUnits?`Finder: ${units(charge.units)} · `:""}Receipt <code style={{overflowWrap:"anywhere"}}>{charge.spendId}</code></small>
+     {charge.pairedUnits&&<small>Other member: {units(charge.pairedUnits)} · Receipt <code style={{overflowWrap:"anywhere"}}>{charge.pairedSpendId}</code></small>}
+    </div>
     {queue.reversalsEnabled&&<div className="desk-actions"><button type="button" disabled={busy||loading} aria-pressed={selected?.spendId===charge.spendId} onClick={()=>{clear();setSelected(charge);setStatus("");}}>Review reversal</button></div>}
    </article>)}
    {!queue.reversalsEnabled&&<p>Credit reversals are not enabled.</p>}
@@ -82,11 +87,11 @@ export default function FinancePanel(){
    </article>)}
   </>}
   {selected&&<form onSubmit={event=>void reverse(event)} aria-label="Reviewed credit reversal">
-   <h3>Restore {units(selected.units)}</h3>
-   <p>Check the support record before continuing. Future access to the paid connection will end.</p>
+   <h3>{selected.pairedUnits?"Restore both charges":`Restore ${units(selected.units)}`}</h3>
+   <p>{selected.pairedUnits?`Restore ${units(selected.units)} to the finder and ${units(selected.pairedUnits)} to the other member. `:""}Check the support record before continuing. Future access to the paid connection will end.</p>
    <label>Internal support case reference<input value={caseRef} onChange={event=>setCaseRef(event.target.value)} required minLength={3} maxLength={80} autoComplete="off" pattern="[A-Za-z0-9_\-]+" placeholder="CASE-12345"/></label>
    <label>Decision reason<select value={reason} onChange={event=>setReason(event.target.value)} required><option value="">Choose a reason</option>{reasons.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-   <label><span><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)} style={{width:"auto",minHeight:0}}/> I matched this exact receipt to the support case and reviewed the decision.</span></label>
+   <label><span><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)} style={{width:"auto",minHeight:0}}/> {selected.pairedUnits?"I matched both receipts to the support case and reviewed the combined reversal.":"I matched this exact receipt to the support case and reviewed the decision."}</span></label>
    <div className="desk-actions"><button type="submit" disabled={busy||!reviewed||!caseRef||!reason}>Confirm credit reversal</button><button type="button" disabled={busy} onClick={clear}>Cancel review</button></div>
   </form>}
  </section>;

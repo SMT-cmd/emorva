@@ -1,7 +1,9 @@
+import {changeWebFreeAvailability,matchingAvailability} from "./free-availability.js";
 import {memberBlockingGuardEnabled} from "./member-blocking.js";
 import {getIntent} from "./catalog.js";
 import {seal,unseal,checkPhone} from "./private.js";
 import {ApiError} from "./auth.js";
+import {createWebsiteJointCheckout,jointCheckoutEnabled} from "./website-joint-checkout.js";
 import {chargeReceiptSql,chargeReceiptView,websiteBalanceSql} from "./web-credit-recovery.js";
 
 const active = a=>a+".status='active' AND "+a+".adult_assurance_status='passed'";
@@ -13,6 +15,7 @@ const fail=(status,message)=>{throw new ApiError(status,message);};
 const n=r=>Number(r?.meta?.changes||0);
 export function createWebsitePaidFlow(env) {
  const {DB:db}=env;
+ const joint=createWebsiteJointCheckout(env);
  const sql=(q,...p)=>db.prepare(q).bind(...p);
  const row=(q,...p)=>sql(q,...p).first();
  const all=async(q,...p)=>(await sql(q,...p).all()).results;
@@ -24,14 +27,19 @@ export function createWebsitePaidFlow(env) {
   if(!m)fail(403,"An active, age-verified account is required.");
   return m.id;
  }
- const eligible=" AND "+active("m")+" AND p.visibility='discovery' AND p.permits_invites=1 AND EXISTS (SELECT 1 FROM availability_sessions a WHERE a.member_id=p.member_id AND a.intent_id=x.intent_id AND a.state='reserved' AND julianday(a.expires_at)>julianday('now'))";
+ function eligibility(intent){
+  const availability=env.FREE_AVAILABILITY_ENABLED==="true"
+   ?matchingAvailability(true,intent,now())
+   :{sql:"EXISTS (SELECT 1 FROM availability_sessions a WHERE a.member_id=p.member_id AND a.intent_id=x.intent_id AND a.state='reserved' AND julianday(a.expires_at)>julianday('now'))",args:[]};
+  return {sql:" AND "+active("m")+" AND p.visibility='discovery' AND p.permits_invites=1 AND "+availability.sql,args:availability.args};
+ }
  const blocksEnabled=memberBlockingGuardEnabled(env);
  // Arguments are internal SQL column names or placeholder tokens, never user input.
  const pairAllowed=(a,b)=>blocksEnabled?" AND NOT EXISTS (SELECT 1 FROM member_block_pairs blocked WHERE blocked.member_a="+a+" AND blocked.member_b="+b+")":"";
  const relationAllowed=i=>blocksEnabled?pairAllowed(i+".requester_id",i+".recipient_id")+" AND NOT EXISTS (SELECT 1 FROM member_block_closed_interactions c WHERE c.introduction_id="+i+".id)":"";
  const peerAllowed=memberCol=>pairAllowed("?",memberCol);
  const peerArgs=memberId=>blocksEnabled?[memberId]:[];
- const participants=async(id,m)=>row("SELECT i.* FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE i.id=? AND (i.requester_id=? OR i.recipient_id=?)",id,m,m);
+ const participants=async(id,m)=>row("SELECT i.*,j.connection_id IS NOT NULL AS jointCheckout,j.finder_units AS jointPrice FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id LEFT JOIN staged_website_joint_checkout j ON j.connection_id=i.id WHERE i.id=? AND (i.requester_id=? OR i.recipient_id=?)",id,m,m);
  const previewJoin=" LEFT JOIN staged_website_preview_choice c ON c.member_id=m.id LEFT JOIN profile_media f ON f.id=c.media_id AND f.member_id=m.id AND f.moderation_status='approved' AND f.audience='discovery' AND f.storage_key IS NOT NULL";
  return {
   async optInNotifications(actor,on){
@@ -62,9 +70,15 @@ export function createWebsitePaidFlow(env) {
   async availability(actor,intent,on){
    const m=await who(actor);
    if(!getIntent(intent)||typeof on!=="boolean")fail(400,"Choose an intention and availability.");
+   if(!on&&env.FREE_AVAILABILITY_ENABLED==="true")return changeWebFreeAvailability(db,m,"pause");
    if(!on){await run("UPDATE availability_sessions SET state='cancelled',settled_at=datetime('now') WHERE member_id=? AND intent_id=? AND state='reserved'",m,intent);return}
    const profile=await row("SELECT 1 AS ok FROM member_profiles p JOIN member_intents i ON i.member_id=p.member_id WHERE p.member_id=? AND p.visibility='discovery' AND p.permits_invites=1 AND i.intent_id=? AND i.enabled=1",m,intent);
    if(!profile)fail(409,"Publish your profile and enable that category first.");
+   if(env.FREE_AVAILABILITY_ENABLED==="true"){
+    const result=await changeWebFreeAvailability(db,m,"start");
+    if(!result.available)fail(409,"Availability could not be enabled.");
+    return result;
+   }
    await db.batch([
     sql("UPDATE availability_sessions SET state='cancelled',settled_at=datetime('now') WHERE member_id=? AND intent_id=? AND state='reserved'",m,intent),
     sql("INSERT INTO availability_sessions(id,member_id,intent_id,started_at,expires_at,state,reserve_credits) VALUES(?,?,?,?,?,'reserved',0)",uuid(),m,intent,now(),hour())
@@ -75,19 +89,21 @@ export function createWebsitePaidFlow(env) {
    if(!validText(state,70)||!getIntent(intent))fail(400,"Choose a state and an intention.");
    const region=state.trim().replace(/\s+state$/i,"");
    if(region.length<2)fail(400,"Choose a state.");
-   return all("SELECT m.id,p.public_name AS name,p.age_years AS age,p.state_region AS region,f.id AS previewId,f.media_type AS mediaType FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1"+previewJoin+" WHERE m.id<>? AND x.intent_id=? AND LOWER(TRIM(p.state_region)) IN (LOWER(?),LOWER(?))"+eligible+peerAllowed("m.id")+" ORDER BY p.updated_at DESC,m.id LIMIT 12",m,intent,region,region+" State",...peerArgs(m));
+   const eligible=eligibility(intent);
+   return all("SELECT m.id,p.public_name AS name,p.age_years AS age,p.state_region AS region,f.id AS previewId,f.media_type AS mediaType FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1"+previewJoin+" WHERE m.id<>? AND x.intent_id=? AND LOWER(TRIM(p.state_region)) IN (LOWER(?),LOWER(?))"+eligible.sql+peerAllowed("m.id")+" ORDER BY p.updated_at DESC,m.id LIMIT 12",m,intent,region,region+" State",...eligible.args,...peerArgs(m));
   },
   async previewLocator(actor,{mediaId,intent}){
    const m=await who(actor);
    if(!validText(mediaId,80)||!getIntent(intent))fail(400,"Invalid preview.");
    // Resolve to a private storage object only in the server; never serialize its key to the browser.
-   const file=await row("SELECT f.storage_key AS key,f.mime_type AS mime FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1"+previewJoin+" WHERE f.id=? AND m.id<>? AND x.intent_id=?"+eligible+peerAllowed("m.id"),mediaId,m,intent,...peerArgs(m));
+   const eligible=eligibility(intent);
+   const file=await row("SELECT f.storage_key AS key,f.mime_type AS mime FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1"+previewJoin+" WHERE f.id=? AND m.id<>? AND x.intent_id=?"+eligible.sql+peerAllowed("m.id"),mediaId,m,intent,...eligible.args,...peerArgs(m));
    if(!file)fail(404,"This preview is no longer available.");
    return file;
   },
   async inbox(actor){
    const m=await who(actor);
-   return all("SELECT i.id,i.state,i.intent_id AS intent,i.expires_at AS expiresAt,CASE WHEN i.requester_id=? THEN 'sent' ELSE 'received' END AS direction,p.public_name AS name,p.state_region AS region FROM staged_website_connections w JOIN introduction_requests i ON i.id=w.id JOIN members m ON m.id=CASE WHEN requester_id=? THEN recipient_id ELSE requester_id END LEFT JOIN member_profiles p ON p.member_id=m.id WHERE (i.requester_id=? OR i.recipient_id=?) AND "+active("m")+relationAllowed("i")+" ORDER BY i.created_at DESC,i.id LIMIT 50",m,m,m,m);
+   return all("SELECT i.id,i.state,i.intent_id AS intent,i.expires_at AS expiresAt,CASE WHEN EXISTS(SELECT 1 FROM staged_website_joint_checkout j WHERE j.connection_id=i.id) THEN 'two_payer' ELSE 'requester_only' END AS checkoutMode,CASE WHEN i.requester_id=? THEN 'sent' ELSE 'received' END AS direction,p.public_name AS name,p.state_region AS region FROM staged_website_connections w JOIN introduction_requests i ON i.id=w.id JOIN members m ON m.id=CASE WHEN requester_id=? THEN recipient_id ELSE requester_id END LEFT JOIN member_profiles p ON p.member_id=m.id WHERE (i.requester_id=? OR i.recipient_id=?) AND "+active("m")+relationAllowed("i")+" ORDER BY i.created_at DESC,i.id LIMIT 50",m,m,m,m);
   },
   async request(actor,{recipientId,intent}){
    const m=await who(actor);
@@ -95,11 +111,12 @@ export function createWebsitePaidFlow(env) {
    const findPrevious=()=>row("SELECT i.id,i.state FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE i.requester_id=? AND i.recipient_id=? AND i.intent_id=? AND i.state IN ('requested','pending_payment') AND julianday(i.expires_at)>julianday('now')"+relationAllowed("i"),m,recipientId,intent);
    const previous=await findPrevious();
    if(previous)return previous;
-   const id=uuid(), expiry=hour();
-   const q="INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,expires_at) SELECT ?,?,m.id,?,'requested',datetime('now'),? FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1 WHERE m.id=? AND x.intent_id=?"+eligible+peerAllowed("m.id")+" AND NOT EXISTS(SELECT 1 FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE i.requester_id=? AND i.recipient_id=m.id AND i.intent_id=x.intent_id AND i.state IN ('requested','pending_payment') AND julianday(i.expires_at)>julianday('now')"+relationAllowed("i")+")";
+   const id=uuid(), expiry=hour(), eligible=eligibility(intent);
+   const q="INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,expires_at) SELECT ?,?,m.id,?,'requested',datetime('now'),? FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents x ON x.member_id=m.id AND x.enabled=1 WHERE m.id=? AND x.intent_id=?"+eligible.sql+peerAllowed("m.id")+" AND NOT EXISTS(SELECT 1 FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id WHERE i.requester_id=? AND i.recipient_id=m.id AND i.intent_id=x.intent_id AND i.state IN ('requested','pending_payment') AND julianday(i.expires_at)>julianday('now')"+relationAllowed("i")+")";
    const result=await db.batch([
-    sql(q,id,m,intent,expiry,recipientId,intent,...peerArgs(m),m),
+    sql(q,id,m,intent,expiry,recipientId,intent,...eligible.args,...peerArgs(m),m),
     sql("INSERT INTO staged_website_connections(id) SELECT id FROM introduction_requests WHERE id=?",id),
+    ...(jointCheckoutEnabled(env)?[sql("INSERT INTO staged_website_joint_checkout(connection_id) SELECT id FROM staged_website_connections WHERE id=?",id)]:[]),
     sql("INSERT OR IGNORE INTO staged_website_outbox(connection_id,member_id,kind) SELECT i.id,p.member_id,'request' FROM staged_website_connections w JOIN introduction_requests i ON i.id=w.id JOIN staged_website_notification_optins p ON p.member_id=? WHERE w.id=?"+relationAllowed("i"),recipientId,id)
    ]);
    if(n(result[0])===1)return {id,state:"requested"};
@@ -128,16 +145,17 @@ export function createWebsitePaidFlow(env) {
   },
   async quote(actor,id){
    const m=await who(actor), i=await participants(id,m);
-   if(!i||i.requester_id!==m)fail(404,"Request not found.");
+   if(!i||(!i.jointCheckout&&i.requester_id!==m))fail(404,"Request not found.");
    const intent=getIntent(i.intent_id);
    // Pilot pricing must be supplied server-side in credit units, never inferred from naira.
    let prices=env.WEBSITE_CONNECTION_PRICES;
-   if(typeof prices==="string"){
+   if(i.jointPrice==null&&typeof prices==="string"){
     try{prices=JSON.parse(prices);}catch{fail(503,"Website pricing is not configured.");}
    }
-   const units=prices?.[intent?.id];
+   const units=i.jointPrice??prices?.[intent?.id];
    if(intent?.ngn===null)fail(409,"This category has no approved connection fee yet.");
-   if(!Number.isSafeInteger(units)||units<=0)fail(503,"Website pricing is not configured.");
+   if(!Number.isSafeInteger(units)||units<=0||(i.jointCheckout&&units%5!==0))fail(503,"Website pricing is not configured.");
+   if(i.jointCheckout)return joint.quote(i,m,units);
    const q=uuid();
    const r=await run("INSERT INTO staged_web_connection_quotes(id,connection_id,payer_id,required_units,expires_at) SELECT ?,i.id,i.requester_id,?,datetime('now','+10 minutes') FROM introduction_requests i WHERE i.id=? AND i.requester_id=? AND i.state='pending_payment' AND julianday(i.expires_at)>julianday('now') AND i.requester_approved_at IS NOT NULL AND i.recipient_approved_at IS NOT NULL AND EXISTS (SELECT 1 FROM members WHERE id=i.recipient_id AND "+active("members")+")"+relationAllowed("i"),q,units,id,m);
    if(n(r)!==1)fail(409,"Both people must agree before a fee can be quoted.");
@@ -146,7 +164,8 @@ export function createWebsitePaidFlow(env) {
   },
   async settle(actor,{connectionId,quoteId}){
    const m=await who(actor), i=await participants(connectionId,m);
-   if(!i||i.requester_id!==m)fail(404,"Request not found.");
+   if(!i||(!i.jointCheckout&&i.requester_id!==m))fail(404,"Request not found.");
+   if(i.jointCheckout)return joint.settle(i,m,quoteId);
    const receipt=async()=>chargeReceiptView(await row(chargeReceiptSql,connectionId,m));
    const resolved=(entry,replayed)=>({state:entry.reversalId?"credits_restored":"completed",receipt:entry,replayed});
    const previous=await receipt();

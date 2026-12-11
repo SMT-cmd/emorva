@@ -29,7 +29,7 @@ const signed=(id,start,age=0)=>{
 const readCookie=response=>response.headers.get("set-cookie").split(";")[0];
 function fixture(){
  const db=new DatabaseSync(":memory:");
- for(const path of ["schema.sql","0002_member_features.sql","staged/telegram-web-session.sql","staged/email-web-session.sql","staged/telegram-account-link.sql"]){
+ for(const path of ["schema.sql","0002_member_features.sql","0003_connection_workflow.sql","staged/telegram-web-session.sql","staged/email-web-session.sql","staged/telegram-account-link.sql"]){
   db.exec(readFileSync(new URL("../database/"+path,import.meta.url),"utf8"));
  }
  const env={

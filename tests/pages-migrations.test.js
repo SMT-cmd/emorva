@@ -29,6 +29,8 @@ const stagedReview = [
   "staged/website-topups.sql",
   "staged/member-support.sql",
   "staged/member-support-outcomes.sql",
+  "staged/telegram-profile-album.sql",
+  "staged/website-two-payer-checkout.sql",
 ];
 
 function apply(db, files) {

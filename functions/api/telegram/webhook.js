@@ -1,4 +1,5 @@
 import {CATALOG} from "../../_lib/catalog.js";
+import {telegramAlbumEnabled,privateBotSender,saveTelegramAlbumUpload,telegramAlbumStatus,changeTelegramAlbumPrivacy} from "../../_lib/telegram-album.js";
 import {changeFreeAvailability} from "../../_lib/free-availability.js";
 const GROUPS=[
  {id:"social",label:"Friendship & Social",items:["friends","activity","study","gaming"]},
@@ -9,6 +10,19 @@ const GROUPS=[
 ];
 const ngn=new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0});
 function keyboard(rows){return {inline_keyboard:rows};}
+function websiteDiscovery(env){
+ const base=env.EMORVA_WEB_ORIGIN||"https://emorva.afrinethub.com.ng";
+ try{
+  const url=new URL(base);
+  if(url.protocol!=="https:"||url.username||url.password)return null;
+  return new URL("/app?view=discover",url.origin).href;
+ }catch{return null;}
+}
+function searchButton(env){
+ if(env.WEBSITE_CONNECTIONS_ENABLED!=="true")return undefined;
+ const url=websiteDiscovery(env);
+ return url?keyboard([[{text:"Find connections on Emorva",url}]]):undefined;
+}
 function btn(text,callback_data){return {text,callback_data};}
 async function telegram(env,method,body){
  const res=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
@@ -29,7 +43,7 @@ function infoFor(id){
 }
 async function handleCallback(env,callback){
  const chatId=callback.message?.chat?.id;
- if(!chatId||callback.message?.chat?.type!=="private")return;
+ if(!chatId||callback.message?.chat?.type!=="private"||callback.from?.id!==chatId||callback.from?.is_bot)return;
  await telegram(env,"answerCallbackQuery",{callback_query_id:callback.id});
  const data=callback.data||"";
  if(data==="back"){await send(env,chatId,"What kind of connection would you like to explore?",menu(env));return;}
@@ -52,6 +66,41 @@ async function handleCallback(env,callback){
   await send(env,chatId,intent.label+(intent.description?"\n"+intent.description:"")+(intent.ngn===null?"\nConnection fee not set yet.":"\nConnection fee at launch: "+ngn.format(intent.ngn))+"\n\nOpen Emorva to see this category. The fee is for the introduction after mutual interest. No payment is due now.",keyboard([[{text:"View in Emorva",web_app:{url:appUrl}}],[btn("Other connections","back")]]));return;
  }
 }
+const albumHelp="Your Telegram album can hold 5 photos and 5 videos. Send ordinary photos or short videos of yourself, with no private details. Telegram stores the files; Emorva stores file references. They are private until you use /sharealbum.\n\nWhen you send interest on the website, your selected album can be sent to that person; when you accept someone’s interest, it can be sent back to them. Only eligible, verified members who opted into Telegram updates can receive it. Use /privatealbum to stop future sharing or /clearalbum to remove the album from Emorva. Copies already sent in Telegram cannot be recalled. Open Settings on the website to receive Telegram updates.";
+const albumReplies={
+ saved:"Saved privately to your Telegram album. Use /album to check it, or /sharealbum to allow sharing your current files with connection partners.",
+ duplicate:"That file is already in your Telegram album.",
+ unavailable:"Link your Telegram account and finish age verification on Emorva before adding album media.",
+ unsupported:"Send an original photo up to 8 MB or a video up to 20 MB and 30 seconds. Forwarded messages and documents aren't accepted.",
+ not_saved:"This file wasn't added. The album holds up to 5 photos and 5 videos. Use /album to check or /clearalbum to start over."
+};
+
+async function handleAlbum(env,message,text){
+ if(!telegramAlbumEnabled(env)||!privateBotSender(message))return false;
+ const chatId=message.chat.id;
+ if(message.photo||message.video||message.document||message.animation||message.video_note){
+  const status=await saveTelegramAlbumUpload(env,message);
+  await send(env,chatId,albumReplies[status]);
+  return true;
+ }
+ const command=/^\/(album|sharealbum|privatealbum|clearalbum)(?:@EmorvaBot)?$/i.exec(text)?.[1]?.toLowerCase();
+ if(command==="album"){
+  const status=await telegramAlbumStatus(env,message);
+  const counts=status?"Saved: "+status.saved+" · Enabled for sharing: "+status.shared+".\n\n":"Link your Emorva account to manage your album.\n\n";
+  await send(env,chatId,counts+albumHelp);
+  return true;
+ }
+ const action={sharealbum:"share",privatealbum:"private",clearalbum:"clear"}[command];
+ if(!action)return false;
+ const changed=await changeTelegramAlbumPrivacy(env,message,action);
+ const status=await telegramAlbumStatus(env,message);
+ await send(env,chatId,!changed?"No change made. Check your current settings with /album."
+  :action==="share"?(status?.shared?"Sharing enabled for "+status.shared+" current file(s) on future interest requests you send or accept. New uploads stay private.":"There are no photos or videos to share yet.")
+  :action==="clear"?"Removed your album files from Emorva. Messages already delivered through Telegram cannot be recalled."
+  :"Sharing is off. Your album stays private; previously delivered Telegram messages cannot be recalled.");
+ return true;
+}
+
 export async function onRequestPost({request,env}){
  if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return Response.json({error:"Bot not configured"},{status:503});
  const actual=request.headers.get("X-Telegram-Bot-Api-Secret-Token")||"";
@@ -63,17 +112,20 @@ export async function onRequestPost({request,env}){
  try{
   if(data.callback_query)await handleCallback(env,data.callback_query);
   else if(data.message?.chat?.type==="private"&&data.message.chat.id){
-   const chatId=data.message.chat.id;const userText=(data.message.text||"").trim();
+   const chatId=data.message.chat.id;const userText=typeof data.message.text==="string"?data.message.text.trim():"";
+   if(await handleAlbum(env,data.message,userText))return new Response("OK",{status:200});
    const availabilityCommand=/^\/(available|pause|availability)(?:@EmorvaBot)?$/i.exec(userText)?.[1]?.toLowerCase();
-   if(availabilityCommand&&env.FREE_AVAILABILITY_ENABLED==="true"&&data.message.from?.id===chatId){
+   if(/^\/search(?:@EmorvaBot)?$/i.test(userText)&&env.WEBSITE_CONNECTIONS_ENABLED==="true"&&data.message.from?.id===chatId){
+    await send(env,chatId,"Open Emorva to search by location and connection type. You can search without making your profile available.",searchButton(env));
+   }else if(availabilityCommand&&env.FREE_AVAILABILITY_ENABLED==="true"&&data.message.from?.id===chatId){
     const action=availabilityCommand==="available"?"start":availabilityCommand==="pause"?"pause":"status";
     const state=await changeFreeAvailability(env.DB,String(chatId),action);
     const message=state.eligible===false?"Verify your age and enable profile visibility first.":state.available
       ?(action==="start"?"Availability is on for 24 hours. No credits were charged. Use /pause to switch it off.":"Your availability is on. Use /pause to switch it off.")
       :"Availability is off. Use /available to switch it on without spending credits.";
-    await send(env,chatId,message);
+    await send(env,chatId,message,searchButton(env));
    }else if(/^\/(?:start|help)(?:\s|$)/i.test(userText)||!userText){
-    await send(env,chatId,"Welcome to Emorva ♡\nWhere chemistry begins.\n\nExplore our connection types below. Private matchmaking is coming soon. Adults 18+ only.",menu(env));
+    await send(env,chatId,"Welcome to Emorva ♡\nWhere chemistry begins.\n\nExplore our connection types below. Adults 18+ only."+ (telegramAlbumEnabled(env)?"\n\nUse /album to add and control your Telegram profile photos and videos.":"")+(searchButton(env)?"\n\nUse /available to be found, or /search to look for someone.":""),menu(env));
    }else{
     await send(env,chatId,"Thanks for reaching out. Automated matching is not live yet. For now, explore the categories and proposed prices below.",menu(env));
    }

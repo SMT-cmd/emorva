@@ -1,10 +1,10 @@
 import {useState} from "react";
 import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceState";
 
-type Quote={quoteId:string;units:number;balance:number;shortfall:number};
+type Quote={quoteId:string;units:number;balance:number;shortfall:number;checkoutMode?:"two_payer";role?:"finder"|"available_member";confirmed?:boolean;peerConfirmed?:boolean;expiresAt?:string};
 type Receipt={id:string;units:number;chargedAt:string;reversalId?:string};
 type ChargeStatus={state:"charged"|"credits_restored"|"needs_review"|"not_charged"|"not_payable";receipt:Receipt|null};
-type Settlement={state:"completed"|"credits_restored";receipt:Receipt};
+type Settlement={state:"completed"|"credits_restored";receipt:Receipt}|{state:"awaiting_peer"|"awaiting_funds";receipt?:null};
 function action<T>(body:object){
  return readAccountJson<T>("/api/website-checkout",{
   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),
@@ -20,6 +20,7 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [uncertain,setUncertain]=useState(false);
+ const [waiting,setWaiting]=useState<"awaiting_peer"|"awaiting_funds"|null>(null);
  async function statusCheck(){
   const latest=await readAccountJson<ChargeStatus>("/api/connection-receipt?id="+encodeURIComponent(connectionId),{cache:"no-store"});
   setStatus(latest);
@@ -49,6 +50,11 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
   setBusy(true);setError("");setQuote(null);
   try{
    const result=await action<Settlement>({action:"settle",connectionId,quoteId:quote.quoteId,confirmed:true});
+   if(result.state==="awaiting_peer"||result.state==="awaiting_funds"){
+    setWaiting(result.state);
+    return;
+   }
+   setWaiting(null);
    if(!result.receipt?.id)throw new Error("The charge result needs a status check.");
    setStatus({state:result.state==="credits_restored"?"credits_restored":"charged",receipt:result.receipt});
    onSettled?.();
@@ -71,16 +77,19 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
   {error&&<Notice kind="error" title="Connection fee" detail={error}/>}
   {status?.state==="needs_review"&&<Notice kind="locked" title="The charge needs review." detail="Check with support before paying again."/>}
   {status?.state==="not_payable"&&<Notice kind="locked" title="This connection is no longer payable."/>}
-  {status?.state==="not_charged"&&<p role="status">No credits have been charged.</p>}
+  {status?.state==="not_charged"&&!waiting&&<p role="status">No credits have been charged.</p>}
+  {waiting&&<Notice kind="info" title={waiting==="awaiting_peer"?"Your confirmation is saved.":"The connection is waiting for credits."}
+   detail="Neither wallet is charged until both people confirm and both wallets can cover their own fee."/>}
   {(completed||uncertain)&&<button type="button" disabled={locked} onClick={()=>void check()}>{busy?"Checking…":"Check receipt"}</button>}
   {!completed&&!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
-   <button type="button" disabled={locked} onClick={()=>void review()}>{busy?"Loading fee…":"Review connection fee"}</button>}
+   <button type="button" disabled={locked} onClick={()=>void review()}>{busy?"Loading fee…":waiting?"Check connection fee status":"Review connection fee"}</button>}
   {quote&&<>
+   {quote.checkoutMode==="two_payer"&&<p>{quote.role==="available_member"?"Your fee is 80% because you were available when this person found you.":"Your fee is 100% because you found this person."} Neither wallet is charged unless both people confirm and both have enough credits.</p>}
    <p>Connection fee <strong>{quote.units.toLocaleString()} website credits</strong><br/>
     Your balance {quote.balance.toLocaleString()} credits</p>
    {quote.shortfall>0?<p>You need {quote.shortfall.toLocaleString()} more credits. <a href="/app/credits">Open your website wallet</a>.</p>:<>
     <p>Sharing contact details still requires both members’ permission.</p>
-    <button type="button" disabled={locked} onClick={()=>void settle()}>Confirm and spend {quote.units.toLocaleString()} credits</button>
+    <button type="button" disabled={locked} onClick={()=>void settle()}>{quote.checkoutMode==="two_payer"?(quote.confirmed?"Check and finish connection":"Confirm "+quote.units.toLocaleString()+"-credit fee"):"Confirm and spend "+quote.units.toLocaleString()+" credits"}</button>
    </>}
    <button type="button" disabled={locked} onClick={()=>void review()}>Refresh quote</button>
   </>}

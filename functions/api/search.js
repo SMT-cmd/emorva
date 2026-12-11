@@ -8,10 +8,14 @@ export async function onRequestPost({request,env}){
  try{
   const m=await memberSession(request,env);requireAssured(m);
   const data=await bodyJson(request),intent=String(data.intent||""),city=String(data.city||"").trim(),minAge=Number(data.minAge||18),maxAge=Number(data.maxAge||80);
-  if(!getIntent(intent)||city.length<2||city.length>60||!Number.isInteger(minAge)||!Number.isInteger(maxAge)||minAge<18||maxAge>99||minAge>maxAge)throw new ApiError(400,"Invalid search filters.");
+  const optionalText=(value)=>value===undefined?"":typeof value==="string"?value.trim():null;
+  const state=optionalText(data.state),area=optionalText(data.area);
+  if(state===null||area===null||state.length>60||area.length>60||
+   (!city&&!state)||[city,state,area].some(value=>value.length===1)||
+   !getIntent(intent)||city.length>60||!Number.isInteger(minAge)||!Number.isInteger(maxAge)||minAge<18||maxAge>99||minAge>maxAge)throw new ApiError(400,"Invalid search filters.");
   const key=String(request.headers.get("idempotency-key")||"");
   if(!/^[a-zA-Z0-9-]{16,80}$/.test(key))throw new ApiError(400,"Search request ID required.");
-  const filters={intent,viewer:m.id,now:new Date().toISOString(),city,minAge,maxAge,freeAvailability:env.FREE_AVAILABILITY_ENABLED==="true",blocking:memberBlockingGuardEnabled(env)};
+  const filters={intent,viewer:m.id,now:new Date().toISOString(),city,state,area,minAge,maxAge,freeAvailability:env.FREE_AVAILABILITY_ENABLED==="true",blocking:memberBlockingGuardEnabled(env)};
   const findReceipt=()=>env.DB.prepare("SELECT intent_id,results_json,units FROM search_requests WHERE id=? AND member_id=?").bind(key,m.id).first();
   const replay=async(receipt)=>{
    if(receipt.intent_id!==intent)throw new ApiError(409,"Use a new search request when changing the connection type.");

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {person,valid,boot,prepare} from "./helpers/website-fixture.js";
+import {createWebsitePaidFlow} from "../functions/_lib/website-paid-flow.js";
+import {onRequestPost as botWebhook} from "../functions/api/telegram/webhook.js";
+import {readFileSync} from "node:fs";
 
 test("full test journey: linked Telegram, approved preview, Ogun discovery, mutual interest, agent credits, once-only payment, bilateral contact consent",async()=>{
  const {raw,flow}=boot();
@@ -51,4 +54,41 @@ test("availability withdrawal, failed age assurance, and expired requests stop f
   raw.exec("UPDATE members SET adult_assurance_status='failed' WHERE id='ada'");
   await assert.rejects(flow.discover(person("ada"),{state:"Ogun",intent:"fwb"}),valid(403));
  }finally{raw.close();}
+});
+
+test("bot Available makes a member findable on the website and Pause overrides stale reservations",async t=>{
+ const {raw,flow:legacy,env}=boot();
+ t.after(()=>raw.close());
+ await prepare(raw,legacy);
+ raw.exec(readFileSync(new URL("../database/staged/free-availability.sql",import.meta.url),"utf8"));
+ assert.equal(raw.prepare("SELECT count(*) n FROM availability_sessions WHERE member_id='tunde' AND state='reserved'").get().n,1);
+ Object.assign(env,{FREE_AVAILABILITY_ENABLED:"true",TELEGRAM_BOT_TOKEN:"fixture-bot-token",TELEGRAM_WEBHOOK_SECRET:"fixture-webhook-secret"});
+ const calls=[];
+ t.mock.method(globalThis,"fetch",async (url,options)=>{
+  assert.equal(new URL(url).origin,"https://api.telegram.org");
+  calls.push(JSON.parse(options.body));
+  return new Response("{}");
+ });
+ const flow=createWebsitePaidFlow(env);
+ const finder=person("ada"),target=person("tunde"),search={state:"Ogun State",intent:"fwb"};
+ const media={mediaId:"profile-photo",intent:"fwb"};
+ const bot=async(text)=>botWebhook({env,request:new Request("https://emorva.example/api/telegram/webhook",{
+  method:"POST",headers:{"content-type":"application/json","X-Telegram-Bot-Api-Secret-Token":"fixture-webhook-secret"},
+  body:JSON.stringify({message:{chat:{id:10101,type:"private"},from:{id:10101},text}}),
+ })});
+ assert.deepEqual(await flow.discover(finder,search),[]);
+ assert.equal((await bot("/available")).status,200);
+ assert.match(calls.at(-1).text,/No credits were charged/);
+ assert.equal(raw.prepare("SELECT count(*) n FROM member_free_availability WHERE member_id='ada'").get().n,0);
+ assert.deepEqual((await flow.discover(finder,search)).map(x=>x.id),["tunde"]);
+ assert.equal((await flow.previewLocator(finder,media)).key,"private/test-photo");
+ assert.equal((await bot("/pause")).status,200);
+ assert.equal(raw.prepare("SELECT count(*) n FROM availability_sessions WHERE member_id='tunde' AND state='reserved'").get().n,1);
+ assert.deepEqual(await flow.discover(finder,search),[]);
+ await assert.rejects(flow.previewLocator(finder,media),valid(404));
+ await assert.rejects(flow.request(finder,{recipientId:"tunde",intent:"fwb"}),valid(409));
+ assert.equal(raw.prepare("SELECT count(*) n FROM introduction_requests").get().n,0);
+ assert.equal((await flow.availability(target,"fwb",true)).available,true);
+ assert.deepEqual((await flow.discover(finder,search)).map(x=>x.id),["tunde"]);
+ assert.equal((await flow.request(finder,{recipientId:"tunde",intent:"fwb"})).state,"requested");
 });

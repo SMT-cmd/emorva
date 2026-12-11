@@ -8,16 +8,21 @@ const visibleSql=`
  JOIN member_intents i ON i.member_id=p.member_id AND i.intent_id=? AND i.enabled=1
  WHERE p.member_id<>? AND m.status='active' AND m.adult_assurance_status='passed'
  AND p.visibility='discovery' AND p.permits_invites=1
- AND LOWER(p.city)=LOWER(?) AND p.age_years BETWEEN ? AND ?
+ AND p.age_years BETWEEN ? AND ?
 `;
 const fields=({id,name,age,city,bio,identityStatus})=>({id,name,age,city,bio,identityStatus});
-export async function eligibleDiscovery(db,{intent,viewer,now,city,minAge,maxAge,freeAvailability=false,blocking=false},receiptIds){
+export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",area="",minAge,maxAge,freeAvailability=false,blocking=false},receiptIds){
  if(receiptIds&&receiptIds.length===0)return [];
  const availability=matchingAvailability(freeAvailability,intent,now);
  const pair=blocking?" AND "+unblockedPairSql(true,"?","p.member_id"):"";
- const args=[intent,viewer,city,minAge,maxAge,...availability.args,...(blocking?[viewer]:[])];
+ const region=state.trim().replace(/\s+state$/i,"");
+ const location=(city?" AND LOWER(TRIM(p.city))=LOWER(?)":"")+
+  (region?" AND LOWER(TRIM(p.state_region)) IN (LOWER(?),LOWER(?))":"")+
+  (area?" AND LOWER(TRIM(p.area))=LOWER(?)":"");
+ const args=[intent,viewer,minAge,maxAge,...(city?[city]:[]),...(region?[region,region+" State"]:[]),...(area?[area]:[]),
+  ...availability.args,...(blocking?[viewer]:[])];
  const where=receiptIds?" AND p.member_id IN ("+receiptIds.map(()=>"?").join(",")+")":"";
- const found=(await db.prepare(visibleSql+" AND "+availability.sql+pair+where+" ORDER BY p.updated_at DESC LIMIT 5").bind(...args,...(receiptIds||[])).all()).results||[];
+ const found=(await db.prepare(visibleSql+location+" AND "+availability.sql+pair+where+" ORDER BY p.updated_at DESC LIMIT 5").bind(...args,...(receiptIds||[])).all()).results||[];
  if(!receiptIds)return found.map(fields);
  const byId=new Map(found.map(v=>[v.id,fields(v)]));
  return receiptIds.map(id=>byId.get(id)).filter(Boolean);

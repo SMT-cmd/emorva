@@ -22,7 +22,7 @@ test("Telegram Friends with benefits offers a matching category link and never i
  };
  try{
   const env={TELEGRAM_BOT_TOKEN:"synthetic_token",TELEGRAM_WEBHOOK_SECRET:"synthetic_secret"};
-  const update={callback_query:{id:"q",message:{chat:{type:"private",id:1}},data:"intent:fwb"}};
+  const update={callback_query:{id:"q",from:{id:1},message:{chat:{type:"private",id:1}},data:"intent:fwb"}};
   const r=await onRequestPost({env,request:new Request("https://emorva.pages.dev/api/telegram/webhook",{method:"POST",headers:{"X-Telegram-Bot-Api-Secret-Token":env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(update)})});
   assert.equal(r.status,200);
   assert.deepEqual(calls.map(call=>call.method),["answerCallbackQuery","sendMessage"]);
