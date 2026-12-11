@@ -1,0 +1,19 @@
+name = "emorva-proofage-age-test"
+main = "index.mjs"
+compatibility_date = "2026-12-11"
+workers_dev = false
+preview_urls = false
+
+[vars]
+PROOFAGE_ADAPTER_ENABLED = "false"
+PROOFAGE_MODE = "test"
+PROOFAGE_PRIVATE_CONFIRMED = "false"
+PROOFAGE_NO_CARD_CONFIRMED = "false"
+PROOFAGE_MAX_STARTS = "450"
+PROOFAGE_WORKSPACE_ID = "replace with the per-environment workspace ID"
+PROOFAGE_RETURN_URL = "replace with the per-environment HTTPS account return"
+
+[[d1_databases]]
+binding = "PROOFAGE_AGE_DB"
+database_name = "emorva-proofage-age-test"
+database_id = "replace with the isolated database ID"

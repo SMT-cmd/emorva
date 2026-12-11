@@ -1,0 +1,20 @@
+name = "emorva-didit-age"
+main = "src/index.mjs"
+compatibility_date = "2026-12-11"
+workers_dev = false
+preview_urls = false
+
+[vars]
+DIDIT_AGE_ADAPTER_ENABLED = "false"
+DIDIT_MODE = "sandbox"
+DIDIT_FREE_ONLY_CONFIRMED = "false"
+DIDIT_WORKFLOW_ID = "replace with the verified per-environment workflow ID"
+DIDIT_WORKFLOW_VERSION = "replace with the reviewed positive version number"
+
+[[d1_databases]]
+binding = "DIDIT_AGE_DB"
+database_name = "emorva-didit-age-sandbox"
+database_id = "replace with isolated database ID"
+
+[triggers]
+crons = ["25 3 * * *"]
