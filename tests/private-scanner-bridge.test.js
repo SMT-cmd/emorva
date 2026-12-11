@@ -34,3 +34,19 @@ test("screening failures, misconfiguration, non-media and oversize data never be
  }
  assert.equal((await createScanner(async()=>{throw new DOMException("Timeout","TimeoutError");}).fetch(create(),env)).status,503);
 });
+
+
+test("optional Access credentials use the dedicated outbound headers and are required as a pair",async()=>{
+ let calls=0;
+ const ids={SCANNER_ACCESS_CLIENT_ID:"synthetic-client",SCANNER_ACCESS_CLIENT_SECRET:"synthetic-access-secret"};
+ const adapter=createScanner(async(_target,req)=>{
+  calls++;
+  assert.equal(req.headers["CF-Access-Client-Id"],ids.SCANNER_ACCESS_CLIENT_ID);
+  assert.equal(req.headers["CF-Access-Client-Secret"],ids.SCANNER_ACCESS_CLIENT_SECRET);
+  assert.equal(req.headers.authorization,"Bearer test-only");
+  return new Response(null,{status:204});
+ });
+ assert.equal((await adapter.fetch(create(),{...env,SCANNER_ACCESS_CLIENT_ID:ids.SCANNER_ACCESS_CLIENT_ID})).status,503);
+ assert.equal((await adapter.fetch(create(),{...env,...ids})).status,204);
+ assert.equal(calls,1);
+});

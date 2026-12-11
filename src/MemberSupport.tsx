@@ -10,7 +10,7 @@ export function MemberSupport({init=""}:{init?:string}){
 
 function MemberSupportForSession({init}:{init:string}){
  const online=useOnline();
- const [view,setView]=useState<{enabled:boolean;items:Item[]}|null>(null);
+ const [view,setView]=useState<{enabled:boolean;intakeOpen?:boolean;items:Item[]}|null>(null);
  const [status,setStatus]=useState(""),[busy,setBusy]=useState(false),[refreshing,setRefreshing]=useState(false),[topic,setTopic]=useState("");
  const headers:Record<string,string>=init?{authorization:"tma "+init}:{};
  async function reload(){
@@ -22,11 +22,11 @@ function MemberSupportForSession({init}:{init:string}){
  useEffect(()=>{if(online)void reload();},[init,online]);
  if(!view?.enabled&&!status)return null;
  async function send(){
-  if(!topic||busy||refreshing||!online)return;
+  if(!view?.intakeOpen||!topic||busy||refreshing||!online)return;
   setBusy(true);setStatus("");
   try{
    const {item}=await readAccountJson<{item:Item}>("/api/member-support",{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({kind:topic})});
-   setView(old=>({enabled:true,items:[item,...(old?.items||[]).filter(row=>row.id!==item.id)]}));
+   setView(old=>({enabled:true,intakeOpen:old?.intakeOpen,items:[item,...(old?.items||[]).filter(row=>row.id!==item.id)]}));
    setTopic("");setStatus("Request received. Its status will appear here.");
   }catch{setStatus("Couldn’t confirm your request. Refresh to check before sending again.");}
   finally{setBusy(false);}
@@ -35,10 +35,10 @@ function MemberSupportForSession({init}:{init:string}){
   {status&&<p role="status">{status}</p>}
   {!view?.enabled?<button type="button" className="member-secondary" disabled={!online} onClick={()=>void reload()}>Try again</button>:<>
   <p>Choose a topic. Don’t send passwords, identity documents or payment details. A deletion request is not an immediate deletion.</p>
-  <form className="member-form" onSubmit={event=>{event.preventDefault();void send();}}>
+  {view.intakeOpen?<form className="member-form" onSubmit={event=>{event.preventDefault();void send();}}>
    <label>What do you need help with?<select required value={topic} onChange={e=>setTopic(e.target.value)}><option value="">Choose a topic</option>{Object.entries(topics).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
    <button className="member-primary" disabled={busy||refreshing||!online} type="submit">{busy?"Sending…":"Send request"}</button>
-  </form>
+  </form>:<Notice kind="empty" title="New support requests are temporarily unavailable."/>}
   <button type="button" className="member-secondary" disabled={busy||refreshing||!online} onClick={()=>void reload()}>{refreshing?"Refreshing…":"Refresh requests"}</button>
   {view.items.length>0&&<ul aria-label="Your requests">{view.items.map(item=><li key={item.id}>
    {topics[item.kind]} · {item.state==="open"?"Open":"Closed"} <small>({item.id.slice(0,8)})</small>

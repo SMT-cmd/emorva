@@ -1,11 +1,12 @@
 import {ApiError,bodyJson} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {supportOutcomes} from "../../shared/support-outcomes.ts";
-import {authorizedReviewer,failure,reply,reviewer} from "../_lib/member-support.js";
+import {authorizedReviewer,failure,reply,reviewer,supportSchemaReady} from "../_lib/member-support.js";
 
 export async function onRequestGet({request,env}){
  try{
   const id=await reviewer(request,env);
+  if(!await supportSchemaReady(env))throw new ApiError(404,"Support requests are unavailable.");
   const {results}=await env.DB.prepare("SELECT id,member_id AS memberId,kind,created_at AS createdAt FROM member_support_requests WHERE state='open' AND member_id<>? AND "+authorizedReviewer+" ORDER BY CASE kind WHEN 'safety_help' THEN 0 ELSE 1 END,created_at,id LIMIT 50").bind(id,id).all();
   return reply({items:results||[]});
  }catch(error){return failure(error);}
@@ -14,6 +15,7 @@ export async function onRequestPost({request,env}){
  try{
   sameOrigin(request);
   const id=await reviewer(request,env);
+  if(!await supportSchemaReady(env))throw new ApiError(404,"Support requests are unavailable.");
   const body=await bodyJson(request,500);
   if(typeof body.id!=="string"||!/^[0-9a-f-]{36}$/.test(body.id)||body.handled!==true
    ||typeof body.outcome!=="string"||!Object.hasOwn(supportOutcomes,body.outcome)||Object.keys(body).length!==3)

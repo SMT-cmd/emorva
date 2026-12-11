@@ -1,5 +1,5 @@
 # Private media screening bridge
-This worker adapts Emorva's existing scanner service binding to an approved private HTTPS scanner. It sends only raw file bytes, MIME type, and the scanner credential. It does not forward member IDs, cookies, names, URLs supplied by members, or other headers.
+This worker adapts Emorva's existing scanner service binding to an approved private HTTPS scanner. It sends only raw file bytes, MIME type, and scanner-service credentials (the origin bearer, plus optional Cloudflare Access credentials). It does not forward member IDs, cookies, names, URLs supplied by members, or other headers.
 
 The upstream must implement the same outcome contract: return HTTP 204 only after a complete scan, 422 for a rejected file, and any other status on failure. Redirects are not followed. The bridge is not an antivirus engine and does not replace the delegated moderation step.
 
@@ -8,3 +8,15 @@ Use a provider or scanner you control with the approved private retention policy
 ## Local integration check
 
 Run `node --test tests/member-safety-release.test.js tests/private-scanner-bridge.test.js`. The synthetic scanner is called through the actual upload handler and private service interface, with a disposable database and an in-memory R2 double. Rejection, timeout, provider errors, and unexpected success or redirect responses never persist bytes or a scan proof. A confirmed clean result creates hidden media linked to the stored object's ETag; an authorized reviewer must open the exact object before approving it. This does not check a live provider or a deployed service binding.
+
+
+## No-license-fee self-hosted option
+
+Use the included Node 22+ ClamD sidecar on a Linux server the operator already runs continuously. Nothing here provides free managed hosting, installs ClamAV, or enables production screening. Cloudflare Containers currently require Workers Paid; use an existing host instead if zero new charges are required.
+
+1. Install a supported ClamAV release, keep official definitions current with `freshclam`, and run `clamd` with a Unix socket readable by the sidecar account. Do not expose ClamD's unauthenticated TCP port. Set `StreamMaxLength` and `MaxFileSize` above the 15 MiB application limit, use `AlertExceedsMax yes` to flag allowed-size inputs whose expanded scan exceeds core limits, and monitor signature freshness and engine errors. Review the official configuration reference for your installed version. Restrict access to ClamAV's temporary directory and don't enable temporary file retention or verbose file-content logging.
+2. Set `SCANNER_BEARER` as a dedicated random secret (32–256 non-whitespace characters) and `CLAMD_SOCKET` to the absolute socket path. Run `node providers/media-scan/clamd-sidecar.mjs` as a dedicated restricted account. It binds only to `127.0.0.1:8788` by default and accepts `POST /scan`. It does not persist request content itself.
+3. On the same host, use Cloudflare Tunnel to reach that loopback HTTP service and an Access **Service Auth** policy to authorize only the scanner Worker's scoped service token. Do not create a public bypass. Set the Worker `SCANNER_ENDPOINT` to that exact HTTPS URL ending in `/scan`, and the same origin `SCANNER_BEARER`. Supply `SCANNER_ACCESS_CLIENT_ID` and `SCANNER_ACCESS_CLIENT_SECRET` as Worker secrets together; the existing bridge supplies the required outbound Access headers and the separate origin bearer. Keep the Worker with no public route. Use separate Preview and Production credentials.
+4. Locally run `node --test tests/clamd-sidecar.test.js tests/private-scanner-bridge.test.js tests/member-safety-release.test.js`. The protocol fixture uses only synthetic local data. Before requesting a production bind, verify an approved harmless file, ClamAV's official harmless detection test, unavailable/slow daemon, and denial without the Access token in an isolated Preview. Malware screening is not policy/content moderation; Emorva still quarantines a passing file before separate review.
+
+Official references: [ClamD protocol](https://docs.clamav.net/manual/Usage/ClamdProtocol.html), [ClamAV configuration](https://docs.clamav.net/manual/Usage/Configuration.html), [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/), [Access service tokens](https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/), and [Cloudflare Containers pricing](https://developers.cloudflare.com/containers/platform/pricing/).

@@ -14,9 +14,6 @@ test("private help requests are idempotent, scoped, and auditable without perfor
  INSERT INTO staged_founder_roles(member_id) VALUES ('founder');
  INSERT INTO staged_operations_roles(member_id,role,granted_by) VALUES ('trust','trust_safety','founder'),('finance','finance','founder');`);
  raw.exec("INSERT INTO member_support_requests(id,member_id,kind,state,closed_at) VALUES ('legacy','member','privacy_deletion','closed',datetime('now','-2 days'))");
- raw.exec(readFileSync(new URL("../database/staged/member-support-outcomes.sql",import.meta.url),"utf8"));
- assert.deepEqual({...raw.prepare("SELECT state,outcome FROM member_support_requests WHERE id='legacy'").get()},{state:"closed",outcome:null});
- assert.throws(()=>raw.exec("UPDATE member_support_requests SET outcome='resolved_separately' WHERE id='legacy'"),/CHECK/);
  const env={DB:binding(raw),TELEGRAM_BOT_TOKEN:"fixture",TELEGRAM_WEB_SIGNIN_ENABLED:"true",OPERATIONS_ROLES_ENABLED:"true",MEMBER_SUPPORT_ENABLED:"true"};
  const cookies=await Promise.all(["123","124","125","126","127"].map(async id=>{
   const {code,pin}=await issueHandoff(env,id);
@@ -24,7 +21,16 @@ test("private help requests are idempotent, scoped, and auditable without perfor
  }));
  const [founder,member,peer,trust,finance]=cookies;
  const call=(api,cookie,body,origin="https://example.test")=>api[body?"onRequestPost":"onRequestGet"]({env,request:new Request("https://example.test/api/support",{method:body?"POST":"GET",headers:{cookie,origin,"content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{})})});
+ assert.deepEqual(await (await call(intake,member)).json(),{enabled:false});
+ assert.equal((await call(intake,member,{kind:"account_help"})).status,404);
+ assert.equal((await call(review,trust)).status,404);
+ raw.exec(readFileSync(new URL("../database/staged/member-support-outcomes.sql",import.meta.url),"utf8"));
+ assert.deepEqual({...raw.prepare("SELECT state,outcome FROM member_support_requests WHERE id='legacy'").get()},{state:"closed",outcome:null});
+ assert.throws(()=>raw.exec("UPDATE member_support_requests SET outcome='resolved_separately' WHERE id='legacy'"),/CHECK/);
  assert.equal((await call(intake,"")).status,401);
+ assert.equal((await (await call(intake,member)).json()).intakeOpen,true);
+ assert.equal((await (await call(intake,trust)).json()).intakeOpen,false);
+ assert.equal((await call(intake,trust,{kind:"account_help"})).status,503);
  assert.equal((await call(intake,member,{kind:"privacy_deletion",subject:"peer"})).status,400);
  assert.equal((await call(intake,member,{kind:"privacy_deletion"},"https://other.example")).status,403);
  const entries=await Promise.all([1,2,3].map(()=>call(intake,member,{kind:"privacy_deletion"})));
@@ -42,7 +48,8 @@ test("private help requests are idempotent, scoped, and auditable without perfor
   assert.equal((await call(review,cookie)).status,403);
   assert.equal((await call(review,cookie,closure)).status,403);
  }
- const own=(await (await call(intake,trust,{kind:"account_help"})).json()).item.id;
+ const own="12345678-1234-1234-1234-123456789abc";
+ raw.prepare("INSERT INTO member_support_requests(id,member_id,kind) VALUES (?,'trust','account_help')").run(own);
  const list=await call(review,trust);assert.match(list.headers.get("cache-control"),/no-store/);
  assert.deepEqual((await list.json()).items.map(v=>v.id),[id]);
  assert.equal((await call(review,trust,{id:own,handled:true,outcome:"closed_no_action"})).status,409);
@@ -76,6 +83,11 @@ test("private help requests are idempotent, scoped, and auditable without perfor
  assert.deepEqual({...raw.prepare("SELECT state,outcome FROM member_support_requests WHERE id=?").get(next)},{state:"open",outcome:null});
  assert.throws(()=>raw.prepare("UPDATE member_support_requests SET outcome='resolved_separately' WHERE id=?").run(next),/CHECK/);
  assert.equal(raw.prepare("SELECT count(*) AS n FROM admin_audit").get().n,1);
+ const unstaffed=await (await call(intake,member)).json();
+ assert.equal(unstaffed.intakeOpen,false);
+ assert.equal(unstaffed.items.find(item=>item.id===id).outcome,"deletion_referred");
+ assert.equal((await call(intake,member,{kind:"safety_help"})).status,503);
+ assert.equal(raw.prepare("SELECT count(*) AS n FROM member_support_requests WHERE kind='safety_help'").get().n,0);
  env.MEMBER_SUPPORT_ENABLED="false";
  assert.deepEqual(await (await call(intake,"")).json(),{enabled:false});
  assert.equal((await call(intake,member,{kind:"account_help"})).status,404);

@@ -11,7 +11,7 @@ try{
  for(const width of [320,390,1440]){
   const ctx=await browser.newContext({viewport:{width,height:820},reducedMotion:"reduce",serviceWorkers:"block"});
   await ctx.route("https://**/*",r=>r.abort());
-  let item,closeCalls=0;
+  let item,closeCalls=0,intakeOpen=true;
   await ctx.route(origin+"/api/**",r=>{
    const req=r.request(),path=new URL(req.url()).pathname;
    const send=json=>r.fulfill({json});
@@ -21,7 +21,7 @@ try{
    if(path==="/api/age-assurance"||path==="/api/age-declaration")return send({enabled:false});
    if(path==="/api/operations-access")return send({roles:["trust_safety"],eligible:true,memberId:"synthetic-reviewer"});
    if(path==="/api/member-support"){
-    if(req.method()==="GET")return send({enabled:true,items:item?[item]:[]});
+    if(req.method()==="GET")return send({enabled:true,intakeOpen,items:item?[item]:[]});
     assert.deepEqual(req.postDataJSON(),{kind:topic});
     item={id,kind:topic,state:"open",createdAt:"2026-12-11 00:00:00",closedAt:null,outcome:null};
     return send({item});
@@ -54,6 +54,11 @@ try{
   await page.getByText("Help and privacy requests",{exact:true}).click();
   await page.getByText("Support forwarded your request for separate deletion review. Closing this ticket did not delete your account or data.",{exact:true}).waitFor();
   assert.equal(await page.getByText("synthetic-member",{exact:false}).count(),0);
+  intakeOpen=false;
+  await page.getByRole("button",{name:"Refresh requests",exact:true}).click();
+  await page.getByText("New support requests are temporarily unavailable.",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Send request",exact:true}).count(),0);
+  assert.equal(await page.getByText("Support forwarded your request for separate deletion review.",{exact:false}).count(),1);
   await ctx.close();
   console.log(width+"px support intake, staff resolution and member outcome passed.");
  }

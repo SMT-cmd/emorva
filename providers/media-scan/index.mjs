@@ -24,18 +24,23 @@ export function createScanner(send=fetch){
   if(request.method!=="POST")return result(405);
   const type=request.headers.get("content-type");
   if(!types.has(type)||Number(request.headers.get("content-length"))>LIMIT)return result(422);
-  let endpoint;
+  let endpoint,access;
   try{
    endpoint=new URL(env.SCANNER_ENDPOINT);
    if(endpoint.protocol!=="https:"||endpoint.username||endpoint.password||endpoint.search||endpoint.hash)throw Error();
    if(typeof env.SCANNER_BEARER!=="string"||!env.SCANNER_BEARER.trim())throw Error();
+   const id=env.SCANNER_ACCESS_CLIENT_ID,secret=env.SCANNER_ACCESS_CLIENT_SECRET;
+   if(id!==undefined||secret!==undefined){
+    if(typeof id!=="string"||!/^\S+$/.test(id)||typeof secret!=="string"||!/^\S+$/.test(secret))throw Error();
+    access={"CF-Access-Client-Id":id,"CF-Access-Client-Secret":secret};
+   }
   }catch{return result(503);}
   try{
    const blob=await bounded(request.body);
    if(!blob)return result(422);
    const response=await send(endpoint,{
     method:"POST",redirect:"manual",signal:AbortSignal.timeout(6_000),
-    headers:{"content-type":type,authorization:"Bearer "+env.SCANNER_BEARER},body:blob,
+    headers:{"content-type":type,authorization:"Bearer "+env.SCANNER_BEARER,...access},body:blob,
    });
    if(response.body)void response.body.cancel().catch(()=>{});
    return result(response.status===204?204:response.status===422?422:503);

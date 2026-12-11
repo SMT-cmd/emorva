@@ -5,4 +5,6 @@ workers_dev = false
 preview_urls = false
 
 # Set SCANNER_ENDPOINT and SCANNER_BEARER as private deployment settings.
+# If the scanner uses Cloudflare Access, set SCANNER_ACCESS_CLIENT_ID and
+# SCANNER_ACCESS_CLIENT_SECRET together, as secrets. Never put secret values here.
 # Add no public routes. Deploy only after a scanner operator is approved.
