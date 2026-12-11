@@ -85,6 +85,8 @@ export function createProofAgeService({
       if (outcome.status==='declined') return reply({attemptId,decision:'failed'});
       if (outcome.status!=='approved') return invalid();
 
+      if (expectedMode!=='live') return reply({attemptId,decision:'pending'});
+
       // Private-mode guide documents this block, but the endpoint reference only
       // promises it for estimation workspaces. Prove its ID-mode behaviour in
       // sandbox; reject missing/unavailable results rather than infer an age verdict.
@@ -92,7 +94,6 @@ export function createProofAgeService({
       if (evidence?.verification_id!==reservation.verification_id||
         evidence?.age_threshold?.minimum!==18||evidence.age_threshold.passed!==true||
         evidence.gender!==null||wallClock()>=expiresAt) return invalid();
-      if (expectedMode!=='live') return reply({attemptId,decision:'pending'});
       return reply({attemptId,decision:'passed',ageAtLeast18:true});
     } catch (error) {
       if (error?.statusCode===402&&error?.code==='PAYMENT_METHOD_REQUIRED') {

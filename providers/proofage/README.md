@@ -1,8 +1,8 @@
 # ProofAge private ID age-check adapter draft
 
-This directory is not configured or deployed. It contains an Emorva-compatible,
-provider-only service and fixture tests. No production accounts, data or secrets
-were used.
+This directory contains the private Emorva provider bridge and fixture tests.
+The isolated test deployment used synthetic sessions only. No live verification,
+production accounts, or secrets were used in this repository.
 
 - [Current free-trial billing](https://docs.proofage.net/getting-started/pricing):
   500 free live submissions, no expiry and no payment method needed in the
@@ -52,3 +52,10 @@ The application attempt expires in 20 minutes; ProofAge hosted URLs can remain
 valid longer. Explain the local expiry and use only a post-return authenticated
 check to activate a member. Provider retention and DPA verification remain a
 release prerequisite.
+
+The December 11 private ID sandbox returned an authenticated simulated approved
+status with minimum 18 but no definitive threshold pass. The test bridge keeps
+approvals pending; the live bridge still requires the explicit result. A
+controlled adult check or written provider confirmation of the live response
+is required before passing real members. Do not fetch names or dates of birth
+as a workaround.
