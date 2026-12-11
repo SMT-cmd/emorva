@@ -19,8 +19,9 @@ try{
   const age=page.getByRole("textbox",{name:"Age (in years)"});
   const checkbox=page.getByRole("checkbox",{name:"I confirm I’m 18 or older."});
   const submit=page.getByRole("button",{name:"Continue browsing"});
-  const heading=page.locator(".catalog-heading h2");
-  const cards=page.locator(".intent-row");
+  const mobile=width<768;
+  const heading=mobile?page.locator(".app-info-main [tabindex=\"-1\"]"):page.locator(".catalog-heading h2");
+  const cards=mobile?page.getByRole("navigation",{name:"Connection options"}).getByRole("link"):page.locator(".intent-row");
   await age.waitFor();
   assert.equal(await cards.count(),0);
   assert.equal(await age.getAttribute("inputmode"),"numeric");
@@ -56,8 +57,11 @@ try{
   await cards.first().waitFor();
   assert.equal(await age.count(),0);
   await cards.first().click();
-  const offer=page.locator(".intent-explainer");
-  assert.equal(await offer.getByRole("link",{name:"Sign up or sign in"}).getAttribute("href"),"/sign-in/email");
+  const offer=page.locator(mobile?".app-info-topic":".intent-explainer");
+  const access=offer.getByRole("link",{name:mobile?"Open Discover":"Sign up or sign in"});
+  await access.waitFor();
+  if(mobile)assert.match(await access.getAttribute("href"),/^\/app\?view=discover&intent=/);
+  else assert.equal(await access.getAttribute("href"),"/sign-in/email");
   assert.match(await offer.innerText(),/exact fee before confirming/);
   assert.equal(await offer.getByText("Connection fee at launch").count(),0);
   assert.deepEqual(writes,[]);

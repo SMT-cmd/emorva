@@ -35,7 +35,7 @@ function Home(){
 }
 export default function Site(){
  const path=window.location.pathname.replace(/\/$/,"")||"/";
- const route=(path==="/website"?"home":Object.entries(paths).find(([,v])=>v===path)?.[0]||"notFound") as Route|"notFound";
+ const route=(["/website","/index","/index.html"].includes(path)?"home":Object.entries(paths).find(([,v])=>v===path)?.[0]||"notFound") as Route|"notFound";
  useEffect(()=>{
   const titles:Record<Route|"notFound",string>={
    home:"Emorva — Where chemistry begins",

@@ -1,7 +1,8 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
 import App from "./App";
-import {mobileUserAgent,rootAppEntry} from "../shared/entry-routing";
+import {rootAppEntry} from "../shared/entry-routing";
+import {entryDevice} from "./entry-device";
 import AppRecovery from "./AppRecovery";
 import {isTelegramMiniApp,rememberTelegramLaunch} from "./InstallEmorva";
 import "./site.css";
@@ -23,12 +24,7 @@ function loadTelegram() {
 }
 const root=document.getElementById("root");
 if(!root)throw new Error("Emorva root element missing");
-const entry=rootAppEntry(new URL(location.href),{
- width:window.innerWidth,
- mobileAgent:mobileUserAgent(navigator.userAgent),
- touchOnly:navigator.maxTouchPoints>0&&window.matchMedia("(pointer: coarse)").matches&&window.matchMedia("(hover: none)").matches,
- installed:window.matchMedia("(display-mode: standalone)").matches||(navigator as Navigator&{standalone?:boolean}).standalone===true,
-});
+const entry=rootAppEntry(new URL(location.href),entryDevice());
 const telegram=isTelegramMiniApp();
 // Keep fixed app navigation above an overlay keyboard when the browser exposes
 // the visual viewport. A zoomed viewport is not a keyboard.

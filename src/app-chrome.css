@@ -158,3 +158,10 @@
 .member-welcome .welcome-auth-actions :is(.member-primary,.member-secondary){width:100%;margin:0}
 .member-welcome .welcome-auth-actions a:focus-visible{outline:3px solid #ffd3df;outline-offset:3px}
 @media(max-height:650px){.member-welcome{gap:8px;padding-block:10px!important}.member-welcome .welcome-auth-actions{gap:7px}.member-welcome .member-note{line-height:1.4}}
+
+/* Brand, audience label, welcome artwork and actions are distinct visual beats. */
+.member-entry-branding{display:flex;flex-direction:column;align-items:center;gap:9px;margin:0 auto 12px}
+.member-age-label{font-size:.75rem;line-height:1.4;letter-spacing:.06em;color:#e5c1d2;font-weight:650}
+.app-access-stage .member-welcome{gap:14px}
+.app-access-stage .member-welcome .welcome-auth-actions{margin-top:8px;gap:10px}
+@media(max-height:650px){.member-entry-branding{gap:4px;margin-bottom:4px}.app-access-stage .member-welcome{gap:8px}.app-access-stage .member-welcome .welcome-auth-actions{margin-top:4px;gap:7px}}

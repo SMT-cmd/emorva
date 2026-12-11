@@ -47,6 +47,8 @@ jobs:
           node scripts/mobile-qa/email-access.mjs
           EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/mobile-root-entry.mjs
           EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/mobile-root-entry.mjs
+          EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/mobile-information.mjs
+          EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/mobile-information.mjs
       - name: Save synthetic browser evidence
         if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4

@@ -8,7 +8,7 @@ const destinations=[
 ] as const;
 export default function AccessDock({homeHref="/app"}:{homeHref?:string}={}){
  return <nav className="app-access-dock" aria-label="App help and navigation">
-  {destinations.map(({href,label,path})=><a href={label==="Home"?homeHref:href} key={href} aria-current={label==="Home"&&location.pathname==="/app"?"page":undefined}>
+  {destinations.map(({href,label,path})=><a href={label==="Home"?homeHref:href} key={href} aria-current={(label==="Home"?homeHref.split(/[?#]/)[0]:href)===(location.pathname.replace(/\/$/,"")||"/")?"page":undefined}>
    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg>
    <span>{label}</span>
   </a>)}

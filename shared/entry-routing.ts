@@ -1,6 +1,9 @@
 /** Presentation only. Never grants an account, role, or age-verification privilege. */
 export type EntryDevice={width:number;mobileAgent:boolean;touchOnly:boolean;installed:boolean};
-const roots=new Set(["/","/index","/index.html"]);
+const roots=new Set(["/","/index","/index.html","/website"]);
+export function usesAppPresentation(device:EntryDevice):boolean{
+ return device.installed||device.mobileAgent||device.touchOnly||device.width<768;
+}
 const invite=/^[A-Za-z0-9_-]{3,65}$/;
 export function rootAppEntry(url:URL,device:EntryDevice):string|null{
  const path=url.pathname.replace(/\/$/,"")||"/";
@@ -14,7 +17,7 @@ export function rootAppEntry(url:URL,device:EntryDevice):string|null{
   return "/sign-in/email?"+q;
  }
  const telegram=/(?:^|[#?&])tgWebApp(?:Data|Version|Platform|StartParam)=/.test(url.search+url.hash);
- if(!device.installed&&!device.mobileAgent&&!device.touchOnly&&device.width>=768&&!telegram&&!hasInvite)return null;
+ if(!usesAppPresentation(device)&&!telegram&&!hasInvite)return null;
  // Use a same-origin path and preserve launch/referral/deep-link parameters.
  // Do not interpret them as identity or authentication.
  return "/app"+url.search+url.hash;
