@@ -26,8 +26,11 @@ test("website sign-in starts Telegram with a dedicated payload and bot returns a
  assert.match(sent[0].text,/one-time code/);
  const link=sent[0].reply_markup.inline_keyboard[0][0].web_app.url;
  assert.equal(link,"https://emorva.afrinethub.com.ng/app?entry=telegram-signin&view=profile");
+ const referral="356f78b09e89110655736ab7d660aeb42f88";
+ assert.equal((await submit("/start ref_"+referral)).status,200);
+ assert.equal(new URL(sent[1].reply_markup.inline_keyboard[0][0].web_app.url).searchParams.get("ref"),referral);
  assert.equal((await submit("/start")).status,200);
- assert.equal(sent[1].reply_markup.inline_keyboard[0][0].text,"Open Emorva Mini App");
+ assert.equal(sent[2].reply_markup.inline_keyboard[0][0].text,"Open Emorva Mini App");
  ok=false;
  assert.equal((await submit("/start signin")).status,503);
 });

@@ -1,3 +1,4 @@
+import {referralToken} from "./ReferralLink";
 import {MemberSupport} from "./MemberSupport";
 import {BlockMember,BlockingSettings,type BlockEntry} from "./MemberBlocking";
 import NotificationPreference from "./NotificationPreference";
@@ -82,6 +83,7 @@ export default function MemberSpace(){
  const [name,setName]=useState(""),[age,setAge]=useState(""),[city,setCity]=useState(""),[stateRegion,setStateRegion]=useState(""),[area,setArea]=useState(""),[bio,setBio]=useState("");
  const [intentIds,setIntentIds]=useState<string[]>([]),[discoverable,setDiscoverable]=useState(false),[group,setGroup]=useState<GroupId>("dating");
  const [tab,setTab]=useState<MemberTab>(currentTab),[results,setResults]=useState<Result[]>([]),[requests,setRequests]=useState<Intro[]>([]),[requestStateStatus,setRequestStateStatus]=useState<"loading"|"ready"|"error">("loading");
+ const [checkoutAvailable,setCheckoutAvailable]=useState(false);
  const [requestTime,setRequestTime]=useState(Date.now);
  useEffect(()=>{
   if(tab!=="requests")return;
@@ -156,9 +158,10 @@ export default function MemberSpace(){
   if(!canMatch)return;
   if(showLoading)setRequestStateStatus("loading");
   try{
-   const data=await readAccountJson<{requests?:Intro[]}>("/api/introductions",{headers:authHeaders(init)});
+   const data=await readAccountJson<{requests?:Intro[];checkoutAvailable:boolean}>("/api/introductions",{headers:authHeaders(init)});
    setRequestTime(Date.now());
    setRequests(data.requests||[]);
+   setCheckoutAvailable(data.checkoutAvailable===true);
    setRequestStateStatus("ready");
   }catch{setRequestStateStatus("error");}
  };
@@ -222,7 +225,7 @@ export default function MemberSpace(){
   </>:accountState==="locked"?<Notice kind="locked" title="Account access unavailable" detail="This account can’t be opened right now."/>:
   <Notice kind="error" title="Couldn’t load your account." detail={status} onRetry={()=>void startAccount()} disabled={!online}/>}</section>:
   <>
-  {telegramEntry&&web.enabled&&<section className="member-panel" aria-label="Telegram sign-in"><h2>Continue on the Emorva website</h2><p className="member-note">You’re signed in through Telegram. Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init}/></section>}
+  {telegramEntry&&web.enabled&&<section className="member-panel" aria-label="Telegram sign-in"><h2>Continue on the Emorva website</h2><p className="member-note">You’re signed in through Telegram. Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init} referral={referralToken(location.search)}/></section>}
   <nav aria-label="Member space" className="member-tabs">{memberTabs.map(item=><button type="button" key={item.id} aria-current={tab===item.id?"page":undefined} className={tab===item.id?"active":""} onClick={()=>navigate(item.id)}>{tabIcon(item.id)}<span>{item.label}</span></button>)}</nav>
   <div className="member-content" id="member-content" tabIndex={-1}>
   <p role="status" className="member-status">{status}</p>
@@ -281,7 +284,8 @@ export default function MemberSpace(){
      {(!request.websiteCheckout||standalone)&&withdraw&&<button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,incoming?"withdraw":"cancel")}>Withdraw interest</button>}
      {!standalone&&!request.websiteCheckout&&!incoming&&accepted&&<button type="button" disabled={busy||!online} onClick={()=>void reviewFee(request.id)}>Review connection fee</button>}
      {checkout&&<div className="member-request-flow">
-      {(!incoming||request.checkoutMode==="two_payer")&&<WebsiteCheckout connectionId={request.id} completed={completed} onSettled={()=>void loadRequests(false)}/>}
+      {(!incoming||request.checkoutMode==="two_payer")&&(checkoutAvailable||completed)&&<WebsiteCheckout connectionId={request.id} completed={completed} onSettled={()=>void loadRequests(false)}/>}
+      {!checkoutAvailable&&!completed&&<p className="member-note">You both expressed interest. Paid connections aren’t open yet.</p>}
       <WebsiteContactConsent key={request.state} connectionId={request.id}/>
      </div>}
      {standalone&&online&&(accepted||completed)&&<IntroductionMedia connectionId={request.id}/>}

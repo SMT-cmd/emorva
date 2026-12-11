@@ -28,7 +28,7 @@ export async function onRequestGet({request,env}){
   const gate=interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id");
   const joint=tracked&&twoPayerEnabled(env)?"EXISTS (SELECT 1 FROM staged_website_joint_checkout j WHERE j.connection_id=i.id)":"0";
   const v=await env.DB.prepare("SELECT id,intent_id,state,created_at,expires_at,CASE WHEN requester_id=? THEN 'sent' ELSE 'received' END direction,"+checkout+" website_checkout,"+joint+" joint_checkout FROM introduction_requests i WHERE (requester_id=? OR recipient_id=?) AND "+gate+channel+" ORDER BY created_at DESC LIMIT 50").bind(m.id,m.id,m.id).all();
-  return reply({requests:(v.results||[]).map(({website_checkout,joint_checkout,...row})=>({...row,websiteCheckout:website_checkout===1,...(website_checkout===1?{checkoutMode:joint_checkout===1?"two_payer":"requester_only"}:{})}))});
+  return reply({checkoutAvailable:env.WEBSITE_CHECKOUT_ENABLED==="true"&&env.WEBSITE_CREDIT_RECEIPTS_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",requests:(v.results||[]).map(({website_checkout,joint_checkout,...row})=>({...row,websiteCheckout:website_checkout===1,...(website_checkout===1?{checkoutMode:joint_checkout===1?"two_payer":"requester_only"}:{})}))});
  }catch(error){return responseError(error);}
 }
 

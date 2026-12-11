@@ -1,4 +1,4 @@
-import {telegramSigninLink} from "./TelegramWebSignin";
+import {telegramReferralLink,telegramSigninLink} from "./TelegramWebSignin";
 import {referralPath,referralToken} from "./ReferralLink";
 import {NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {useEffect,useRef,useState} from "react";
@@ -30,13 +30,14 @@ export default function EmailSignin(){
  const founder=next==="founder";
  const referral=next==="referral"?referralToken(location.search):"";
  const agent=next==="agent";
+ const telegramLink=referral?telegramReferralLink(referral):telegramSigninLink;
  const destination=founder?"/founder":referral?referralPath(referral):agent?"/agents/apply":"/app",view=views[mode];
  const online=useOnline();
  useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;signupEnabled?:boolean}>("/api/email-signin")
   .then(v=>{if(keep){setEnabled(v.enabled===true);setSignedIn(v.signedIn===true);setSignupEnabled(v.signupEnabled===true);}})
   .catch(()=>{if(keep){setEnabled(false);setUnavailable(true);}});return ()=>{keep=false;};},[probe]);
  useEffect(()=>{
-  if(referral||agent)return;
+  if(agent)return;
   let keep=true;
   void readAccountJson<{enabled?:boolean}>("/api/telegram-web-signin").then(v=>{if(keep)setTelegramEnabled(v.enabled===true);}).catch(()=>{});
   return ()=>{keep=false;};
@@ -95,6 +96,6 @@ export default function EmailSignin(){
  </>}
  </div>
  </>}
- <footer className="email-alt"><nav aria-label="Sign-in help and legal"><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>{!signedIn&&!referral&&!agent&&telegramEnabled&&<a href={telegramSigninLink}>Continue with Telegram</a>}</footer>
+ <footer className="email-alt"><nav aria-label="Sign-in help and legal"><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>{!signedIn&&!agent&&telegramEnabled&&telegramLink&&<a href={telegramLink}>Continue with Telegram</a>}</footer>
  </section></div></main>;
 }
