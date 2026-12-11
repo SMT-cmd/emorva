@@ -27,7 +27,8 @@ export default function EmailSignin(){
  const next=new URLSearchParams(location.search).get("next");
  const founder=next==="founder";
  const referral=next==="referral"?referralToken(location.search):"";
- const destination=founder?"/founder":referral?referralPath(referral):"/app",view=views[mode];
+ const agent=next==="agent";
+ const destination=founder?"/founder":referral?referralPath(referral):agent?"/agents/apply":"/app",view=views[mode];
  const online=useOnline();
  useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;signupEnabled?:boolean}>("/api/email-signin")
   .then(v=>{if(keep){setEnabled(v.enabled===true);setSignedIn(v.signedIn===true);setSignupEnabled(v.signupEnabled===true);}})
@@ -54,12 +55,12 @@ export default function EmailSignin(){
  <NetworkNotice/>
  <section className="member-panel email-card experience-enter" aria-labelledby="email-title">
  <header className="email-header">
- <p className="email-eyebrow">{founder?"Founder access":"Your Emorva account"}</p>
+ <p className="email-eyebrow">{founder?"Founder access":agent?"Agent application":"Your Emorva account"}</p>
  <h1 id="email-title" ref={heading} tabIndex={-1}>{signedIn?"You’re signed in":view.title}</h1>
  {enabled===true&&!signedIn&&<p>{view.detail}</p>}
  </header>
  {enabled===null?<Notice kind="loading" title="Checking email access…"/>:unavailable?<Notice kind="error" title="Couldn’t check email access." detail="Try again, or open Emorva in Telegram." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:!enabled?<Notice kind="locked" title="Email sign-in isn’t open yet."/>:signedIn?
- <a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":referral?"Continue to referral":"Continue to your account"}</a>:<>
+ <a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":referral?"Continue to referral":agent?"Continue to agent application":"Continue to your account"}</a>:<>
  {message&&<div className={"email-feedback email-feedback-"+message.kind} role={message.kind==="error"?"alert":"status"}>{message.text}</div>}
  <form className="member-form email-form" onSubmit={submit} aria-busy={busy}>
  <label>Email address<input required type="email" value={email} autoComplete="email" maxLength={254} onChange={e=>setEmail(e.target.value)} readOnly={busy}/></label>

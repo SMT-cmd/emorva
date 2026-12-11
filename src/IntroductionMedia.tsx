@@ -1,15 +1,25 @@
 import {useEffect,useRef,useState,type FormEvent} from "react";
+import {Notice,useOnline} from "./ExperienceState";
 import "./introduction-media.css";
 
 const endpoint="/api/profile-media";
+const maxUploadBytes=15*1024*1024;
 const auth=(init?:string):Record<string,string>=>init?{authorization:"tma "+init}:{};
 const kind=(type:string)=>type==="video"?"Video":"Photo";
 const label=(item:{type:string;createdAt:string})=>kind(item.type)+" · "+new Date(item.createdAt.replace(" ","T").replace(/Z?$/,"Z")).toLocaleDateString();
 
 async function mediaApi<T>(suffix="",options?:RequestInit){
- const response=await fetch(endpoint+suffix,options);
- const payload=await response.json() as T&{error?:string};
- if(!response.ok)throw new Error(payload.error||"Private media is unavailable.");
+ const writing=options?.method==="POST";
+ const unavailable=writing?"We couldn’t confirm this change. Refresh the media list before trying again.":"We couldn’t load private media. Check your connection and try again.";
+ const timeout=writing?undefined:AbortSignal.timeout(12000);
+ const signal=timeout&&options?.signal?AbortSignal.any([timeout,options.signal]):timeout||options?.signal;
+ let response:Response,payload:(T&{error?:string})|null;
+ try{
+  response=await fetch(endpoint+suffix,{...options,signal});
+  payload=await response.json() as T&{error?:string};
+ }catch{throw new Error(unavailable);}
+ if(!response.ok)throw new Error(payload?.error||unavailable);
+ if(!payload||typeof payload!=="object")throw new Error(unavailable);
  return payload;
 }
 
@@ -19,6 +29,8 @@ type ProfileMediaState={enabled:boolean;canUpload:boolean;media:OwnMedia[]};
 export function PrivateProfileMedia({init}:{init?:string}){
  const [state,setState]=useState<ProfileMediaState>();
  const [file,setFile]=useState<File>();
+ const [fileError,setFileError]=useState("");
+ const online=useOnline();
  const [loading,setLoading]=useState(true);
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState("");
@@ -30,6 +42,7 @@ export function PrivateProfileMedia({init}:{init?:string}){
   setError("");
   try{
    const next=await mediaApi<ProfileMediaState>("",{headers:auth(init),signal});
+   if(typeof next.enabled!=="boolean"||typeof next.canUpload!=="boolean"||!Array.isArray(next.media))throw new Error("The media list couldn’t be loaded.");
    if(!signal?.aborted)setState(next);
   }catch(cause){
    if(!signal?.aborted)setError(cause instanceof Error?cause.message:"Couldn’t load private media.");
@@ -45,7 +58,7 @@ export function PrivateProfileMedia({init}:{init?:string}){
 
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  if(!file||busy)return;
+  if(!file||busy||loading||!online||error)return;
   setBusy(true);
   setError("");
   setNotice("");
@@ -65,22 +78,31 @@ export function PrivateProfileMedia({init}:{init?:string}){
  if(state&&!state.enabled&&!state.media.length)return null;
  return <section className="introduction-media" aria-label="Private profile media">
   <h3>Private profile media</h3>
-  {loading&&<p role="status">Loading media…</p>}
-  {error&&<p role="alert">{error} <button type="button" disabled={loading||busy} onClick={()=>void refresh()}>Refresh</button></p>}
-  {notice&&<p role="status">{notice}</p>}
-  {state?.canUpload&&<form onSubmit={submit}>
+  {!online&&<Notice kind="info" title="You’re offline." detail="Reconnect to refresh or submit private media."/>}
+  {loading&&<Notice kind="loading" title="Loading private media…"/>}
+  {error&&<Notice kind="error" title="Private media is temporarily unavailable." detail={error} onRetry={()=>void refresh()} retryLabel="Refresh media" disabled={loading||busy||!online}/>}
+  {notice&&<Notice kind="success" title={notice}/>}
+  {state?.canUpload&&<form onSubmit={submit} aria-busy={busy}>
    <p>JPEG, PNG, WebP, MP4 or WebM up to 15 MB. Approved files stay private until you choose to share one with a connection.</p>
    <label>Choose a photo or video
-    <input ref={input} type="file" disabled={busy} accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={event=>setFile(event.target.files?.[0])}/>
+    <input ref={input} type="file" disabled={busy} aria-describedby={fileError?"private-media-file-error":undefined} aria-invalid={fileError?true:undefined} accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={event=>{
+     const next=event.target.files?.[0];
+     const invalid=next&&(next.size===0||next.size>maxUploadBytes);
+     setNotice("");
+     setFileError(invalid?(next.size===0?"This file is empty. Choose another photo or video.":"This file is larger than 15 MB. Choose a smaller file."):"");
+     setFile(invalid?undefined:next);
+     if(invalid)event.target.value="";
+    }}/>
    </label>
-   <button type="submit" disabled={!file||busy}>{busy?"Submitting…":"Submit for review"}</button>
+   {fileError&&<p id="private-media-file-error" role="alert">{fileError}</p>}
+   <button type="submit" disabled={!file||busy||loading||!online||!!error}>{busy?"Submitting…":"Submit for review"}</button>
   </form>}
-  {state?.enabled&&!state.canUpload&&<p>Age assurance is required before uploading.</p>}
+  {state?.enabled&&!state.canUpload&&!loading&&!error&&<Notice kind="locked" title="Uploads are unavailable for this account." detail="An active account and completed age verification are required."/>}
   {state&&state.media.length>0&&<ul>{state.media.map(item=><li key={item.id}>
    {label({type:item.media_type,createdAt:item.created_at})} · {item.moderation_status==="approved"?"Approved":item.moderation_status==="rejected"?"Rejected":"Awaiting review"}
   </li>)}</ul>}
-  {state?.enabled&&!state.media.length&&!loading&&<p>No private media yet.</p>}
-  {state?.enabled&&!error&&<button type="button" disabled={loading||busy} onClick={()=>void refresh()}>Refresh review status</button>}
+  {state?.canUpload&&!state.media.length&&!loading&&!error&&!notice&&<Notice kind="empty" title="No private media yet."/>}
+  {state?.enabled&&!error&&<button type="button" disabled={loading||busy||!online} onClick={()=>void refresh()}>Refresh review status</button>}
  </section>;
 }
 
@@ -90,6 +112,7 @@ type ConnectionMediaState={available:boolean;incoming?:SharedMedia[];own?:Array<
 export function IntroductionMedia({connectionId}:{connectionId:string}){
  const [state,setState]=useState<ConnectionMediaState>();
  const [open,setOpen]=useState<string>();
+ const online=useOnline();
  const [busy,setBusy]=useState(false);
  const [loading,setLoading]=useState(true);
  const [error,setError]=useState("");
@@ -100,6 +123,7 @@ export function IntroductionMedia({connectionId}:{connectionId:string}){
   setError("");
   try{
    const next=await mediaApi<ConnectionMediaState>(location,{signal});
+   if(typeof next.available!=="boolean"||(next.own!==undefined&&!Array.isArray(next.own))||(next.incoming!==undefined&&!Array.isArray(next.incoming)))throw new Error("The shared media list couldn’t be loaded.");
    if(!signal?.aborted){
     setState(next);
     setOpen(current=>next.incoming?.some(item=>item.id===current)?current:undefined);
@@ -117,7 +141,7 @@ export function IntroductionMedia({connectionId}:{connectionId:string}){
  },[connectionId]);
 
  async function change(action:"share"|"revoke",mediaId:string){
-  if(busy)return;
+  if(busy||loading||!online||error)return;
   setBusy(true);
   setNotice("");
   setError("");
@@ -131,27 +155,28 @@ export function IntroductionMedia({connectionId}:{connectionId:string}){
 
  if(state&&!state.available)return null;
  return <section className="introduction-media" aria-label="Media for this connection">
-  {loading&&<p role="status">Checking private media…</p>}
-  {error&&<p role="alert">{error} <button type="button" disabled={loading||busy} onClick={()=>void refresh()}>Refresh</button></p>}
-  {notice&&<p role="status">{notice}</p>}
+  {!online&&<Notice kind="info" title="You’re offline." detail="Reconnect to view or change sharing."/>}
+  {loading&&<Notice kind="loading" title="Checking private media…"/>}
+  {error&&<Notice kind="error" title="Shared media is temporarily unavailable." detail={error} onRetry={()=>void refresh()} retryLabel="Refresh media" disabled={loading||busy||!online}/>}
+  {notice&&<Notice kind="success" title={notice}/>}
   {state?.available&&<>
    <h4>Private media</h4>
    <p>Sharing is optional. You can stop future access, but copies already saved can’t be withdrawn.</p>
    {state.own?.map(item=><div key={item.id} className="introduction-media-item">
     <span>{label(item)}</span>
-    <button type="button" disabled={busy||loading} onClick={()=>void change(item.shared?"revoke":"share",item.id)}>
+    <button type="button" disabled={busy||loading||!online||!!error} onClick={()=>void change(item.shared?"revoke":"share",item.id)}>
      {item.shared?"Stop sharing":"Share with this connection"}
     </button>
    </div>)}
    {state.incoming?.map(item=><div key={item.id} className="introduction-media-item">
-    <button type="button" aria-expanded={open===item.id} onClick={()=>setOpen(open===item.id?undefined:item.id)}>
+    <button type="button" aria-expanded={open===item.id} disabled={!online||loading||busy||!!error} onClick={()=>setOpen(open===item.id?undefined:item.id)}>
      {open===item.id?"Close":"Open"} shared {label(item)}
     </button>
     {open===item.id&&(item.type==="video"?
-     <video src={endpoint+location+"&play="+item.id} controls playsInline preload="none" onError={()=>setError("This video is no longer available.")}/>:
-     <img src={endpoint+location+"&play="+item.id} alt="A photo shared with you for this connection" onError={()=>setError("This photo is no longer available.")}/>)}
+     <video src={endpoint+location+"&play="+item.id} controls playsInline preload="none" onError={()=>{setOpen(undefined);setError("This video is no longer available.");}}/>:
+     <img src={endpoint+location+"&play="+item.id} alt="A photo shared with you for this connection" onError={()=>{setOpen(undefined);setError("This photo is no longer available.");}}/>)}
    </div>)}
-   {!state.own?.length&&!state.incoming?.length&&<p>No media is shared in this connection.</p>}
+   {!state.own?.length&&!state.incoming?.length&&!loading&&!error&&!notice&&<Notice kind="empty" title="No media is shared in this connection."/>}
   </>}
  </section>;
 }

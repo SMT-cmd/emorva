@@ -19,3 +19,12 @@
 .introduction-media button {
  min-height: 44px;
 }
+.introduction-media input[type="file"] {
+ box-sizing: border-box;
+ min-height: 44px;
+ width: 100%;
+}
+.introduction-media input[type="file"]::file-selector-button {
+ min-height: 44px;
+}
+.introduction-media .experience-notice { margin: 0; }

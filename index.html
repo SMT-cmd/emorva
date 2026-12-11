@@ -7,6 +7,7 @@
 <meta property="og:description" content="Your kind of connection, on your terms.">
 <title>Emorva — Where chemistry begins</title>
 <link rel="icon" type="image/png" href="/assets/emorva-mark.png">
+<link rel="stylesheet" href="/startup.css">
 <link rel="manifest" href="/app.webmanifest">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <meta property="og:image" content="https://emorva.pages.dev/assets/hero.jpg">
@@ -14,4 +15,21 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
-</head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>
+</head>
+<body>
+<div id="root">
+ <main class="startup-screen">
+  <div class="startup-panel">
+   <p class="startup-brand"><img src="/assets/emorva-mark.png" alt="" width="42" height="42">emorva<span>.</span></p>
+   <div class="startup-pending">
+    <p class="startup-headline" role="status">Opening Emorva…</p>
+    <p>If this screen stays here, check your connection and refresh the page.</p>
+   </div>
+   <noscript><h1>Turn on JavaScript</h1><p>Your browser has JavaScript turned off. Enable it in your browser, then refresh this page.</p></noscript>
+   <p class="startup-actions"><a href="/safety">Safety &amp; help</a></p>
+  </div>
+ </main>
+</div>
+<script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

@@ -15,3 +15,9 @@ Keep `WEBSITE_AGENT_WORKSPACE_ENABLED`, `WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED`
 `node --test tests/website-credit-routes.test.js` covers application and selection, referral privacy, existing-schema upgrade, cancellation, insufficient and split lot stock, concurrent fulfilment, competing checkout requests, insufficient credits, quote expiry, payer confirmation, receipt recovery and contact permissions using synthetic accounts and disposable SQLite.
 
 Before enabling any live funding, the Emorva finance owner must approve the funding and support-case evidence workflow, pricing, the dispute/reversal policy and reconciliation. The Cloudflare operator must verify isolated D1 migration and backup, role review and the complete hosted pilot. These tests provide synthetic evidence only.
+
+### Founder and agent links
+
+- The **Share links** section of the Founder workspace separates the founder’s member referral from the agent application. The member referral is tied to the founder’s verified agent record and requires the member’s explicit confirmation.
+- The agent application uses `/agents/apply`. The link alone gives no special role and does not bypass invite-only account creation. Existing eligible accounts can apply after signing in. The founder reviews pending applications, and approval gives the agent access to their own stock, requests, and referral link.
+- **Allocate credits** remains visible even when live credit mutations are off. The disabled form shows what will be required. Enable monetary operations only after the existing funding and reconciliation controls are verified.

@@ -50,3 +50,11 @@
 /sign-in/email/
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow
+
+/agents/apply
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+
+/agents/apply/
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow

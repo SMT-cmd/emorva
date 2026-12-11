@@ -377,3 +377,9 @@
  .catalog-aside .group-selector a{grid-template-columns:25px minmax(0,1fr) auto;min-height:52px;grid-template-rows:auto}
  .catalog-aside .group-count{grid-column:auto}
 }
+
+.not-found { padding-block: clamp(56px, 9vw, 112px); }
+.not-found h1 { font-size: clamp(36px, 6vw, 64px); }
+.not-found>p:not(.micro-label) { max-width: 46ch; }
+.not-found>div { flex-wrap: wrap; gap: 12px 22px; }
+.not-found>div a { display: inline-flex; align-items: center; min-height: 44px; }

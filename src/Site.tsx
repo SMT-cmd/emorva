@@ -64,7 +64,7 @@ export default function Site(){
     route==="about"?<About/>:
     route==="early"?<EarlyAccess/>:
     route==="privacy"||route==="terms"?<Legal privacy={route==="privacy"}/>:
-    <NotFound/>}
+    <NotFound memberPath={path.startsWith("/app/")}/>}
   </main>
   <PublicFooter/>
   {route!=="early"&&<PublicBottomNav path={path}/>}

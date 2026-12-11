@@ -1,3 +1,4 @@
+import AgentApplication from "./AgentApplication";
 import OperationsDesk from "./OperationsDesk";
 import EmailSignin from "./EmailSignin";
 import {TelegramWebFinish} from "./TelegramWebSignin";
@@ -15,9 +16,10 @@ export default function App(){
  if(path==="/sign-in/email")return <EmailSignin/>;
  if(path==="/sign-in/telegram")return <TelegramWebFinish/>;
  if(path==="/founder")return <FounderDesk/>;
+ if(path==="/agents/apply")return <AgentApplication/>;
  if(isTelegramMiniApp()&&hasTelegramAccountLink())return <TelegramAccountLinkClaim/>;
- if(path==="/app/credits"&&!isTelegramMiniApp())return <CreditWorkspace/>;
+ if(path==="/app/credits")return isTelegramMiniApp()?<MemberSpace/>:<CreditWorkspace/>;
  if(path==="/app/desk")return <ConnectionDesk/>;
- if(path==="/app"||path.startsWith("/app/"))return <MemberSpace/>;
+ if(path==="/app")return <MemberSpace/>;
  return <Site/>;
 }

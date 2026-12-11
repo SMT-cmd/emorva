@@ -1,0 +1,11 @@
+.agent-application .credits-intro,.agent-apply-card{max-width:640px}
+.agent-application .agent-apply-card{margin-bottom:24px}
+.agent-apply-card .referral-share{margin-top:20px}
+.agent-apply-card input{max-width:100%}
+.founder-links-grid{display:grid;gap:12px}
+.founder-links-grid article{min-width:0;display:grid;gap:8px}
+.founder-links-grid article h3{margin:0;font-size:16px}
+.founder-stock-form fieldset{display:grid;gap:0;border:0;min-inline-size:0;padding:0;margin:0}
+.founder-stock-form fieldset:disabled label{opacity:.78}
+.founder-stock-form fieldset button{width:max-content;max-width:100%}
+@media(min-width:700px){.founder-links-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

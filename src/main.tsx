@@ -1,6 +1,7 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
 import App from "./App";
+import AppRecovery from "./AppRecovery";
 import {isTelegramMiniApp,rememberTelegramLaunch} from "./InstallEmorva";
 import "./site.css";
 import "./public-navigation.css";
@@ -23,7 +24,8 @@ if(!root)throw new Error("Emorva root element missing");
 const telegram=isTelegramMiniApp();
 function mount(){
  if(telegram)rememberTelegramLaunch();
- createRoot(root!).render(<React.StrictMode><App/></React.StrictMode>);
+ createRoot(root!,{onCaughtError:()=>{/* Do not expose errors with potentially sensitive page details. */}})
+  .render(<React.StrictMode><AppRecovery><App/></AppRecovery></React.StrictMode>);
 }
 if(telegram)void loadTelegram().then(mount);
 else mount();

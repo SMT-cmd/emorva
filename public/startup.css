@@ -1,0 +1,58 @@
+/* This stylesheet renders before JS, including when the app bundle fails. */
+.startup-screen {
+ box-sizing: border-box;
+ min-height: 100vh;
+ min-height: 100svh;
+ display: grid;
+ align-items: center;
+ justify-items: center;
+ padding: max(24px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+ color: #fff4f8;
+ background: radial-gradient(ellipse at 12% 0%, #47233f, #270f28 70%);
+ font: 16px/1.55 system-ui, sans-serif;
+}
+html:has(.startup-screen),body:has(.startup-screen) { margin: 0; background: #270f28; }
+.startup-panel {
+ box-sizing: border-box;
+ width: min(100%, 33rem);
+ min-width: 0;
+ padding: clamp(20px, 6vw, 42px);
+ background: #31182e;
+ border: 1px solid #81536f;
+ border-radius: 20px;
+ overflow-wrap: anywhere;
+}
+.startup-panel p { margin-block: 8px 0; color: #efd6e3; }
+.startup-panel .startup-brand {
+ margin: 0 0 20px;
+ display: flex;
+ align-items: center;
+ gap: 9px;
+ color: #fff4f8;
+ font: 700 27px/1 Georgia, serif;
+}
+.startup-brand span { color: #f1a5c4; margin-inline-start: -8px; }
+.startup-panel h1,.startup-panel .startup-headline {
+ margin: 0;
+ color: #fff4f8;
+ font: 400 clamp(29px, 5vw, 38px)/1.14 Georgia, serif;
+}
+.startup-panel .startup-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 19px; }
+.startup-actions :is(button,a) {
+ box-sizing: border-box;
+ display: inline-flex;
+ align-items: center;
+ min-height: 44px;
+ min-width: 44px;
+ padding: 5px 12px;
+ border: 1px solid #b47c9b;
+ border-radius: 12px;
+ color: #fff4f8;
+ background: #4b2844;
+ font: inherit;
+ text-decoration: none;
+ cursor: pointer;
+}
+.startup-actions :is(button,a):hover { background: #643450; }
+.startup-actions :is(button,a):focus-visible { outline: 2px solid #ffb9d7; outline-offset: 3px; }
+@media (scripting: none) { .startup-pending { display: none; } }
