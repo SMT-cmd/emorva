@@ -29,7 +29,7 @@ export async function emailAction(action:Mode|"logout",form?:{email:string;passw
  },action==="reset"?35000:action==="logout"?9000:20000);
 }
 export default function EmailSignin(){
- const next=new URLSearchParams(location.search).get("next");
+ const query=new URLSearchParams(location.search),next=query.get("next"),requestedMode=query.get("mode");
  const founder=next==="founder",agent=next==="agent";
  const onboardingCode=founder||agent?"":agentOnboardingToken(location.search);
  const [telegramEnabled,setTelegramEnabled]=useState(false);
@@ -49,14 +49,15 @@ export default function EmailSignin(){
  const stageKey=mode+"-"+part;
  const telegramLink=onboardingCode?telegramOnboardingLink(onboardingCode):telegramSigninLink;
  const destination=emailSigninDestination(new URLSearchParams(location.search).get("return"),founder?"/founder":agent?"/agents/apply":"/app"),view=emailFirst?loginStart:signupFirst?signupStart:resetFirst?resetStart:views[mode];
+ const backDestination=(()=>{const url=new URL(destination,location.origin);if(onboardingCode&&url.pathname==="/app")url.searchParams.set("join",onboardingCode);return url.pathname+url.search+url.hash;})();
  const online=useOnline();
  useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;telegramSignedIn?:boolean;signupEnabled?:boolean}>("/api/email-signin")
   .then(v=>{if(keep){
    setEnabled(v.enabled===true);setSignedIn(v.signedIn===true||v.telegramSignedIn===true);setSignupEnabled(v.signupEnabled===true);
-   if(initialView.current&&onboardingCode&&v.signupEnabled===true)setMode("signup");
+   if(initialView.current&&v.signupEnabled===true&&(requestedMode==="signup"||(requestedMode!=="login"&&onboardingCode)))setMode("signup");
    initialView.current=false;
   }})
-  .catch(()=>{if(keep){setEnabled(false);setUnavailable(true);}});return ()=>{keep=false;};},[probe,onboardingCode]);
+  .catch(()=>{if(keep){setEnabled(false);setUnavailable(true);}});return ()=>{keep=false;};},[probe,onboardingCode,requestedMode]);
  useEffect(()=>{
   if(agent)return;
   let keep=true;
@@ -100,7 +101,7 @@ export default function EmailSignin(){
  };
  return <main className="member-app email-access app-access-screen"><Ambient/><div className="email-access-shell app-access-stage">
  <a className="email-brand app-entry-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
- <a className="app-back-link" href={destination}>← Back to app</a><NetworkNotice/><ReconnectNotice/>
+ <a className="app-back-link" href={backDestination}>← Back to app</a><NetworkNotice/><ReconnectNotice/>
  <section className="member-panel email-card experience-enter" aria-label="Email access">
  {enabled!==null&&<header className="email-header">
  <div key={stageKey} className="email-stage">

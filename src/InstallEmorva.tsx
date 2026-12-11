@@ -72,7 +72,7 @@ export default function InstallEmorva(){
   return <details className="emorva-install">
     <summary>Add Emorva to your home screen</summary>
     <div className="emorva-install-content">
-      <p>Open Emorva from your home screen. Installation is optional; the website works without it.</p>
+      <p>Open Emorva from your home screen. Installation is optional; you can keep using Emorva in your browser.</p>
       {mode==="prompt"
         ? <button type="button" className="emorva-install-button" disabled={busy} onClick={()=>void install()}>Install Emorva</button>
         : <ul>
