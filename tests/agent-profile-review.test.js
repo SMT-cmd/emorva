@@ -50,6 +50,8 @@ test("consented three-photo review is limited to the assigned trained agent and 
  assert.equal((await read(1,"photo","&id="+requestId+"&slot=1")).status,200);
  assert.equal((await write(2,"agent",{id:requestId,action:"approved",reviewedAll:true,consistent:true})).status,409);
  assert.equal((await write(1,"agent",{id:requestId,action:"approved"})).status,400);
+ assert.equal((await write(1,"agent",{id:requestId,action:"approved",reviewedAll:true,consistent:true})).status,409);
+ for(const slot of [2,3])assert.equal((await read(1,"photo","&id="+requestId+"&slot="+slot)).status,200);
  assert.equal((await write(1,"agent",{id:requestId,action:"approved",reviewedAll:true,consistent:true})).status,200);
  assert.equal(objects.size,0);
  assert.equal((await read(1,"photo","&id="+requestId+"&slot=1")).status,404);

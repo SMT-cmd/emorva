@@ -8,7 +8,8 @@ type Assurance={enabled?:boolean;state:AssuranceState;url?:string};
 type DeclarationStatus="loading"|"needed"|"recorded"|"unavailable"|"save-uncertain";
 const declarationEndpoint="/api/age-declaration";
 
-function AgeDeclaration(){
+export function AgeDeclaration({init=""}:{init?:string}){
+ const authorization:Record<string,string>=init?{authorization:"tma "+init}:{};
  const online=useOnline();
  const [status,setStatus]=useState<DeclarationStatus>("loading");
  const [probe,setProbe]=useState(0);
@@ -25,14 +26,14 @@ function AgeDeclaration(){
  useEffect(()=>{
   if(!online)return;
   let current=true;
-  void readAccountJson<{recorded:boolean}>(declarationEndpoint,{cache:"no-store"}).then(value=>{
+  void readAccountJson<{recorded:boolean}>(declarationEndpoint,{cache:"no-store",headers:authorization}).then(value=>{
    if(typeof value?.recorded!=="boolean")throw new Error("Declaration status unavailable.");
    if(current)setStatus(existing=>existing==="loading"?value.recorded?"recorded":"needed":existing);
   }).catch(()=>{
    if(current)setStatus(existing=>existing==="loading"?"unavailable":existing);
   });
   return ()=>{current=false;};
- },[online,probe]);
+ },[online,probe,init]);
 
  useEffect(()=>{
   if(status==="recorded"){
@@ -75,7 +76,7 @@ function AgeDeclaration(){
   setFieldError(null);
   try{
    const result=await readAccountJson<{recorded:boolean}>(declarationEndpoint,{
-    method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({age:Number(years),confirmed:true}),
+    method:"POST",headers:{...authorization,"content-type":"application/json"},body:JSON.stringify({age:Number(years),confirmed:true}),
    });
    if(result?.recorded!==true)throw new Error("Declaration could not be confirmed.");
    setStatus("recorded");

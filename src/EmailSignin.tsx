@@ -8,7 +8,7 @@ import "./email-signin.css";
 type Mode="login"|"signup"|"confirm"|"recover"|"reset";
 const views:Record<Mode,{title:string;detail:string;action:string;busy:string}>={
  login:{title:"Sign in with email",detail:"Enter your email and password to continue.",action:"Sign in with email",busy:"Signing in…"},
- signup:{title:"Create your account",detail:"Use the email address you were invited with. We’ll send you a confirmation code.",action:"Create an account",busy:"Requesting your code…"},
+ signup:{title:"Create your account",detail:"Enter your email address and choose a password. We’ll send you a confirmation code.",action:"Create an account",busy:"Requesting your code…"},
  confirm:{title:"Confirm your email",detail:"Enter the six-digit code in your Emorva confirmation email.",action:"Confirm email",busy:"Confirming your email…"},
  recover:{title:"Reset your password",detail:"Enter your account email to request a password reset code.",action:"Send reset code",busy:"Requesting your code…"},
  reset:{title:"Choose a new password",detail:"Enter the six-digit reset code from your email and choose a new password.",action:"Update password",busy:"Updating your password…"},

@@ -1,8 +1,8 @@
-import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
-import {sameOrigin} from "../_lib/telegram-web-session.js";
+import {ApiError,authenticate,bodyJson,responseError} from "../_lib/auth.js";
+import {sameOrigin,telegramMember} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
 
-const headers={"cache-control":"private, no-store","vary":"Cookie","referrer-policy":"no-referrer"};
+const headers={"cache-control":"private, no-store","vary":"Cookie, Authorization","referrer-policy":"no-referrer"};
 const reply=recorded=>Response.json({recorded},{headers});
 const fail=error=>{
  const response=responseError(error);
@@ -11,7 +11,10 @@ const fail=error=>{
 };
 
 async function member(request,env){
- const current=await getWebsiteMember(request,env);
+ if(!env.DB)throw new ApiError(503,"Account service unavailable.");
+ const current=request.headers.has("authorization")
+  ?await telegramMember(env,(await authenticate(request,env)).telegramId)
+  :await getWebsiteMember(request,env);
  if(!current||!["pending","active"].includes(current.status))throw new ApiError(401,"Sign in to Emorva first.");
  return current;
 }

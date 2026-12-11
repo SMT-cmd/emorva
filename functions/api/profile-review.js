@@ -132,7 +132,10 @@ async function photo(request,env,m,params){
  const object=await env.REVIEW_PHOTOS.get(p.storage_key,{onlyIf:{etagMatches:p.etag}});
  if(!object?.body||object.etag!==p.etag||object.size!==p.byte_size)throw new ApiError(404,"Photo unavailable.");
  if(!await load()){await object.body.cancel();throw new ApiError(404,"Photo unavailable.");}
- try{const a=await query(env,"INSERT INTO agent_profile_review_audit(review_id,actor_id,subject_id,event) SELECT r.id,?,r.member_id,'photo_view' FROM agent_profile_reviews r WHERE r.id=? AND r.agent_id=? AND "+eligible,m.id,id,m.id).run();if(a.meta?.changes!==1)throw new ApiError(404,"Photo unavailable.");}
+ try{const a=await env.DB.batch([
+ query(env,"INSERT INTO agent_profile_review_audit(review_id,actor_id,subject_id,event) SELECT r.id,?,r.member_id,'photo_view' FROM agent_profile_reviews r WHERE r.id=? AND r.agent_id=? AND "+eligible,m.id,id,m.id),
+ query(env,"INSERT INTO agent_profile_review_reads(review_id,slot,actor_id) SELECT r.id,?,? FROM agent_profile_reviews r WHERE r.id=? AND r.agent_id=? AND "+eligible+" ON CONFLICT(review_id,slot,actor_id) DO NOTHING",slot,m.id,id,m.id)
+ ]);if(a[0]?.meta?.changes!==1)throw new ApiError(404,"Photo unavailable.");}
  catch(e){await object.body.cancel();throw e;}
  return new Response(object.body,{headers:{...headers,"content-type":p.mime,"content-length":String(p.byte_size),"content-disposition":"inline","content-security-policy":"default-src 'none'","cross-origin-resource-policy":"same-origin"}});
 }
@@ -189,7 +192,8 @@ export async function onRequestPost({request,env}){
    await reviewer(env,m.id);
    if(!["approved","retake","rejected","escalated"].includes(d.action))throw new ApiError(400,"Choose a review decision.");
    if(d.action==="approved"&&(d.reviewedAll!==true||d.consistent!==true))throw new ApiError(400,"Complete the photo review checklist.");
-   const result=await query(env,"UPDATE agent_profile_reviews AS r SET state=?,decided_at=unixepoch(),decided_by=? WHERE r.id=? AND r.agent_id=? AND "+eligible,d.action,m.id,d.id,m.id).run();
+   const proof=d.action==="approved"?" AND (SELECT count(*) FROM agent_profile_review_reads p WHERE p.review_id=r.id AND p.actor_id=r.agent_id)=3":"";
+   const result=await query(env,"UPDATE agent_profile_reviews AS r SET state=?,decided_at=unixepoch(),decided_by=? WHERE r.id=? AND r.agent_id=? AND "+eligible+proof,d.action,m.id,d.id,m.id).run();
    if(result.meta?.changes!==1)throw new ApiError(409,"This review is no longer assigned or pending.");
    await erase(env,(await query(env,"SELECT storage_key FROM agent_profile_review_photos WHERE review_id=?",d.id).all()).results.map(x=>x.storage_key));
    return reply({ok:true,state:d.action});

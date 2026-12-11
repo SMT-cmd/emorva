@@ -35,7 +35,7 @@ export function MemberProfileReview({init=""}:{init?:string}){
  async function withdraw(){if(busy||!online||!data?.review)return;setBusy(true);setError("");try{setData(await api("member",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"withdraw",id:data.review.id})},init));requestId.current="";}catch(e){setError(e instanceof Error?e.message:"Could not withdraw review.");}finally{setBusy(false);}}
  if(data&&!data.enabled)return null;
  return <section className="profile-review" aria-label="Private profile photo review">
- <h3>Profile photo review</h3><p>Have your assigned agent review three ordinary, clothed photographs of you. This is not proof of identity or age.</p>
+ <h3>Profile photo review</h3><p>Have your assigned agent review three ordinary, clothed photographs of you. Only submit photos of yourself; no intimate images. This is not proof of identity or age.</p>
  {loading&&<Notice kind="loading" title="Checking your review…"/>}
  {error&&<Notice kind="error" title={error}/>}
  {data?.review&&<div className="review-status"><strong>{status[state||""]||state}</strong>{state==="pending"&&<p>Your agent can review this submission for up to 72 hours.</p>}{state==="escalated"&&<p>Additional reliable evidence is needed. Contact support for the next step.</p>}

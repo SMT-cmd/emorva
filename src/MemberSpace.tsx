@@ -12,7 +12,7 @@ import {TelegramAccountLinkSettings} from "./TelegramAccountLink";
 import {IntroductionMedia,PrivateProfileMedia} from "./IntroductionMedia";
 import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactConsent";
 import WebsiteCheckout from "./WebsiteCheckout";
-import AgeAssurance from "./AgeAssurance";
+import AgeAssurance,{AgeDeclaration} from "./AgeAssurance";
 import {MemberProfileReview} from "./ProfileReview";
 type Member={id:string;status:string;ageAssurance:string;identityVerification:string;profile:{public_name?:string;age_years?:number;city?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string};
@@ -221,7 +221,7 @@ export default function MemberSpace(){
   <label className="member-discovery"><input type="checkbox" checked={discoverable} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults discover my profile after age assurance.</span></label>
   <button className="member-primary" disabled={busy||!online} type="submit">Save profile</button></form>
   {!canMatch&&<p className="member-alert">Full matching stays locked until adult-age assurance is completed through an approved identity provider. Paying a fee cannot replace this check.</p>}
-  {!canMatch&&standalone&&<AgeAssurance onVerified={()=>void startAccount()}/>}
+  {!canMatch&&(standalone?<AgeAssurance onVerified={()=>void startAccount()}/>:<AgeDeclaration init={init}/>)}
   <MemberProfileReview init={init}/>
   </section>}
   {tab==="profile"&&availability&&<section className="member-panel member-availability" aria-label="Availability"><div><h2>Availability</h2><p>{availability.available?"Available for introductions.":"Not available for introductions."} Turning it on is free and lasts 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button></section>}

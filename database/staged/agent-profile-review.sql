@@ -1,5 +1,5 @@
 -- Private, consented profile-photo review; never an age or identity assurance decision.
-PRAGMA foreign_keys=ON;
+-- D1 enforces foreign keys by default; the caller must use foreign-key enforcement.
 CREATE TABLE IF NOT EXISTS agent_profile_review_permissions(
  agent_id TEXT PRIMARY KEY REFERENCES referral_credit_agents(agent_id),
  granted_by TEXT NOT NULL REFERENCES staged_founder_roles(member_id),
@@ -49,6 +49,17 @@ CREATE TABLE IF NOT EXISTS agent_profile_review_audit(
  event TEXT NOT NULL CHECK(event IN ('submitted','approved','retake','rejected','escalated','withdrawn','expired','photo_view','grant','revoke')),
  created_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
+CREATE TABLE IF NOT EXISTS agent_profile_review_reads(
+ review_id TEXT NOT NULL REFERENCES agent_profile_reviews(id),
+ slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 3),
+ actor_id TEXT NOT NULL REFERENCES members(id),
+ read_at INTEGER NOT NULL DEFAULT (unixepoch()),
+ PRIMARY KEY(review_id,slot,actor_id),
+ FOREIGN KEY(review_id,slot) REFERENCES agent_profile_review_photos(review_id,slot)
+);
+CREATE TRIGGER IF NOT EXISTS profile_review_read_guard BEFORE INSERT ON agent_profile_review_reads
+WHEN NOT EXISTS(SELECT 1 FROM agent_profile_reviews r JOIN agent_profile_reviewers a ON a.agent_id=r.agent_id WHERE r.id=NEW.review_id AND r.agent_id=NEW.actor_id AND r.state='pending' AND r.expires_at>unixepoch() AND NOT EXISTS(SELECT 1 FROM member_block_pairs b WHERE b.member_a=r.member_id AND b.member_b=r.agent_id))
+BEGIN SELECT RAISE(ABORT,'review photo unavailable'); END;
 CREATE TRIGGER IF NOT EXISTS profile_review_insert_guard BEFORE INSERT ON agent_profile_reviews
 BEGIN
  SELECT CASE WHEN NEW.state<>'pending' OR NOT EXISTS(SELECT 1 FROM agent_profile_reviewers WHERE agent_id=NEW.agent_id)

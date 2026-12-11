@@ -1,4 +1,5 @@
 import test from "node:test";
+import {createHmac} from "node:crypto";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
@@ -41,4 +42,31 @@ test("signed-in adults can save one declaration, but cannot grant age assurance 
  assert.equal(m.status,"pending");
  assert.equal(m.adult_assurance_status,"unverified");
  assert.equal(m.age_assured_at,null);
+});
+
+test("signed Telegram onboarding records an adult declaration but never independently verifies age",async t=>{
+ const db=new DatabaseSync(":memory:");t.after(()=>db.close());
+ for(const path of ["schema.sql","staged/member-age-declaration.sql"])db.exec(readFileSync(new URL("../database/"+path,import.meta.url),"utf8"));
+ const bot="fixture-only",origin="https://emorva.example";
+ const env={DB:binding(db),TELEGRAM_BOT_TOKEN:bot,TELEGRAM_PUBLIC_SIGNUP_ENABLED:"true"};
+ function signed(id){
+  const query=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id,first_name:"Fixture"})});
+  const fields=[...query].map(([k,v])=>k+"="+v).sort().join("\n");
+  query.set("hash",createHmac("sha256",createHmac("sha256","WebAppData").update(bot).digest()).update(fields).digest("hex"));
+  return "tma "+query.toString();
+ }
+ const read=(auth,e=env)=>onRequestGet({env:e,request:new Request(origin+"/api/age-declaration",{headers:{authorization:auth}})});
+ const save=(auth,body,from=origin)=>onRequestPost({env,request:new Request(origin+"/api/age-declaration",{method:"POST",headers:{authorization:auth,origin:from,"content-type":"application/json"},body:JSON.stringify(body)})});
+ const one=signed(1234),two=signed(5678);
+ assert.equal((await read(one.replace("1234","1235"))).status,401);
+ assert.deepEqual(await (await read(one)).json(),{recorded:false});
+ assert.equal((await save(one,{age:17,confirmed:true})).status,400);
+ assert.equal((await save(one,{age:22,confirmed:true},"https://other.example")).status,403);
+ assert.equal((await save(one,{age:22,confirmed:true})).status,200);
+ assert.deepEqual(await (await read(two)).json(),{recorded:false});
+ assert.deepEqual(await (await read(one)).json(),{recorded:true});
+ assert.equal((await read(signed(9012),{...env,TELEGRAM_PUBLIC_SIGNUP_ENABLED:"false"})).status,403);
+ const member=db.prepare("SELECT id,status,adult_assurance_status,identity_status FROM members WHERE telegram_user_id='1234'").get();
+ assert.equal(member.status,"pending");assert.equal(member.adult_assurance_status,"unverified");assert.equal(member.identity_status,"unverified");
+ assert.equal(db.prepare("SELECT count(*) AS n FROM member_age_declarations WHERE member_id=?").get(member.id).n,1);
 });
