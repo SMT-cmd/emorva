@@ -9,9 +9,11 @@ type ActionResult={url?:string;linked?:boolean;telegramAccount?:string};
 
 const initData=()=>window.Telegram?.WebApp?.initData||"";
 
+const botLinkEntry=()=>new URLSearchParams(location.search).get("entry")==="telegram-link";
+
 export function hasTelegramAccountLink(){
  const start=new URLSearchParams(initData()).get("start_param");
- return !!start&&/^link_[A-Za-z0-9_-]{43}$/.test(start);
+ return (!!initData()&&botLinkEntry())||!!start&&/^link_[A-Za-z0-9_-]{43}$/.test(start);
 }
 
 function linkAction(action:string,fields:object={},init=""){
@@ -37,7 +39,7 @@ export function TelegramAccountLinkClaim(){
   setBusy(true);
   setError("");
   try{
-   const result=await linkAction("claim",{},initData());
+   const result=await linkAction(botLinkEntry()?"claimBot":"claim",{},initData());
    if(!result.telegramAccount)throw new Error("The account could not be checked.");
    setAccount(result.telegramAccount);
   }catch(error){setError(error instanceof Error?error.message:"Telegram linking could not finish.");}
@@ -94,7 +96,7 @@ export function TelegramAccountLinkSettings(){
   {state?.linked?<p role="status">Telegram is linked. Reopen your profile to update Telegram notifications.</p>:state?.enabled?<>
    {pending?.telegramAccount?<><p>Telegram account <strong>{pending.telegramAccount}</strong> requested this link. Approve only if this is the account shown in your Mini App.</p>
     <button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void act("confirm",pending)}>Approve link</button></>:null}
-   {url&&pending&&!pending.telegramAccount&&<p><a className="member-primary" href={url} target="_blank" rel="noopener noreferrer">Confirm in Telegram</a></p>}
+   {url&&pending&&!pending.telegramAccount&&<p><a className="member-primary" href={url} target="_blank" rel="noopener noreferrer">Open Telegram to verify</a></p>}
    {pending&&<button type="button" className="member-secondary" disabled={busy||!online} onClick={()=>{setError("");setProbe(n=>n+1);}}>Check link status</button>}
    <button type="button" className="member-secondary" disabled={busy||!online} onClick={()=>void act("issue")}>{busy?"Working…":pending?"Start a new link":"Link Telegram"}</button>
   </>:!error?<p role="status">Checking Telegram linking…</p>:null}

@@ -1,3 +1,6 @@
+import {telegramLinkTransport} from "../telegram-account-link.js";
+import {expectedFounderId} from "../../_lib/telegram-founder-pairing.js";
+import {hashTelegramLinkToken,telegramBotLinkSql} from "../../_lib/telegram-account-link.js";
 import {CATALOG} from "../../_lib/catalog.js";
 import {telegramAlbumEnabled,privateBotSender,saveTelegramAlbumUpload,telegramAlbumStatus,changeTelegramAlbumPrivacy} from "../../_lib/telegram-album.js";
 import {changeFreeAvailability} from "../../_lib/free-availability.js";
@@ -109,6 +112,24 @@ async function handleAlbum(env,message,text){
  return true;
 }
 
+async function handleAccountLink(env,message,text){
+ const token=/^\/start(?:@EmorvaBot)?\s+(link_[A-Za-z0-9_-]{43})$/i.exec(text)?.[1];
+ if(!token)return null;
+ const sender=privateBotSender(message);
+ if(!sender||message.forward_origin||message.forward_date||message.via_bot||message.sender_chat)return true;
+ const launch=telegramLinkTransport(env);
+ let reserved=false;
+ if(launch?.mode==="bot"&&sender!==expectedFounderId(env)){
+  const permit=await env.DB.prepare(telegramBotLinkSql.reserve).bind(sender,await hashTelegramLinkToken(token)).run();
+  reserved=permit.meta?.changes===1;
+ }
+ // Both messages stay in the member's bot DM. Never echo the secret or any
+ // email/member information, and never put the secret in a Mini App URL.
+ return reserved?send(env,message.chat.id,"Open Emorva to confirm this Telegram account. You’ll finish linking in the original browser tab.",
+  keyboard([[{text:"Confirm Telegram account",web_app:{url:launch.miniApp.href}}]]))
+  :send(env,message.chat.id,"This link is unavailable. Start a fresh Telegram link from Account in your Emorva browser tab.");
+}
+
 export async function onRequestPost({request,env}){
  if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return Response.json({error:"Bot not configured"},{status:503});
  const actual=request.headers.get("X-Telegram-Bot-Api-Secret-Token")||"";
@@ -121,6 +142,8 @@ export async function onRequestPost({request,env}){
   if(data.callback_query)await handleCallback(env,data.callback_query);
   else if(data.message?.chat?.type==="private"&&data.message.chat.id){
    const chatId=data.message.chat.id;const userText=typeof data.message.text==="string"?data.message.text.trim():"";
+   const link=await handleAccountLink(env,data.message,userText);
+   if(link!==null)return new Response(link?"OK":"Temporary error",{status:link?200:503});
    if(await handleAlbum(env,data.message,userText))return new Response("OK",{status:200});
    const availabilityCommand=/^\/(available|pause|availability)(?:@EmorvaBot)?$/i.exec(userText)?.[1]?.toLowerCase();
    const startSignin=/^\/start(?:@EmorvaBot)?\s+(?:signin|join_([A-Za-z0-9_-]{3,59})|ref_([A-Za-z0-9_-]{3,60}))$/i.exec(userText);

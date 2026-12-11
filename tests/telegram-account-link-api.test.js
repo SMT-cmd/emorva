@@ -6,6 +6,7 @@ import {DatabaseSync} from "node:sqlite";
 import {binding} from "./helpers/d1-sqlite.js";
 import {emailCookie,emailSession} from "../functions/_lib/email-signin.js";
 import {onRequestGet as get,onRequestPost as post} from "../functions/api/telegram-account-link.js";
+import {onRequestPost as webhook} from "../functions/api/telegram/webhook.js";
 import {onRequestPost as telegram} from "../functions/api/telegram-web-signin.js";
 import {onRequestGet as me} from "../functions/api/me.js";
 
@@ -29,7 +30,7 @@ const signed=(id,start,age=0)=>{
 const readCookie=response=>response.headers.get("set-cookie").split(";")[0];
 function fixture(){
  const db=new DatabaseSync(":memory:");
- for(const path of ["schema.sql","0002_member_features.sql","0003_connection_workflow.sql","staged/member-location.sql","staged/telegram-web-session.sql","staged/email-web-session.sql","staged/telegram-account-link.sql"]){
+ for(const path of ["schema.sql","0002_member_features.sql","0003_connection_workflow.sql","staged/member-location.sql","staged/telegram-web-session.sql","staged/email-web-session.sql","staged/telegram-account-link.sql","staged/telegram-account-link-reservation.sql"]){
   db.exec(readFileSync(new URL("../database/"+path,import.meta.url),"utf8"));
  }
  const env={
@@ -120,4 +121,89 @@ test("linking expires, refuses conflicting member records and closes during the 
   assert.equal((await write("issue",{headers:{cookie}})).status,404);
   assert.deepEqual(await (await get({env,request:getReq({cookie})})).json(),{enabled:false});
  }finally{db.close();}
+});
+
+test("bot fallback validates private webhook sender, signed Telegram consent, and original browser approval",async t=>{
+ const {db,env,getReq,read,write,session,confirm}=fixture();
+ t.after(()=>db.close());
+ const sends=[];
+ t.mock.method(globalThis,"fetch",async(url,options)=>{
+  assert.match(url,/^https:\/\/api\.telegram\.org\/botfixture-key\/sendMessage$/);
+  assert.equal(options.method,"POST");
+  sends.push(JSON.parse(options.body));
+  return Response.json({ok:true});
+ });
+ Object.assign(env,{TELEGRAM_ACCOUNT_LINK_MINI_APP_URL:undefined,TELEGRAM_WEBHOOK_SECRET:"fixture-webhook-secret",
+  TELEGRAM_ACCOUNT_LINK_BOT_FALLBACK_ENABLED:"true"});
+ const cookie=await session();
+ const other=await session({...signup,id:"df71e73e-8803-4a4b-a22b-8870bb676cbb"});
+ const start=async cookie=>{
+  const response=await write("issue",{headers:{cookie}});
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get("cache-control"),"no-store");
+  assert.equal(response.headers.get("referrer-policy"),"no-referrer");
+  const dest=new URL((await response.json()).url);
+  assert.equal(dest.origin+dest.pathname,"https://t.me/EmorvaBot");
+  assert.equal(dest.searchParams.has("startapp"),false);
+  const token=dest.searchParams.get("start");
+  assert.match(token,/^link_[A-Za-z0-9_-]{43}$/);
+  return token;
+ };
+ const delivered=(token,userId,message={},secret=env.TELEGRAM_WEBHOOK_SECRET)=>webhook({
+  env,request:new Request(origin+"/api/telegram/webhook",{method:"POST",
+  headers:{"content-type":"application/json","X-Telegram-Bot-Api-Secret-Token":secret},
+  body:JSON.stringify({message:{message_id:41,chat:{id:userId,type:"private"},from:{id:userId,is_bot:false},text:"/start "+token,...message}})})
+ });
+ const signedClaim=(id,proofAge=0)=> write("claimBot",{headers:{authorization:signed(id,undefined,proofAge)}});
+ assert.equal((await get({env,request:getReq({})})).status,401);
+ env.EMORVA_WEB_ORIGIN="https://unapproved.invalid";
+ assert.equal((await write("issue",{headers:{cookie}})).status,404);
+ env.EMORVA_WEB_ORIGIN="https://emorva.afrinethub.com.ng";
+ const token=await start(cookie);
+ assert.equal((await signedClaim(501)).status,409,"signed auth without private delivery cannot claim");
+ assert.equal((await delivered(token,501,{},"invalid")).status,403);
+ assert.equal((await delivered(token,501,{chat:{id:501,type:"group"}})).status,200);
+ assert.equal((await delivered(token,501,{from:{id:502}})).status,200);
+ assert.equal((await delivered(token,501,{from:{id:501,is_bot:true}})).status,200);
+ assert.equal((await delivered(token,501,{forward_origin:{type:"hidden_user"}})).status,200);
+ assert.equal(sends.length,0);
+ const response=await delivered(token,501);
+ assert.equal(response.status,200);
+ assert.equal((await delivered(token,501)).status,200,"retry returns same private button");
+ assert.equal(sends.length,2);
+ for(const outbound of sends){
+  assert.equal(outbound.chat_id,501);
+  assert.deepEqual(outbound.reply_markup,{inline_keyboard:[[{text:"Confirm Telegram account",web_app:{url:"https://emorva.afrinethub.com.ng/app?entry=telegram-link"}}]]});
+  assert.ok(!JSON.stringify(outbound).includes(token));
+ }
+ assert.equal((await read(cookie)).pending.telegramAccount,null,"bot receipt does not approve Telegram");
+ const reserved=db.prepare("SELECT claimed_at,approved_at,claimed_telegram_id FROM staged_telegram_account_links").get();
+ assert.deepEqual({...reserved},{claimed_at:null,approved_at:null,claimed_telegram_id:"501"});
+ const pending=(await read(cookie)).pending;
+ assert.equal((await confirm(cookie,{...pending,telegramAccount:"501"})).status,409);
+ assert.equal((await signedClaim(502)).status,409);
+ assert.equal((await signedClaim(501,301)).status,401);
+ assert.equal((await write("claimBot",{fields:{telegramId:"501"}})).status,401);
+ const otherToken=await start(other);
+ assert.equal((await delivered(otherToken,501)).status,200);
+ assert.equal(sends.at(-1).reply_markup,undefined,"one Telegram user cannot create ambiguous pending links");
+ assert.equal((await signedClaim(501)).status,200);
+ assert.equal((await signedClaim(501)).status,409);
+ assert.equal((await read(other)).pending.telegramAccount,null);
+ const ready=(await read(cookie)).pending;
+ assert.equal(ready.telegramAccount,"501");
+ assert.equal((await confirm(other,ready)).status,409);
+ assert.equal((await confirm(cookie,ready)).status,200);
+ assert.equal((await confirm(cookie,ready)).status,409);
+ assert.equal((await read(cookie)).linked,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM members WHERE telegram_user_id='501'").get().n,1);
+ assert.equal((await delivered(otherToken,501)).status,200);
+ assert.equal(sends.at(-1).reply_markup,undefined,"an existing member cannot be taken over");
+ env.FOUNDER_TELEGRAM_USER_ID="503";
+ assert.equal((await delivered(otherToken,503)).status,200);
+ assert.equal(sends.at(-1).reply_markup,undefined);
+ db.exec("UPDATE staged_telegram_account_links SET expires_at=1 WHERE approved_at IS NULL");
+ assert.equal((await delivered(otherToken,504)).status,200);
+ assert.equal(sends.at(-1).reply_markup,undefined);
+ assert.equal((await signedClaim(504)).status,409);
 });
