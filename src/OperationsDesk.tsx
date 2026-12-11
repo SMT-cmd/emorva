@@ -22,7 +22,7 @@ export default function OperationsDesk(){
  {state==="signin"&&<><Notice kind="locked" title="Sign in on the website to continue."/><a className="member-secondary" href="/app">Go to sign-in</a></>}
  {state==="error"&&<Notice kind="error" title="Couldn’t check your staff access." onRetry={()=>setVersion(n=>n+1)} disabled={!online}/>}
  {state==="ready"&&result&&<>
-  {!result.roles.length&&<Notice kind="locked" title="No staff role assigned" detail={result.eligible?"Share your account reference with your founder if you should have staff access.":"This account isn’t eligible for a staff role yet."}/>}
+  {!result.roles.length&&<Notice kind="forbidden" title="No staff role assigned" detail={result.eligible?"Share your account reference with your founder if you should have staff access.":"This account isn’t eligible for a staff role yet."}/>}
   {!result.roles.length&&result.eligible&&<section className="desk-panel"><h2>Your account reference</h2><p><code>{result.memberId}</code></p></section>}
   {result.roles.length>0&&<nav className="credits-jump" aria-label="Staff queues">
    {result.roles.includes("trust_safety")&&<a href="#trust-safety-queue">Trust &amp; Safety</a>}

@@ -8,12 +8,15 @@ const widths=[320,375,390,768,1024,1440];
 try{
  const context=await browser.newContext({viewport:{width:320,height:760},hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
  await context.route("https://**/*",r=>r.abort());
- let fail=true,submits=[];
+ let fail=true,wrongResetCode=true,submits=[];
  await context.route(origin+"/api/email-signin",route=>{
   if(route.request().method()==="GET")return route.fulfill({json:{enabled:true,signedIn:false,signupEnabled:true}});
   const {action}=route.request().postDataJSON();submits.push(action);
   if(action==="signup"&&fail)return route.fulfill({status:503,json:{error:"We couldn’t send a code. Try again."}});
   if(action==="signup"||action==="recover")return route.fulfill({json:{checkEmail:true}});
+  if(action==="reset"&&wrongResetCode){
+   wrongResetCode=false;return route.fulfill({status:401,json:{error:"This email code is invalid or expired."}});
+  }
   if(action==="reset")return route.fulfill({json:{passwordUpdated:true}});
   throw Error("Unexpected email action in test");
  });
@@ -60,8 +63,13 @@ try{
  await page.getByLabel("Six-digit code").fill("123456");
  await page.getByLabel("New password",{exact:true}).fill("another-synthetic-password");
  await page.getByRole("button",{name:"Update password",exact:true}).click();
+ await page.getByRole("alert").getByText("This reset code is invalid or expired. Check the latest email or request a new code.",{exact:true}).waitFor();
+ assert.equal(await page.getByRole("button",{name:"Request a new code",exact:true}).count(),1);
+ assert.equal(await page.locator(":focus").getAttribute("autocomplete"),"one-time-code");
+ await page.getByLabel("Six-digit code").fill("654321");
+ await page.getByRole("button",{name:"Update password",exact:true}).click();
  await page.getByRole("status").getByText("Password updated. Sign in with your new password.",{exact:true}).waitFor();
- assert.deepEqual(submits,["signup","signup","recover","reset"]);
+ assert.deepEqual(submits,["signup","signup","recover","reset","reset"]);
  await page.goto(origin+"/sign-in/telegram");
  await page.getByText("Open a fresh sign-in link from the Emorva Mini App.",{exact:true}).waitFor();
  assert.equal(await page.getByRole("link",{name:"Restart Telegram sign-in"}).getAttribute("href"),"https://t.me/EmorvaBot?start=signin");
@@ -69,15 +77,23 @@ try{
  assert.equal(await page.getByLabel("Code shown in your Mini App").count(),0);
  const handoff="a".repeat(64),pin="b".repeat(8);
  let redemption;
+ let wrongTelegramCode=true;
  await context.route(origin+"/api/telegram-web-signin",route=>{
   redemption=route.request().postDataJSON();
-  return route.fulfill({status:400,json:{error:"That sign-in code expired."}});
+  if(wrongTelegramCode){
+   wrongTelegramCode=false;return route.fulfill({status:401,json:{error:"This link is invalid or expired. Open a fresh link in Telegram."}});
+  }
+  return route.fulfill({json:{signedIn:true,workspace:"member"}});
  });
  await page.goto(origin+"/sign-in/telegram?fresh=1#"+handoff);
  await page.getByLabel("Code shown in your Mini App").fill(pin);
  assert.equal(new URL(page.url()).hash,"");
  await page.getByRole("button",{name:"Sign in",exact:true}).click();
- await page.getByRole("alert").getByText("That sign-in code expired.",{exact:true}).waitFor();
+ await page.getByRole("alert").getByText(/This code or link couldn’t be verified/).waitFor();
+ assert.equal(await page.getByRole("link",{name:"Get a fresh Telegram link"}).getAttribute("href"),"https://t.me/EmorvaBot?start=signin");
  assert.deepEqual(redemption,{action:"redeem",code:handoff,pin});
+ await page.getByLabel("Code shown in your Mini App").fill("c".repeat(8));
+ await page.getByRole("button",{name:"Sign in",exact:true}).click();
+ await page.waitForURL(origin+"/app");
  console.log("Email access passed at "+widths.join(", ")+": themed controls, keyboard focus, password visibility, signup failure/retry, confirmation and recovery.");
 }finally{await browser.close();}

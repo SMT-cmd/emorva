@@ -40,3 +40,15 @@
  .experience-skeleton span{background:linear-gradient(100deg,#f5b3d529 20%,#f5b3d553 50%,#f5b3d529 80%) 0 0/200% 100%;animation:emorva-skeleton .48s ease-in-out 4}
  @keyframes emorva-skeleton{to{background-position:-200% 0}}
 }
+
+.experience-forbidden{background:#3d2731;color:#ffeadd;border-color:#a97467}
+.experience-forbidden .experience-glyph{color:#ffd8ba;background:#ffc1952b}
+.experience-expired{background:#2e2547;color:#f4e8ff;border-color:#8170ae}
+.experience-expired .experience-glyph{color:#e3ceff;background:#ceb6ff2b}
+.experience-network{background:#2d2241;border-color:#78699c}
+.experience-network .experience-glyph{color:#e9d6ff;background:#ceb6ff2b}
+.startup-recovery .startup-illustration .experience-glyph{background:linear-gradient(145deg,#86354c,#52243a)}
+@media(prefers-reduced-motion:no-preference){
+ .startup-recovery,.not-found-illustration{animation:emorva-state-arrive .22s ease-out both}
+ @keyframes emorva-state-arrive{from{opacity:.85;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+}

@@ -21,7 +21,7 @@ export function EarlyAccess(){
 export function NotFound({memberPath=false}:{memberPath?:boolean}){
  return <section className="shell not-found" aria-labelledby="not-found-title">
   <p className="micro-label">404 · PAGE NOT FOUND</p>
-  <span className="not-found-illustration"><StateGlyph kind="info"/></span>
+  <span className="not-found-illustration"><StateGlyph kind="missing"/></span>
   <h1 id="not-found-title">We couldn’t find this page.</h1>
   <p>The link may be old or mistyped.</p>
   <div>

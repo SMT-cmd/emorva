@@ -1,6 +1,6 @@
 import {telegramOnboardingLink,telegramSigninLink} from "./TelegramWebSignin";
 import {agentOnboardingToken} from "./ReferralLink";
-import {NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
+import {ExperienceError,NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {useEffect,useRef,useState} from "react";
 import type {FormEvent} from "react";
 import "./members.css";
@@ -32,6 +32,7 @@ export default function EmailSignin(){
  const [mode,setMode]=useState<Mode>("login"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[code,setCode]=useState("");
  const [message,setMessage]=useState<{kind:"error"|"success"|"info";text:string}|null>(null),[busy,setBusy]=useState(false),[visible,setVisible]=useState(false);
  const [signedIn,setSignedIn]=useState(false),[signupEnabled,setSignupEnabled]=useState(false);
+ const codeInput=useRef<HTMLInputElement>(null);
  const heading=useRef<HTMLHeadingElement>(null),moveFocus=useRef(false),initialView=useRef(true);
  const signInStep=steps[mode];
  const telegramLink=onboardingCode?telegramOnboardingLink(onboardingCode):telegramSigninLink;
@@ -60,32 +61,45 @@ export default function EmailSignin(){
   setBusy(true);setMessage(null);
   void emailAction(mode,{email,password,code,onboardingCode:onboardingCode||undefined}).then(r=>{
    if(r.signedIn){location.replace(destination);return;}
-   if(r.checkEmail){
+   if(r.checkEmail&&(mode==="signup"||mode==="recover")){
     switchTo(mode==="signup"?"confirm":"reset");
     setMessage({kind:"info",text:"If your email is eligible, a code is on its way. Check spam if you don’t see it."});
+    return;
    }
-   if(r.passwordUpdated){switchTo("login");setMessage({kind:"success",text:"Password updated. Sign in with your new password."});}
-  }).catch((error:unknown)=>setMessage({kind:"error",text:error instanceof Error?error.message:"Couldn’t complete that request. Try again."})).finally(()=>setBusy(false));
+   if(r.passwordUpdated&&mode==="reset"){
+    switchTo("login");setMessage({kind:"success",text:"Password updated. Sign in with your new password."});return;
+   }
+   throw new Error("Emorva couldn’t confirm the result. Try again.");
+  }).catch((error:unknown)=>{
+   if(hasCode&&error instanceof ExperienceError&&error.status===401){
+    setMessage({kind:"error",text:mode==="reset"?"This reset code is invalid or expired. Check the latest email or request a new code.":"This confirmation code is invalid or expired. Check the latest email or return to account setup."});
+    codeInput.current?.focus();codeInput.current?.select();
+    return;
+   }
+   setMessage({kind:"error",text:error instanceof Error?error.message:"Couldn’t complete that request. Try again."});
+  }).finally(()=>setBusy(false));
  };
  return <main className="member-app email-access"><div className="email-access-shell">
  <a className="email-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
  <NetworkNotice/>
  <section className="member-panel email-card experience-enter" aria-labelledby="email-title">
  <header className="email-header">
- {enabled===true&&!signedIn&&signInStep&&<div className="email-step" aria-label={signInStep.name}>
+ <div key={mode} className="email-stage">
+ {enabled===true&&!signedIn&&signInStep&&<div className="email-step" role="group" aria-label={signInStep.name}>
  <span>Step {signInStep.current} of 2</span><span className="email-step-track" aria-hidden="true"><i/><i className={signInStep.current===2?"filled":""}/></span>
  </div>}
  <p className="email-eyebrow">{founder?"Founder access":agent?"Agent application":"Your Emorva account"}</p>
  <h1 id="email-title" ref={heading} tabIndex={-1}>{signedIn?"You’re signed in":view.title}</h1>
  {enabled===true&&!signedIn&&<p>{view.detail}</p>}
  {onboardingCode&&!signedIn&&signupEnabled&&<p>New accounts created through this link are linked to the agent who shared it.</p>}
+ </div>
  </header>
  {enabled===null?<Notice kind="loading" title="Checking email access…"/>:unavailable?<Notice kind="error" title="Couldn’t check email access." detail="Try again, or open Emorva in Telegram." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:signedIn?
  <a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":agent?"Continue to agent application":"Continue to your account"}</a>:!enabled?<Notice kind="locked" title="Email sign-in isn’t open yet."/>:<>
  {message&&<div className={"email-feedback email-feedback-"+message.kind} role={message.kind==="error"?"alert":"status"}>{message.text}</div>}
  <form className="member-form email-form" onSubmit={submit} aria-busy={busy}>
  <label>Email address<input required type="email" value={email} autoComplete="email" maxLength={254} onChange={e=>setEmail(e.target.value)} readOnly={busy}/></label>
- {hasCode&&<label>Six-digit code<input required value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,"").slice(0,6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} readOnly={busy}/></label>}
+ {hasCode&&<label>Six-digit code<input ref={codeInput} required value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,"").slice(0,6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} readOnly={busy}/></label>}
  {hasPassword&&<div className="email-password">
  <label htmlFor="email-password">{mode==="login"?"Password":"New password"}</label>
  <div className="email-password-field"><input id="email-password" required type={visible?"text":"password"} minLength={mode==="login"?1:12} maxLength={72} value={password} autoComplete={mode==="login"?"current-password":"new-password"} onChange={e=>setPassword(e.target.value)} readOnly={busy} aria-describedby={mode==="login"?undefined:"email-password-hint"}/>

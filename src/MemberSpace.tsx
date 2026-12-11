@@ -6,7 +6,7 @@ import {BlockMember,BlockingSettings,type BlockEntry} from "./MemberBlocking";
 import NotificationPreference from "./NotificationPreference";
 import ReportProfile from "./ReportProfile";
 import {ExperienceError,NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
-import {useEffect,useState,type FormEvent} from "react";
+import {useEffect,useRef,useState,type FormEvent} from "react";
 import {GROUPS,INTENTS,type GroupId} from "../shared/catalog";
 import "./members.css";
 import {emailAction} from "./EmailSignin";
@@ -87,6 +87,17 @@ export default function MemberSpace(){
  const requestedIntent=INTENTS.find(item=>item.id===intentParam);
  const [member,setMember]=useState<Member|null>(null),[status,setStatus]=useState(""),[accountState,setAccountState]=useState<"loading"|"ready"|"error"|"expired"|"locked">("loading");
  const [name,setName]=useState(""),[age,setAge]=useState(""),[city,setCity]=useState(""),[stateRegion,setStateRegion]=useState(""),[localGovernment,setLocalGovernment]=useState(""),[area,setArea]=useState(""),[bio,setBio]=useState("");
+ const [setupStep,setSetupStep]=useState(0);
+ const [setupIssue,setSetupIssue]=useState("");
+ const [setupUnknown,setSetupUnknown]=useState(false);
+ const setupWrite=useRef(false);
+ const isFirstProfile=member!==null&&!member.profile?.public_name?.trim();
+ const setupTitles=["What should we call you?","How old are you?","Where are you based?","Who can see your profile?"] as const;
+ function changeSetupStep(next:number){
+  setSetupIssue("");
+  setSetupStep(next);
+  requestAnimationFrame(()=>document.getElementById("profile-setup-title")?.focus());
+ }
  const [intentIds,setIntentIds]=useState<string[]>([]),[discoverable,setDiscoverable]=useState(false),[group,setGroup]=useState<GroupId>("dating");
  const [tab,setTab]=useState<MemberTab>(currentTab),[results,setResults]=useState<Result[]>([]),[requests,setRequests]=useState<Intro[]>([]),[requestStateStatus,setRequestStateStatus]=useState<"loading"|"ready"|"error">("loading");
  const [resultIndex,setResultIndex]=useState(0);
@@ -160,6 +171,60 @@ export default function MemberSpace(){
     await load();setStatus("Profile saved securely.");}
   catch(e){setStatus(e instanceof Error?e.message:"Unable to save")}finally{setBusy(false)}
  };
+ const setupInput=()=>({name:name.trim(),age:Number(age),city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable:!!canMatch&&discoverable});
+ const readSavedSetup=async()=>{
+  const fresh=await readAccountJson<Member>("/api/me",{headers:authHeaders(init)});
+  if(!fresh.profile?.public_name?.trim())return false;
+  setMember(fresh);
+  setName(fresh.profile.public_name);
+  setAge(String(fresh.profile.age_years??""));
+  setCity(fresh.profile.city??"");
+  setStateRegion(canonicalState(fresh.profile.state_region??""));
+  setLocalGovernment(fresh.profile.local_government??"");
+  setArea(fresh.profile.area??"");
+  setBio(fresh.profile.bio??"");
+  setIntentIds(fresh.intents??[]);
+  setDiscoverable(fresh.profile.visibility==="discovery");
+  setSetupUnknown(false);
+  setSetupIssue("");
+  setStatus(fresh.profile.visibility==="discovery"?"Profile saved. Eligible adults can now find you.":"Profile saved. It’s hidden from discovery.");
+  requestAnimationFrame(()=>document.getElementById("member-profile-title")?.focus());
+  return true;
+ };
+ async function confirmSetupSave(){
+  if(!online||setupWrite.current||busy)return;
+  setupWrite.current=true;setBusy(true);setSetupIssue("");
+  try{
+   if(!await readSavedSetup()){
+    setSetupUnknown(false);
+    setSetupIssue("No saved profile was found. Your draft is still here; review it before saving again.");
+   }
+  }catch{setSetupIssue("We couldn’t check your saved profile. Reconnect and check again before retrying.");}
+  finally{setupWrite.current=false;setBusy(false);}
+ }
+ async function advanceSetup(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();
+  if(busy||setupWrite.current||setupUnknown||!signedIn||!isFirstProfile)return;
+  if(setupStep===0&&name.trim().length<2){
+   setSetupIssue("Enter at least 2 characters for your display name.");document.getElementById("profile-setup-name")?.focus();return;
+  }
+  if(setupStep===1&&(!/^[0-9]{2}$/.test(age)||Number(age)<18||Number(age)>99)){
+   setSetupIssue("Enter your age in whole years, from 18 to 99.");document.getElementById("profile-setup-age")?.focus();return;
+  }
+  if(setupStep===2&&((city.trim().length>0&&city.trim().length<2)||(!stateRegion&&city.trim().length<2))){
+   setSetupIssue("Choose a state or enter a town or city with at least 2 characters.");document.getElementById("profile-setup-city")?.focus();return;
+  }
+  if(setupStep<3){changeSetupStep(setupStep+1);return;}
+  if(!online)return;
+  setupWrite.current=true;setBusy(true);setSetupIssue("");setStatus("");
+  try{
+   const saved=await readAccountJson<{ok?:boolean}>("/api/me",{method:"POST",headers:authHeaders(init),body:JSON.stringify(setupInput())});
+   if(saved?.ok!==true||!await readSavedSetup())throw new Error("Profile could not be confirmed.");
+  }catch(error){
+   if(error instanceof ExperienceError&&error.status===400)setSetupIssue(error.message);
+   else {setSetupUnknown(true);setSetupIssue("We couldn’t confirm the save. Check your saved profile before you try again.");}
+  }finally{setupWrite.current=false;setBusy(false);}
+ }
  const search=async(e:FormEvent)=>{e.preventDefault();if(!canMatch||busy||!online)return;setBusy(true);setStatus("");setSearchState("loading");setResults([]);setResultIndex(0);setResultIntent(null);
   if(!searchCity.trim()&&!searchStateRegion.trim()){setBusy(false);setSearchState("idle");setStatus("Choose a state or enter a city to search.");return;}
   try{const r=await fetch("/api/search",{method:"POST",headers:{...authHeaders(init),"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({intent:targetIntent,city:searchCity,state:searchStateRegion,lga:searchLga,area:searchArea,minAge,maxAge})});
@@ -241,9 +306,9 @@ export default function MemberSpace(){
   <section className="member-panel member-entry"><p className="member-kicker">EMORVA • ADULTS 18+</p><h1>Your space to connect.</h1><p>Sign in to manage your profile and connection requests.</p>{web.enabled&&<><a className="member-primary" href={telegramSigninLink}>Continue with Telegram</a><p className="member-note">Tap Start in Telegram, then open Emorva from the bot’s reply.</p></>}{emailWeb.enabled&&<p><a className="member-secondary" href="/sign-in/email">Continue with email</a></p>}</section>):
   accountState!=="ready"?<section className="member-panel member-entry"><h1>Your Emorva account</h1>
   {accountState==="loading"?<Notice kind="loading" title="Loading your account…"/>:accountState==="expired"?<>
-   <Notice kind="locked" title="Your session ended." detail="Sign in again to get back to your account."/>
+   <Notice kind="expired" title="Your session ended." detail="Sign in again to get back to your account."/>
    <a className="member-primary" href={init?telegramSigninLink:emailWeb.enabled?"/sign-in/email":telegramSigninLink}>Sign in again</a>
-  </>:accountState==="locked"?<Notice kind="locked" title="Account access unavailable" detail="This account can’t be opened right now."/>:
+  </>:accountState==="locked"?<Notice kind="forbidden" title="Account access unavailable" detail="This account can’t be opened right now."/>:
   <Notice kind="error" title="Couldn’t load your account." detail={status} onRetry={()=>void startAccount()} disabled={!online}/>}</section>:
   <>
   {telegramEntry&&web.enabled&&<section className="member-panel" aria-label="Telegram sign-in"><h2>Continue on the Emorva website</h2><p className="member-note">You’re signed in through Telegram. Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init} onboardingCode={agentOnboardingToken(location.search)}/></section>}
@@ -257,7 +322,27 @@ export default function MemberSpace(){
    <p className="member-alert">Matching stays locked until an approved provider confirms you’re 18 or older. Paying a fee can’t replace this check.</p>
    {standalone?<AgeAssurance onVerified={refreshAfterAgeCheck} returned={returnedFromAgeCheck}/>:<AgeDeclaration init={init}/>}
   </>}
-  <form onSubmit={submit} className="member-form"><label>Display name<input required minLength={2} maxLength={40} value={name} onChange={e=>setName(e.target.value)} placeholder="What should we call you?"/></label>
+  {isFirstProfile?<form aria-labelledby="profile-setup-title" className="member-form member-setup-card" noValidate onSubmit={advanceSetup}>
+   <div className="member-setup-progress"><span>Profile setup · Step {setupStep+1} of {setupTitles.length}</span><progress aria-label="Profile setup progress" max={setupTitles.length} value={setupStep+1}/></div>
+   <h3 id="profile-setup-title" tabIndex={-1}>{setupTitles[setupStep]}</h3>
+   {setupStep===0&&<label>Display name<input id="profile-setup-name" value={name} maxLength={40} required aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setName(e.target.value);setSetupIssue("");}} placeholder="First name or nickname" autoComplete="nickname"/></label>}
+   {setupStep===1&&<><p className="member-note">This is for your profile. Only a verification provider can confirm that you’re 18 or older.</p><label>Age (years)<input id="profile-setup-age" value={age} maxLength={2} required inputMode="numeric" aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setAge(e.target.value);setSetupIssue("");}}/></label></>}
+   {setupStep===2&&<><p className="member-note">Choose a state or enter your town or city. Don’t enter a street address.</p><LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");setSetupIssue("");}} onLga={setLocalGovernment}/>
+    <label>Town or city<input id="profile-setup-city" value={city} maxLength={60} aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setCity(e.target.value);setSetupIssue("");}} placeholder="e.g. Lagos"/></label></>}
+   {setupStep===3&&<>
+    <p className="member-note">Review: {name.trim()}, {age} · {city.trim()||stateRegion}.</p>
+    {canMatch?<label className="member-discovery"><input type="checkbox" checked={discoverable} disabled={busy||setupUnknown} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults find my profile.</span></label>:
+     <p className="member-note">Your profile will stay hidden. After age verification, you can choose to make it discoverable.</p>}
+    <p className="member-note">Nothing is saved until you choose Save profile. You can edit these details later.</p>
+   </>}
+   {setupIssue&&<p id="profile-setup-issue" role="alert">{setupIssue}</p>}
+   {!online&&setupStep===3&&<p className="member-note">Your draft is still here. Reconnect to save it.</p>}
+   <div className="member-action-row">
+    {setupStep>0&&!setupUnknown&&<button type="button" className="member-secondary" disabled={busy} onClick={()=>changeSetupStep(setupStep-1)}>Back</button>}
+    {setupUnknown?<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void confirmSetupSave()}>{busy?"Checking…":"Check saved profile"}</button>:
+     <button type="submit" className="member-primary" disabled={busy||(!online&&setupStep===3)}>{setupStep<3?"Continue":busy?"Saving…":"Save profile"}</button>}
+   </div>
+  </form>:  <form onSubmit={submit} className="member-form"><label>Display name<input required minLength={2} maxLength={40} value={name} onChange={e=>setName(e.target.value)} placeholder="What should we call you?"/></label>
   <div className="member-two"><label>Age<input required type="number" min={18} max={99} value={age} onChange={e=>setAge(e.target.value)}/></label><label>Town or city (optional)<input value={city} maxLength={60} onChange={e=>setCity(e.target.value)} placeholder="Lagos"/></label></div>
   <LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");}} onLga={setLocalGovernment}/>
   <details className="member-details"><summary>Optional profile details</summary><div className="member-details-body"><label>Neighborhood or area (optional)<input value={area} maxLength={60} onChange={e=>setArea(e.target.value)} placeholder="e.g. Ikeja, not a street address"/></label>
@@ -266,7 +351,7 @@ export default function MemberSpace(){
   <div className="member-options">{INTENTS.filter(i=>i.group===group).map(i=><label key={i.id}><input type="checkbox" checked={intentIds.includes(i.id)} onChange={e=>setIntentIds(old=>e.target.checked?[...old,i.id]:old.filter(x=>x!==i.id))}/><span>{i.label}</span></label>)}</div>
   </div></details>
   <label className="member-discovery"><input type="checkbox" checked={discoverable} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults discover my profile after age assurance.</span></label>
-  <button className="member-primary" disabled={busy||!online} type="submit">Save profile</button></form>
+  <button className="member-primary" disabled={busy||!online} type="submit">Save profile</button></form>}
 
   </section>}
   {tab==="profile"&&availability&&<section className="member-panel member-availability" aria-label="Availability"><div><h2>Availability</h2><p>{availability.available?"Available for introductions.":"Not available for introductions."} Turning it on is free and lasts 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button></section>}

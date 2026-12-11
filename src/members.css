@@ -101,3 +101,16 @@
 }
 .member-request>strong{overflow-wrap:anywhere}
 @media(max-width:520px){.member-next-card .member-primary,.member-spotlight article button.member-primary{width:100%;max-width:none}}
+
+.member-setup-card{
+ padding:clamp(14px,4vw,22px);margin-block:18px 0;border-radius:22px;
+ border:1px solid #e892b760;background:linear-gradient(150deg,#55203f,#2e1732);
+}
+.member-setup-progress{display:grid;gap:6px;color:#f5c9dd;font-size:.8rem;font-weight:700}
+.member-setup-progress progress{display:block;inline-size:100%;block-size:6px;accent-color:#f29bbb}
+.member-setup-card h3{font:400 clamp(23px,5vw,30px)/1.15 "DM Serif Display",Georgia,serif;margin:2px 0 0}
+.member-setup-card h3:focus-visible{outline:2px solid #ffd4e6;outline-offset:4px}
+.member-setup-card p{margin:0;overflow-wrap:anywhere}
+.member-setup-card [role=alert]{color:#ffb5b1;font-weight:700;font-size:.9rem}
+.member-setup-card .member-action-row{margin-top:4px}
+.member-setup-card .member-primary{min-height:48px;border-radius:999px;background:linear-gradient(125deg,#f5a4c0,#ee86a9);color:#301022}

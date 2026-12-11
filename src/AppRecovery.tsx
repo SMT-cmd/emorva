@@ -28,7 +28,7 @@ export default class AppRecovery extends Component<{children:ReactNode},{failed:
     <p className="startup-brand"><img src="/assets/emorva-mark.png" alt="" width="42" height="42"/>emorva<span>.</span></p>
     <div className="startup-illustration"><StateGlyph kind="error"/></div>
     <h1 ref={this.heading} tabIndex={-1}>We couldn’t open this page</h1>
-    <p>Refresh to try again. If you were submitting something, check whether it went through before sending it again.</p>
+    <p>Refresh to try again. If you just submitted something, check its status before sending it again.</p>
     <div className="startup-actions">
      <button type="button" onClick={()=>window.location.reload()}>Refresh page</button>
      <a href="/">Back to home</a>

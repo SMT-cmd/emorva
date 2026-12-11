@@ -59,6 +59,10 @@ try{
    await page.getByRole("heading",{name:heading}).first().waitFor();
    if(path==="/app"){
     const nav=page.getByRole("navigation",{name:"Member space"});
+    if(width>=1024){
+     const sidebar=await nav.boundingBox(), content=await page.locator("#member-content").boundingBox();
+     assert.ok(sidebar.x+sidebar.width<=content.x,"The member sidebar must not cover content.");
+    }
     const discover=nav.getByRole("button",{name:/discover/i});
     assert.ok((await discover.boundingBox()).height>=44,"Member navigation needs a 44px tap target");
     await discover.focus();
@@ -91,6 +95,10 @@ try{
     const dock=page.getByRole("navigation",{name:"Founder quick navigation",exact:true});
     assert.equal(await dock.getByRole("link").count(),4);
     assert.ok((await dock.getByRole("link",{name:"Fund",exact:true}).boundingBox()).height>=44);
+   }
+   if(width>=1024){
+    const sidebar=await page.getByRole("navigation",{name:"Founder quick navigation",exact:true}).boundingBox(), content=await priority.boundingBox();
+    assert.ok(sidebar.x+sidebar.width<=content.x,"The founder sidebar must not cover content.");
    }
    if(output)await page.screenshot({path:join(output,"founder-today-"+width+".png"),fullPage:false});
    await priority.getByRole("link",{name:"Open member top-ups",exact:true}).click();

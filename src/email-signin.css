@@ -49,3 +49,8 @@
 .email-alt nav{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
 .email-alt .email-telegram{display:flex;justify-content:center;padding:8px 12px;min-height:48px;margin:3px 0 7px;border:1px solid #ab718c;border-radius:999px;text-decoration:none;font-weight:700}
 .email-alt .email-telegram:hover{background:#512344}
+
+@media(prefers-reduced-motion:no-preference){
+ .email-stage{animation:email-stage-in 170ms ease-out both}
+ @keyframes email-stage-in{from{opacity:.6;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+}
