@@ -16,3 +16,10 @@ The supplied HTML and screenshots are visual references, not a replacement for E
 Run `node scripts/release/local-acceptance.mjs --browser` with Chromium to exercise the Pages and Functions builds, synthetic connection flows and browser suite. Browser fixtures use fictional accounts; they do not prove live account linkage, a production age decision, or a real credit transaction.
 
 This release changes no provider, pricing, balance, role or checkout configuration. Known pages, onboarding links and APIs keep their existing routing behavior. Physical-device Telegram/iOS and real-provider acceptance remain separate from synthetic browser checks.
+
+## App-first mobile follow-up
+
+- Signed-out entry keeps the real mark and centers the sign-in card in the usable viewport. A safe-area navigation dock provides public Home, Safety, Privacy and Terms. Authenticated role navigation and protected actions never appear for a signed-out user.
+- Email sign-in validates the address before opening the password step; only the password step makes a real sign-in request. Telegram retains its one-time signed handoff.
+- The runtime startup display uses the real logo and finite animation; it stops when the app is ready and is static in reduced-motion mode. No timing gate was added to authentication.
+- Founder uses focused Today, Fund, Allocate and Team destinations. Team includes separate links, applications, stock history and staff pages, with bounded lists. Member profile sections, request navigation and Agent/Operations queues are separate views rather than one long page. Existing deep links and role checks are preserved.

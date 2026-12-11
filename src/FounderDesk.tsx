@@ -1,3 +1,4 @@
+import AccessDock from "./AccessDock";
 import {telegramSigninLink} from "./TelegramWebSignin";
 import {ReferralLink,ShareLink,agentApplicationLink} from "./ReferralLink";
 import "./agent-application.css";
@@ -47,8 +48,37 @@ async function api(path:string,body?:object,signal?:AbortSignal){
  if(!r.ok)throw new FounderRequestError(data.error||"This action could not be completed.",r.status);
  return data;
 }
+const teamViews=[
+ ["founder-agents","Agents"],["founder-links","Links"],["founder-issuance","History"],["founder-staff","Staff"],["founder-own-agent","My agent"]
+] as const;
+const founderViews=new Set(["founder-stock",...teamViews.map(([id])=>id)]);
+const getFounderView=()=>founderViews.has(location.hash.slice(1))?location.hash.slice(1):"founder-today";
+const pageSize=5;
+function FounderRecordsPager({count,page,onMove,label}:{count:number;page:number;onMove:(page:number)=>void;label:string}){
+ const pages=Math.max(1,Math.ceil(count/pageSize));
+ if(pages<2)return null;
+ return <nav className="founder-pager" aria-label={label}>
+  <button type="button" className="founder-light-action" disabled={page===0} onClick={()=>onMove(page-1)}>Previous</button>
+  <span role="status">Page {page+1} of {pages}</span>
+  <button type="button" className="founder-light-action" disabled={page>=pages-1} onClick={()=>onMove(page+1)}>Next</button>
+ </nav>;
+}
 export default function FounderDesk(){
  const [note,setNote]=useState("Checking founder sign-in…"),[data,setData]=useState<Workspace|null>(null);
+ const [view,setView]=useState(getFounderView),[agentPage,setAgentPage]=useState(0),[historyPage,setHistoryPage]=useState(0);
+ useEffect(()=>{
+  let frame=0;
+  const onView=()=>{
+   const next=getFounderView();setView(next);
+   cancelAnimationFrame(frame);
+   frame=requestAnimationFrame(()=>{
+    document.getElementById(next)?.focus({preventScroll:true});
+    window.scrollTo(0,0);
+   });
+  };
+  window.addEventListener("hashchange",onView);
+  return ()=>{cancelAnimationFrame(frame);window.removeEventListener("hashchange",onView);};
+ },[]);
  const [busy,setBusy]=useState(false),[name,setName]=useState("");
  const [query,setQuery]=useState(""),[agent,setAgent]=useState<Agent|null>(null),[units,setUnits]=useState("");
  const [search,setSearch]=useState<{query:string;agents:Agent[];error?:string}|null>(null),[searchAttempt,setSearchAttempt]=useState(0);
@@ -159,23 +189,34 @@ export default function FounderDesk(){
  const hasFounderAgent=data?.founderDirect||data?.agents.some(a=>a.id===data.founderId);
  const founderAgent=data?.agents.find(a=>a.id===data.founderId&&a.agentState==="active");
  const founderReferral=founderAgent?.referralCode;
+ const teamView=teamViews.some(([id])=>id===view);
+ const currentAgentPage=Math.min(agentPage,Math.max(0,Math.ceil((data?.agents?.length||0)/pageSize)-1));
+ const currentHistoryPage=Math.min(historyPage,Math.max(0,Math.ceil((data?.issuance?.length||0)/pageSize)-1));
+ if(!data)return <main className="connection-desk founder-desk flagship-workspace app-access-screen" id="founder-top" tabIndex={-1}>
+  <div className="app-access-stage">
+   <a className="founder-brand app-entry-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
+   <div className="app-entry-heading"><p className="flagship-kicker">Private access</p><h1>Founder workspace</h1></div>
+   <NetworkNotice/>
+   <section className="desk-panel founder-access" aria-label="Founder access">
+   {booting?<Notice kind="loading" title="Checking founder access…"/>:loadFailed?<Notice kind="error" title="Couldn’t open the founder workspace." detail={note} onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:<p className="founder-access-note" role="status">{note}</p>}
+   <div ref={mount} className="founder-google"/>
+   {provider==="telegram"&&<a className="desk-primary founder-access-link" href={telegramSigninLink}>Open Emorva in Telegram</a>}
+   {provider==="supabase"&&<a className="desk-primary founder-access-link" href="/sign-in/email?next=founder">Sign in with email</a>}
+  </section>
+  </div>
+  <AccessDock/>
+ </main>;
  return <main className="connection-desk founder-desk flagship-workspace" id="founder-top" tabIndex={-1}>
   <header className="founder-top">
    <a className="founder-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva<span aria-hidden="true">.</span></a>
    {data&&<div className="desk-actions"><button type="button" onClick={()=>{void api("/api/founder-signin",{action:"logout"}).then(()=>window.location.reload()).catch(e=>setNote(String(e.message)));}}>Sign out</button></div>}
   </header>
   <NetworkNotice/>
-  <div className="desk-hero founder-heading">
-   <p className="desk-eyebrow">{data?"Private workspace":"Private founder access"}</p>
+  <div className="desk-hero founder-heading founder-compact-heading">
+   {view==="founder-today"&&<p className="desk-eyebrow">Private workspace</p>}
    <h1>Founder workspace</h1>
-   <p>{data?"Review agent applications, manage credit stock and assign staff roles.":"Sign in with an approved account to manage Emorva."}</p>
   </div>
-  {!data?<section className="desk-panel founder-access" aria-label="Founder access">
-   {booting?<Notice kind="loading" title="Checking founder access…"/>:loadFailed?<Notice kind="error" title="Couldn’t open the founder workspace." detail={note} onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:<p className="founder-access-note" role="status">{note}</p>}
-   <div ref={mount} className="founder-google"/>
-   {provider==="telegram"&&<a className="desk-primary founder-access-link" href={telegramSigninLink}>Open Emorva in Telegram</a>}
-   {provider==="supabase"&&<a className="desk-primary founder-access-link" href="/sign-in/email?next=founder">Sign in with email</a>}
-  </section>:<>
+   <section id="founder-today" className="founder-view" hidden={view!=="founder-today"} tabIndex={-1}>
    <section className="flagship-priority" aria-labelledby="founder-priority-heading">
     <p className="flagship-kicker">Today</p>
     <h2 id="founder-priority-heading">{data.agencyEnabled&&data.founderDirect?"Fund your members":"Manage your agents"}</h2>
@@ -190,16 +231,12 @@ export default function FounderDesk(){
      <div className="founder-metric-status"><dt>Live stock issuance</dt><dd>{data.canIssue?"Enabled":"Off"}</dd></div>
     </dl>
    </section>
-   <nav className="founder-jump" aria-label="Founder sections">
-    {data.agencyEnabled&&data.founderDirect&&<a href="/app/credits#agent-workspace">Fund members</a>}
-    <a href="#founder-stock">Allocate to an agent</a>
-    <a href="#founder-agents">Agents</a>
-    <a href="#founder-links">Share links</a>
-    <a href="#founder-issuance">Stock history</a>
-    <a href="#founder-staff">Staff access</a>
-   </nav>
+   </section>
+   {teamView&&<nav className="founder-team-tabs" aria-label="Team sections">
+    {teamViews.filter(([id])=>id!=="founder-own-agent"||!hasFounderAgent||data.agencyEnabled).map(([id,label])=><a key={id} href={"#"+id} aria-current={view===id?"page":undefined}>{label}</a>)}
+   </nav>}
    <div role="status">{note&&<p className="desk-feedback">{note}</p>}</div>
-   <section id="founder-stock" className="desk-panel" tabIndex={-1} aria-labelledby="founder-stock-title">
+   <section id="founder-stock" hidden={view!=="founder-stock"} className="desk-panel" tabIndex={-1} aria-labelledby="founder-stock-title">
     <h2 id="founder-stock-title">Allocate credits</h2>
     <p>Find an active agent and enter the number of credits they bought.</p>
     {!canIssue?<Notice kind="locked" title="Credit allocation is off." detail="No credits can be allocated right now."/>:
@@ -241,34 +278,36 @@ export default function FounderDesk(){
      <span>Receipt <code>{lastReceipt.receipt.reference}</code> · <a href="#founder-issuance">View history</a></span>
     </div>}
    </section>
-   <section id="founder-links" className="desk-panel" tabIndex={-1} aria-labelledby="founder-links-title">
+   <section id="founder-links" hidden={view!=="founder-links"} className="desk-panel" tabIndex={-1} aria-labelledby="founder-links-title">
     <h2 id="founder-links-title">Share links</h2>
     <div className="founder-links-grid">
-     <article><h3>Invite members to my agent account</h3>{founderReferral?<ReferralLink token={founderReferral}/>:<p>Enable your agent profile below to get your personal link.</p>}</article>
+     <article><h3>Invite members to my agent account</h3>{founderReferral?<ReferralLink token={founderReferral}/>:<p>Open My agent to enable your agent profile and get your personal link.</p>}</article>
      <article><h3>Recruit new agents</h3><ShareLink href={agentApplicationLink} label="Agent application link" description="Send this link to prospective agents. Their application will come to you for review. Approved agents get their own member onboarding link."/></article>
     </div>
    </section>
-   <section id="founder-agents" className="desk-panel" tabIndex={-1} aria-labelledby="founder-agents-title">
+   <section id="founder-agents" hidden={view!=="founder-agents"} className="desk-panel" tabIndex={-1} aria-labelledby="founder-agents-title">
     <h2 id="founder-agents-title">Agents and applications</h2>
     {!data.agents.length&&<Notice kind="empty" title="No applications yet" detail="New applications will appear here."/>}
     <div className="founder-records">
-     {data.agents.map(a=><article className="desk-entry founder-record" key={a.id}>
+     {data.agents.slice(currentAgentPage*pageSize,(currentAgentPage+1)*pageSize).map(a=><article className="desk-entry founder-record" key={a.id}>
       <div><strong>{a.name}</strong><small>{a.id===data.founderId&&data.founderDirect?"Can issue credits directly":counts.format(a.stock)+" credits in stock"}</small></div>
       <span className="founder-tag" data-state={a.state}>{agentStatus[a.state]??a.state}</span>
       {a.state==="pending"&&<div className="desk-actions"><button disabled={busy||!online} onClick={()=>void act({action:"approve",memberId:a.id})}>Approve</button> <button disabled={busy||!online} onClick={()=>void act({action:"decline",memberId:a.id})}>Decline</button></div>}
     {a.id!==data.founderId&&a.referralCode&&a.agentState==="active"&&<ReferralLink token={a.referralCode}/>}
      </article>)}
     </div>
+    <FounderRecordsPager count={data.agents.length} page={currentAgentPage} onMove={setAgentPage} label="Agent pages"/>
    </section>
-   <section id="founder-issuance" className="desk-panel" tabIndex={-1} aria-labelledby="founder-issuance-title">
+   <section id="founder-issuance" hidden={view!=="founder-issuance"} className="desk-panel" tabIndex={-1} aria-labelledby="founder-issuance-title">
     <h2 id="founder-issuance-title">Recent stock issuance</h2>
-    {!data.issuance?.length?<Notice kind="empty" title="No issuance recorded."/>:<div className="founder-records">{data.issuance.map(item=><article className="desk-entry founder-record founder-receipt" key={item.id}>
+    {!data.issuance?.length?<Notice kind="empty" title="No issuance recorded."/>:<div className="founder-records">{data.issuance.slice(currentHistoryPage*pageSize,(currentHistoryPage+1)*pageSize).map(item=><article className="desk-entry founder-record founder-receipt" key={item.id}>
      <div><strong>{item.agentName||item.agentId}</strong><small>Receipt <code>{item.reference}</code></small><small>{dateLabel(item.issuedAt)}</small></div>
      <div><strong>{counts.format(item.units)} units</strong><small>{item.kind==="founder_fulfilment"?"Direct founder fulfilment":money.format(item.receivedKobo/100)+" recorded"}</small></div>
     </article>)}</div>}
+    <FounderRecordsPager count={data.issuance?.length||0} page={currentHistoryPage} onMove={setHistoryPage} label="Stock history pages"/>
    </section>
-   <div id="founder-staff" tabIndex={-1}><StaffAccessPanel/><section className="desk-panel founder-staff-placeholder"><h2>Staff access</h2><p>Staff controls appear here when available.</p></section></div>
-   {(!hasFounderAgent||data.agencyEnabled)&&<section className="desk-panel founder-own-agent" aria-labelledby="founder-own-agent-title">
+   <div id="founder-staff" tabIndex={-1} hidden={view!=="founder-staff"}>{view==="founder-staff"&&<StaffAccessPanel/>}<section className="desk-panel founder-staff-placeholder"><h2>Staff access</h2><p>Staff controls appear here when available.</p></section></div>
+   {(!hasFounderAgent||data.agencyEnabled)&&<section id="founder-own-agent" hidden={view!=="founder-own-agent"} tabIndex={-1} className="desk-panel founder-own-agent" aria-labelledby="founder-own-agent-title">
     <h2 id="founder-own-agent-title">My agent workspace</h2>
     {data.founderDirect&&<p>You can fund your members directly. You don’t need to allocate credits to yourself or carry stock.</p>}
     {!hasFounderAgent&&<form onSubmit={ev=>{ev.preventDefault();void act({action:"enableFounderAgent",name});}}>
@@ -277,12 +316,11 @@ export default function FounderDesk(){
     </form>}
     {data.agencyEnabled&&<a className="founder-action" href="/app/credits#agent-workspace">{data.founderDirect?"Open member top-ups":"Open agent workspace"}</a>}
    </section>}
-  </>}
   {data&&<nav className="flagship-founder-dock" aria-label="Founder quick navigation">
-   <a href="#founder-top"><DockIcon name="today"/>Today</a>
+   <a href="#founder-today" aria-current={view==="founder-today"?"page":undefined}><DockIcon name="today"/>Today</a>
    {data.agencyEnabled&&data.founderDirect&&<a href="/app/credits#agent-workspace"><DockIcon name="fund"/>Fund</a>}
-   <a href="#founder-stock"><DockIcon name="allocate"/>Allocate</a>
-   <a href="#founder-agents"><DockIcon name="team"/>Team</a>
+   <a href="#founder-stock" aria-current={view==="founder-stock"?"page":undefined}><DockIcon name="allocate"/>Allocate</a>
+   <a href="#founder-agents" aria-current={teamView?"page":undefined}><DockIcon name="team"/>Team</a>
   </nav>}
   <footer className="founder-footer"><nav aria-label="Founder help and legal"><a href="/safety">Help &amp; safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="#founder-top">Back to top</a></nav><p>Emorva · Founder workspace</p></footer>
  </main>;

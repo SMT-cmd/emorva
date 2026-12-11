@@ -1,3 +1,4 @@
+import AccessDock from "./AccessDock";
 import {agentOnboardingToken} from "./ReferralLink";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {ExperienceError,NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
@@ -48,8 +49,8 @@ export function TelegramWebFinish(){
    }
   }finally{setBusy(false);}
  }
- return <main className="member-app email-access"><div className="email-access-shell">
- <a className="email-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
+ return <main className="member-app email-access app-access-screen"><div className="email-access-shell app-access-stage">
+ <a className="email-brand app-entry-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
  <NetworkNotice/>
  <section className="member-panel email-card experience-enter" aria-labelledby="telegram-email-title">
  <header className="email-header"><p className="email-eyebrow">Telegram access</p><h1 id="telegram-email-title">Emorva sign-in</h1>
@@ -62,8 +63,8 @@ export function TelegramWebFinish(){
  <Notice kind="locked" title="Open a fresh sign-in link from the Emorva Mini App."/>}
  {accountLink&&<p><a href="/app?view=profile">Go to your account</a></p>}
  <footer className="email-alt"><a className="email-telegram" href={telegramOnboardingLink(onboardingCode)||telegramSigninLink}>{codeRejected?"Get a fresh Telegram link":"Restart Telegram sign-in"}</a>
- <nav aria-label="Sign-in help and legal"><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
- </section></div></main>;
+ </footer>
+ </section></div><AccessDock/></main>;
 }
 
 function FounderPairing({init,onPaired}:{init:string;onPaired:()=>void}){

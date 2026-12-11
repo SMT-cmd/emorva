@@ -27,9 +27,14 @@ try{
   await page.goto(origin.href,{waitUntil:"commit"});
   await page.getByRole("status").filter({hasText:"Opening Emorva"}).waitFor();
   await page.getByRole("link",{name:"Safety & help"}).waitFor();
+  const logo=page.locator(".startup-hero-symbol");
+  assert.equal(await logo.getAttribute("src"),"/assets/emorva-mark.png");
+  await page.waitForFunction(()=>document.querySelector(".startup-hero-symbol").naturalWidth>0);
+  assert.equal(await logo.evaluate(element=>getComputedStyle(element).animationName),"none");
   await fit(page,width);
   unblock();
   await page.getByRole("heading",{name:/where chemistry begins/i}).waitFor();
+  assert.equal(await page.locator(".startup-launch").count(),0);
   await page.unroute("**/assets/*.js",script);
   await page.goto(new URL("/mistyped-link",origin).href);
   const screen=page.getByRole("region",{name:"We couldn’t find this page."});
@@ -78,6 +83,38 @@ try{
  assert.equal(await page.getByRole("status").filter({hasText:"Opening Emorva"}).isVisible(),false);
  await c.close();
 
+ // Keep the actual app module and then the profile API held in separate phases.
+ // The real mount, not the decorative animation, determines both transitions.
+ const animatedContext=await context(390,{reducedMotion:"no-preference"});
+ const animated=await animatedContext.newPage();
+ await animatedContext.route("**/api/**",route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==="/api/telegram-web-signin")return route.fulfill({json:{enabled:false,signedIn:false}});
+  if(path==="/api/email-signin")return route.fulfill({json:{enabled:true,signedIn:true}});
+  if(path==="/api/me")return accountHeld.then(()=>route.fulfill({json:{status:"active",ageAssurance:"passed",profile:null,intents:[],wallets:[]}}));
+  return route.fulfill({status:404,json:{}});
+ });
+ let releaseModule,releaseAccount;
+ const moduleHeld=new Promise(resolve=>{releaseModule=resolve;});
+ const accountHeld=new Promise(resolve=>{releaseAccount=resolve;});
+ await animated.route("**/assets/*.js",async route=>{await moduleHeld;await route.continue();});
+ await animated.goto(new URL("/app",origin).href,{waitUntil:"commit"});
+ const launcher=animated.locator(".startup-launch");
+ await launcher.getByRole("status").filter({hasText:"Opening Emorva"}).waitFor();
+ assert.deepEqual(await launcher.locator(".startup-hero-symbol").evaluate(element=>{
+  const style=getComputedStyle(element);return [style.animationName,style.animationIterationCount];
+ }),["emorva-launch-mark","1"]);
+ await fit(animated,390);
+ releaseModule();
+ await animated.getByRole("status").filter({hasText:"Loading your account"}).waitFor();
+ assert.equal(await launcher.count(),0);
+ assert.ok((await animated.locator(".member-entry").evaluate(element=>getComputedStyle(element).backgroundImage)).includes("radial-gradient"));
+ releaseAccount();
+ await animated.getByRole("heading",{name:"Your profile"}).waitFor();
+ assert.equal(await animated.getByRole("status").filter({hasText:"Loading your account"}).count(),0);
+ await animatedContext.close();
+ console.log("Bounded normal-motion launch, real signed-in boot, and mount without an artificial wait passed.");
+
  const mediaContext=await context(320);
  await mediaContext.addCookies([cookie]);
  let mediaMode="error",uploads=0,withdrawals=0;
@@ -104,7 +141,7 @@ try{
   return route.fulfill({status:404,json:{}});
  });
  const member=await mediaContext.newPage();
- await member.goto(new URL("/app",origin).href);
+ await member.goto(new URL("/app?view=profile&section=media",origin).href);
  const privateMedia=member.getByRole("region",{name:"Private profile media"});
  await privateMedia.getByRole("status").filter({hasText:"Loading private media"}).waitFor();
  await privateMedia.getByRole("alert").filter({hasText:"Private media is temporarily unavailable."}).waitFor();

@@ -54,6 +54,7 @@ try{
  assert.equal(await page.getByRole("link",{name:"Continue to your account"}).getAttribute("href"),"/app");
  agent=true;assigned=false;
  await page.goto(origin+"/app/credits");
+ await page.getByRole("navigation",{name:"Wallet sections"}).getByRole("link",{name:"Share",exact:true}).click();
  const copy=page.getByRole("button",{name:"Copy member onboarding link",exact:true});
  await copy.waitFor();
  for(const width of [320,375,390,768,1024,1440]){

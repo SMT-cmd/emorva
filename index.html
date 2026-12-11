@@ -32,11 +32,16 @@
 </head>
 <body>
 <div id="root">
- <main class="startup-screen">
+ <main class="startup-screen startup-launch">
+  <div class="startup-ambience" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="startup-panel">
-   <p class="startup-brand"><img src="/assets/emorva-mark.png" alt="" width="42" height="42">emorva<span>.</span></p>
+   <div class="startup-hero-brand">
+    <img class="startup-hero-symbol" src="/assets/emorva-mark.png" alt="" width="96" height="96" decoding="async">
+    <p class="startup-brand">emorva<span>.</span></p>
+   </div>
    <div class="startup-pending">
     <p class="startup-headline" role="status">Opening Emorva…</p>
+    <div class="startup-activity" aria-hidden="true"></div>
     <p>If this screen stays here, check your connection and refresh the page.</p>
    </div>
    <noscript><h1>Turn on JavaScript</h1><p>Your browser has JavaScript turned off. Enable it in your browser, then refresh this page.</p></noscript>

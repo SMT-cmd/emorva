@@ -77,7 +77,7 @@ try{
    }
    if(path==="/sign-in/telegram")await page.getByText("Open a fresh sign-in link from the Emorva Mini App.",{exact:true}).waitFor();
    if(path==="/app/desk")await page.getByText("Open this screen through the official Emorva Telegram Mini App.",{exact:true}).waitFor();
-   if(path==="/founder")await page.getByText("Credit allocation is off.",{exact:true}).waitFor();
+   if(path==="/founder")await page.getByRole("heading",{name:"At a glance",exact:true}).waitFor();
    if(path==="/app/credits"){
     await page.getByRole("heading",{name:"Agent workspace"}).waitFor();
     assert.deepEqual((await page.locator("main h2").allTextContents()).slice(0,2),["Member top-ups","Personal spending balance"]);
@@ -91,7 +91,21 @@ try{
    await page.goto(origin+"/founder");
    const priority=page.getByRole("region",{name:"Fund your members",exact:true});
    await priority.waitFor();
+   const roleNav=page.getByRole("navigation",{name:"Founder quick navigation",exact:true});
    if(width===390){
+    assert.equal(await page.getByRole("heading",{name:"Allocate credits",exact:true}).isVisible(),false);
+    await roleNav.getByRole("link",{name:"Allocate",exact:true}).click();
+    await page.getByRole("heading",{name:"Allocate credits",exact:true}).waitFor();
+    assert.equal(await priority.isVisible(),false);
+    await roleNav.getByRole("link",{name:"Team",exact:true}).click();
+    await page.getByRole("heading",{name:"Agents and applications",exact:true}).waitFor();
+    await page.getByRole("navigation",{name:"Team sections"}).getByRole("link",{name:"History",exact:true}).click();
+    await page.getByRole("heading",{name:"Recent stock issuance",exact:true}).waitFor();
+    assert.equal(await page.getByRole("heading",{name:"Agents and applications",exact:true}).isVisible(),false);
+    await page.goBack();
+    await page.getByRole("heading",{name:"Agents and applications",exact:true}).waitFor();
+    await roleNav.getByRole("link",{name:"Today",exact:true}).click();
+    await priority.waitFor();
     const dock=page.getByRole("navigation",{name:"Founder quick navigation",exact:true});
     assert.equal(await dock.getByRole("link").count(),4);
     assert.ok((await dock.getByRole("link",{name:"Fund",exact:true}).boundingBox()).height>=44);

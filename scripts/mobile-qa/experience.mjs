@@ -103,13 +103,16 @@ try{
  await page.getByText("Account blocked. No notice was sent.",{exact:true}).waitFor();
  assert.equal(await page.getByRole("heading",{name:/Example Profile/}).count(),0);
  await page.getByRole("navigation",{name:"Member space"}).getByRole("button",{name:"Profile"}).click();
+ await page.getByRole("navigation",{name:"Profile sections"}).getByRole("button",{name:"Account",exact:true}).click();
  await page.getByText("Blocked accounts (1)",{exact:true}).click();
  await page.getByRole("button",{name:"Unblock account",exact:true}).click();
  await page.getByRole("button",{name:"Confirm unblock",exact:true}).click();
  await page.getByText("Account unblocked. Old requests and contact permissions stay closed.",{exact:true}).waitFor();
  await page.getByRole("navigation",{name:"Member space"}).getByRole("button",{name:"Requests"}).click();
+ await page.getByLabel("Choose a request").selectOption("expired");
  await page.getByText("Received · Expired",{exact:true}).waitFor();
  assert.equal(await page.getByRole("button",{name:"Accept interest",exact:true}).count(),0);
+ await page.getByLabel("Choose a request").selectOption(connectionId);
  await page.getByText("Paid connections aren’t open yet.",{exact:false}).waitFor();
  assert.equal(await page.getByRole("button",{name:"Review connection fee",exact:true}).count(),0);
  checkoutAvailable=true;
@@ -127,10 +130,11 @@ try{
  await page.getByRole("button",{name:"Withdraw phone sharing",exact:true}).click();
  await page.getByRole("button",{name:"Approve phone sharing",exact:true}).waitFor();
  assert.equal(await page.getByRole("link",{name:"+12025550120"}).count(),0);
- await page.goto(origin+"/founder");
+ await page.goto(origin+"/founder#founder-agents");
  await page.getByText("No applications yet",{exact:true}).waitFor();
  await page.goto(origin+"/operations");
  await page.getByText("No open safety reports",{exact:true}).waitFor();
+ await page.getByRole("navigation",{name:"Staff queues"}).getByRole("link",{name:"Media",exact:true}).click();
  await page.getByRole("button",{name:"Review item",exact:true}).click();
  await page.getByText("Preview is unavailable.",{exact:false}).waitFor();
  assert.equal(await page.getByRole("button",{name:"Approve privately"}).count(),0);
@@ -140,6 +144,6 @@ try{
  await page.getByText("Couldn’t check email access.",{exact:true}).waitFor();
  email="ready";
  await page.getByRole("button",{name:"Try again",exact:true}).click();
- await page.getByRole("button",{name:"Sign in with email",exact:true}).waitFor();
+ await page.getByRole("button",{name:"Continue",exact:true}).waitFor();
  console.log("Account, reporting and checkout states passed: auth retry, expired session and request, search empty/error, offline, receipt recovery, separate contact consent, founder empty, email retry, and reduced motion.");
 }finally{await browser.close();}

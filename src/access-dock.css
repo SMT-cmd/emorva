@@ -1,0 +1,72 @@
+/* Standalone entry is a full-viewport app screen, not a page header and footer
+   around a floating form. Natural document flow still works with zoom/keyboards. */
+.app-access-screen.app-access-screen{
+ min-height:100svh;min-height:100dvh;display:flex;flex-direction:column;
+ box-sizing:border-box;padding:0;
+ background:radial-gradient(ellipse at 22% 20%,#4b1740 0%,transparent 28rem),
+ radial-gradient(ellipse at 90% 86%,#381332 0%,transparent 33rem),#17061a;
+ color:#fbeaf0;
+}
+.app-access-screen .app-access-stage{
+ flex:1 0 auto;width:min(100%,490px);align-self:center;display:flex;flex-direction:column;
+ justify-content:center;box-sizing:border-box;
+ padding:calc(22px + env(safe-area-inset-top)) max(17px,env(safe-area-inset-left),env(safe-area-inset-right)) 24px;
+ margin:0;
+}
+.app-access-stage .app-entry-heading{
+ margin:0 0 20px;text-align:center;
+}
+.app-access-stage :is(.email-brand,.founder-brand,.member-brand).app-entry-brand{
+ align-self:center;justify-content:center;display:inline-flex;gap:9px;
+ min-height:50px;margin:0 auto 12px;text-decoration:none;color:#fff2f8;
+ font:28px/1 "DM Serif Display",Georgia,serif;
+}
+.app-entry-brand img{display:block;object-fit:contain}
+.app-entry-heading h1{font:400 clamp(30px,7.7vw,44px)/1.06 "DM Serif Display",Georgia,serif;margin:8px 0}
+.app-entry-heading p{margin:0;color:#ead0df;font-size:.93rem}
+.app-access-stage .founder-access{
+ width:100%;max-width:none;margin:0;min-height:0;display:grid;justify-items:stretch;gap:10px;
+ text-align:center;border-color:#ffbed733;border-radius:22px;
+ padding:clamp(16px,5vw,24px);background:linear-gradient(145deg,#3c1c3a,#2c122b);
+ box-shadow:0 16px 45px #0f050e70;
+}
+.app-access-stage .founder-google:empty{display:none}
+.app-access-stage .founder-google{justify-self:center;max-width:100%;min-width:0}
+.app-access-stage .founder-access-note{margin:0}
+.app-access-stage .founder-access-link{min-height:50px;justify-content:center;width:100%}
+.app-access-stage .member-entry{width:100%;margin:0}
+.app-access-stage .member-install-region{margin-block:12px 0}
+.app-access-dock{
+ flex:none;position:sticky;bottom:0;z-index:18;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+ background:#220d23;border-top:1px solid #ffbed733;padding:3px max(10px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));
+}
+.app-access-dock a{
+ display:grid;justify-items:center;align-content:center;gap:4px;min-height:54px;min-width:0;
+ padding:3px 2px;color:#f5d9e7;text-decoration:none;font-size:.77rem;text-align:center;border-radius:10px;
+ overflow-wrap:anywhere;
+}
+.app-access-dock a:hover,.app-access-dock a:focus-visible{background:#55264a;color:#fff6fa}
+.app-access-dock a:focus-visible{outline:2px solid #f5b5cf;outline-offset:-2px}
+@media(min-width:768px){
+ .app-access-dock{grid-template-columns:repeat(4,minmax(0,104px));justify-content:center}
+}
+@media(prefers-reduced-motion:no-preference){
+ .app-access-stage{animation:app-entry-appear 245ms ease-out both}
+ @keyframes app-entry-appear{from{opacity:.62;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+}
+.app-access-stage .member-header{
+ align-self:center;width:100%;justify-content:center;padding:0;margin:0 0 12px;border:0;box-shadow:none;
+}
+.app-access-stage .member-header .member-brand{display:inline-flex;align-items:center;justify-content:center}
+.app-access-stage .email-alt:empty{display:none}
+.founder-desk .founder-view[hidden],.founder-desk .desk-panel[hidden],.founder-desk #founder-staff[hidden]{display:none}
+.founder-desk .founder-compact-heading{padding-block:14px 12px}
+.founder-desk .founder-compact-heading h1{margin:7px 0}
+.founder-desk .founder-compact-heading p:last-child{margin:6px 0}
+.founder-team-tabs,.founder-pager{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
+.founder-team-tabs a{
+ min-height:44px;display:inline-flex;align-items:center;justify-content:center;
+ padding:6px 10px;border:1px solid #ffbed733;border-radius:999px;color:#fbeaf0;text-decoration:none;
+}
+.founder-team-tabs a[aria-current=page],.flagship-founder-dock a[aria-current=page]{background:#59304f;color:#fff5fa}
+.founder-pager{justify-content:space-between;margin-top:10px;font-size:.84rem}

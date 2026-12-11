@@ -114,3 +114,28 @@
 .member-setup-card [role=alert]{color:#ffb5b1;font-weight:700;font-size:.9rem}
 .member-setup-card .member-action-row{margin-top:4px}
 .member-setup-card .member-primary{min-height:48px;border-radius:999px;background:linear-gradient(125deg,#f5a4c0,#ee86a9);color:#301022}
+
+.member-profile-sections{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;
+ max-width:1052px;margin:12px auto 0;
+}
+.member-profile-sections button{
+ min-width:0;overflow-wrap:anywhere;border-radius:999px;
+}
+.member-profile-sections [aria-current=page]{background:#6a2c54;border-color:#ee9bc0;color:#fff5f8}
+.member-profile-subview h2:focus-visible,.member-request:focus-visible{outline:2px solid #ffd4e6;outline-offset:3px}
+.member-availability-body{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.member-availability-body p{margin:4px 0}
+.member-availability-body .member-note{flex-basis:100%}
+.member-request-picker{
+ display:grid;gap:6px;max-width:42rem;color:#f7daea;font-size:.875rem;font-weight:750;margin-top:10px;
+}
+.member-request-picker select{
+ appearance:auto;min-height:44px;width:100%;min-width:0;padding:8px 12px;border-radius:12px;
+ background:#29132b;border:1px solid #ac6f93;color:#fff5f8;
+}
+.member-request-picker select:focus-visible{outline:2px solid #ffd4e6;outline-offset:3px}
+@media(max-width:430px){
+ .member-profile-sections{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .member-request-picker select{font-size:16px}
+}

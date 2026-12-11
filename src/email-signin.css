@@ -54,3 +54,24 @@
  .email-stage{animation:email-stage-in 170ms ease-out both}
  @keyframes email-stage-in{from{opacity:.6;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 }
+
+/* The selected address stays visible on the password step without asking for it twice. */
+.email-identity{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ min-width:0;border:1px solid #ffbed73a;border-radius:13px;background:#291128;padding:5px 10px 5px 12px;
+}
+.email-identity div{display:grid;gap:1px;min-width:0;overflow-wrap:anywhere}
+.email-identity small{font-size:.74rem;color:#cfb0c1}
+.email-identity span{font-size:.93rem;font-weight:700;color:#fff3f8}
+.email-card .email-edit{padding-inline:9px;flex:none}
+.member-app.email-access{position:relative;isolation:isolate}
+.member-app.email-access::before{
+ content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+ background:radial-gradient(ellipse at 13% 7%,#d4519940,transparent 28rem),
+ radial-gradient(ellipse at 91% 72%,#cf6b9125,transparent 27rem);
+}
+@media(prefers-reduced-motion:no-preference){
+ .member-app.email-access::before{animation:email-background-appear 490ms ease-out both}
+ .email-fields{animation:email-stage-in 170ms ease-out both}
+ @keyframes email-background-appear{from{opacity:.28}to{opacity:1}}
+}

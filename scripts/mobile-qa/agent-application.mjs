@@ -38,6 +38,7 @@ try{
  await page.getByRole("link",{name:"Continue with email",exact:true}).click();
  await page.waitForURL(origin+"/sign-in/email?next=agent");
  await page.getByLabel("Email address",{exact:true}).fill("agent@example.invalid");
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
  await page.getByLabel("Password",{exact:true}).fill("fixture-only-no-account");
  await page.getByRole("button",{name:"Sign in with email",exact:true}).click();
  await page.waitForURL(origin+"/agents/apply");
@@ -62,11 +63,12 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"Application clips at "+w);
  }
  await page.setViewportSize({width:320,height:760});
- await page.goto(origin+"/founder");
+ await page.goto(origin+"/founder#founder-links");
  await page.getByRole("button",{name:"Copy agent application link",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.copied),"https://emorva.afrinethub.com.ng/agents/apply");
  await page.getByRole("button",{name:"Copy member onboarding link",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.copied),"https://emorva.afrinethub.com.ng/a/89abcdef");
+ await page.getByRole("navigation",{name:"Founder quick navigation"}).getByRole("link",{name:"Allocate",exact:true}).click();
  await page.getByText("Credit allocation is off.",{exact:true}).waitFor();
  assert.equal(await page.getByRole("button",{name:"Record payment and allocate"}).count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,"Founder clips at 320");

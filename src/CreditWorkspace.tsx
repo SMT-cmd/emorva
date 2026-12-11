@@ -5,6 +5,8 @@ import "./credits-workspace.css";
 import {checkoutConnectionReturn,checkoutWalletContext} from "./CheckoutWalletLink";
 import {ReferralLink,referralSignin,referralToken} from "./ReferralLink";
 import AgentContactFields from "./AgentContactFields";
+import {CompactDock,Pager,useWorkspacePage} from "./CompactWorkspace";
+import "./compact-workspace.css";
 
 type Agent={id:string;name:string};
 type TopUp={id:string;units:number;state:"requested"|"fulfilled"|"cancelled";receiptId:string|null};
@@ -103,17 +105,27 @@ export default function CreditWorkspace(){
  const open=data?.requests.find(item=>item.state==="requested");
  const directIssue=Boolean(data?.currentAgent?.directIssue);
  const waitingCount=data?.queue.filter(item=>item.state==="requested").length??0;
- const hasData=Boolean(data);
  const showAgentFirst=Boolean(data?.currentAgent)&&!checkout;
  const agentLanding=showAgentFirst&&!directIssue;
- const initialAnchor=useRef(window.location.hash==="#agent-workspace");
+ const pages=[
+  {id:"agent-workspace",label:directIssue?"Fund members":"Top-ups",icon:"people" as const},
+  {id:"your-wallet",label:"Wallet",icon:"wallet" as const},
+  {id:"credit-receipts",label:"Receipts",icon:"receipt" as const},
+  ...(data?.currentAgent?[{id:"agent-sharing",label:"Share",icon:"share" as const}]:[]),
+ ];
+ const {active,navigate}=useWorkspacePage(pages,showAgentFirst?"agent-workspace":"your-wallet");
+ const [queuePage,setQueuePage]=useState(0),[walletPage,setWalletPage]=useState(0),[receiptPage,setReceiptPage]=useState(0);
+ const previewSize=5;
+ const lastIndex=(count:number)=>Math.max(0,Math.ceil(count/previewSize)-1);
+ const clippedQueuePage=Math.min(queuePage,lastIndex(data?.queue.length??0));
+ const clippedWalletPage=Math.min(walletPage,lastIndex(data?.requests.length??0));
+ const clippedReceiptPage=Math.min(receiptPage,lastIndex(charges?.length??0));
+ const reviewRef=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{
-  if(!hasData||!initialAnchor.current)return;
-  initialAnchor.current=false;
-  if(window.location.hash==="#agent-workspace")document.getElementById("agent-workspace")?.scrollIntoView();
- },[hasData]);
+  if(selected&&active==="agent-workspace")reviewRef.current?.focus();
+ },[selected,active]);
  const agentWorkspace=data&&(
-   <section className="desk-panel" id="agent-workspace" tabIndex={-1}><h2>{directIssue?"Fund members":agentLanding?"Member top-ups":"Agent workspace"}</h2>
+   <section className="desk-panel compact-pane" id="agent-workspace" tabIndex={-1} hidden={active!=="agent-workspace"}><h2>{directIssue?"Fund members":agentLanding?"Member top-ups":"Agent workspace"}</h2>
     {!data.application?<form onSubmit={event=>{event.preventDefault();void submit({action:"apply",name},"Application submitted.");}}>
      <label>Agent display name<input value={name} onChange={event=>setName(event.target.value)} minLength={2} maxLength={60} required/></label>
      <button className="desk-primary" disabled={locked}>Apply to become an agent</button>
@@ -123,37 +135,41 @@ export default function CreditWorkspace(){
      <h3>Assigned top-ups{data.canFulfil?" ("+waitingCount+")":""}</h3>
      {!data.canFulfil&&<Notice kind="locked" title="Top-up fulfilment is unavailable."/>}
      {data.canFulfil&&!waitingCount&&<Notice kind="empty" title="No top-ups waiting." detail="Share your onboarding link. When an assigned member requests credits, you can fund them here."/>}
-     {data.queue.map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
+     {data.queue.slice(clippedQueuePage*previewSize,(clippedQueuePage+1)*previewSize).map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
       {item.state==="requested"&&data.canFulfil&&<button type="button" disabled={locked} aria-pressed={selected?.id===item.id} onClick={()=>{setSelected(item);setReference("");setReviewed(false);}}>Review top-up</button>}
      </article>)}
+     <Pager index={clippedQueuePage} last={lastIndex(data.queue.length)} update={setQueuePage} name="Assigned top-up pages"/>
      {selected&&data.canFulfil&&<form aria-label="Confirm top-up" onSubmit={event=>void fulfil(event)}>
-      <h3>Fulfil {credits(selected.units)}</h3>
+      <h3 ref={reviewRef} tabIndex={-1}>Fulfil {credits(selected.units)}</h3>
       <label>Verified reference<input value={reference} onChange={event=>setReference(event.target.value)} required pattern="[A-Za-z0-9_\-]+" minLength={3} maxLength={65} autoComplete="off"/></label>
       <label><span><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)} style={{width:"auto"}}/> I checked the request and its reference.</span></label>
       <div className="desk-actions"><button disabled={locked||!reviewed}>Confirm fulfilment</button><button type="button" disabled={locked} onClick={()=>setSelected(null)}>Cancel review</button></div>
      </form>}
-     <ReferralLink token={data.currentAgent.referralCode}/>
+    </>}
+   </section>
+ );
+ const sharePanel=data?.currentAgent&&<section id="agent-sharing" className="desk-panel compact-pane" tabIndex={-1} hidden={active!=="agent-sharing"}>
+     <h2>Share your onboarding link</h2>
+     {active==="agent-sharing"&&<ReferralLink token={data.currentAgent.referralCode}/>}
      <form aria-label="Agent contact details" onSubmit={event=>{event.preventDefault();void submit({action:"set_agent_contacts",...contacts},"Contact details saved.");}}>
       <h3>How members reach you</h3>
       <p>Only members assigned to you can see these links when requesting credits. Leave a field blank to remove it.</p>
       <AgentContactFields value={contacts} onChange={setContacts} disabled={locked}/>
       <button className="desk-primary" disabled={locked}>Save contact details</button>
      </form>
-    </>}
-   </section>
- );
- return <main className="connection-desk credits-workspace flagship-workspace">
+   </section>;
+ return <main className="connection-desk credits-workspace flagship-workspace compact-workspace">
   <NetworkNotice/>
   <header className="credits-masthead"><a href="/" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a href={checkout?checkoutConnectionReturn(checkout.connectionId):"/app"}>{checkout?"Back to connection":"Member space"}</a></header>
   <div className="desk-hero credits-intro"><p>{agentLanding?"EMORVA AGENTS":"EMORVA WALLET"}</p><h1>{agentLanding?"Agent workspace":"Website credits"}</h1><p>{agentLanding?"Review assigned top-ups, check your credit stock, or share your member onboarding link.":"Check your balance, manage top-ups and find your receipts."}</p></div>
-  {data&&<nav className="credits-jump" aria-label="Wallet sections">{showAgentFirst&&<a href="#agent-workspace">{directIssue?"Fund members":"Member top-ups"}</a>}<a href="#your-wallet">{data.currentAgent?"Personal wallet":"Wallet"}</a><a href="#credit-receipts">Receipts</a>{!showAgentFirst&&<a href="#agent-workspace">Agent workspace</a>}</nav>}
+  {data&&<CompactDock name="Wallet sections" items={showAgentFirst?pages:[pages[1],pages[2],{...pages[0],label:data.currentAgent?pages[0].label:"Agent"},...pages.slice(3)]} active={active} navigate={navigate}/>}
   {notice&&<Notice kind="success" title={notice}/>}
   {error&&<Notice kind="error" title={error.message} retryLabel="Refresh workspace" onRetry={()=>void refresh()} disabled={locked}/>}
   {!data&&error instanceof ExperienceError&&error.status===401&&<a className="desk-primary credits-signin" href={onboarding?referralSignin(onboarding):"/app"}>{onboarding?"Continue to Emorva":"Sign in to member space"}</a>}
   {loading&&<Notice kind="loading" title="Loading website credits…"/>}
   {data&&<>
    {showAgentFirst&&agentWorkspace}
-   <section className="desk-panel" id="your-wallet"><h2>{data.currentAgent?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{data.balance.toLocaleString()}</strong><span>credits available</span></p>
+   <section className="desk-panel compact-pane" id="your-wallet" tabIndex={-1} hidden={active!=="your-wallet"}><h2>{data.currentAgent?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{data.balance.toLocaleString()}</strong><span>credits available</span></p>
     {data.selected?<p>{data.selected.active?"Your agent is "+data.selected.name+".":"Your assigned agent is unavailable."}</p>:<>
      {data.agents.length>0?<form onSubmit={event=>{event.preventDefault();void submit({action:"select",agentId:agent},"Agent selected.");}}>
       <label>Verified agent<select value={agent} onChange={event=>setAgent(event.target.value)} required><option value="">Choose an agent</option>{data.agents.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -174,21 +190,24 @@ export default function CreditWorkspace(){
      </div></>:<p>Your agent hasn’t added contact links yet. You can still send a top-up request here.</p>}
     </div>}
     {!data.requests.length&&<Notice kind="empty" title="No top-ups yet."/>}
-    {data.requests.map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
+    {data.requests.slice(clippedWalletPage*previewSize,(clippedWalletPage+1)*previewSize).map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
      {item.state==="requested"&&<button type="button" disabled={locked} onClick={()=>void submit({action:"cancel",requestId:item.id},"Top-up cancelled.")}>Cancel request</button>}
     </article>)}
+    <Pager index={clippedWalletPage} last={lastIndex(data.requests.length)} update={setWalletPage} name="Your top-up pages"/>
    </section>
-   <section className="desk-panel" id="credit-receipts"><h2>Connection receipts</h2>
+   <section className="desk-panel compact-pane" id="credit-receipts" tabIndex={-1} hidden={active!=="credit-receipts"}><h2>Connection receipts</h2>
     <div className="desk-actions"><button type="button" disabled={!online||chargeLoading} onClick={()=>void loadCharges()}>{charges?"Refresh receipts":"Load receipts"}</button></div>
     {chargeLoading&&<p role="status">Loading receipts…</p>}
     {chargeError&&<p role="alert">{chargeError}</p>}
     {charges?.length===0&&<p role="status">No connection charges yet.</p>}
-    {charges?.map(({state,receipt})=><article className="desk-entry" key={receipt.id}>
+    {charges?.slice(clippedReceiptPage*previewSize,(clippedReceiptPage+1)*previewSize).map(({state,receipt})=><article className="desk-entry" key={receipt.id}>
      <div><strong>{credits(receipt.units)}</strong><small>{state==="charged"?"Charged":state==="credits_restored"?"Credits restored":"Needs review"}</small>
       <small>Receipt <code style={{overflowWrap:"anywhere"}}>{receipt.id}</code></small></div>
     </article>)}
+    <Pager index={clippedReceiptPage} last={lastIndex(charges?.length??0)} update={setReceiptPage} name="Receipt pages"/>
    </section>
    {!showAgentFirst&&agentWorkspace}
+   {sharePanel}
   </>}
   <footer className="credits-footer"><span>Emorva · For adults 18+</span><nav aria-label="Wallet help and legal"><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
  </main>;

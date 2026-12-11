@@ -1,3 +1,4 @@
+import AccessDock from "./AccessDock";
 import {LocationFields} from "./LocationFields";
 import {canonicalState} from "../shared/nigeria-locations";
 import {agentOnboardingToken} from "./ReferralLink";
@@ -33,6 +34,17 @@ function currentTab():MemberTab{
  if(view==="profile"||view==="discover"||view==="requests")return view;
  return INTENTS.some(intent=>intent.id===query.get("intent"))?"discover":"profile";
 }
+type ProfileSection="details"|"availability"|"media"|"account";
+const profileSections:ReadonlyArray<{id:ProfileSection;label:string}>=[
+ {id:"details",label:"Details"},{id:"availability",label:"Availability"},{id:"media",label:"Photos & videos"},{id:"account",label:"Account"}
+];
+function currentProfileSection():ProfileSection{
+ if(isAgeCheckReturn()||location.hash==="#age-verification")return "details";
+ if(location.hash==="#private-details")return "account";
+ if(location.hash==="#profile-media")return "media";
+ const section=new URLSearchParams(location.search).get("section");
+ return section==="availability"||section==="media"||section==="account"?section:"details";
+}
 const requestState:Record<string,string>={requested:"Waiting for a response",both_accepted:"Mutual interest",pending_payment:"Mutual interest",declined:"Declined",cancelled:"Withdrawn",withdrawn:"Withdrawn",expired:"Expired",paid:"Paid",completed:"Complete"};
 const timedRequestStates=["requested","both_accepted","pending_payment"];
 function requestExpiresAt(value:string){
@@ -55,7 +67,6 @@ const fmt=(x:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"
 export default function MemberSpace(){
  const init=window.Telegram?.WebApp?.initData||"";
  const standalone=!isTelegramMiniApp();
- const telegramEntry=!!init&&new URLSearchParams(location.search).get("entry")==="telegram-signin";
  const [returnedFromAgeCheck]=useState(()=>standalone&&isAgeCheckReturn());
  useEffect(()=>{
   if(returnedFromAgeCheck&&isAgeCheckReturn())history.replaceState(history.state,"","/app?view=profile#age-verification");
@@ -111,6 +122,18 @@ export default function MemberSpace(){
  };
  const [checkoutAvailable,setCheckoutAvailable]=useState(false);
  const [checkoutReturn,setCheckoutReturn]=useState(()=>standalone?checkoutConnectionTarget(location.hash):null);
+ const [profileSection,setProfileSection]=useState<ProfileSection>(currentProfileSection);
+ const [requestSelection,setRequestSelection]=useState<string|null>(()=>standalone?checkoutConnectionTarget(location.hash):null);
+ const selectedRequest=requests.find(request=>request.id===requestSelection)??requests[0];
+ const chooseRequest=(requestId:string)=>{
+  if(requestId===selectedRequest?.id)return;
+  const url=new URL(location.href);
+  const target=checkoutConnectionTarget("#connection-"+requestId);
+  url.hash=target?"connection-"+target:"";
+  history.pushState(history.state,"",url);
+  setStatus("");setRequestSelection(requestId);
+ };
+
  useEffect(()=>{
   if(tab!=="requests"||requestStateStatus!=="ready"||!checkoutReturn||!requests.some(r=>r.id===checkoutReturn))return;
   document.getElementById("connection-"+checkoutReturn)?.focus();
@@ -138,11 +161,33 @@ export default function MemberSpace(){
  };
  const canMatch=member?.status==="active"&&member?.ageAssurance==="passed";
  const [availability,setAvailability]=useState<Availability|null>(null);
- useEffect(()=>{const onBack=()=>{setTab(currentTab());setStatus("");};window.addEventListener("popstate",onBack);return ()=>window.removeEventListener("popstate",onBack);},[]);
+ const [availabilityCheck,setAvailabilityCheck]=useState({probe:0,state:"loading" as "loading"|"error"|"ready"});
+ useEffect(()=>{
+  const onBack=()=>{
+   setTab(currentTab());setProfileSection(currentProfileSection());setStatus("");
+   const target=standalone?checkoutConnectionTarget(location.hash):null;
+   setRequestSelection(target);setCheckoutReturn(target);
+  };
+  window.addEventListener("popstate",onBack);window.addEventListener("hashchange",onBack);
+  return ()=>{window.removeEventListener("popstate",onBack);window.removeEventListener("hashchange",onBack);};
+ },[standalone]);
+ const openProfileSection=(section:ProfileSection)=>{
+  if(section===profileSection)return;
+  const destination=new URL(location.href);destination.searchParams.set("view","profile");
+  if(section==="details")destination.searchParams.delete("section");
+  else destination.searchParams.set("section",section);
+  destination.hash="";
+  history.pushState(history.state,"",destination);
+  setStatus("");setProfileSection(section);
+  requestAnimationFrame(()=>document.getElementById(section==="details"?"member-profile-title":"profile-section-heading")?.focus());
+ };
+
  const navigate=(view:MemberTab)=>{
   if(view===tab)return;
-  const destination=new URL(location.href);destination.searchParams.set("view",view);history.pushState(null,"",destination);
+  const destination=new URL(location.href);destination.searchParams.set("view",view);destination.searchParams.delete("section");destination.hash="";history.pushState(null,"",destination);
   setStatus("");setTab(view);
+  if(view==="profile")setProfileSection("details");
+  if(view==="requests"){setRequestSelection(null);setCheckoutReturn(null);}
   requestAnimationFrame(()=>document.getElementById("member-content")?.focus());
  };
  const credit=member?.wallets.find(x=>x.kind==="search")?.balance??0;
@@ -276,13 +321,17 @@ export default function MemberSpace(){
   finally{setBusy(false);}
  };
  useEffect(()=>{
-  if(!signedIn)return;
+  if(!signedIn||!online)return;
   let cancelled=false;
-  void fetch("/api/free-availability",{headers:authHeaders(init)})
-   .then(async r=>{if(r.ok&&!cancelled){const state=parseAvailability(await r.json());if(!cancelled&&state)setAvailability(state);}})
-   .catch(()=>{});
+  setAvailabilityCheck(check=>({...check,state:"loading"}));
+  void readAccountJson<unknown>("/api/free-availability",{headers:authHeaders(init)}).then(reply=>{
+   if(cancelled)return;
+   const state=parseAvailability(reply);
+   if(!state)throw Error("Availability unavailable.");
+   setAvailability(state);setAvailabilityCheck(check=>({...check,state:"ready"}));
+  }).catch(()=>{if(!cancelled)setAvailabilityCheck(check=>({...check,state:"error"}));});
   return ()=>{cancelled=true;};
- },[init,signedIn]);
+ },[init,signedIn,online,availabilityCheck.probe]);
  const updateAvailability=async(action:"start"|"pause")=>{
   if(!signedIn||busy||!online)return;
   setBusy(true);
@@ -298,7 +347,8 @@ export default function MemberSpace(){
   }catch(e){setStatus(e instanceof Error?e.message:"Unable to change availability.")}
   finally{setBusy(false);}
  };
- return <main className={"member-app"+(signedIn?" member-app-signed":"")}>
+ const entryScreen=!signedIn||accountState!=="ready";
+ const content=<>
   <header className="member-header"><a className="member-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span aria-hidden="true">.</span></a>{init&&accountState==="ready"&&<a href="/app/desk" className="member-secondary">Connection centre</a>}</header>
   <NetworkNotice/>
   {!signedIn?(!web.checked||!emailWeb.checked?<section className="member-panel member-entry"><Notice kind="loading" title="Checking your sign-in…" /></section>:
@@ -311,12 +361,15 @@ export default function MemberSpace(){
   </>:accountState==="locked"?<Notice kind="forbidden" title="Account access unavailable" detail="This account can’t be opened right now."/>:
   <Notice kind="error" title="Couldn’t load your account." detail={status} onRetry={()=>void startAccount()} disabled={!online}/>}</section>:
   <>
-  {telegramEntry&&web.enabled&&<section className="member-panel" aria-label="Telegram sign-in"><h2>Continue on the Emorva website</h2><p className="member-note">You’re signed in through Telegram. Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init} onboardingCode={agentOnboardingToken(location.search)}/></section>}
+  {!!init&&web.enabled&&<section className="member-panel member-telegram-handoff" aria-label="Telegram sign-in"><h2>Continue on the Emorva website</h2><p className="member-note">You’re signed in through Telegram. Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init} onboardingCode={agentOnboardingToken(location.search)}/></section>}
   <nav aria-label="Member space" className="member-tabs">{memberTabs.map(item=><button type="button" key={item.id} aria-current={tab===item.id?"page":undefined} className={tab===item.id?"active":""} onClick={()=>navigate(item.id)}>{tabIcon(item.id)}<span>{item.label}</span></button>)}</nav>
   <div className="member-content" id="member-content" tabIndex={-1}>
   <p role="status" className="member-status">{status}</p>
 
-  {tab==="profile"&&<section className="member-panel experience-enter"><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>Your profile</h2><span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</span></div>
+  {tab==="profile"&&<nav className="member-profile-sections" aria-label="Profile sections">
+   {profileSections.map(section=><button type="button" className="member-secondary" key={section.id} aria-current={profileSection===section.id?"page":undefined} onClick={()=>openProfileSection(section.id)}>{section.label}</button>)}
+  </nav>}
+  {tab==="profile"&&profileSection==="details"&&<section className="member-panel experience-enter"><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>Your profile</h2><span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</span></div>
   <p className="member-note">Your profile stays private until you verify your age and choose to be discoverable.</p>
   {canMatch?<div className="member-next-card"><p className="member-kicker">YOUR NEXT STEP</p><h3>See who’s looking for the same connection</h3><p>Search when you’re ready. Your visibility and contact-sharing choices stay yours.</p><button type="button" className="member-primary" onClick={()=>navigate("discover")}>Open Discover</button></div>:<>
    <p className="member-alert">Matching stays locked until an approved provider confirms you’re 18 or older. Paying a fee can’t replace this check.</p>
@@ -354,19 +407,30 @@ export default function MemberSpace(){
   <button className="member-primary" disabled={busy||!online} type="submit">Save profile</button></form>}
 
   </section>}
-  {tab==="profile"&&availability&&<section className="member-panel member-availability" aria-label="Availability"><div><h2>Availability</h2><p>{availability.available?"Available for introductions.":"Not available for introductions."} Turning it on is free and lasts 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button></section>}
-  {tab==="profile"&&<section className="member-panel member-account" id="private-details"><h2>Account</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>}<NotificationPreference init={init}/>{init&&web.enabled&&!telegramEntry&&<OpenWebsite init={init}/>}
+  {tab==="profile"&&profileSection==="availability"&&<section className="member-panel member-profile-subview" aria-labelledby="profile-section-heading"><h2 id="profile-section-heading" tabIndex={-1}>Availability</h2>
+  {availability?<div className="member-availability-body"><div><p>{availability.available?"Available for introductions.":"Not available for introductions."} Turning it on is free and lasts 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button>
+   {!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery")&&<p className="member-note">Verify your age and make your profile visible before turning on availability.</p>}
+  </div>:!online?<Notice kind="info" title="You’re offline." detail="Reconnect to check your availability."/>:
+   availabilityCheck.state==="loading"?<Notice kind="loading" title="Checking your availability…"/>:
+   <Notice kind="error" title="Couldn’t check your availability." onRetry={()=>setAvailabilityCheck(check=>({...check,probe:check.probe+1}))}/>}
+  </section>}
+  {tab==="profile"&&profileSection==="account"&&<section className="member-panel member-account member-profile-subview" id="private-details"><h2 id="profile-section-heading" tabIndex={-1}>Account</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>}<NotificationPreference init={init}/>
   {standalone&&emailWeb.signedIn&&<TelegramAccountLinkSettings/>}
   {standalone&&canMatch&&<PrivateContactSettings/>}
+  {standalone&&agencyEnabled&&<a className="member-secondary" href="/app/credits">Credits and agents</a>}
+  {!init&&(web.signedIn||emailWeb.signedIn)&&<button type="button" className="member-secondary" onClick={()=>void (web.signedIn?telegramWeb("logout"):emailAction("logout")).then(()=>location.reload()).catch(e=>setStatus(e.message))}>Sign out</button>}
+  <MemberSupport init={init}/><a className="member-secondary" href="/safety">Safety and privacy</a></section>}
+  {tab==="profile"&&profileSection==="media"&&<section className="member-panel member-profile-subview" id="profile-media" aria-labelledby="profile-section-heading">
+  <h2 id="profile-section-heading" tabIndex={-1}>Photos &amp; videos</h2>
+  <p className="member-note">Profile media is private. You control what you share.</p>
   {member?.telegramAlbumEnabled&&<section aria-label="Telegram profile album">
    <h3>Profile photos and videos</h3>
    <p className="member-note">Send them in a private chat with the Emorva bot. Your album starts private. Use the bot to choose whether to share it for connection requests.</p>
    <a className="member-secondary" href="https://t.me/EmorvaBot">Open the Emorva bot</a>
   </section>}
   {standalone&&!member?.telegramAlbumEnabled&&<PrivateProfileMedia/>}
-  {standalone&&agencyEnabled&&<a className="member-secondary" href="/app/credits">Credits and agents</a>}
-  {!init&&(web.signedIn||emailWeb.signedIn)&&<button type="button" className="member-secondary" onClick={()=>void (web.signedIn?telegramWeb("logout"):emailAction("logout")).then(()=>location.reload()).catch(e=>setStatus(e.message))}>Sign out</button>}
-  <MemberSupport init={init}/><a className="member-secondary" href="/safety">Safety and privacy</a></section>}
+  {!standalone&&!member?.telegramAlbumEnabled&&<Notice kind="info" title="Manage private media in your browser." detail="Sign in on the Emorva website to open your private album."/>}
+  </section>}
   {tab==="discover"&&<section className="member-panel experience-enter"><p className="member-kicker">FIND SOMEONE</p><h2>Discover</h2><p className="member-note">Find people looking for the same kind of connection.{standalone&&member?.telegramAlbumEnabled&&" Expressing interest may send the other person the photos and videos you opted to share through the bot."}</p>{!canMatch&&<div className="member-next-card"><p className="member-kicker">NEXT STEP</p><h3>Finish your age check first</h3><p>A verification provider confirms you’re 18 or older. A checkbox or profile photo can’t unlock search.</p><button type="button" className="member-primary" onClick={()=>navigate("profile")}>Go to profile</button></div>}
    <form className="member-form" onSubmit={search}><label>Connection type<select value={targetIntent} onChange={e=>setTargetIntent(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.label}>{INTENTS.filter(i=>i.group===g.id).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</select></label>
    <LocationFields search state={searchStateRegion} lga={searchLga} onState={value=>{setSearchStateRegion(value);setSearchLga("");}} onLga={setSearchLga}/>
@@ -390,7 +454,17 @@ export default function MemberSpace(){
    </section>}
   </section>}
   {tab==="requests"&&<section className="member-panel experience-enter"><div className="member-panel-head"><h2>Requests</h2>{canMatch&&<button type="button" className="member-secondary" disabled={busy||!online||requestStateStatus==="loading"} onClick={()=>void loadRequests()}>Refresh requests</button>}</div>
-   {!canMatch?<div className="member-next-card"><h3>Finish your age check first</h3><p>Verify your age to send or receive connection requests.</p><button className="member-primary" type="button" onClick={()=>navigate("profile")}>Go to profile</button></div>:requestStateStatus==="loading"?<p role="status">{online?"Loading requests…":"Reconnect to load requests."}</p>:requestStateStatus==="error"?<Notice kind="error" title="Couldn’t load requests." onRetry={()=>void loadRequests()} disabled={!online}/>:requests.length?requests.map(request=>{
+   {!canMatch?<div className="member-next-card"><h3>Finish your age check first</h3><p>Verify your age to send or receive connection requests.</p><button className="member-primary" type="button" onClick={()=>navigate("profile")}>Go to profile</button></div>:requestStateStatus==="loading"?<p role="status">{online?"Loading requests…":"Reconnect to load requests."}</p>:requestStateStatus==="error"?<Notice kind="error" title="Couldn’t load requests." onRetry={()=>void loadRequests()} disabled={!online}/>:selectedRequest?<div className="member-request-focus">
+    {requests.length>1&&<label className="member-request-picker">Choose a request
+     <select value={selectedRequest.id} onChange={event=>chooseRequest(event.target.value)}>
+      {requests.map((item,index)=>{
+       const isExpired=timedRequestStates.includes(item.state)&&!(requestExpiresAt(item.expires_at)>requestTime);
+       const title=INTENTS.find(intent=>intent.id===item.intent_id)?.label||item.intent_id;
+       return <option key={item.id} value={item.id}>{index+1}. {title} · {item.direction==="received"?"Received":"Sent"} · {isExpired?"Expired":requestState[item.state]??"In progress"}</option>;
+      })}
+     </select>
+    </label>}
+    {[selectedRequest].map(request=>{
     const incoming=request.direction==="received";
     const expired=timedRequestStates.includes(request.state)&&!(requestExpiresAt(request.expires_at)>requestTime);
     const completed=request.state==="completed";
@@ -415,10 +489,11 @@ export default function MemberSpace(){
      {reportsEnabled&&<ReportProfile connectionId={request.id} headers={authHeaders(init)}/>}
      {blocking.enabled&&<BlockMember target={{connectionId:request.id}} headers={authHeaders(init)} onConfirmed={()=>onBlocked(undefined,request.id)}/>}
     </article>;
-   }):<div className="member-next-card"><h3>No introductions yet</h3><p>When someone responds or sends you a request, you’ll see it here.</p><button className="member-primary" type="button" onClick={()=>navigate("discover")}>Open Discover</button></div>}
+   })}</div>:<div className="member-next-card"><h3>No introductions yet</h3><p>When someone responds or sends you a request, you’ll see it here.</p><button className="member-primary" type="button" onClick={()=>navigate("discover")}>Open Discover</button></div>}
    </section>}
   </div></>}
   <div className="member-install-region"><InstallEmorva/></div>
-  <footer className="member-footer"><span>Emorva · For adults aged 18 and over</span><nav aria-label="Member help and legal"><a href="/">Home</a><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
- </main>;
+  {!entryScreen&&<footer className="member-footer"><span>Emorva · For adults aged 18 and over</span><nav aria-label="Member help and legal"><a href="/">Home</a><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>}
+ </>;
+ return <main className={"member-app"+(entryScreen?" app-access-screen":" member-app-signed")}>{entryScreen?<><div className="app-access-stage">{content}</div><AccessDock/></>:content}</main>;
 }

@@ -80,3 +80,93 @@ html:has(.startup-screen),body:has(.startup-screen) { margin: 0; background: #27
 @media (max-width: 420px) {
  .startup-recovery .startup-actions button { flex-basis: 100%; justify-content: center; }
 }
+
+/* Visible only until the real application mounts; no timeout or overlay. */
+.startup-launch {
+ position: relative;
+ isolation: isolate;
+ overflow: clip;
+ text-align: center;
+ background: radial-gradient(ellipse at 50% 49%, #4e1b43 0%, #2e102d 40%, #140918 82%);
+}
+.startup-launch .startup-panel {
+ position: relative;
+ z-index: 1;
+ width: min(100%,25rem);
+ padding: clamp(20px,6vw,42px);
+ background: none;
+ border: 0;
+ box-shadow: none;
+}
+.startup-launch .startup-headline { max-width: none; font-size: clamp(19px,4vw,23px); }
+.startup-launch .startup-brand { justify-content: center; margin: 0 0 14px; font-size: clamp(32px,8vw,43px); }
+.startup-hero-brand { display: grid; justify-items: center; gap: 10px; }
+.startup-hero-symbol { display: block; width: min(24vw,96px); height: auto; }
+.startup-launch .startup-actions { justify-content: center; }
+.startup-launch .startup-actions a { background: #31152ebb; }
+.startup-activity {
+ width: min(8rem,60%);
+ height: 3px;
+ margin: 14px auto 12px;
+ border-radius: 999px;
+ background: #f4aaca3d;
+ overflow: hidden;
+}
+.startup-activity::after {
+ content: "";
+ display: block;
+ height: 100%;
+ width: 38%;
+ margin-inline-start: 31%;
+ background: #ffd0e1;
+ border-radius: inherit;
+}
+.startup-ambience { position: absolute; inset: 0; pointer-events: none; }
+.startup-ambience::before {
+ content: "";
+ position: absolute;
+ inset: -5%;
+ background: radial-gradient(ellipse at 48% 50%, #e17aac42, transparent 51%),
+  radial-gradient(ellipse at 91% 86%, #b4478b24, transparent 33%);
+ opacity: .65;
+}
+.startup-ambience i {
+ position: absolute;
+ inline-size: 4px;
+ block-size: 4px;
+ background: #ffc0dc;
+ border-radius: 50%;
+ box-shadow: 0 0 9px 3px #f38bc97a;
+ opacity: .36;
+}
+.startup-ambience i:nth-child(1) { inset-inline-start: 14%; inset-block-start: 66%; }
+.startup-ambience i:nth-child(2) { inset-inline-end: 19%; inset-block-start: 30%; }
+.startup-ambience i:nth-child(3) { inset-inline-end: 12%; inset-block-end: 18%; }
+
+/* The existing signed-in status remains visible while the actual account loads. */
+.member-app .member-panel.member-entry:has(> .experience-loading) {
+ background: radial-gradient(ellipse at 50% 26%, #5b2451, transparent 75%), #2b142c;
+}
+.member-app .member-panel.member-entry > .experience-loading { background: #3a2040; border-color: #906582; }
+
+@media (prefers-reduced-motion: no-preference) {
+ .startup-hero-symbol { animation: emorva-launch-mark .7s ease-out 1; }
+ .startup-ambience::before { animation: emorva-launch-glow 1.1s ease-out 1; }
+ .startup-activity::after { animation: emorva-launch-activity .7s ease-out 1; }
+ @keyframes emorva-launch-mark {
+  from { opacity: .65; transform: translateY(5px) scale(.92); }
+  to { opacity: 1; transform: none; }
+ }
+ @keyframes emorva-launch-glow {
+  from { opacity: .2; transform: scale(.93); }
+  to { opacity: .65; transform: none; }
+ }
+ @keyframes emorva-launch-activity {
+  from { opacity: .5; transform: translateX(-75%); }
+  to { opacity: 1; transform: none; }
+ }
+}
+@media (scripting: none) {
+ .startup-launch .startup-ambience,.startup-launch .startup-activity { display: none; }
+ .startup-launch .startup-hero-symbol { animation: none; }
+}

@@ -36,13 +36,14 @@ try{
    return r.fulfill({status:404,json:{error:"No fixture"}});
   });
   const page=await ctx.newPage();
-  await page.goto(origin+"/app?view=profile");
+  await page.goto(origin+"/app?view=profile&section=account");
   await page.getByText("Help and privacy requests",{exact:true}).click();
   await page.getByLabel("What do you need help with?").selectOption(topic);
   await page.getByRole("button",{name:"Send request",exact:true}).click();
   await page.getByText("Request received. Its status will appear here.").waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
   await page.goto(origin+"/operations");
+  await page.getByRole("navigation",{name:"Staff queues"}).getByRole("link",{name:"Help desk",exact:true}).click();
   const queue=page.getByRole("region",{name:"Help and privacy queue"});
   await queue.getByText("synthetic-member",{exact:false}).waitFor();
   await queue.getByLabel("Outcome shown to the member").selectOption("deletion_referred");
@@ -50,7 +51,7 @@ try{
   await queue.getByRole("button",{name:"Close request",exact:true}).click();
   await queue.getByText("Request closed. The member can see the outcome in their account.",{exact:true}).waitFor();
   assert.equal(closeCalls,1);
-  await page.goto(origin+"/app?view=profile");
+  await page.goto(origin+"/app?view=profile&section=account");
   await page.getByText("Help and privacy requests",{exact:true}).click();
   await page.getByText("Support forwarded your request for separate deletion review. Closing this ticket did not delete your account or data.",{exact:true}).waitFor();
   assert.equal(await page.getByText("synthetic-member",{exact:false}).count(),0);

@@ -27,6 +27,14 @@ try{
  await page.reload();
  await page.getByRole("heading",{name:"Trust & Safety",exact:true}).waitFor();
  await page.getByText("No open safety reports",{exact:true}).waitFor();
+ assert.ok(calls.includes("/api/report-review"));
+ assert.ok(!calls.includes("/api/support-review")&&!calls.includes("/api/media-moderation"),"Only the selected staff queue should load.");
+ const tabs=page.getByRole("navigation",{name:"Staff queues"});
+ await tabs.getByRole("link",{name:"Media",exact:true}).click();
+ await page.getByRole("heading",{name:"Profile media review",exact:true}).waitFor();
+ assert.ok(calls.includes("/api/media-moderation"));
+ assert.equal(await page.getByRole("heading",{name:"Trust & Safety",exact:true}).count(),0);
+ await tabs.getByRole("link",{name:"Help desk",exact:true}).click();
  await page.getByRole("heading",{name:"Help and privacy requests",exact:true}).waitFor();
  assert.ok(calls.includes("/api/support-review"));
  assert.ok(!calls.includes("/api/finance-operations"));
@@ -34,10 +42,11 @@ try{
  await page.reload();
  await page.getByRole("heading",{name:"Finance review",exact:true}).waitFor();
  await page.getByText("Credit reversals are not enabled.",{exact:true}).waitFor();
+ assert.deepEqual(await tabs.getByRole("link").allTextContents(),["Finance"]);
  assert.ok(calls.includes("/api/finance-operations"));
  assert.ok(!calls.includes("/api/report-review")&&!calls.includes("/api/media-moderation")&&!calls.includes("/api/support-review"));
  calls=[];
- await page.goto(origin+"/founder");
+ await page.goto(origin+"/founder#founder-staff");
  await page.getByRole("heading",{name:"Staff access",exact:true}).waitFor();
  assert.ok(!calls.some(path=>/finance-operations|report-review|media-moderation|support-review/.test(path)));
  await context.close();
