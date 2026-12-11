@@ -31,6 +31,12 @@ Apply `database/staged/website-two-payer-checkout.sql` after member blocking and
 
 The agent’s member onboarding link opens account creation, with email or Telegram signup available on the production website. A new member is linked to the active agent that shared it in the same database operation that creates the member account. There is no separate acceptance screen. Already-created members do not inherit an agent or change their existing association when they open a new link. Members who join without an agent can still choose one from the verified directory.
 
-Existing shared links under `/app/credits?ref=…` still work. They send signed-out people to account creation; already-signed-in people stay in their current wallet. The agent's public code is routing information only and cannot authenticate a member or change age, payment, or access permissions.
+Approved agents copy a short, stable `/a/<code>` link. The link resolves only while the agent is active. Existing shared links under `/app/credits?ref=…` still work. They send signed-out people to account creation; already-signed-in people stay in their current wallet. The agent's public code is routing information only and cannot authenticate a member or change age, payment, or access permissions.
 
 Approved agents can add WhatsApp and Telegram details in their credit workspace. Only their assigned members see these contact links. Opening a contact link does not share the member's wallet balance or fund an account.
+
+### Founder stock
+
+In the Founder Dashboard, use **Allocate credits** to find an approved agent by name and enter the credits sold. The standard rate is ₦15,000 for 30,000 credits. The action records that payment was received separately; it does not collect cash. The generated receipt makes a repeated submission safe. The older recorded-sale interface remains supported for existing integrations.
+
+An approved founder acting as an agent does not have to top up their own stock. When they record and fulfil a request from an assigned member, the ledger issues only any shortage and consumes it in the same transaction. Ordinary agents remain limited to their available stock. This does not grant a founder unlimited personal spending credits or let them charge a member without confirmation.

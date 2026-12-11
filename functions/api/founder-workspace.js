@@ -3,6 +3,7 @@ import {founderAccess} from "../_lib/founder-access.js";
 import {agentWorkspaceSql,makeAgentReferral} from "../_lib/agent-workspace.js";
 const stockEnabled=env=>env.WEBSITE_FOUNDER_STOCK_ENABLED==="true"||env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true";
 const reply=data=>Response.json(data,{headers:{"cache-control":"no-store"}});
+const requestIdOk=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const idOk=x=>typeof x==="string"&&/^[A-Za-z0-9_:-]{1,120}$/.test(x);
 async function owner(request,env){
  if(request.headers.has("authorization"))throw new ApiError(401,"Sign in as the founder.");
@@ -13,10 +14,17 @@ async function owner(request,env){
 export async function onRequestGet({request,env}){
  try{
   const founder=await owner(request,env);
-  const existing=await env.DB.prepare("SELECT q.member_id id,q.display_name name,q.state,g.referral_code referralCode,COALESCE((SELECT SUM(l.issued_units) FROM referral_credit_lots l WHERE l.agent_id=q.member_id),0)-COALESCE((SELECT SUM(a.units) FROM referral_credit_allocations a WHERE a.agent_id=q.member_id),0) stock,g.state AS agentState FROM staged_agent_applications q LEFT JOIN referral_credit_agents g ON g.agent_id=q.member_id ORDER BY q.state,q.display_name LIMIT 100").bind().all();
-  const issuance=await env.DB.prepare("SELECT l.id,l.agent_id AS agentId,l.receipt_reference AS reference,l.issued_units AS units,l.received_kobo AS receivedKobo,l.created_at AS issuedAt,p.display_name AS agentName FROM referral_credit_lots l LEFT JOIN staged_agent_applications p ON p.member_id=l.agent_id ORDER BY l.created_at DESC,l.id LIMIT 30").bind().all();
-  return reply({agents:existing.results,issuance:issuance.results,founderId:founder,
-   agencyEnabled:env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true",canIssue:stockEnabled(env)});
+  const params=new URL(request.url).searchParams;
+  const search=(params.get("agentSearch")??params.get("agentQuery")??"").trim();
+  if(search.length>60)throw new ApiError(400,"Use a shorter agent name.");
+  const [existing,issuance,allocation,founderAgent]=await Promise.all([
+   env.DB.prepare("SELECT q.member_id id,q.display_name name,q.state,g.referral_code referralCode,COALESCE((SELECT SUM(s.available) FROM website_agent_lot_stock s WHERE s.agent_id=q.member_id),0) stock,g.state AS agentState FROM staged_agent_applications q LEFT JOIN referral_credit_agents g ON g.agent_id=q.member_id ORDER BY q.state,q.display_name LIMIT 100").bind().all(),
+   env.DB.prepare("SELECT l.id,l.agent_id AS agentId,l.receipt_reference AS reference,l.issued_units AS units,l.received_kobo AS receivedKobo,l.created_at AS issuedAt,p.display_name AS agentName,CASE WHEN l.receipt_reference LIKE 'founder-direct:%' THEN 'founder_fulfilment' ELSE 'stock' END AS kind FROM referral_credit_lots l LEFT JOIN staged_agent_applications p ON p.member_id=l.agent_id ORDER BY l.created_at DESC,l.id LIMIT 30").bind().all(),
+   env.DB.prepare("SELECT a.agent_id AS id,a.display_name AS name,'approved' AS state,'active' AS agentState,COALESCE((SELECT SUM(s.available) FROM website_agent_lot_stock s WHERE s.agent_id=a.agent_id),0) AS stock FROM website_verified_credit_agents a WHERE a.agent_id<>? AND instr(lower(a.display_name),lower(?))>0 ORDER BY a.display_name COLLATE NOCASE,a.agent_id LIMIT 20").bind(founder,search).all(),
+   env.DB.prepare("SELECT 1 AS approved FROM website_verified_credit_agents WHERE agent_id=?").bind(founder).first(),
+  ]);
+  return reply({agents:existing.results,allocationAgents:allocation.results,issuedRateKobo:50,issuance:issuance.results,founderId:founder,
+   founderDirect:!!founderAgent&&stockEnabled(env),agencyEnabled:env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true",canIssue:stockEnabled(env)});
  }catch(e){return responseError(e);}
 }
 export async function onRequestPost({request,env}){
@@ -45,10 +53,19 @@ export async function onRequestPost({request,env}){
    if(Number(r.meta?.changes)!==1)throw new ApiError(409,"This application is no longer awaiting a decision.");
    return reply({ok:true});
   }
-  if(data.action==="issue"){
+  if(data.action==="issue"||data.action==="allocate"){
    if(!stockEnabled(env))throw new ApiError(403,"Live stock issuance is disabled.");
-   const {agentId,reference,units,receivedKobo}=data;
-   if(!idOk(agentId)||typeof reference!=="string"||!/^[a-z0-9_-]{3,65}$/i.test(reference)||!Number.isSafeInteger(units)||units<=0||units>1000000||!Number.isSafeInteger(receivedKobo)||receivedKobo<0||(founder===agentId?receivedKobo!==0:receivedKobo===0))throw new ApiError(400,"Check the agent, stock amount, and verified receipt reference.");
+   const {agentId,units}=data;
+   const direct=data.action==="allocate";
+   if(!idOk(agentId)||!Number.isSafeInteger(units)||units<=0||units>1000000)
+    throw new ApiError(400,"Choose an active agent and enter whole credits from 1 to 1,000,000.");
+   if(direct&&(!requestIdOk(data.requestId)||data.paymentRecorded!==true||agentId===founder))
+    throw new ApiError(400,"Record the payment received for another approved agent.");
+   const reference=direct?"agent-stock:"+data.requestId:data.reference;
+   // Standard wholesale rate: 30,000 units for ₦15,000. This never takes money.
+   const receivedKobo=direct?units*50:data.receivedKobo;
+   if(!direct&&(typeof reference!=="string"||!/^[a-z0-9_-]{3,65}$/i.test(reference)||!Number.isSafeInteger(receivedKobo)||receivedKobo<0||(founder===agentId?receivedKobo!==0:receivedKobo===0)))
+    throw new ApiError(400,"Check the verified receipt reference and amount paid.");
    const receipt=()=>env.DB.prepare("SELECT id,agent_id AS agentId,founder_id AS founderId,receipt_reference AS reference,received_kobo AS receivedKobo,issued_units AS units FROM referral_credit_lots WHERE receipt_reference=?").bind(reference).first();
    const matching=saved=>{
     if(saved.agentId!==agentId||saved.founderId!==founder||saved.receivedKobo!==receivedKobo||saved.units!==units)throw new ApiError(409,"That receipt was already recorded with different details.");
@@ -58,8 +75,8 @@ export async function onRequestPost({request,env}){
    const prior=await receipt();
    if(prior)return reply(matching(prior));
    try{
-    const issued=await env.DB.prepare("INSERT INTO referral_credit_lots(id,agent_id,founder_id,receipt_reference,received_kobo,issued_units) SELECT ?,a.agent_id,?,?,?,? FROM referral_credit_agents a JOIN members m ON m.id=a.agent_id WHERE a.agent_id=? AND a.state='active' AND (m.status='active' OR (m.id=? AND m.status='pending'))")
-     .bind(crypto.randomUUID(),founder,reference,receivedKobo,units,agentId,founder).run();
+    const issued=await env.DB.prepare("INSERT INTO referral_credit_lots(id,agent_id,founder_id,receipt_reference,received_kobo,issued_units) SELECT ?,a.agent_id,?,?,?,? FROM website_verified_credit_agents a WHERE a.agent_id=?")
+     .bind(crypto.randomUUID(),founder,reference,receivedKobo,units,agentId).run();
     if(issued.meta.changes!==1)throw new ApiError(409,"The verified agent account is unavailable.");
    }catch(e){
     const saved=await receipt();

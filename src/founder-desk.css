@@ -139,7 +139,66 @@
 .founder-tag { align-self: start; padding: 4px 8px; border-radius: 6px; color: #f9d5e5; background: #4b3047; font-size: .75rem; line-height: 1.25; }
 .founder-tag[data-state="pending"] { color: #ffe1a8; background: #493521; }
 .founder-tag[data-state="approved"] { color: #d1f5dd; background: #294037; }
-.founder-stock-form { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; gap: 12px; }
+.founder-stock-form fieldset {
+ display: grid;
+ grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+ align-items: start;
+ gap: 14px;
+ margin: 0;
+ padding: 0;
+ border: 0;
+ min-inline-size: 0;
+}
+.founder-stock-agent,.founder-stock-amount { display: grid; gap: 7px; min-width: 0; }
+.founder-search-note { min-height: 1.15em; color: var(--founder-muted); font-size: .86rem; line-height: 1.4; }
+.founder-search-note strong { color: var(--founder-text); }
+.founder-agent-results { display: grid; gap: 6px; max-height: 236px; overflow: auto; margin: 0; padding: 3px; list-style: none; }
+.founder-agent-results button,.founder-chosen-agent {
+ display: flex;
+ align-items: center;
+ justify-content: space-between;
+ flex-wrap: wrap;
+ gap: 4px 9px;
+ width: 100%;
+ min-height: 44px;
+ min-width: 0;
+ padding: 8px 11px;
+ border: 1px solid var(--founder-border);
+ border-radius: 10px;
+ background: #301e30;
+ color: var(--founder-text);
+ overflow-wrap: anywhere;
+ text-align: start;
+}
+.founder-agent-results button { cursor: pointer; }
+.founder-agent-results button:hover { background: #4a2c44; }
+.founder-agent-results small,.founder-chosen-agent span { color: var(--founder-muted); font-size: .78rem; }
+.founder-chosen-agent > div { display: grid; min-width: 0; gap: 3px; }
+.founder-light-action {
+ min-height: 44px;
+ padding: 2px 5px;
+ border: 0;
+ background: transparent;
+ color: #fbd3e4;
+ font-weight: 650;
+ text-decoration: underline;
+ text-underline-offset: .16em;
+ cursor: pointer;
+}
+.founder-stock-submit { display: grid; grid-column: 1 / -1; gap: 8px; }
+.founder-desk .founder-stock-submit p,.founder-desk .founder-search-error { margin: 0; font-size: .86rem; }
+.founder-allocation-message {
+ display: grid;
+ gap: 4px;
+ margin: 12px 0 0;
+ padding: 11px;
+ border: 1px solid var(--founder-border);
+ border-radius: 10px;
+ overflow-wrap: anywhere;
+}
+.founder-allocation-success { color: #d1f5dd; background: #20342a; }
+.founder-allocation-success span { font-size: .85rem; }
+.founder-allocation-success a { color: inherit; text-underline-offset: .15em; }
 .founder-desk .founder-stock-form label { margin: 0; color: var(--founder-text); line-height: 1.35; }
 .founder-stock-form button { justify-self: start; }
 #founder-staff > .desk-panel + .founder-staff-placeholder { display: none; }
@@ -150,8 +209,8 @@
 @media(max-width:520px) {
  .founder-jump { grid-template-columns: repeat(2,minmax(0,1fr)); }
  .founder-jump a { min-width: 0; }
- .founder-stock-form { grid-template-columns: 1fr; }
- .founder-desk .founder-access-link,.founder-stock-form button { width: 100%; }
+ .founder-stock-form fieldset { grid-template-columns: 1fr; }
+ .founder-desk .founder-access-link,.founder-stock-submit button { width: 100%; }
 }
 @media(prefers-reduced-motion:no-preference) {
  .founder-jump a { transition: background-color 140ms ease-out; }

@@ -22,7 +22,7 @@ function signed(id,date=clock(),key=bot){
 }
 function boot(){
  const sql=new DatabaseSync(":memory:");
- const files=["schema.sql","0002_member_features.sql","staged/agent-credit-ledger.sql","staged/agent-applications.sql","staged/telegram-web-session.sql","staged/telegram-founder-pairing.sql"];
+ const files=["schema.sql","0002_member_features.sql","staged/agent-credit-ledger.sql","staged/agent-applications.sql","staged/telegram-web-session.sql","staged/telegram-founder-pairing.sql","staged/website-topups.sql"];
  for(const path of files)sql.exec(readFileSync(new URL("../database/"+path,import.meta.url),"utf8"));
  const db=binding(sql),prepare=db.prepare;
  db.prepare=query=>{const statement=prepare(query);return {...statement,all:()=>statement.bind().all()};};

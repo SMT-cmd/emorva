@@ -33,6 +33,7 @@ const stagedReview = [
   "staged/telegram-profile-album.sql",
   "staged/website-two-payer-checkout.sql",
   "staged/member-location.sql",
+  "staged/agent-onboarding-aliases.sql",
 ];
 
 function apply(db, files) {

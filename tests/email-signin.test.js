@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import {binding} from "./helpers/d1-sqlite.js";
 import {postWith,onRequestGet} from "../functions/api/email-signin.js";
+import {onRequestGet as resolveOnboardingLink} from "../functions/a/[alias].js";
 import {onRequestGet as me} from "../functions/api/me.js";
 
 const origin="https://emorva.example";
@@ -182,7 +183,7 @@ test("email sign-in does not open public enrollment and an invite limits provide
 test("a new confirmed email account is automatically linked to its approved onboarding agent exactly once",async t=>{
  const {sql,env,write,calls}=setup();
  t.after(()=>sql.close());
- for(const f of ["staged/agent-credit-ledger.sql","staged/agent-applications.sql"])
+ for(const f of ["staged/agent-credit-ledger.sql","staged/agent-applications.sql","staged/website-topups.sql","staged/agent-onboarding-aliases.sql"])
   sql.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
  env.WEBSITE_AGENT_WORKSPACE_ENABLED="true";
  sql.exec(`INSERT INTO members(id,status) VALUES ('agent-a','active'),('agent-b','active'),('founder','active');
@@ -190,9 +191,13 @@ test("a new confirmed email account is automatically linked to its approved onbo
  INSERT INTO staged_agent_applications(member_id,display_name) VALUES ('agent-a','Agent A'),('agent-b','Agent B');
  UPDATE staged_agent_applications SET state='approved',referral_code='agent-a-onboarding-code',decided_by='founder',decided_at=datetime('now') WHERE member_id='agent-a';
  UPDATE staged_agent_applications SET state='approved',referral_code='agent-b-onboarding-code',decided_by='founder',decided_at=datetime('now') WHERE member_id='agent-b';`);
- assert.equal((await write("signup",{password,onboardingCode:"agent-a-onboarding-code"})).status,200);
+ const alias=sql.prepare("SELECT alias FROM agent_onboarding_aliases WHERE agent_id='agent-a'").get().alias;
+ const redirect=await resolveOnboardingLink({env,params:{alias}});
+ assert.equal(redirect.status,302);
+ const onboardingCode=new URL(redirect.headers.get("location"),origin).searchParams.get("join");
+ assert.equal((await write("signup",{password,onboardingCode})).status,200);
  assert.equal(sql.prepare("SELECT count(*) AS n FROM referral_credit_members").get().n,0);
- assert.equal((await write("confirm",{code,onboardingCode:"agent-a-onboarding-code"})).status,200);
+ assert.equal((await write("confirm",{code,onboardingCode})).status,200);
  const assigned=sql.prepare("SELECT agent_id FROM referral_credit_members WHERE member_id=?");
  assert.equal(assigned.get("email:"+user.id)?.agent_id,"agent-a");
  assert.equal((await write("login",{password,onboardingCode:"agent-b-onboarding-code"})).status,200);

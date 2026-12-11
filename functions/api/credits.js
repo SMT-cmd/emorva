@@ -12,6 +12,7 @@ const replyError=error=>{
  for(const [name,value] of Object.entries(headers))response.headers.set(name,value);
  return response;
 };
+const founderStockEnabled=env=>env.WEBSITE_FOUNDER_STOCK_ENABLED==="true"||env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true";
 const live=env=>env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true";
 const uuid=value=>typeof value==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
 const agentId=value=>typeof value==="string"&&/^[A-Za-z0-9_:-]{1,120}$/.test(value);
@@ -36,7 +37,7 @@ async function readWorkspace(env,member){
  const id=member.id;
  const [application,currentAgent,selected,available,balance,yours]=await Promise.all([
   query(env,"SELECT display_name AS name,state FROM staged_agent_applications WHERE member_id=?",id).first(),
-  query(env,"SELECT a.referral_code AS referralCode,c.whatsapp,c.telegram,COALESCE(SUM(s.available),0) AS stock FROM website_verified_credit_agents a LEFT JOIN website_agent_contact_channels c ON c.member_id=a.agent_id LEFT JOIN website_agent_lot_stock s ON s.agent_id=a.agent_id WHERE a.agent_id=? GROUP BY a.agent_id",id).first(),
+  query(env,"SELECT a.referral_code AS referralCode,c.whatsapp,c.telegram,COALESCE(SUM(s.available),0) AS stock,EXISTS(SELECT 1 FROM staged_founder_roles f WHERE f.member_id=a.agent_id) AS founder FROM website_verified_credit_agents a LEFT JOIN website_agent_contact_channels c ON c.member_id=a.agent_id LEFT JOIN website_agent_lot_stock s ON s.agent_id=a.agent_id WHERE a.agent_id=? GROUP BY a.agent_id",id).first(),
   query(env,"SELECT l.agent_id AS id,a.display_name AS name,a.referral_code IS NOT NULL AS active,c.whatsapp,c.telegram FROM referral_credit_members l LEFT JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id LEFT JOIN website_agent_contact_channels c ON c.member_id=a.agent_id WHERE l.member_id=?",id).first(),
   query(env,"SELECT agent_id AS id,display_name AS name FROM website_verified_credit_agents WHERE agent_id<>? ORDER BY display_name,agent_id LIMIT 100",id).all(),
   query(env,websiteBalanceSql,id).first(),
@@ -48,7 +49,7 @@ async function readWorkspace(env,member){
  const canTopUp=live(env)&&member.status==="active";
  const memberAgent=selected?{id:selected.id,name:selected.name,active:selected.active,
   contacts:canTopUp&&selected.active?contactLinks(selected):{whatsapp:null,telegram:null}}:null;
- return {application,currentAgent,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
+ return {application,currentAgent:currentAgent?{...currentAgent,directIssue:founderStockEnabled(env)&&currentAgent.founder===1}:null,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
 }
 export async function onRequestGet({request,env}){
  try{
@@ -121,7 +122,23 @@ export async function onRequestPost({request,env}){
    const previous=await lookup();
    if(previous)return await replay(previous);
    try{
-    await query(env,"INSERT INTO website_topup_fulfilments(request_id,receipt_id,agent_id,attestation_ref) SELECT r.id,?,a.agent_id,? FROM website_topup_requests r JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id WHERE r.id=? AND a.agent_id=? AND r.cancelled_at IS NULL",crypto.randomUUID(),data.reference,data.requestId,member.id).run();
+    const fulfil=query(env,"INSERT INTO website_topup_fulfilments(request_id,receipt_id,agent_id,attestation_ref) SELECT r.id,?,a.agent_id,? FROM website_topup_requests r JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id WHERE r.id=? AND a.agent_id=? AND r.cancelled_at IS NULL",crypto.randomUUID(),data.reference,data.requestId,member.id);
+    if(!founderStockEnabled(env))await fulfil.run();
+    else {
+     // For a verified founder acting as the member's own agent, issue only the exact
+     // shortfall and consume it in this fulfilment. The batch rolls both back on failure.
+     const direct=query(env,`INSERT INTO referral_credit_lots(id,agent_id,founder_id,receipt_reference,received_kobo,issued_units)
+      SELECT 'founder-direct:'||r.id,a.agent_id,a.agent_id,'founder-direct:'||r.id,0,
+       r.units-(SELECT COALESCE(SUM(s.available),0) FROM website_agent_lot_stock s WHERE s.agent_id=a.agent_id)
+      FROM website_topup_requests r JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id
+      JOIN staged_founder_roles f ON f.member_id=a.agent_id
+      JOIN referral_credit_members l ON l.member_id=r.member_id AND l.agent_id=a.agent_id
+      JOIN members m ON m.id=r.member_id AND m.status='active'
+      WHERE r.id=? AND a.agent_id=? AND r.cancelled_at IS NULL
+      AND NOT EXISTS(SELECT 1 FROM website_topup_fulfilments prev WHERE prev.request_id=r.id)
+      AND r.units>(SELECT COALESCE(SUM(s.available),0) FROM website_agent_lot_stock s WHERE s.agent_id=a.agent_id)`,data.requestId,member.id);
+     await env.DB.batch([direct,fulfil]);
+    }
    }catch(error){
     const saved=await lookup();
     if(saved)return await replay(saved);

@@ -11,7 +11,7 @@ import {onRequestGet as operations} from "../functions/api/founder-operations.js
 test("Supabase founder access requires the assigned subject and a current Emorva role",async t=>{
  const db=new DatabaseSync(":memory:");
  t.after(()=>db.close());
- for(const file of ["schema.sql","staged/agent-credit-ledger.sql","staged/agent-applications.sql","staged/email-web-session.sql","staged/operations-roles.sql"]){
+ for(const file of ["schema.sql","staged/agent-credit-ledger.sql","staged/agent-applications.sql","staged/email-web-session.sql","staged/operations-roles.sql","staged/website-topups.sql"]){
   db.exec(readFileSync(new URL("../database/"+file,import.meta.url),"utf8"));
  }
  const owner="aa8aa11a-abab-4a11-9a11-aabbccdde011",other="bb8bb22b-baba-4b22-8b22-bbccddeea022";

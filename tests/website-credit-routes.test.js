@@ -247,3 +247,69 @@ test("founder-only stock gate enables audit-backed issuance without enabling mem
   assert.equal((await call(postCredits,workspacePath,"ada",{action:"request",requestId:crypto.randomUUID(),units:100},{flags})).status,403);
  }finally{raw.close();}
 });
+
+test("founder can search for an approved agent and allocate stock without prefunding, with one payment record",async()=>{
+ const {raw,call}=await fixture();
+ try{
+  const flags={FOUNDER_TELEGRAM_SIGNIN_ENABLED:"true",FOUNDER_TELEGRAM_USER_ID:"10105"};
+  const path="/api/founder-workspace";
+  const opts={flags};
+  const act=(member,body)=>call(postFounder,path,member,body,opts);
+  const addMember=raw.prepare("INSERT INTO members(id,status) VALUES(?,'active')");
+  const addApp=raw.prepare("INSERT INTO staged_agent_applications(member_id,display_name) VALUES(?,?)");
+  const approve=raw.prepare("UPDATE staged_agent_applications SET state='approved',referral_code=?,decided_by='founder',decided_at=datetime('now') WHERE member_id=?");
+  for(let i=0;i<103;i++){
+   const target="fixture-agent-"+i;
+   addMember.run(target);addApp.run(target,i===102?"Zulu Final Agent":"Alpha Fixture "+i);
+   approve.run("short-test-agent-code-"+i,target);
+  }
+  assert.equal((await call(readFounder,path+"?agentSearch=Zulu","agent",null,opts)).status,401);
+  const dashboard=await (await call(readFounder,path+"?agentSearch=final%20agent","founder",null,opts)).json();
+  assert.deepEqual(dashboard.allocationAgents.map(x=>x.id),["fixture-agent-102"]);
+  assert.equal(dashboard.agents.some(x=>x.id==="fixture-agent-102"),false);
+  assert.equal(dashboard.issuedRateKobo,50);
+  const data={action:"allocate",agentId:"fixture-agent-102",units:30000,requestId:crypto.randomUUID(),paymentRecorded:true};
+  assert.equal((await act("agent",data)).status,401);
+  assert.equal((await act("founder",{...data,paymentRecorded:false})).status,400);
+  assert.equal((await act("founder",{...data,agentId:"founder"})).status,400);
+  const [a,b]=await Promise.all([act("founder",data),act("founder",data)]);
+  assert.deepEqual([a.status,b.status],[200,200]);
+  const [left,right]=await Promise.all([a.json(),b.json()]);
+  assert.deepEqual(left,right);
+  const saved=raw.prepare("SELECT received_kobo,issued_units FROM referral_credit_lots WHERE agent_id=?").all(data.agentId);
+  assert.deepEqual(saved.map(x=>[x.received_kobo,x.issued_units]),[[1500000,30000]]);
+  assert.equal((await act("founder",{...data,units:31000})).status,409);
+  assert.equal(raw.prepare("SELECT count(*) AS n FROM referral_credit_lots WHERE agent_id='founder'").get().n,0);
+ }finally{raw.close();}
+});
+
+test("a founder acting as the assigned agent fulfils from zero stock without a self-top-up",async()=>{
+ const {raw,call}=await fixture();
+ try{
+  const flags={FOUNDER_TELEGRAM_SIGNIN_ENABLED:"true",FOUNDER_TELEGRAM_USER_ID:"10105"};
+  const opts={flags};
+  assert.equal((await call(postFounder,"/api/founder-workspace","founder",{action:"enableFounderAgent",name:"Founder agent"},opts)).status,200);
+  const post=(member,body)=>call(postCredits,workspacePath,member,body,opts);
+  assert.equal((await post("outsider",{action:"select",agentId:"founder"})).status,200);
+  const myCredits=await (await call(readCredits,workspacePath,"founder",null,opts)).json();
+  assert.equal(myCredits.currentAgent.directIssue,true);
+  assert.equal(myCredits.currentAgent.stock,0);
+  const requestId=crypto.randomUUID();
+  assert.equal((await post("outsider",{action:"request",requestId,units:2500})).status,200);
+  const data={action:"fulfil",requestId,reference:"FOUNDER-TEST-RECEIVED",reviewed:true};
+  assert.equal((await post("agent",data)).status,404);
+  assert.equal((await post("founder",{...data,reviewed:false})).status,400);
+  const [a,b]=await Promise.all([post("founder",data),post("founder",data)]);
+  assert.deepEqual([a.status,b.status],[200,200]);
+  assert.deepEqual(await a.json(),await b.json());
+  assert.equal(raw.prepare(websiteBalanceSql).get("outsider").balance,2500);
+  assert.equal(raw.prepare("SELECT sum(available) AS n FROM website_agent_lot_stock WHERE agent_id='founder'").get().n,0);
+  const lots=()=>raw.prepare("SELECT issued_units,received_kobo FROM referral_credit_lots WHERE agent_id='founder'").all().map(x=>[x.issued_units,x.received_kobo]);
+  assert.deepEqual(lots(),[[2500,0]]);
+  const next=crypto.randomUUID();
+  assert.equal((await post("outsider",{action:"request",requestId:next,units:1200})).status,200);
+  assert.equal((await post("founder",{...data,requestId:next})).status,409);
+  assert.deepEqual(lots(),[[2500,0]],"duplicate attestation must roll back the automatic issue");
+  assert.equal(raw.prepare(websiteBalanceSql).get("outsider").balance,2500);
+ }finally{raw.close();}
+});

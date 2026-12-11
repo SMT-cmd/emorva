@@ -10,7 +10,7 @@ type TopUp={id:string;units:number;state:"requested"|"fulfilled"|"cancelled";rec
 type Charge={state:"charged"|"credits_restored"|"needs_review";receipt:{id:string;units:number;chargedAt:string}};
 type Workspace={
  application:{name:string;state:"pending"|"approved"|"declined"}|null;
- currentAgent:{referralCode:string;stock:number;whatsapp?:string|null;telegram?:string|null}|null;
+ currentAgent:{referralCode:string;stock:number;directIssue?:boolean;whatsapp?:string|null;telegram?:string|null}|null;
  selected:{id:string;name:string|null;active:number;contacts?:{whatsapp:string|null;telegram:string|null}}|null;
  agents:Agent[];balance:number;requests:TopUp[];queue:TopUp[];canTopUp:boolean;canFulfil:boolean;
 };
@@ -149,7 +149,7 @@ export default function CreditWorkspace(){
      <button className="desk-primary" disabled={locked}>Apply to become an agent</button>
     </form>:!data.currentAgent&&<p>{data.application.state==="pending"?"Your application is awaiting a decision.":data.application.state==="declined"?"Your application was declined.":"Your agent account is unavailable."}</p>}
     {data.currentAgent&&<>
-     <p><strong>{credits(data.currentAgent.stock)}</strong> available in your stock</p>
+     <p>{data.currentAgent.directIssue?<><strong>Direct founder issuance</strong> · No stock top-up needed.</>:<><strong>{credits(data.currentAgent.stock)}</strong> available in your stock</>}</p>
      <ReferralLink token={data.currentAgent.referralCode}/>
      <form aria-label="Agent contact details" onSubmit={event=>{event.preventDefault();void submit({action:"set_agent_contacts",...contacts},"Contact details saved.");}}>
       <h3>How members reach you</h3>

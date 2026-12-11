@@ -8,8 +8,13 @@ import "./connection-desk.css";
 import "./founder-desk.css";
 type GoogleApi={accounts:{id:{initialize(o:{client_id:string;nonce:string;callback:(reply:{credential?:string})=>void}):void;renderButton(el:HTMLElement,o:{theme:string;size:string;text:string}):void;disableAutoSelect():void}}};
 type Agent={id:string;name:string;state:string;stock:number;referralCode:string|null;agentState:string|null};
-type Issuance={id:string;agentId:string;agentName:string|null;reference:string;units:number;receivedKobo:number;issuedAt:string};
-type Workspace={agents:Agent[];issuance?:Issuance[];founderId:string;agencyEnabled:boolean;canIssue:boolean};
+type Issuance={id:string;agentId:string;agentName:string|null;reference:string;units:number;receivedKobo:number;issuedAt:string;kind?:"founder_fulfilment"|"stock"};
+type Workspace={agents:Agent[];allocationAgents?:Agent[];issuance?:Issuance[];founderId:string;agencyEnabled:boolean;canIssue:boolean;issuedRateKobo?:number;founderDirect?:boolean};
+type Allocation={agent:Agent;units:number;requestId:string};
+type AllocationReceipt={id:string;reference:string;units:number};
+class FounderRequestError extends Error{
+ constructor(message:string,readonly status:number){super(message);}
+}
 const counts=new Intl.NumberFormat("en-NG");
 const money=new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN"});
 const issuanceDate=new Intl.DateTimeFormat("en-NG",{dateStyle:"medium",timeStyle:"short",timeZone:"UTC"});
@@ -27,15 +32,20 @@ function loadGoogle(){
   document.head.appendChild(script);
  });
 }
-async function api(path:string,body?:object){
- const r=await fetch(path,body?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)}:{});
+async function api(path:string,body?:object,signal?:AbortSignal){
+ const r=await fetch(path,body?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal}:{signal});
  const data=await r.json() as {error?:string}&Record<string,unknown>;
- if(!r.ok)throw new Error(data.error||"This action could not be completed.");
+ if(!r.ok)throw new FounderRequestError(data.error||"This action could not be completed.",r.status);
  return data;
 }
 export default function FounderDesk(){
  const [note,setNote]=useState("Checking founder sign-in…"),[data,setData]=useState<Workspace|null>(null);
- const [busy,setBusy]=useState(false),[name,setName]=useState(""),[agentId,setAgentId]=useState(""),[reference,setReference]=useState(""),[units,setUnits]=useState(""),[receivedKobo,setReceived]=useState("");
+ const [busy,setBusy]=useState(false),[name,setName]=useState("");
+ const [query,setQuery]=useState(""),[agent,setAgent]=useState<Agent|null>(null),[units,setUnits]=useState("");
+ const [search,setSearch]=useState<{query:string;agents:Agent[];error?:string}|null>(null),[searchAttempt,setSearchAttempt]=useState(0);
+ const [allocating,setAllocating]=useState(false),[pending,setPending]=useState<Allocation|null>(null);
+ const [allocationError,setAllocationError]=useState(""),[lastReceipt,setLastReceipt]=useState<{receipt:AllocationReceipt;agentName:string}|null>(null);
+ const submitLock=useRef(false),amountInput=useRef<HTMLInputElement|null>(null),searchInput=useRef<HTMLInputElement|null>(null);
  const online=useOnline();
  const [probe,setProbe]=useState(0),[booting,setBooting]=useState(true),[loadFailed,setLoadFailed]=useState(false);
  const [provider,setProvider]=useState<"telegram"|"supabase"|null>(null);
@@ -67,14 +77,79 @@ export default function FounderDesk(){
   })();
   return ()=>{stop=true;};
  },[probe]);
+ const searchTerm=query.trim();
+ const founderId=data?.founderId;
+ const rateKobo=data?.issuedRateKobo;
+ const hasRate=typeof rateKobo==="number"&&Number.isSafeInteger(rateKobo)&&rateKobo>0;
+ const canIssue=data?.canIssue===true&&hasRate;
+ const allocationKey=founderId?"emorva.founder.pending-allocation:"+founderId:null;
+ useEffect(()=>{
+  if(!allocationKey)return;
+  try{
+   const saved=JSON.parse(sessionStorage.getItem(allocationKey)??"null") as Allocation|null;
+   if(saved?.agent?.id&&saved.agent.id!==founderId&&saved.agent.agentState==="active"&&saved.requestId&&Number.isSafeInteger(saved.units)&&saved.units>0&&saved.units<=1000000){
+    setPending(saved);setAgent(saved.agent);setUnits(String(saved.units));setAllocationError("Check the previous allocation here before starting another.");
+   }
+  }catch{ /* A blocked browser storage setting does not disable the workspace. */ }
+ },[allocationKey,founderId]);
+ const savePending=(attempt:Allocation|null)=>{
+  setPending(attempt);
+  if(!allocationKey)return;
+  try{
+   if(attempt)sessionStorage.setItem(allocationKey,JSON.stringify(attempt));
+   else sessionStorage.removeItem(allocationKey);
+  }catch{ /* The current tab can still retry the same request. */ }
+ };
+ useEffect(()=>{
+  if(!canIssue||agent||searchTerm.length<2||!online)return;
+  const controller=new AbortController();
+  const timer=window.setTimeout(()=>{
+   void (async()=>{
+    try{
+     const result=await api("/api/founder-workspace?agentSearch="+encodeURIComponent(searchTerm),undefined,controller.signal) as unknown as Workspace;
+     if(!controller.signal.aborted)setSearch({query:searchTerm,agents:(result.allocationAgents??[]).filter(a=>a.id!==founderId&&a.agentState==="active")});
+    }catch{
+     if(!controller.signal.aborted)setSearch({query:searchTerm,agents:[],error:"Couldn’t search for agents."});
+    }
+   })();
+  },220);
+  return ()=>{window.clearTimeout(timer);controller.abort();};
+ },[agent,canIssue,founderId,online,searchAttempt,searchTerm]);
  const act=async(body:object)=>{
   if(busy||!online)return;setBusy(true);try{await api("/api/founder-workspace",body);await workspace();setNote("Saved.");}catch(e){setNote(e instanceof Error?e.message:"Unable to save.");}finally{setBusy(false);}
  };
- const issue=(ev:FormEvent)=>{ev.preventDefault();if(!data?.canIssue)return;void act({action:"issue",agentId,reference,units:Number(units),receivedKobo:Number(receivedKobo)});};
- const activeAgents=data?.agents.filter(a=>a.agentState==="active")??[];
+ const unitCount=Number(units);
+ const validUnits=/^\d+$/.test(units)&&Number.isSafeInteger(unitCount)&&unitCount>0&&unitCount<=1000000;
+ const issue=(ev:FormEvent)=>{
+  ev.preventDefault();
+  if(!canIssue||!online||submitLock.current||!agent||agent.id===founderId||!validUnits)return;
+  submitLock.current=true;
+  const attempt=pending??{agent,units:unitCount,requestId:crypto.randomUUID()};
+  savePending(attempt);setAllocating(true);setAllocationError("");setLastReceipt(null);
+  void (async()=>{
+   try{
+    const result=await api("/api/founder-workspace",{action:"allocate",agentId:attempt.agent.id,units:attempt.units,requestId:attempt.requestId,paymentRecorded:true});
+    const receipt=result.receipt as AllocationReceipt|undefined;
+    if(!receipt?.id||!receipt.reference||receipt.units!==attempt.units)throw new Error("The server did not confirm the receipt.");
+    savePending(null);setAgent(null);setQuery("");setSearch(null);setUnits("");
+    setLastReceipt({receipt,agentName:attempt.agent.name});
+    try{await workspace();}catch{ /* A confirmed receipt stays visible even if the history cannot refresh. */ }
+   }catch(error){
+    if(error instanceof FounderRequestError&&error.status>=400&&error.status<500&&error.status!==408&&error.status!==429){
+     savePending(null);setAllocationError(error.message);
+    }else{
+     setAllocationError("Couldn’t confirm the allocation. Retry here to check the same receipt without allocating twice.");
+    }
+   }finally{submitLock.current=false;setAllocating(false);}
+  })();
+ };
+ const selectAgent=(a:Agent)=>{setAgent(a);setAllocationError("");setLastReceipt(null);window.requestAnimationFrame(()=>amountInput.current?.focus());};
+ const changeAgent=()=>{setAgent(null);setQuery("");setSearch(null);setAllocationError("");window.requestAnimationFrame(()=>searchInput.current?.focus());};
+ const activeAgents=data?.agents.filter(a=>a.agentState==="active"&&a.id!==data.founderId)??[];
  const pendingCount=data?.agents.filter(a=>a.state==="pending").length??0;
- const hasFounderAgent=data?.agents.some(a=>a.id===data.founderId);
- const founderReferral=activeAgents.find(a=>a.id===data?.founderId)?.referralCode;
+ const hasFounderAgent=data?.founderDirect||data?.agents.some(a=>a.id===data.founderId);
+ const founderAgent=data?.agents.find(a=>a.id===data.founderId&&a.agentState==="active");
+ const founderReferral=founderAgent?.referralCode;
  return <main className="connection-desk founder-desk" id="founder-top" tabIndex={-1}>
   <header className="founder-top">
    <a className="founder-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva<span aria-hidden="true">.</span></a>
@@ -101,13 +176,55 @@ export default function FounderDesk(){
     </dl>
    </section>
    <nav className="founder-jump" aria-label="Founder sections">
+    <a href="#founder-stock">Allocate credits</a>
     <a href="#founder-agents">Agents</a>
     <a href="#founder-links">Share links</a>
-    <a href="#founder-stock">Allocate credits</a>
     <a href="#founder-issuance">Stock history</a>
     <a href="#founder-staff">Staff access</a>
    </nav>
    <div role="status">{note&&<p className="desk-feedback">{note}</p>}</div>
+   <section id="founder-stock" className="desk-panel" tabIndex={-1} aria-labelledby="founder-stock-title">
+    <h2 id="founder-stock-title">Allocate credits</h2>
+    <p>Find an active agent and enter the number of credits they bought.</p>
+    {!canIssue?<Notice kind="locked" title="Credit allocation is off." detail="No credits can be allocated right now."/>:
+     <form className="founder-stock-form" onSubmit={issue} aria-busy={allocating}>
+      <fieldset disabled={allocating||!online}>
+       <div className="founder-stock-agent">
+        {agent?<div className="founder-chosen-agent">
+         <div><span>Selected agent</span><strong>{agent.name}</strong></div>
+         <button type="button" className="founder-light-action" disabled={!!pending} onClick={changeAgent}>Change</button>
+        </div>:<>
+         <label htmlFor="founder-agent-query">Find an agent</label>
+         <input ref={searchInput} id="founder-agent-query" type="search" autoComplete="off" maxLength={60} value={query}
+          placeholder="Search by name" aria-describedby="founder-agent-results" onChange={e=>{setQuery(e.target.value);setSearch(null);setLastReceipt(null);setAllocationError("");}}/>
+         <div id="founder-agent-results" className="founder-search-note" role="status">
+          {searchTerm.length<2?"Enter at least two characters.":!online?"Reconnect to search.":search?.query!==searchTerm?"Searching…":search.error?"":search.agents.length===0?"No active agents match.":search.agents.length+" agent"+(search.agents.length===1?"":"s")+" found. Choose one below."}
+         </div>
+         {search?.query===searchTerm&&search.error&&<p className="founder-search-error" role="alert">{search.error} <button type="button" className="founder-light-action" onClick={()=>{setSearch(null);setSearchAttempt(n=>n+1);}}>Try again</button></p>}
+         {search?.query===searchTerm&&search.agents.length>0&&
+          <ul className="founder-agent-results" aria-label="Matching agents">
+           {search.agents.map(a=><li key={a.id}><button type="button" onClick={()=>selectAgent(a)}><strong>{a.name}</strong><small>{counts.format(a.stock)} credits in stock</small></button></li>)}
+          </ul>}
+        </>}
+       </div>
+       <div className="founder-stock-amount">
+        <label htmlFor="founder-stock-units">Credit amount</label>
+        <input ref={amountInput} id="founder-stock-units" required type="number" inputMode="numeric" min="1" max="1000000" step="1" placeholder="e.g. 30,000" value={units}
+         readOnly={!!pending} aria-describedby="founder-stock-price" onChange={e=>{setUnits(e.target.value);setAllocationError("");setLastReceipt(null);}}/>
+        <div id="founder-stock-price" className="founder-search-note">{validUnits?"Payment to record: ":""}<strong>{validUnits?money.format(unitCount*(rateKobo??0)/100):"Enter credits to see the price"}</strong></div>
+       </div>
+       <div className="founder-stock-submit">
+        <p>Only allocate after you’ve received the payment. The receipt is saved automatically.</p>
+        <button className="desk-primary" disabled={!agent||!validUnits}>{allocating?"Allocating…":pending?"Retry allocation":"Record payment and allocate"}</button>
+       </div>
+      </fieldset>
+     </form>}
+    {allocationError&&<p className="founder-allocation-message" role="alert">{allocationError}</p>}
+    {lastReceipt&&<div className="founder-allocation-message founder-allocation-success" role="status">
+     <strong>{counts.format(lastReceipt.receipt.units)} credits allocated to {lastReceipt.agentName}.</strong>
+     <span>Receipt <code>{lastReceipt.receipt.reference}</code> · <a href="#founder-issuance">View history</a></span>
+    </div>}
+   </section>
    <section id="founder-links" className="desk-panel" tabIndex={-1} aria-labelledby="founder-links-title">
     <h2 id="founder-links-title">Share links</h2>
     <div className="founder-links-grid">
@@ -120,35 +237,24 @@ export default function FounderDesk(){
     {!data.agents.length&&<Notice kind="empty" title="No applications yet" detail="New applications will appear here."/>}
     <div className="founder-records">
      {data.agents.map(a=><article className="desk-entry founder-record" key={a.id}>
-      <div><strong>{a.name}</strong><small>{counts.format(a.stock)} credit units</small></div>
+      <div><strong>{a.name}</strong><small>{a.id===data.founderId&&data.founderDirect?"Can issue credits directly":counts.format(a.stock)+" credits in stock"}</small></div>
       <span className="founder-tag" data-state={a.state}>{agentStatus[a.state]??a.state}</span>
       {a.state==="pending"&&<div className="desk-actions"><button disabled={busy||!online} onClick={()=>void act({action:"approve",memberId:a.id})}>Approve</button> <button disabled={busy||!online} onClick={()=>void act({action:"decline",memberId:a.id})}>Decline</button></div>}
     {a.id!==data.founderId&&a.referralCode&&a.agentState==="active"&&<ReferralLink token={a.referralCode}/>}
      </article>)}
     </div>
    </section>
-   <section id="founder-stock" className="desk-panel" tabIndex={-1} aria-labelledby="founder-stock-title">
-    <h2 id="founder-stock-title">Allocate credits</h2>
-    <p>Choose an approved agent, enter the credit units and record the verified receipt. The allocation goes into that agent’s stock.</p>
-    {!data.canIssue&&<Notice kind="locked" title="Live credit issuance is off." detail="Allocation will unlock after the funding and reconciliation checks are complete."/>}
-    <form className="founder-stock-form" onSubmit={issue} aria-busy={busy}><fieldset disabled={!data.canIssue||busy||!online}>
-     <label>Agent <select required value={agentId} onChange={e=>setAgentId(e.target.value)}><option value="">Choose an agent</option>{activeAgents.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-     <label>Verified receipt reference <input required value={reference} onChange={e=>setReference(e.target.value)}/></label>
-     <label>Credit units <input required type="number" min="1" max="1000000" step="1" value={units} onChange={e=>setUnits(e.target.value)}/></label>
-     <label>Amount received in kobo (0 for founder stock) <input required type="number" min="0" value={receivedKobo} onChange={e=>setReceived(e.target.value)}/></label>
-     <button className="desk-primary">{busy?"Saving…":"Allocate credits"}</button>
-    </fieldset></form>
-   </section>
    <section id="founder-issuance" className="desk-panel" tabIndex={-1} aria-labelledby="founder-issuance-title">
     <h2 id="founder-issuance-title">Recent stock issuance</h2>
     {!data.issuance?.length?<Notice kind="empty" title="No issuance recorded."/>:<div className="founder-records">{data.issuance.map(item=><article className="desk-entry founder-record founder-receipt" key={item.id}>
      <div><strong>{item.agentName||item.agentId}</strong><small>Receipt <code>{item.reference}</code></small><small>{dateLabel(item.issuedAt)}</small></div>
-     <div><strong>{counts.format(item.units)} units</strong><small>{money.format(item.receivedKobo/100)} recorded</small></div>
+     <div><strong>{counts.format(item.units)} units</strong><small>{item.kind==="founder_fulfilment"?"Direct founder fulfilment":money.format(item.receivedKobo/100)+" recorded"}</small></div>
     </article>)}</div>}
    </section>
    <div id="founder-staff" tabIndex={-1}><StaffAccessPanel/><section className="desk-panel founder-staff-placeholder"><h2>Staff access</h2><p>Staff controls appear here when available.</p></section></div>
    {(!hasFounderAgent||data.agencyEnabled)&&<section className="desk-panel founder-own-agent" aria-labelledby="founder-own-agent-title">
     <h2 id="founder-own-agent-title">My agent workspace</h2>
+    {data.founderDirect&&<p>You can fund your members directly. You don’t need to allocate credits to yourself or carry stock.</p>}
     {!hasFounderAgent&&<form onSubmit={ev=>{ev.preventDefault();void act({action:"enableFounderAgent",name});}}>
      <label>My agent name <input value={name} onChange={ev=>setName(ev.target.value)} required maxLength={60}/></label>
      <button className="desk-primary" disabled={busy||!online}>Enable my agent profile</button>

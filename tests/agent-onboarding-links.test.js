@@ -1,0 +1,56 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {DatabaseSync} from "node:sqlite";
+import {binding} from "./helpers/d1-sqlite.js";
+import {onRequestGet as resolve} from "../functions/a/[alias].js";
+import {onRequestPost as lookup} from "../functions/api/agent-onboarding-link.js";
+
+const migrate=(db,file)=>db.exec(readFileSync(new URL("../database/"+file,import.meta.url),"utf8"));
+
+test("short onboarding aliases backfill and are generated for new approved agents without exposing identity",async t=>{
+ const sql=new DatabaseSync(":memory:");
+ t.after(()=>sql.close());
+ for(const f of ["schema.sql","staged/agent-credit-ledger.sql","staged/agent-applications.sql","staged/website-topups.sql"])migrate(sql,f);
+ const seed=(id,code)=>{
+  sql.prepare("INSERT INTO members(id,status) VALUES (?,'active')").run(id);
+  sql.prepare("INSERT INTO staged_agent_applications(member_id,display_name) VALUES (?,'Should not leak')").run(id);
+  sql.prepare("UPDATE staged_agent_applications SET state='approved',referral_code=?,decided_by='founder',decided_at=datetime('now') WHERE member_id=?").run(code,id);
+ };
+ sql.exec("INSERT INTO members(id,status) VALUES ('founder','active'); INSERT INTO staged_founder_roles(member_id) VALUES ('founder')");
+ seed("old","agent-a-onboarding-code");
+ migrate(sql,"staged/agent-onboarding-aliases.sql");
+ seed("new","agent-b-onboarding-code");
+ const env={DB:binding(sql),WEBSITE_AGENT_WORKSPACE_ENABLED:"true"};
+ const share=code=>lookup({env,request:new Request("https://emorva.example/api/agent-onboarding-link",{method:"POST",body:JSON.stringify({code})})});
+ const alias=async code=>{
+  const res=await share(code);
+  assert.equal(res.status,200);
+  assert.equal(res.headers.get("cache-control"),"no-store");
+  const body=await res.json();
+  assert.deepEqual(Object.keys(body),["alias"]);
+  assert.match(body.alias,/^(?:[a-f0-9]{8}|[a-f0-9]{10})$/);
+  return body.alias;
+ };
+ const old=await alias("agent-a-onboarding-code"), fresh=await alias("agent-b-onboarding-code");
+ assert.notEqual(old,fresh);
+ migrate(sql,"staged/agent-onboarding-aliases.sql");
+ assert.equal(await alias("agent-a-onboarding-code"),old);
+ for(const [alias,code] of [[old,"agent-a-onboarding-code"],[fresh,"agent-b-onboarding-code"]]){
+  const response=await resolve({env,params:{alias:alias.toUpperCase()}});
+  assert.equal(response.status,302);
+  assert.equal(response.headers.get("cache-control"),"no-store");
+  assert.equal(response.headers.get("referrer-policy"),"no-referrer");
+  assert.equal(response.headers.get("location"),"/sign-in/email?join="+code);
+ }
+ for(const value of ["https://others.example","nonhexhh","0000","bad/token","aaa126f"])
+  assert.equal((await resolve({env,params:{alias:value}})).status,404);
+ assert.equal((await share("identifying-agent-id")).status,404);
+ sql.exec("UPDATE referral_credit_agents SET state='suspended' WHERE agent_id='old'");
+ assert.equal((await resolve({env,params:{alias:old}})).status,404);
+ assert.equal((await share("agent-a-onboarding-code")).status,404);
+ sql.exec("UPDATE members SET status='suspended' WHERE id='new'");
+ assert.equal((await resolve({env,params:{alias:fresh}})).status,404);
+ env.WEBSITE_AGENT_WORKSPACE_ENABLED="false";
+ assert.equal((await resolve({env,params:{alias:old}})).status,404);
+});

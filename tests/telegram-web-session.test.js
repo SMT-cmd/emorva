@@ -6,6 +6,7 @@ import {DatabaseSync} from "node:sqlite";
 import {binding} from "./helpers/d1-sqlite.js";
 import {getTelegramFounder} from "../functions/_lib/telegram-web-session.js";
 import {onRequestGet as get,onRequestPost as post} from "../functions/api/telegram-web-signin.js";
+import {onRequestGet as resolveOnboardingLink} from "../functions/a/[alias].js";
 import {onRequestGet as me} from "../functions/api/me.js";
 
 const origin="https://emorva.example";
@@ -90,4 +91,30 @@ test("founder-only pilot stops public creation, invalidates pre-pilot links and 
  const response=await write({action:"redeem",...founder});
  assert.equal(response.status,200);
  assert.equal((await response.json()).workspace,"member");
+});
+
+
+test("a short onboarding link reaches signed Telegram registration and can only assign the first agent",async t=>{
+ const {sql,env,write}=boot();
+ t.after(()=>sql.close());
+ for(const f of ["staged/agent-applications.sql","staged/website-topups.sql","staged/agent-onboarding-aliases.sql"])
+  sql.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
+ env.WEBSITE_AGENT_WORKSPACE_ENABLED="true";
+ sql.exec(`INSERT INTO members(id,status) VALUES ('agent-a','active'),('agent-b','active'),('founder','active');
+ INSERT INTO staged_founder_roles(member_id) VALUES ('founder');
+ INSERT INTO staged_agent_applications(member_id,display_name) VALUES ('agent-a','Agent A'),('agent-b','Agent B');
+ UPDATE staged_agent_applications SET state='approved',referral_code='agent-a-onboarding-code',decided_by='founder',decided_at=datetime('now') WHERE member_id='agent-a';
+ UPDATE staged_agent_applications SET state='approved',referral_code='agent-b-onboarding-code',decided_by='founder',decided_at=datetime('now') WHERE member_id='agent-b';`);
+ const resolve=async id=>{
+  const alias=sql.prepare("SELECT alias FROM agent_onboarding_aliases WHERE agent_id=?").get(id).alias;
+  const redirect=await resolveOnboardingLink({env,params:{alias}});
+  return new URL(redirect.headers.get("location"),origin).searchParams.get("join");
+ };
+ const token=await resolve("agent-a");
+ assert.match("https://t.me/EmorvaBot?start=join_"+token,/start=join_agent-a-onboarding-code$/);
+ assert.equal((await write({action:"issue",onboardingCode:token},{authorization:signed(2468)})).status,200);
+ const assigned=sql.prepare("SELECT agent_id FROM referral_credit_members l JOIN members m ON m.id=l.member_id WHERE m.telegram_user_id='2468'");
+ assert.equal(assigned.get()?.agent_id,"agent-a");
+ assert.equal((await write({action:"issue",onboardingCode:await resolve("agent-b")},{authorization:signed(2468)})).status,200);
+ assert.equal(assigned.get()?.agent_id,"agent-a");
 });
