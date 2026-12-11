@@ -19,6 +19,7 @@ function setup(){
  const post=postWith(async(url,options)=>{
   const route=url.split("/auth/v1/")[1], body=JSON.parse(options.body);
   calls.push([route,body,options.headers]);
+  if(state.emailError&&["signup","recover"].includes(route))return Response.json({error_code:state.emailError}, {status:422});
   if(route==="signup")return Response.json(state.openSignup?{access_token:"bad-config"}:{user:{id:user.id}});
   if(route==="recover")return Response.json({});
   if(route==="verify"){
@@ -53,6 +54,24 @@ test("verification is required; confirmed signup and password login share one pe
  assert.equal((await write("confirm",{code})).status,401);
  assert.equal((await write("login",{password})).status,200);
  assert.equal(sql.prepare("SELECT count(*) n FROM members").get().n,1);
+});
+
+test("email delivery failures leave the user on the current form without exposing provider details",async t=>{
+ const {sql,state,write}=setup();
+ t.after(()=>sql.close());
+ state.emailError="email_address_not_authorized";
+ for(const action of ["signup","recover"]){
+  const result=await write(action,{password});
+  assert.equal(result.status,503);
+  const body=await result.json();
+  assert.equal(body.checkEmail,undefined);
+  assert.match(JSON.stringify(body),/couldn.t request an email code/);
+  assert.doesNotMatch(JSON.stringify(body),/email_address_not_authorized/);
+ }
+ state.emailError="user_already_exists";
+ assert.deepEqual(await (await write("signup",{password})).json(),{checkEmail:true});
+ state.emailError="weak_password";
+ assert.equal((await write("signup",{password})).status,400);
 });
 test("password recovery revokes sessions; the founder pilot and misconfigured signup fail closed",async()=>{
  const {env,get,write,state}=setup();

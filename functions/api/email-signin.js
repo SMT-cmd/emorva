@@ -16,6 +16,14 @@ const passwordOf=(value,min)=>{
  if(typeof value!=="string"||value.length<min||new TextEncoder().encode(value).length>72)throw new ApiError(400,min>1?"Choose a password of at least 12 characters (up to 72 bytes).":"Enter your password.");
  return value;
 };
+function checkEmailDelivery(response){
+ if(response.ok)return;
+ const reason=response.out?.error_code;
+ // Keep responses uniform for addresses that may already have an account.
+ if(["user_already_exists","email_exists","user_not_found"].includes(reason))return;
+ if(reason==="weak_password")throw new ApiError(400,"Choose a stronger password and try again.");
+ throw new ApiError(503,"Emorva couldn’t request an email code. Please try again later.");
+}
 export async function onRequestGet({env,request}){
  try{
   const enabled=emailEnabled(env),access=emailAccessPolicy(env);
@@ -49,10 +57,11 @@ export function postWith(fetcher){
    if(body.action==="signup"){
     const response=await call("signup",{email,password:passwordOf(body.password,12),...meta});
     if(response.out?.access_token)throw new ApiError(503,"Email confirmation needs configuration.");
+    checkEmailDelivery(response);
     return reply({checkEmail:true});
    }
    if(body.action==="recover"){
-    await call("recover",{email,...meta});
+    checkEmailDelivery(await call("recover",{email,...meta}));
     return reply({checkEmail:true});
    }
    if(body.action==="login"){
