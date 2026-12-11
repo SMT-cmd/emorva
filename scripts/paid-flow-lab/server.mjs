@@ -2,6 +2,28 @@
 import http from "node:http";
 import {readFileSync} from "node:fs";
 import {boot,prepare,person} from "../../tests/helpers/website-fixture.js";
+import {emailCookie,emailSession} from "../../functions/_lib/email-signin.js";
+import {onRequestGet as assuranceGet} from "../../functions/api/age-assurance.js";
+import {onRequestPost as declarationPost} from "../../functions/api/age-declaration.js";
+
+async function onboardingProbe(run,flag){
+ const env={...run.env,AGE_ASSURANCE_ENABLED:flag,EMAIL_SIGNIN_ENABLED:"true",
+  EMORVA_AUTH_URL:"https://fixture.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_fixture"};
+ for(const f of ["staged/email-web-session.sql","staged/member-age-declaration.sql"]){
+  run.raw.exec(readFileSync(new URL("../../database/"+f,import.meta.url),"utf8"));
+ }
+ const id=crypto.randomUUID();
+ const cookie=emailCookie(await emailSession(env,{id,email_confirmed_at:"2026-01-01"},{enroll:true})).split(";")[0];
+ const origin="https://emorva.example",headers={cookie,origin,"content-type":"application/json"};
+ const mode=await assuranceGet({env,request:new Request(origin+"/api/age-assurance",{headers})});
+ const declaration=await declarationPost({env,request:new Request(origin+"/api/age-declaration",{
+  method:"POST",headers,body:JSON.stringify({age:27,confirmed:true}),
+ })});
+ const member=run.raw.prepare("SELECT adult_assurance_status FROM members WHERE id=?").get("email:"+id);
+ return {setting:flag,providerConfigured:false,mode:await mode.json(),declarationStatus:declaration.status,
+  declaration:await declaration.json(),accountAgeStatus:member?.adult_assurance_status};
+}
+
 const port=Number(process.env.PORT||18273);
 if(!Number.isInteger(port)||port<1024||port>65535)throw new Error("Invalid lab port");
 const base="http://127.0.0.1:"+port;
@@ -20,14 +42,20 @@ const server=http.createServer(async(req,res)=>{
    return res.end(html);
   }
   if(req.method!=="POST"||req.headers.origin!==base)return reply(res,404,{error:"Not found."});
-  if(req.url==="/api/new"){
+  if(new URL(req.url,base).pathname==="/api/new"){
    const t=Date.now();
    for(const [id,v] of rounds)if(v.deadline<t){v.raw.close();rounds.delete(id);}
    if(rounds.size>=30)return reply(res,429,{error:"Too many open labs. Close an old lab before retrying."});
    const id=crypto.randomUUID(), fresh={...boot(),phase:0,deadline:t+30*60*1000};
-   await prepare(fresh.raw,fresh.flow);
+   const flag=new URL(req.url,base).searchParams.get("age")??"true";
+   if(flag!=="false"&&flag!=="true"){fresh.raw.close();return reply(res,400,{error:"Choose true or false."});}
+   let onboarding;
+   try{
+    onboarding=await onboardingProbe(fresh,flag);
+    await prepare(fresh.raw,fresh.flow);
+   }catch(error){fresh.raw.close();throw error;}
    rounds.set(id,fresh);
-   return reply(res,200,{runId:id,...state(fresh,"Test profiles prepared, Telegram link confirmed, photo reviewed, and Tunde available.")});
+   return reply(res,200,{runId:id,onboarding,...state(fresh,"Age setting tested on a fictional signup. The next steps use two separately pre-verified test profiles to demonstrate a complete connection.")});
   }
   if(req.url!=="/api/step")return reply(res,404,{error:"Not found."});
   let raw="";
