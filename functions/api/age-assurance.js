@@ -28,6 +28,7 @@ async function adapter(env,action,attempt){
   body:JSON.stringify({attemptId:attempt.attempt_id,expiresAt:attempt.expires_at,minimumAge:18}),
   signal:AbortSignal.timeout(8000),
  }));
+ if(response.status===429)throw new ApiError(429,"Age verification has reached capacity. Try again later.");
  if(!response.ok)throw new ApiError(503,"Age verification is temporarily unavailable.");
  const value=await response.json();
  if(value?.attemptId!==attempt.attempt_id)throw new ApiError(503,"Age verification could not be confirmed.");
@@ -41,7 +42,7 @@ export async function onRequestGet({request,env}){
   const member=await browserMember(request,env);
   const attempt=await attemptFor(env.DB,member.id);
   return reply({enabled:true,state:member.adult_assurance_status==="passed"?"passed":
-   attempt?.decision==="pending"&&attempt.expires_at>now()?"pending":member.adult_assurance_status});
+   attempt?.decision==="pending"?(attempt.expires_at>now()?"pending":"expired"):member.adult_assurance_status});
  }catch(error){return responseError(error);}
 }
 

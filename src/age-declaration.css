@@ -31,3 +31,9 @@
 .account-age-declaration input:focus-visible,.account-age-declaration button:focus-visible { outline: 2px solid #ffc5df; outline-offset: 3px; }
 .account-age-error { color: #ffc4d6; font-weight: 700; }
 .account-age-declaration [tabindex="-1"]:focus-visible { outline: 2px solid #ffc5df; outline-offset: 3px; border-radius: 12px; }
+.remote-age-check { display:grid; gap:.75rem; margin-block:1rem; min-width:0; scroll-margin-top:5rem; }
+.remote-age-check h3,.remote-age-check p { margin:0; overflow-wrap:anywhere; }
+.remote-age-check .member-action-row { display:flex; flex-wrap:wrap; gap:.65rem; }
+.remote-age-check :is(button,a.member-secondary) { min-height:44px; max-width:100%; overflow-wrap:anywhere; white-space:normal; }
+.remote-age-check :is(h3,button,a):focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+@media(max-width:420px){.remote-age-check .member-action-row > *{width:100%;}}

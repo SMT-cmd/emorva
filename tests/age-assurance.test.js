@@ -15,7 +15,7 @@ test("adult matching unlocks only for the website member whose trusted provider 
  for(const file of ["schema.sql","0002_member_features.sql","staged/telegram-web-session.sql","staged/member-age-assurance.sql"]){
   db.exec(readFileSync(new URL("../database/"+file,import.meta.url),"utf8"));
  }
- let calls=[],wrongAttempt=false,launchUrl=provider+"/verify",decision="pending",over18=false;
+ let calls=[],wrongAttempt=false,launchUrl=provider+"/verify",decision="pending",over18=false,providerCapacity=false;
  const env={
   DB:binding(db),TELEGRAM_WEB_SIGNIN_ENABLED:"true",TELEGRAM_BOT_TOKEN:"synthetic",TELEGRAM_PUBLIC_SIGNUP_ENABLED:"true",
   AGE_ASSURANCE_ENABLED:"true",AGE_ASSURANCE_PROVIDER_ORIGIN:provider,
@@ -26,6 +26,7 @@ test("adult matching unlocks only for the website member whose trusted provider 
    assert.match(attemptId,/^[a-f0-9-]{36}$/);
    const path=new URL(request.url).pathname;
    calls.push({path,attemptId});
+   if(providerCapacity)return Response.json({error:"provider details must stay private"},{status:429});
    return Response.json({attemptId:wrongAttempt?"different":attemptId,url:launchUrl,decision,ageAtLeast18:over18});
   }},
  };
@@ -45,6 +46,13 @@ test("adult matching unlocks only for the website member whose trusted provider 
  assert.equal((await post(alice,"begin",{origin:"https://another.test"})).status,403);
  assert.equal((await post(alice,"begin",{authorization:"tma synthetic"})).status,401);
  assert.equal(calls.length,0);
+ providerCapacity=true;
+ const capped=await post(alice,"begin");
+ assert.equal(capped.status,429);
+ assert.deepEqual(await capped.json(),{error:"Age verification has reached capacity. Try again later."});
+ assert.deepEqual(member("101"),{status:"pending",adult_assurance_status:"unverified"});
+ providerCapacity=false;
+ calls=[];
  launchUrl="https://other.test/verify";
  assert.equal((await post(alice,"begin")).status,503);
  launchUrl=provider+"/verify";
@@ -66,5 +74,6 @@ test("adult matching unlocks only for the website member whose trusted provider 
  await post(bob,"begin");
  db.exec("UPDATE member_age_assurance_attempts SET expires_at=0 WHERE member_id=(SELECT id FROM members WHERE telegram_user_id='102')");
  assert.deepEqual(await (await post(bob,"check")).json(),{state:"expired"});
+ assert.deepEqual(await (await get(bob)).json(),{enabled:true,state:"expired"});
  assert.deepEqual(member("102"),{status:"pending",adult_assurance_status:"unverified"});
 });

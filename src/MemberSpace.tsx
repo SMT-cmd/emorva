@@ -12,7 +12,7 @@ import {TelegramAccountLinkSettings} from "./TelegramAccountLink";
 import {IntroductionMedia,PrivateProfileMedia} from "./IntroductionMedia";
 import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactConsent";
 import WebsiteCheckout from "./WebsiteCheckout";
-import AgeAssurance,{AgeDeclaration} from "./AgeAssurance";
+import AgeAssurance,{AgeDeclaration,isAgeCheckReturn} from "./AgeAssurance";
 type Member={id:string;status:string;ageAssurance:string;identityVerification:string;profile:{public_name?:string;age_years?:number;city?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string};
 type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean};
@@ -23,6 +23,7 @@ const memberTabs:ReadonlyArray<{id:MemberTab;label:string}>=[
  {id:"discover",label:"Discover"},{id:"requests",label:"Requests"},{id:"profile",label:"Profile"}
 ];
 function currentTab():MemberTab{
+ if(!isTelegramMiniApp()&&isAgeCheckReturn())return "profile";
  const query=new URLSearchParams(location.search),view=query.get("view");
  if(view==="profile"||view==="discover"||view==="requests")return view;
  return INTENTS.some(intent=>intent.id===query.get("intent"))?"discover":"profile";
@@ -46,6 +47,10 @@ const fmt=(x:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"
 export default function MemberSpace(){
  const init=window.Telegram?.WebApp?.initData||"";
  const standalone=!isTelegramMiniApp();
+ const [returnedFromAgeCheck]=useState(()=>standalone&&isAgeCheckReturn());
+ useEffect(()=>{
+  if(returnedFromAgeCheck&&isAgeCheckReturn())history.replaceState(history.state,"","/app?view=profile#age-verification");
+ },[returnedFromAgeCheck]);
  const online=useOnline();
  const [probe,setProbe]=useState(0);
  const [web,setWeb]=useState({enabled:false,signedIn:false,checked:false,error:false});
@@ -112,6 +117,16 @@ export default function MemberSpace(){
   if(refreshProfile){setName(body.profile?.public_name||"");setAge(String(body.profile?.age_years||""));setCity(body.profile?.city||"");setArea(body.profile?.area||"");setBio(body.profile?.bio||"");
   setSearchCity(body.profile?.city||"");setIntentIds(body.intents||[]);setDiscoverable(body.profile?.visibility==="discovery");}
   setAccountState("ready");
+  return body;
+ };
+ const refreshAfterAgeCheck=async()=>{
+  const updated=await load(false);
+  const confirmed=updated.ageAssurance==="passed";
+  if(confirmed&&updated.status==="active"){
+   setStatus("Your 18+ check passed. You can now manage your connection preferences.");
+   requestAnimationFrame(()=>document.getElementById("member-profile-title")?.focus());
+  }
+  return confirmed;
  };
  const startAccount=async()=>{setAccountState("loading");setStatus("");try{await load();}catch(e){setAccountState(e instanceof ExperienceError&&e.status===401?"expired":e instanceof ExperienceError&&e.status===403?"locked":"error");setStatus(e instanceof Error?e.message:"Unable to load your account.");}};
  useEffect(()=>{if(!signedIn)return;window.Telegram?.WebApp?.ready?.();window.Telegram?.WebApp?.expand?.();void startAccount();},[init,signedIn]);
@@ -208,7 +223,7 @@ export default function MemberSpace(){
   <div className="member-content" id="member-content" tabIndex={-1}>
   <p role="status" className="member-status">{status}</p>
 
-  {tab==="profile"&&<section className="member-panel experience-enter"><div className="member-panel-head"><h2>Your profile</h2><span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</span></div>
+  {tab==="profile"&&<section className="member-panel experience-enter"><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>Your profile</h2><span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</span></div>
   <p className="member-note">Your profile stays private until you verify your age and choose to be discoverable.</p>
   <form onSubmit={submit} className="member-form"><label>Display name<input required minLength={2} maxLength={40} value={name} onChange={e=>setName(e.target.value)} placeholder="What should we call you?"/></label>
   <div className="member-two"><label>Age<input required type="number" min={18} max={99} value={age} onChange={e=>setAge(e.target.value)}/></label><label>City<input required value={city} maxLength={60} onChange={e=>setCity(e.target.value)} placeholder="Lagos"/></label></div>
@@ -220,7 +235,7 @@ export default function MemberSpace(){
   <label className="member-discovery"><input type="checkbox" checked={discoverable} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults discover my profile after age assurance.</span></label>
   <button className="member-primary" disabled={busy||!online} type="submit">Save profile</button></form>
   {!canMatch&&<p className="member-alert">Full matching stays locked until adult-age assurance is completed through an approved identity provider. Paying a fee cannot replace this check.</p>}
-  {!canMatch&&(standalone?<AgeAssurance onVerified={()=>void startAccount()}/>:<AgeDeclaration init={init}/>)}
+  {!canMatch&&(standalone?<AgeAssurance onVerified={refreshAfterAgeCheck} returned={returnedFromAgeCheck}/>:<AgeDeclaration init={init}/>)}
   </section>}
   {tab==="profile"&&availability&&<section className="member-panel member-availability" aria-label="Availability"><div><h2>Availability</h2><p>{availability.available?"Available for introductions.":"Not available for introductions."} Turning it on is free and lasts 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button></section>}
   {tab==="profile"&&<section className="member-panel member-account" id="private-details"><h2>Account</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>}<NotificationPreference init={init}/>{init&&web.enabled&&<OpenWebsite init={init}/>}
