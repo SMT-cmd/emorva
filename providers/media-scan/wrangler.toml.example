@@ -1,0 +1,8 @@
+name = "emorva-private-media-scan"
+main = "index.mjs"
+compatibility_date = "2026-12-11"
+workers_dev = false
+preview_urls = false
+
+# Set SCANNER_ENDPOINT and SCANNER_BEARER as private deployment settings.
+# Add no public routes. Deploy only after a scanner operator is approved.

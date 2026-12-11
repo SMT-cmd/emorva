@@ -28,3 +28,11 @@ Apply `database/staged/member-age-declaration.sql` after the member schema. A si
 ## Branded code templates
 
 Use [Confirm signup](../providers/supabase-email/confirm-signup.html) (subject: “Confirm your Emorva email”) and [Reset password](../providers/supabase-email/reset-password.html) (subject: “Reset your Emorva password”) in the Emorva Auth project. Both intentionally use the six-digit Supabase token. Configure the sender on the verified Emorva email domain through custom SMTP. Keep the SMTP password in the provider dashboard, not Git. Installing a template alone does not prove delivery.
+
+## Keep new signup controlled before switching on custom SMTP
+
+The project already has branded code templates. While custom SMTP is off, Supabase limits its built-in email sender to project team addresses. Custom SMTP changes that. If a limited pilot is still intended, first provision the lowercased, time-limited tester addresses in `emorva_auth_private.pilot_signup_emails` and attach `public.emorva_before_user_created` in Supabase Auth Hooks. The [pilot migration](../providers/supabase-email/pilot-signup-guard.sql) creates a non-public allowlist and grants read/execute only to the Auth role; applying it does not activate the hook. Keep the app pilot allowlist aligned for the same rollout. The hook rejects new accounts not explicitly listed and leaves existing login/recovery alone.
+
+Once live checks are authorized, test one allowlisted signup and one unlisted rejection through the Supabase provider and the website before connecting the verified Resend sender. Keep templates, URL settings and unrelated auth flags unchanged. Never store the SMTP password or the pilot email list in Git. [Supabase Auth Hooks](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook).
+
+The separate PostgreSQL fixture checks migration replay, role permissions, an expired invitation, and allowed/denied signup cases. Use the isolated `providers/supabase-email/pilot-signup-guard.test.mjs` test with the `@electric-sql/pglite` package available (or set `PGLITE_PATH` to its installed entry point). It never contacts Supabase.
