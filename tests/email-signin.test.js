@@ -11,7 +11,7 @@ const email="person@example.test",password="Long Password Example",code="123456"
 const user={id:"df71e73e-8803-4a4b-a22b-8870bb676caa",email_confirmed_at:"2026-01-01T00:00:00Z"};
 function setup(){
  const sql=new DatabaseSync(":memory:");
- for(const f of ["schema.sql","0002_member_features.sql","0003_connection_workflow.sql","staged/email-web-session.sql"])sql.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
+ for(const f of ["schema.sql","0002_member_features.sql","0003_connection_workflow.sql","staged/member-location.sql","staged/email-web-session.sql"])sql.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
  const env={DB:binding(sql),EMAIL_SIGNIN_ENABLED:"true",EMAIL_PUBLIC_SIGNUP_ENABLED:"true",EMORVA_AUTH_URL:"https://project.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_fixture"};
  const calls=[];
  const state={confirmed:false,verifiedOtp:false,recoveryOtp:false,openSignup:false};

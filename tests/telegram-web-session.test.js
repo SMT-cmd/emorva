@@ -19,7 +19,7 @@ function signed(id,date=epoch()){
 }
 function boot(){
  const sql=new DatabaseSync(":memory:");
- for(const path of ["schema.sql","0002_member_features.sql","0003_connection_workflow.sql","staged/agent-credit-ledger.sql","staged/telegram-web-session.sql"])sql.exec(readFileSync(new URL("../database/"+path,import.meta.url),"utf8"));
+ for(const path of ["schema.sql","0002_member_features.sql","0003_connection_workflow.sql","staged/member-location.sql","staged/agent-credit-ledger.sql","staged/telegram-web-session.sql"])sql.exec(readFileSync(new URL("../database/"+path,import.meta.url),"utf8"));
  const env={DB:binding(sql),TELEGRAM_BOT_TOKEN:bot,TELEGRAM_WEB_SIGNIN_ENABLED:"true",TELEGRAM_PUBLIC_SIGNUP_ENABLED:"true"};
  const req=headers=>new Request(origin+"/api/telegram-web-signin",{headers});
  const write=(data,headers={})=>post({env,request:new Request(origin+"/api/telegram-web-signin",{method:"POST",headers:{origin,"content-type":"application/json",...headers},body:JSON.stringify(data)})});

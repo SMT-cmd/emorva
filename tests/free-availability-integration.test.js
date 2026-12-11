@@ -9,6 +9,7 @@ import {onRequestPost as telegramWeb} from "../functions/api/telegram-web-signin
 import {onRequestPost as discover} from "../functions/api/search.js";
 import {onRequestGet as list,onRequestPost as invite} from "../functions/api/introductions.js";
 import {onRequestPost as decide} from "../functions/api/introduction-decision.js";
+import {onRequestGet as readProfile,onRequestPost as saveProfile} from "../functions/api/me.js";
 import {emailCookie,emailSession} from "../functions/_lib/email-signin.js";
 
 const origin="https://emorva.example";
@@ -20,7 +21,7 @@ const signed=(env,id)=>{
 };
 function boot(){
  const raw=new DatabaseSync(":memory:");
- for(const f of ["schema.sql","0002_member_features.sql","staged/free-availability.sql","staged/telegram-web-session.sql","staged/email-web-session.sql"]){
+ for(const f of ["schema.sql","0002_member_features.sql","0003_connection_workflow.sql","staged/member-location.sql","staged/free-availability.sql","staged/telegram-web-session.sql","staged/email-web-session.sql"]){
   raw.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
  }
  const env={DB:binding(raw),TELEGRAM_BOT_TOKEN:"fixture-only",FREE_AVAILABILITY_ENABLED:"true",TELEGRAM_WEB_SIGNIN_ENABLED:"true"};
@@ -158,7 +159,7 @@ test("a member found in discovery can receive an invitation after signing up by 
 test("members find an available profile, exchange Telegram albums privately, and settle both website fees together",async t=>{
  const {raw,env,run,as,browser,create,profile}=boot();
  t.after(()=>raw.close());
- for(const f of ["0003_connection_workflow","staged/agent-credit-ledger","staged/agent-applications",
+ for(const f of ["staged/agent-credit-ledger","staged/agent-applications",
   "staged/web-credit-spending","staged/website-paid-workflow","staged/operations-roles",
   "staged/website-credit-recovery","staged/telegram-media-consent","staged/member-blocking",
   "staged/telegram-profile-album","staged/website-two-payer-checkout"]){
@@ -235,4 +236,17 @@ test("members find an available profile, exchange Telegram albums privately, and
  assert.equal((await (await settle(peer,b.quoteId)).json()).receipt.id,settled.receipt.id);
  assert.equal(raw.prepare("SELECT state FROM introduction_requests WHERE id=?").get(id).state,"completed");
  assert.equal(raw.prepare("SELECT count(*) AS n FROM introduction_contact_consents").get().n,0);
+});
+
+test("the authenticated profile saves a canonical state and LGA without changing the exact area",async t=>{
+ const {raw,run,create,browser}=boot();t.after(()=>raw.close());
+ const member=randomUUID();create(member,"73");
+ const auth=await browser(73);
+ const fields={name:"Fixture",age:29,city:"",stateRegion:"Ogun State",localGovernment:"Obafemi-Owode",area:"Owode",intents:["friends"],discoverable:true};
+ assert.equal((await run(saveProfile,{...fields,localGovernment:"Agege"},auth)).status,400);
+ assert.equal((await run(saveProfile,fields,auth)).status,200);
+ const result=await (await run(readProfile,undefined,auth)).json();
+ assert.deepEqual([result.profile.state_region,result.profile.local_government,result.profile.area,result.profile.city],["Ogun","Obafemi Owode","Owode","Ogun"]);
+ const noResult=await run(discover,{intent:"friends",state:"Ogun",lga:"Agege",minAge:18,maxAge:60},{...auth,"idempotency-key":randomUUID()});
+ assert.equal(noResult.status,400);
 });

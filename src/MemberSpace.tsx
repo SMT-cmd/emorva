@@ -1,3 +1,5 @@
+import {LocationFields} from "./LocationFields";
+import {canonicalState} from "../shared/nigeria-locations";
 import {referralToken} from "./ReferralLink";
 import {MemberSupport} from "./MemberSupport";
 import {BlockMember,BlockingSettings,type BlockEntry} from "./MemberBlocking";
@@ -15,7 +17,7 @@ import {IntroductionMedia,PrivateProfileMedia} from "./IntroductionMedia";
 import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactConsent";
 import WebsiteCheckout from "./WebsiteCheckout";
 import AgeAssurance,{AgeDeclaration,isAgeCheckReturn} from "./AgeAssurance";
-type Member={id:string;status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
+type Member={id:string;status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string};
 type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;checkoutMode?:"two_payer"|"requester_only"};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void;openLink?:(url:string)=>void}}}}
@@ -80,7 +82,7 @@ export default function MemberSpace(){
  const intentParam=new URLSearchParams(window.location.search).get("intent");
  const requestedIntent=INTENTS.find(item=>item.id===intentParam);
  const [member,setMember]=useState<Member|null>(null),[status,setStatus]=useState(""),[accountState,setAccountState]=useState<"loading"|"ready"|"error"|"expired"|"locked">("loading");
- const [name,setName]=useState(""),[age,setAge]=useState(""),[city,setCity]=useState(""),[stateRegion,setStateRegion]=useState(""),[area,setArea]=useState(""),[bio,setBio]=useState("");
+ const [name,setName]=useState(""),[age,setAge]=useState(""),[city,setCity]=useState(""),[stateRegion,setStateRegion]=useState(""),[localGovernment,setLocalGovernment]=useState(""),[area,setArea]=useState(""),[bio,setBio]=useState("");
  const [intentIds,setIntentIds]=useState<string[]>([]),[discoverable,setDiscoverable]=useState(false),[group,setGroup]=useState<GroupId>("dating");
  const [tab,setTab]=useState<MemberTab>(currentTab),[results,setResults]=useState<Result[]>([]),[requests,setRequests]=useState<Intro[]>([]),[requestStateStatus,setRequestStateStatus]=useState<"loading"|"ready"|"error">("loading");
  const [checkoutAvailable,setCheckoutAvailable]=useState(false);
@@ -92,7 +94,7 @@ export default function MemberSpace(){
   const timer=window.setTimeout(()=>setRequestTime(Date.now()),Math.min(Math.max(next-Date.now(),0),60_000));
   return ()=>window.clearTimeout(timer);
  },[tab,requests,requestTime]);
- const [targetIntent,setTargetIntent]=useState<string>(requestedIntent?.id||"casual"),[searchCity,setSearchCity]=useState(""),[searchStateRegion,setSearchStateRegion]=useState(""),[searchArea,setSearchArea]=useState(""),[minAge,setMinAge]=useState(22),[maxAge,setMaxAge]=useState(40),[busy,setBusy]=useState(false);
+ const [targetIntent,setTargetIntent]=useState<string>(requestedIntent?.id||"casual"),[searchCity,setSearchCity]=useState(""),[searchStateRegion,setSearchStateRegion]=useState(""),[searchLga,setSearchLga]=useState(""),[searchArea,setSearchArea]=useState(""),[minAge,setMinAge]=useState(22),[maxAge,setMaxAge]=useState(40),[busy,setBusy]=useState(false);
  const [searchState,setSearchState]=useState<"idle"|"loading"|"ready"|"error">("idle");
  const [reportsEnabled,setReportsEnabled]=useState(false);
  useEffect(()=>{if(!signedIn)return;let live=true;void readAccountJson<{enabled?:boolean}>("/api/member-report").then(v=>{if(live)setReportsEnabled(v.enabled===true);}).catch(()=>{});return ()=>{live=false;};},[signedIn]);
@@ -118,8 +120,8 @@ export default function MemberSpace(){
  const load=async(refreshProfile=true)=>{
   const body=await readAccountJson<Member>("/api/me",{headers:authHeaders(init)});
   setMember(body);
-  if(refreshProfile){setName(body.profile?.public_name||"");setAge(String(body.profile?.age_years||""));setCity(body.profile?.city||"");setStateRegion(body.profile?.state_region||"");setArea(body.profile?.area||"");setBio(body.profile?.bio||"");
-  setSearchCity(body.profile?.city||"");setSearchStateRegion(body.profile?.state_region||"");setIntentIds(body.intents||[]);setDiscoverable(body.profile?.visibility==="discovery");}
+  if(refreshProfile){setName(body.profile?.public_name||"");setAge(String(body.profile?.age_years||""));setCity(body.profile?.city||"");setStateRegion(canonicalState(body.profile?.state_region||""));setLocalGovernment(body.profile?.local_government||"");setArea(body.profile?.area||"");setBio(body.profile?.bio||"");
+  setSearchStateRegion(canonicalState(body.profile?.state_region||""));setSearchCity(body.profile?.state_region?"":body.profile?.city||"");setIntentIds(body.intents||[]);setDiscoverable(body.profile?.visibility==="discovery");}
   setAccountState("ready");
   return body;
  };
@@ -135,14 +137,14 @@ export default function MemberSpace(){
  const startAccount=async()=>{setAccountState("loading");setStatus("");try{await load();}catch(e){setAccountState(e instanceof ExperienceError&&e.status===401?"expired":e instanceof ExperienceError&&e.status===403?"locked":"error");setStatus(e instanceof Error?e.message:"Unable to load your account.");}};
  useEffect(()=>{if(!signedIn)return;window.Telegram?.WebApp?.ready?.();window.Telegram?.WebApp?.expand?.();void startAccount();},[init,signedIn]);
  const submit=async(e:FormEvent)=>{e.preventDefault();if(!signedIn||busy||!online)return;setBusy(true);setStatus("Saving your profile…");
-  try{const r=await fetch("/api/me",{method:"POST",headers:authHeaders(init),body:JSON.stringify({name,age:Number(age),city,stateRegion,area,bio,intents:intentIds,discoverable})});
+  try{const r=await fetch("/api/me",{method:"POST",headers:authHeaders(init),body:JSON.stringify({name,age:Number(age),city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable})});
     const body=await r.json() as {error?:string};if(!r.ok)throw new Error(body.error||"Unable to save");
     await load();setStatus("Profile saved securely.");}
   catch(e){setStatus(e instanceof Error?e.message:"Unable to save")}finally{setBusy(false)}
  };
  const search=async(e:FormEvent)=>{e.preventDefault();if(!canMatch||busy||!online)return;setBusy(true);setStatus("");setSearchState("loading");setResults([]);
-  if(!searchCity.trim()&&!searchStateRegion.trim()){setBusy(false);setSearchState("idle");setStatus("Enter a city or state to search.");return;}
-  try{const r=await fetch("/api/search",{method:"POST",headers:{...authHeaders(init),"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({intent:targetIntent,city:searchCity,state:searchStateRegion,area:searchArea,minAge,maxAge})});
+  if(!searchCity.trim()&&!searchStateRegion.trim()){setBusy(false);setSearchState("idle");setStatus("Choose a state or enter a city to search.");return;}
+  try{const r=await fetch("/api/search",{method:"POST",headers:{...authHeaders(init),"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({intent:targetIntent,city:searchCity,state:searchStateRegion,lga:searchLga,area:searchArea,minAge,maxAge})});
    const data=await r.json() as {matches?:Result[];error?:string;creditsUsed?:number;message?:string};
    if(!r.ok)throw new Error(data.error||"Search unavailable");setResults(data.matches||[]);
    setSearchState("ready");setStatus(data.message||"Search complete");void load(false).catch(()=>{});}
@@ -233,8 +235,9 @@ export default function MemberSpace(){
   {tab==="profile"&&<section className="member-panel experience-enter"><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>Your profile</h2><span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</span></div>
   <p className="member-note">Your profile stays private until you verify your age and choose to be discoverable.</p>
   <form onSubmit={submit} className="member-form"><label>Display name<input required minLength={2} maxLength={40} value={name} onChange={e=>setName(e.target.value)} placeholder="What should we call you?"/></label>
-  <div className="member-two"><label>Age<input required type="number" min={18} max={99} value={age} onChange={e=>setAge(e.target.value)}/></label><label>City<input required value={city} maxLength={60} onChange={e=>setCity(e.target.value)} placeholder="Lagos"/></label></div>
-  <details className="member-details"><summary>Optional profile details</summary><div className="member-details-body"><label>State (optional)<input value={stateRegion} maxLength={60} onChange={e=>setStateRegion(e.target.value)} placeholder="Lagos"/></label><label>Area (optional)<input value={area} maxLength={60} onChange={e=>setArea(e.target.value)} placeholder="Ikeja"/></label>
+  <div className="member-two"><label>Age<input required type="number" min={18} max={99} value={age} onChange={e=>setAge(e.target.value)}/></label><label>Town or city (optional)<input value={city} maxLength={60} onChange={e=>setCity(e.target.value)} placeholder="Lagos"/></label></div>
+  <LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");}} onLga={setLocalGovernment}/>
+  <details className="member-details"><summary>Optional profile details</summary><div className="member-details-body"><label>Neighborhood or area (optional)<input value={area} maxLength={60} onChange={e=>setArea(e.target.value)} placeholder="e.g. Ikeja, not a street address"/></label>
   <label>About you<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={400} placeholder="Your interests and what makes a great connection…"/></label></div></details>
   <details className="member-details"><summary>Connection preferences{intentIds.length>0&&<span>{intentIds.length} selected</span>}</summary><div className="member-details-body"><div className="member-group-tabs" aria-label="Connection preference categories">{GROUPS.map(g=><button type="button" aria-pressed={group===g.id} className={group===g.id?"active":""} onClick={()=>setGroup(g.id)} key={g.id}>{g.label}</button>)}</div>
   <div className="member-options">{INTENTS.filter(i=>i.group===group).map(i=><label key={i.id}><input type="checkbox" checked={intentIds.includes(i.id)} onChange={e=>setIntentIds(old=>e.target.checked?[...old,i.id]:old.filter(x=>x!==i.id))}/><span>{i.label}</span></label>)}</div>
@@ -259,7 +262,8 @@ export default function MemberSpace(){
   <MemberSupport init={init}/><a className="member-secondary" href="/safety">Safety and privacy</a></section>}
   {tab==="discover"&&<section className="member-panel experience-enter"><p className="member-kicker">FIND SOMEONE</p><h2>Discover</h2><p className="member-note">Find people looking for the same kind of connection.{standalone&&member?.telegramAlbumEnabled&&" Expressing interest may send the other person the photos and videos you opted to share through the bot."}</p>{!canMatch&&<p className="member-alert">Complete age verification before searching. <button type="button" className="member-inline" onClick={()=>navigate("profile")}>Go to profile</button></p>}
    <form className="member-form" onSubmit={search}><label>Connection type<select value={targetIntent} onChange={e=>setTargetIntent(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.label}>{INTENTS.filter(i=>i.group===g.id).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</select></label>
-   <div className="member-two"><label>State<input value={searchStateRegion} onChange={e=>setSearchStateRegion(e.target.value)} maxLength={60}/></label><label>City<input value={searchCity} onChange={e=>setSearchCity(e.target.value)} maxLength={60}/></label></div><label>Area (optional)<input value={searchArea} onChange={e=>setSearchArea(e.target.value)} maxLength={60}/></label><p className="member-note">Enter a state, a city, or both.</p><div className="member-two"><label>Age from<input type="number" min={18} max={99} value={minAge} onChange={e=>setMinAge(Number(e.target.value))}/></label><label>Age to<input type="number" min={18} max={99} value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}/></label></div>
+   <LocationFields search state={searchStateRegion} lga={searchLga} onState={value=>{setSearchStateRegion(value);setSearchLga("");}} onLga={setSearchLga}/>
+   <label>Town or city (optional)<input value={searchCity} onChange={e=>setSearchCity(e.target.value)} maxLength={60}/></label><label>Neighborhood or area (optional)<input value={searchArea} onChange={e=>setSearchArea(e.target.value)} maxLength={60}/></label><p className="member-note">Choose a state, enter a city, or use both.</p><div className="member-two"><label>Age from<input type="number" min={18} max={99} value={minAge} onChange={e=>setMinAge(Number(e.target.value))}/></label><label>Age to<input type="number" min={18} max={99} value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}/></label></div>
    <p className="member-note">Search credits: <strong>{credit}</strong>. Connection fee at launch: <strong>{selectedIntent?(selectedIntent.feeNgn===null?"Price not set yet":fmt(selectedIntent.feeNgn)):"—"}</strong>. No payment is due now. Searches cost 5 free credits only when results are found.</p><button className="member-primary" disabled={!canMatch||busy||!online}>Find compatible people</button></form>
    {searchState==="loading"&&<Notice kind="loading" title="Looking for compatible profiles…"/>}
    {searchState==="ready"&&!results.length&&<Notice kind="empty" title="No matching profiles yet" detail="Try a nearby city or a wider age range."/>}

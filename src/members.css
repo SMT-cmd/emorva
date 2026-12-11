@@ -70,3 +70,8 @@
 .member-footer nav{display:flex;flex-wrap:wrap;gap:0 14px}
 .member-footer nav a{display:inline-flex;align-items:center;min-height:44px;text-underline-offset:4px}
 .member-footer nav a:focus-visible{outline:2px solid #f5b5cf;outline-offset:2px}
+
+.member-location { display:grid; gap:.7rem; min-width:0; }
+.member-location .member-two { min-width:0; }
+.member-location .member-two > label, .member-location select { min-width:0; width:100%; }
+.member-location .member-note { margin:0; }

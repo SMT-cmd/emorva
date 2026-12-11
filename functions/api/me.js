@@ -1,5 +1,6 @@
 import {memberSession} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
+import {canonicalLga,canonicalState} from "../../shared/nigeria-locations.ts";
 import {CATALOG} from "../_lib/catalog.js";
 const valid=new Set(CATALOG.map(x=>x.id));
 const reply=x=>Response.json(x,{headers:{"cache-control":"no-store"}});
@@ -7,7 +8,7 @@ export async function onRequestGet({request,env}){
  try{
   const m=await memberSession(request,env);
   const [profile,intents,wallets]=await Promise.all([
-   env.DB.prepare("SELECT public_name,age_years,city,state_region,area,bio,visibility,permits_invites FROM member_profiles WHERE member_id=?").bind(m.id).first(),
+   env.DB.prepare("SELECT public_name,age_years,city,state_region,local_government,area,bio,visibility,permits_invites FROM member_profiles WHERE member_id=?").bind(m.id).first(),
    env.DB.prepare("SELECT intent_id FROM member_intents WHERE member_id=? AND enabled=1").bind(m.id).all(),
    env.DB.prepare("SELECT kind,currency,balance,reserved FROM wallets WHERE member_id=?").bind(m.id).all()
   ]);
@@ -17,14 +18,19 @@ export async function onRequestGet({request,env}){
 export async function onRequestPost({request,env}){
  try{
   const m=await memberSession(request,env),data=await bodyJson(request);
-  const stateRegion=data.stateRegion===undefined?null:typeof data.stateRegion==="string"?data.stateRegion.trim():false;
-  const name=String(data.name||"").trim(),city=String(data.city||"").trim(),area=String(data.area||"").trim(),bio=String(data.bio||"").trim(),age=Number(data.age);
+  const suppliedState=data.stateRegion===undefined?null:typeof data.stateRegion==="string"?data.stateRegion.trim():false;
+  const stateRegion=suppliedState?canonicalState(suppliedState):suppliedState;
+  const suppliedLga=data.localGovernment===undefined?null:typeof data.localGovernment==="string"?data.localGovernment.trim():false;
+  const lga=suppliedLga?canonicalLga(stateRegion||"",suppliedLga):suppliedLga;
+  if(suppliedState===false||suppliedLga===false||(suppliedState&&!stateRegion)||(suppliedLga&&!lga))
+   throw new ApiError(400,"Choose a state and local government area from the list.");
+  const name=String(data.name||"").trim(),city=String(data.city||"").trim()||stateRegion||"",area=String(data.area||"").trim(),bio=String(data.bio||"").trim(),age=Number(data.age);
   if(stateRegion===false||stateRegion?.length>60||(stateRegion&&stateRegion.length<2)||name.length<2||name.length>40||city.length<2||city.length>60||area.length>60||bio.length>400||!Number.isInteger(age)||age<18||age>99)throw new ApiError(400,"Enter a valid adult age, name and city.");
   if(!Array.isArray(data.intents)||data.intents.length>8||data.intents.some(x=>typeof x!=="string"||!valid.has(x)))throw new ApiError(400,"Choose valid connection intentions.");
   // Self-declared ages and purchased credits never count as verification.
   const publish=m.status==="active"&&m.adult_assurance_status==="passed"&&data.discoverable===true;
   await env.DB.batch([
-   env.DB.prepare("INSERT INTO member_profiles (member_id,public_name,age_years,city,state_region,area,bio,visibility,permits_invites) VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(member_id) DO UPDATE SET public_name=excluded.public_name,age_years=excluded.age_years,city=excluded.city,state_region=COALESCE(excluded.state_region,member_profiles.state_region),area=excluded.area,bio=excluded.bio,visibility=excluded.visibility,permits_invites=excluded.permits_invites,updated_at=datetime('now')").bind(m.id,name,age,city,stateRegion,area,bio,publish?"discovery":"hidden",publish?1:0),
+   env.DB.prepare("INSERT INTO member_profiles (member_id,public_name,age_years,city,state_region,local_government,area,bio,visibility,permits_invites) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(member_id) DO UPDATE SET public_name=excluded.public_name,age_years=excluded.age_years,city=excluded.city,state_region=COALESCE(excluded.state_region,member_profiles.state_region),local_government=COALESCE(excluded.local_government,member_profiles.local_government),area=excluded.area,bio=excluded.bio,visibility=excluded.visibility,permits_invites=excluded.permits_invites,updated_at=datetime('now')").bind(m.id,name,age,city,stateRegion,lga,area,bio,publish?"discovery":"hidden",publish?1:0),
    env.DB.prepare("DELETE FROM member_intents WHERE member_id=?").bind(m.id),
    ...[...new Set(data.intents)].map(x=>env.DB.prepare("INSERT INTO member_intents(member_id,intent_id) VALUES (?,?)").bind(m.id,x))
   ]);
