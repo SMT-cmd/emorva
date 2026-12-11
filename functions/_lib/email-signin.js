@@ -3,6 +3,7 @@ import {pilotAccessRestricted,sameOrigin} from "./telegram-web-session.js";
 
 const cookie="__Host-emorva-email";
 const lifetime=3600;
+const providerTimeoutMs=15000;
 const subjectOk=x=>typeof x==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(x);
 const lex=x=>Array.from(x,b=>b.toString(16).padStart(2,"0")).join("");
 const digest=async x=>lex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(x))));
@@ -29,11 +30,19 @@ export async function provider(env,path,data,options={}){
  const {access,fetcher=fetch}=options;
  const headers={"apikey":env.EMORVA_AUTH_PUBLISHABLE_KEY,"content-type":"application/json"};
  if(access)headers.authorization="Bearer "+access;
+ const started=Date.now(),operation=path.split("?")[0];
+ const signal=AbortSignal.timeout(providerTimeoutMs);
+ // Log only transport metadata. Provider bodies, credentials and email addresses stay private.
+ const warn=(reason,status)=>console.warn("Emorva Auth upstream failure",{operation,reason,status,elapsedMs:Date.now()-started});
  let r;
- try{r=await fetcher(env.EMORVA_AUTH_URL+"/auth/v1/"+path,{method:path==="user"?"PUT":"POST",headers,body:JSON.stringify(data),redirect:"error",signal:AbortSignal.timeout(6000)});}
- catch{throw new ApiError(503,"Email sign-in is temporarily unavailable.");}
+ try{r=await fetcher(env.EMORVA_AUTH_URL+"/auth/v1/"+path,{method:path==="user"?"PUT":"POST",headers,body:JSON.stringify(data),redirect:"error",signal});}
+ catch{
+  warn(signal.aborted?"timeout":"connection",null);
+  if(signal.aborted)throw new ApiError(503,"Email sign-in is taking longer than expected. If you requested a code, check your email before trying again.");
+  throw new ApiError(503,"Couldn’t reach email sign-in. Please try again.");
+ }
  if(r.status===429)throw new ApiError(429,"Too many attempts. Try again shortly.");
- if(r.status>=500)throw new ApiError(503,"Email sign-in is temporarily unavailable.");
+ if(r.status>=500){warn("provider_response",r.status);throw new ApiError(503,"Email sign-in is temporarily unavailable. Please try again shortly.");}
  let out={};try{out=await r.json();}catch{}
  return {ok:r.ok,out};
 }

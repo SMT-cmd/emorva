@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import {pathToFileURL} from "node:url";
+const origin=process.env.EMORVA_QA_URL||"http://127.0.0.1:4187";
+assert.match(origin,/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/);
+const {chromium}=process.env.PLAYWRIGHT_ENTRY?await import(pathToFileURL(process.env.PLAYWRIGHT_ENTRY).href):await import("playwright-core");
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});
+const widths=[320,375,390,768,1024,1440];
+try{
+ const context=await browser.newContext({viewport:{width:320,height:760},hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+ await context.route("https://**/*",r=>r.abort());
+ let fail=true,submits=[];
+ await context.route(origin+"/api/email-signin",route=>{
+  if(route.request().method()==="GET")return route.fulfill({json:{enabled:true,signedIn:false,signupEnabled:true}});
+  const {action}=route.request().postDataJSON();submits.push(action);
+  if(action==="signup"&&fail)return route.fulfill({status:503,json:{error:"We couldn’t send a code. Try again."}});
+  if(action==="signup"||action==="recover")return route.fulfill({json:{checkEmail:true}});
+  if(action==="reset")return route.fulfill({json:{passwordUpdated:true}});
+  throw Error("Unexpected email action in test");
+ });
+ const page=await context.newPage();
+ await page.goto(origin+"/sign-in/email?next=founder");
+ const signIn=page.getByRole("button",{name:"Sign in with email",exact:true});
+ await signIn.waitFor();
+ for(const width of widths){
+  await page.setViewportSize({width,height:760});
+  const layout=await signIn.evaluate(el=>({
+   width:document.documentElement.scrollWidth,viewport:innerWidth,submit:el.clientHeight,
+   actions:[...document.querySelectorAll(".email-actions button,.email-forgot,.email-alt a")].map(el=>({height:el.clientHeight,background:getComputedStyle(el).backgroundColor}))
+  }));
+  assert.ok(layout.width<=layout.viewport,"no horizontal clipping at "+width);
+  assert.ok(layout.submit>=44&&layout.actions.every(el=>el.height>=44&&el.background!=="rgb(239, 239, 239)"),"touch targets and themed controls at "+width);
+ }
+ await page.setViewportSize({width:390,height:760});
+ await page.getByLabel("Email address",{exact:true}).fill("fixture@example.invalid");
+ await page.getByLabel("Password",{exact:true}).fill("synthetic-only-password");
+ await page.getByRole("button",{name:"Show password",exact:true}).click();
+ assert.equal(await page.locator("#email-password").getAttribute("type"),"text");
+ await page.getByRole("button",{name:"Hide password",exact:true}).click();
+ assert.equal(await page.locator("#email-password").getAttribute("type"),"password");
+ await page.getByRole("button",{name:"Create an account",exact:true}).press("Enter");
+ await page.getByRole("heading",{name:"Create your account",exact:true}).waitFor();
+ assert.equal(await page.locator(":focus").getAttribute("id"),"email-title");
+ assert.equal(await page.getByLabel("Email address",{exact:true}).inputValue(),"fixture@example.invalid");
+ assert.equal(await page.locator("#email-password").inputValue(),"");
+ const create=page.getByRole("button",{name:"Create an account",exact:true});
+ await page.getByLabel("New password",{exact:true}).fill("synthetic-only-password");
+ await create.click();
+ await page.getByRole("alert").getByText("We couldn’t send a code. Try again.",{exact:true}).waitFor();
+ assert.equal(await page.getByLabel("Six-digit code").count(),0);
+ fail=false;await create.click();
+ await page.getByRole("heading",{name:"Confirm your email",exact:true}).waitFor();
+ assert.equal(await page.getByLabel("Six-digit code").getAttribute("autocomplete"),"one-time-code");
+ await page.getByRole("button",{name:"Back to sign in",exact:true}).click();
+ await page.getByRole("button",{name:"Forgot password?",exact:true}).click();
+ await page.getByRole("button",{name:"Send reset code",exact:true}).click();
+ await page.getByRole("heading",{name:"Choose a new password",exact:true}).waitFor();
+ await page.getByLabel("Six-digit code").fill("123456");
+ await page.getByLabel("New password",{exact:true}).fill("another-synthetic-password");
+ await page.getByRole("button",{name:"Update password",exact:true}).click();
+ await page.getByRole("status").getByText("Password updated. Sign in with your new password.",{exact:true}).waitFor();
+ assert.deepEqual(submits,["signup","signup","recover","reset"]);
+ console.log("Email access passed at "+widths.join(", ")+": themed controls, keyboard focus, password visibility, signup failure/retry, confirmation and recovery.");
+}finally{await browser.close();}

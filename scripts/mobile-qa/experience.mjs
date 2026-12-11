@@ -131,7 +131,7 @@ try{
  assert.equal(await page.getByRole("button",{name:"Reject file"}).isEnabled(),false);
  email="error";
  await page.goto(origin+"/sign-in/email");
- await page.getByText("Email sign-in is temporarily unavailable.",{exact:true}).waitFor();
+ await page.getByText("Couldn’t check email access.",{exact:true}).waitFor();
  email="ready";
  await page.getByRole("button",{name:"Try again",exact:true}).click();
  await page.getByRole("button",{name:"Sign in with email",exact:true}).waitFor();

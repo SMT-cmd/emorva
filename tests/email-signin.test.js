@@ -73,6 +73,35 @@ test("email delivery failures leave the user on the current form without exposin
  state.emailError="weak_password";
  assert.equal((await write("signup",{password})).status,400);
 });
+test("email transport uses a bounded timeout, fails safely, and does not retry a code request",async t=>{
+ const {sql,env}=setup();
+ t.after(()=>sql.close());
+ let failed="timeout",calls=0;
+ const deadline=t.mock.method(AbortSignal,"timeout",()=>{
+  return failed==="timeout"?AbortSignal.abort(new DOMException("expired","TimeoutError")):new AbortController().signal;
+ });
+ const warnings=t.mock.method(console,"warn",()=>{});
+ const post=postWith(async(_url,options)=>{
+  calls++;
+  if(failed==="timeout"||failed==="network")throw new Error("private@example.test provider-secret");
+  return Response.json({message:"private@example.test provider-secret"},{status:502});
+ });
+ for(const mode of ["timeout","network","provider"]){
+  failed=mode;
+  const response=await post({env,request:new Request(origin+"/api/email-signin",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify({action:"recover",email})})});
+  assert.equal(response.status,503);
+  const out=await response.json();
+  assert.equal(out.checkEmail,undefined);
+  assert.doesNotMatch(out.error,/private@|provider-secret/);
+  if(mode==="timeout")assert.match(out.error,/check your email before trying again/);
+ }
+ assert.equal(calls,3,"delivery requests must not be repeated automatically");
+ assert.deepEqual(deadline.mock.calls.map(x=>x.arguments),[[15000],[15000],[15000]]);
+ assert.deepEqual(warnings.mock.calls.map(x=>{const [,v]=x.arguments;return [v.operation,v.reason,v.status];}),[
+  ["recover","timeout",null],["recover","connection",null],["recover","provider_response",502],
+ ]);
+ assert.doesNotMatch(JSON.stringify(warnings.mock.calls.map(x=>x.arguments)),/private@|provider-secret|person@|sb_publishable/);
+});
 test("password recovery revokes sessions; the founder pilot and misconfigured signup fail closed",async()=>{
  const {env,get,write,state}=setup();
  state.openSignup=true;
