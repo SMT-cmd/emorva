@@ -18,7 +18,7 @@ import {onRequestPost as checkout} from "../functions/api/website-checkout.js";
 import {onRequestGet as receipt} from "../functions/api/connection-receipt.js";
 
 const origin="https://emorva.example";
-const files=["telegram-web-session","free-availability","telegram-media-consent","profile-media-moderation","member-blocking","member-media-scan"];
+const files=["telegram-web-session","free-availability","telegram-media-consent","profile-media-moderation","member-blocking","member-media-scan","member-media-withdrawal"];
 const mime="image/png",png=new Uint8Array([137,80,78,71,13,10,26,10,0,1,2,3]);
 const mac=(key,value)=>createHmac("sha256",key).update(value).digest();
 
@@ -294,4 +294,33 @@ test("the scanner deployment example has no public route",()=>{
  assert.match(config,/^workers_dev\s*=\s*false\s*$/m);
  assert.match(config,/^preview_urls\s*=\s*false\s*$/m);
  assert.doesNotMatch(config,/^\s*routes?\s*=/m);
+});
+
+test("only the owner can withdraw website media, even if screening is unavailable",async t=>{
+ const {raw,env,objects,owner,a,b,c,r,accepted,run,mini}=await setup(t);
+ const connectionId=await accepted(),lookup="?connectionId="+connectionId;
+ const {id:mediaId}=await (await run(updateMedia,a,form())).json();
+ assert.equal((await run(preview,r,undefined,"?preview="+mediaId)).status,200);
+ assert.equal((await run(review,r,{id:mediaId,decision:"approve",reviewed:true})).status,200);
+ assert.equal((await run(updateMedia,a,{action:"share",connectionId,mediaId})).status,200);
+ const play=()=>run(media,b,undefined,lookup+"&play="+mediaId);
+ assert.equal((await play()).status,200);
+ const withdraw=auth=>run(updateMedia,auth,{action:"withdraw",mediaId});
+ assert.equal((await withdraw(a)).status,404);
+ env.MEMBER_MEDIA_WITHDRAWAL_ENABLED="true";
+ const before=await (await run(media,a)).json();
+ assert.equal(before.media.find(item=>item.id===mediaId).can_withdraw,1);
+ for(const wrong of [b,c,r,mini(17)])assert.equal((await withdraw(wrong)).status,404);
+ assert.equal((await run(updateMedia,a,{action:"withdraw",mediaId},"",{origin:"https://other.example"})).status,403);
+ const scanner=env.PROFILE_MEDIA_SCANNER;
+ delete env.PROFILE_MEDIA_SCANNER;
+ const attempts=await Promise.all([withdraw(a),withdraw(a)]);
+ for(const response of attempts)assert.deepEqual(await response.json(),{withdrawn:true});
+ assert.equal((await (await run(media,a)).json()).media.some(item=>item.id===mediaId),false);
+ env.PROFILE_MEDIA_SCANNER=scanner;
+ assert.equal((await play()).status,404);
+ assert.equal((await run(updateMedia,a,{action:"share",connectionId,mediaId})).status,409);
+ assert.ok(raw.prepare("SELECT revoked_at FROM staged_telegram_media_grants WHERE media_id=?").get(mediaId).revoked_at);
+ assert.equal(raw.prepare("SELECT status FROM staged_media_moderation_audit WHERE media_id=?").get(mediaId).status,"approved","Preserve prior audit");
+ assert.ok(objects.has(owner+"/"+mediaId),"Withdrawal alone does not erase retained evidence");
 });

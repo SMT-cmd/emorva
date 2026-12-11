@@ -26,6 +26,9 @@ const pathChecks=[
  ["/app",/profile/i,"member"],
  ["/app/credits",/website credits/i,"agent"],
  ["/sign-in/email",/sign in with email/i,"email"],
+ ["/sign-in/telegram",/emorva sign-in/i,"telegram-signin"],
+ ["/app/desk",/available to connect/i,"connection-centre"],
+ ["/operations",/emorva staff/i,"operations"],
  ["/founder",/founder workspace/i,"founder"],
 ];
 let offlineOrigin;
@@ -67,12 +70,14 @@ try{
     await nav.getByRole("button",{name:/profile/i}).click();
     await page.getByRole("heading",{name:/your profile/i}).waitFor();
    }
+   if(path==="/sign-in/telegram")await page.getByText("Open a fresh sign-in link from the Emorva Mini App.",{exact:true}).waitFor();
+   if(path==="/app/desk")await page.getByText("Open this screen through the official Emorva Telegram Mini App.",{exact:true}).waitFor();
    if(path==="/founder")await page.getByText("Live credit issuance is off.",{exact:true}).waitFor();
    if(path==="/app/credits")await page.getByRole("heading",{name:"Agent workspace"}).waitFor();
    await assertFits(page,path,width);
    if(output&&[390,1440].includes(width))await page.screenshot({path:join(output,file+"-"+width+".png"),fullPage:false});
   }
-  console.log(width+"px: home, member age gate and keyboard navigation, email, agent and founder fit");
+  console.log(width+"px: home, member age gate and keyboard navigation, email and Telegram entry, connection centre, agent, founder and staff fit");
   await context.close();
  }
  offlineOrigin=await createOfflineOrigin();

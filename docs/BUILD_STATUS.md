@@ -1,4 +1,7 @@
-# Emorva — verified build status
+# Emorva — historical build status
+
+This file describes the 2026-11-10 snapshot. For the current source, test setup and release status, use the [owner handover](OWNER_HANDOVER.md).
+
 Last updated: 2026-11-10
 
 ## Verified

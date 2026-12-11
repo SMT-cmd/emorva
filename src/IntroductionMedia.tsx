@@ -23,12 +23,13 @@ async function mediaApi<T>(suffix="",options?:RequestInit){
  return payload;
 }
 
-type OwnMedia={id:string;media_type:string;moderation_status:string;created_at:string};
-type ProfileMediaState={enabled:boolean;canUpload:boolean;media:OwnMedia[]};
+type OwnMedia={id:string;media_type:string;moderation_status:string;created_at:string;can_withdraw?:number};
+type ProfileMediaState={enabled:boolean;canUpload:boolean;canWithdraw?:boolean;media:OwnMedia[]};
 
 export function PrivateProfileMedia({init}:{init?:string}){
  const [state,setState]=useState<ProfileMediaState>();
  const [file,setFile]=useState<File>();
+ const [withdrawId,setWithdrawId]=useState("");
  const [fileError,setFileError]=useState("");
  const online=useOnline();
  const [loading,setLoading]=useState(true);
@@ -75,7 +76,21 @@ export function PrivateProfileMedia({init}:{init?:string}){
   }finally{setBusy(false);}
  }
 
- if(state&&!state.enabled&&!state.media.length)return null;
+ async function withdraw(id:string){
+  if(busy||loading||!online)return;
+  setBusy(true);setNotice("");setError("");
+  try{
+   const next=await mediaApi<{withdrawn?:boolean}>("",{method:"POST",headers:{...auth(init),"content-type":"application/json"},body:JSON.stringify({action:"withdraw",mediaId:id})});
+   if(next.withdrawn!==true)throw Error("Media withdrawal could not be confirmed.");
+   setWithdrawId("");
+   setState(old=>old?{...old,media:old.media.filter(item=>item.id!==id)}:old);
+   setNotice("Media withdrawn. Connections can no longer open it through Emorva.");
+   await refresh();
+  }catch(cause){setError(cause instanceof Error?cause.message:"Media withdrawal could not be confirmed.");}
+  finally{setBusy(false);}
+ }
+
+ if(state&&!state.enabled&&!state.media.length&&!notice)return null;
  return <section className="introduction-media" aria-label="Private profile media">
   <h3>Private profile media</h3>
   {!online&&<Notice kind="info" title="You’re offline." detail="Reconnect to refresh or submit private media."/>}
@@ -100,6 +115,11 @@ export function PrivateProfileMedia({init}:{init?:string}){
   {state?.enabled&&!state.canUpload&&!loading&&!error&&<Notice kind="locked" title="Uploads are unavailable for this account." detail="An active account and completed age verification are required."/>}
   {state&&state.media.length>0&&<ul>{state.media.map(item=><li key={item.id}>
    {label({type:item.media_type,createdAt:item.created_at})} · {item.moderation_status==="approved"?"Approved":item.moderation_status==="rejected"?"Rejected":"Awaiting review"}
+   {state.canWithdraw&&item.can_withdraw===1&&(withdrawId===item.id?<div className="introduction-media-item">
+    <p>This stops sharing the file with all connections. It does not erase retained copies.</p>
+    <button type="button" disabled={busy||loading||!online||!!error} onClick={()=>void withdraw(item.id)}>Confirm withdrawal</button>
+    <button type="button" disabled={busy} onClick={()=>setWithdrawId("")}>Cancel</button>
+   </div>:<button type="button" disabled={busy||loading||!online} onClick={()=>setWithdrawId(item.id)}>Withdraw media</button>)}
   </li>)}</ul>}
   {state?.canUpload&&!state.media.length&&!loading&&!error&&!notice&&<Notice kind="empty" title="No private media yet."/>}
   {state?.enabled&&!error&&<button type="button" disabled={loading||busy||!online} onClick={()=>void refresh()}>Refresh review status</button>}

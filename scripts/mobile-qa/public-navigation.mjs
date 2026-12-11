@@ -10,7 +10,7 @@ try{
  await page.context().route("**/*",r=>r.request().url().startsWith(origin+"/")&&["GET","HEAD"].includes(r.request().method())?r.continue():r.abort());
  for(const width of [320,375,390,768,1024,1440]){
   await page.setViewportSize({width,height:700});
-  for(const path of ["/","/discover","/how-it-works","/safety","/about","/privacy","/terms","/early-access"]){
+  for(const path of ["/","/discover","/how-it-works","/safety","/creators","/about","/privacy","/terms","/early-access"]){
    await page.goto(origin+path,{waitUntil:"domcontentloaded",timeout:25000});
    const menu=page.getByRole("button",{name:"Menu",exact:true});
    const quick=page.getByRole("navigation",{name:"Quick navigation",exact:true});

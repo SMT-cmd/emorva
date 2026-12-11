@@ -21,3 +21,7 @@ Run `node --import tsx --test tests/media-moderation.test.js` for the synthetic 
 Report review also requires a current `trust_safety` grant, plus `MEMBER_REPORTS_ENABLED=true` and `REPORT_REVIEW_ENABLED=true`. Reviewers cannot list or close cases in which they are the reporter or reported member. The queue shows only case metadata, not the reporter's identity. Closure and its staff audit entry are one database transaction; a role revoked before that transaction cannot close the case. Closing a report does not authorize any connection, publish any media, change a member's eligibility, or move credits.
 
 Run `node --import tsx --test tests/media-moderation.test.js tests/report-review.test.js` to check active delegation, denial of non-operators and Finance users, cross-origin denial, conflicts of interest, and revocation immediately before audited writes or private playback.
+
+## Member withdrawal
+
+After applying `staged/member-media-withdrawal.sql`, the separate `MEMBER_MEDIA_WITHDRAWAL_ENABLED` flag permits signed-in website members to withdraw their own website-uploaded photo or video, even if media intake is off. It atomically revokes all shares and removes the item from playback, review, and member listings. A repeat after an unclear response returns the completed state. It does not erase retained evidence or copies already shared outside Emorva. Do not enable it until the migration is applied to the intended environment. Kept off in production during engineering.

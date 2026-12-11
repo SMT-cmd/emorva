@@ -79,7 +79,7 @@ try{
 
  const mediaContext=await context(320);
  await mediaContext.addCookies([cookie]);
- let mediaMode="error",uploads=0;
+ let mediaMode="error",uploads=0,withdrawals=0;
  await mediaContext.route("**/api/**",async route=>{
   const request=route.request(),path=new URL(request.url()).pathname;
   if(path==="/api/email-signin")return route.fulfill({json:{enabled:true,signedIn:true}});
@@ -87,13 +87,18 @@ try{
   if(path==="/api/me")return route.fulfill({json:{status:"active",ageAssurance:"passed",profile:null,intents:[],wallets:[]}});
   if(path==="/api/profile-media"){
    if(request.method()==="POST"){
+    if(request.headers()["content-type"]?.includes("application/json")){
+     assert.deepEqual(request.postDataJSON(),{action:"withdraw",mediaId:"fixture-media"});
+     withdrawals++;mediaMode="withdrawn";
+     return route.fulfill({json:{withdrawn:true}});
+    }
     uploads++;
     mediaMode="uploaded";
     return route.fulfill({json:{id:"fixture-media"}});
    }
    await new Promise(resolve=>setTimeout(resolve,300));
    if(mediaMode==="error")return route.fulfill({status:503,contentType:"text/html",body:"<p>fixture failure</p>"});
-   return route.fulfill({json:{enabled:true,canUpload:true,media:mediaMode==="uploaded"?[{id:"fixture-media",media_type:"photo",moderation_status:"pending",created_at:"2026-12-11 00:00:00"}]:[]}});
+   return route.fulfill({json:{enabled:true,canUpload:true,canWithdraw:true,media:mediaMode==="uploaded"?[{id:"fixture-media",media_type:"photo",moderation_status:"pending",created_at:"2026-12-11 00:00:00",can_withdraw:1}]:[]}});
   }
   return route.fulfill({status:404,json:{}});
  });
@@ -118,7 +123,17 @@ try{
  await privateMedia.getByRole("status").filter({hasText:"File submitted for private review."}).waitFor();
  await privateMedia.getByText(/Awaiting review/).waitFor();
  assert.equal(uploads,1);
+ const withdraw=privateMedia.getByRole("button",{name:"Withdraw media",exact:true});
+ await withdraw.click();
+ await privateMedia.getByText("It does not erase retained copies.",{exact:false}).waitFor();
+ await privateMedia.getByRole("button",{name:"Cancel",exact:true}).click();
+ assert.equal(withdrawals,0);
+ await withdraw.click();
+ await privateMedia.getByRole("button",{name:"Confirm withdrawal",exact:true}).click();
+ await privateMedia.getByRole("status").filter({hasText:"Media withdrawn."}).waitFor();
+ assert.equal(await withdraw.count(),0);
+ assert.equal(withdrawals,1);
  await fit(member,320);
- console.log("No-JS startup and private media loading, failure/refresh, empty, validation, offline, and single upload success passed.");
+ console.log("No-JS startup and private media loading, failure/refresh, empty, validation, offline, single upload, and confirmed withdrawal passed.");
  await mediaContext.close();
 }finally{await browser.close();}

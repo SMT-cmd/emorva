@@ -13,6 +13,27 @@ export function memberMediaEnabled(env){
   typeof env.PROFILE_MEDIA_SCANNER?.fetch==="function";
 }
 
+export function mediaWithdrawalEnabled(env){
+ return env.MEMBER_MEDIA_WITHDRAWAL_ENABLED==="true";
+}
+
+export async function withdrawWebsiteMedia(env,memberId,id){
+ if(!validMediaId(id))throw new ApiError(400,"Choose a valid media item.");
+ const predicate="id=? AND member_id=? AND storage_key=member_id||'/'||id AND telegram_file_id IS NULL";
+ const [updated]=await env.DB.batch([
+  env.DB.prepare("UPDATE profile_media SET withdrawn_at=datetime('now'),audience='hidden',moderation_status='rejected' WHERE "+predicate+" AND withdrawn_at IS NULL")
+   .bind(id,memberId),
+  env.DB.prepare(`UPDATE staged_telegram_media_grants SET revoked_at=datetime('now')
+   WHERE media_id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM profile_media WHERE ${predicate} AND withdrawn_at IS NOT NULL)`)
+   .bind(id,id,memberId),
+ ]);
+ if(updated?.meta?.changes!==1){
+  const prior=await env.DB.prepare("SELECT 1 AS withdrawn FROM profile_media WHERE "+predicate+" AND withdrawn_at IS NOT NULL").bind(id,memberId).first();
+  if(!prior)throw new ApiError(404,"This media item isn’t available.");
+ }
+ return {withdrawn:true};
+}
+
 function formatMatches(type,bytes){
  const prefix=(offset,signature)=>signature.every((value,index)=>bytes[offset+index]===value);
  const tag=(offset,value)=>String.fromCharCode(...bytes.slice(offset,offset+value.length))===value;

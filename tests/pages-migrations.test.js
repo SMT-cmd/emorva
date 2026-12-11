@@ -25,6 +25,7 @@ const stagedReview = [
   "staged/member-age-assurance.sql",
   "staged/member-age-declaration.sql",
   "staged/member-media-scan.sql",
+  "staged/member-media-withdrawal.sql",
   "staged/website-topups.sql",
   "staged/member-support.sql",
   "staged/member-support-outcomes.sql",
