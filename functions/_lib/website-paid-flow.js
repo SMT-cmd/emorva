@@ -4,6 +4,7 @@ import {getIntent} from "./catalog.js";
 import {seal,unseal,checkPhone} from "./private.js";
 import {ApiError} from "./auth.js";
 import {createWebsiteJointCheckout,jointCheckoutEnabled} from "./website-joint-checkout.js";
+import {founderCreditState,founderReceipt} from "./founder-credits.js";
 import {chargeReceiptSql,chargeReceiptView,websiteBalanceSql} from "./web-credit-recovery.js";
 
 const active = a=>a+".status='active' AND "+a+".adult_assurance_status='passed'";
@@ -160,13 +161,14 @@ export function createWebsitePaidFlow(env) {
    const r=await run("INSERT INTO staged_web_connection_quotes(id,connection_id,payer_id,required_units,expires_at) SELECT ?,i.id,i.requester_id,?,datetime('now','+10 minutes') FROM introduction_requests i WHERE i.id=? AND i.requester_id=? AND i.state='pending_payment' AND julianday(i.expires_at)>julianday('now') AND i.requester_approved_at IS NOT NULL AND i.recipient_approved_at IS NOT NULL AND EXISTS (SELECT 1 FROM members WHERE id=i.recipient_id AND "+active("members")+")"+relationAllowed("i"),q,units,id,m);
    if(n(r)!==1)fail(409,"Both people must agree before a fee can be quoted.");
    const b=await row(websiteBalanceSql,m);
-   return {quoteId:q,units,balance:Number(b.balance),shortfall:Math.max(0,units-Number(b.balance))};
+   const {unlimited}=await founderCreditState(env,m);
+   return {quoteId:q,units,balance:Number(b.balance),shortfall:unlimited?0:Math.max(0,units-Number(b.balance)),...(unlimited?{unlimited:true}:{})};
   },
   async settle(actor,{connectionId,quoteId}){
    const m=await who(actor), i=await participants(connectionId,m);
    if(!i||(!i.jointCheckout&&i.requester_id!==m))fail(404,"Request not found.");
    if(i.jointCheckout)return joint.settle(i,m,quoteId);
-   const receipt=async()=>chargeReceiptView(await row(chargeReceiptSql,connectionId,m));
+   const receipt=async()=>founderReceipt(env,chargeReceiptView(await row(chargeReceiptSql,connectionId,m)));
    const resolved=(entry,replayed)=>({state:entry.reversalId?"credits_restored":"completed",receipt:entry,replayed});
    const previous=await receipt();
    if(previous)return resolved(previous,true);

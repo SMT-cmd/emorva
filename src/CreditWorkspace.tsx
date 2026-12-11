@@ -14,17 +14,19 @@ import "./compact-workspace.css";
 
 type Agent={id:string;name:string};
 type TopUp={id:string;units:number;state:"requested"|"fulfilled"|"cancelled";receiptId:string|null};
-type Charge={state:"charged"|"credits_restored"|"needs_review";receipt:{id:string;units:number;chargedAt:string}};
+type Charge={state:"charged"|"credits_restored"|"needs_review";receipt:{id:string;units:number;chargedAt:string;founderSponsored?:boolean}};
 import type {OnboardingStatus} from "../shared/onboarding-link-status";
 type Workspace={
  onboarding?:OnboardingStatus|null;
+ founderCredits?:{founder:boolean;unlimited:boolean};
  application:{name:string;state:"pending"|"approved"|"declined"}|null;
  currentAgent:{referralCode:string;stock:number;directIssue?:boolean;whatsapp?:string|null;telegram?:string|null}|null;
  selected:{id:string;name:string|null;active:number;contacts?:{whatsapp:string|null;telegram:string|null}}|null;
  agents:Agent[];balance:number;requests:TopUp[];queue:TopUp[];canTopUp:boolean;canFulfil:boolean;
 };
 const path="/api/credits";
-const read=()=>readAccountJson<Workspace>(path,{cache:"no-store"});
+const requestedTopUp=new URLSearchParams(location.search).get("request");
+const read=()=>readAccountJson<Workspace>(path+(requestedTopUp?"?request="+encodeURIComponent(requestedTopUp):""),{cache:"no-store"});
 const description={requested:"Awaiting fulfilment",fulfilled:"Fulfilled",cancelled:"Cancelled"};
 const credits=(n:number)=>n.toLocaleString()+" credits";
 function TopUpSummary({item}:{item:TopUp}){
@@ -46,6 +48,14 @@ export default function CreditWorkspace(){
  const [contacts,setContacts]=useState({whatsapp:"",telegram:""});
  const [onboarding]=useState(()=>referralToken(window.location.search));
  const [selected,setSelected]=useState<TopUp|null>(null),[reference,setReference]=useState(""),[reviewed,setReviewed]=useState(false);
+ const focusConsumed=useRef(false);
+ const [focusMissing,setFocusMissing]=useState(false);
+ useEffect(()=>{
+  if(!requestedTopUp||!data||focusConsumed.current)return;
+  focusConsumed.current=true;
+  const match=data.queue.find(item=>item.id===requestedTopUp&&item.state==="requested");
+  if(match&&data.canFulfil)setSelected(match);else setFocusMissing(true);
+ },[data]);
  const requestAttempt=useRef<{id:string;units:number}|null>(null);
  useEffect(()=>{
   let active=true;
@@ -112,8 +122,10 @@ export default function CreditWorkspace(){
  const locked=busy||!online||loading;
  const open=data?.requests.find(item=>item.state==="requested");
  const directIssue=Boolean(data?.currentAgent?.directIssue);
+ const isFounder=data?.founderCredits?.founder===true;
+ const unlimited=data?.founderCredits?.unlimited===true;
  const waitingCount=data?.queue.filter(item=>item.state==="requested").length??0;
- const showAgentFirst=Boolean(data?.currentAgent)&&!checkout;
+ const showAgentFirst=Boolean(data?.currentAgent)&&!checkout&&!isFounder;
  const agentLanding=showAgentFirst&&!directIssue;
  const pages=[
   {id:"agent-workspace",label:showAgentFirst?"Home":directIssue?"Fund members":"Agent",icon:showAgentFirst?"home" as const:"people" as const},
@@ -125,7 +137,7 @@ export default function CreditWorkspace(){
  const {active,navigate}=useWorkspacePage(taskPages,showAgentFirst?"agent-workspace":"your-wallet");
  const dockActive=active==="wallet-topup"||active==="wallet-history"?"your-wallet":active==="agent-contacts"?"agent-sharing":active;
  const founderOrigin=originReturn.href.startsWith("/founder");
- const dockPages=founderOrigin?[{id:"founder-home",label:"Home",icon:"home" as const,href:originReturn.href},{...pages[0],label:"Fund",icon:"people" as const},pages[1],pages[2]]:showAgentFirst?pages:[{id:"member-home",label:"Home",icon:"home" as const,href:"/app"},pages[1],pages[2],pages[0]];
+ const dockPages=isFounder?[{id:"founder-home",label:"Home",icon:"home" as const,href:"/founder#founder-today"},{...pages[0],label:"Members",icon:"people" as const},{id:"founder-stock",label:"Agents",icon:"people" as const,href:"/founder#founder-stock"},pages[1],pages[2]]:founderOrigin?[{id:"founder-home",label:"Home",icon:"home" as const,href:originReturn.href},{...pages[0],label:"Fund",icon:"people" as const},pages[1],pages[2]]:showAgentFirst?pages:[{id:"member-home",label:"Home",icon:"home" as const,href:"/app"},pages[1],pages[2],pages[0]];
  const [queuePage,setQueuePage]=useState(0),[walletPage,setWalletPage]=useState(0),[receiptPage,setReceiptPage]=useState(0);
  const previewSize=5;
  const lastIndex=(count:number)=>Math.max(0,Math.ceil(count/previewSize)-1);
@@ -137,12 +149,13 @@ export default function CreditWorkspace(){
   if(selected&&active==="agent-workspace")reviewRef.current?.focus();
  },[selected,active]);
  const agentWorkspace=data&&(
-   <section className="desk-panel compact-pane" id="agent-workspace" tabIndex={-1} hidden={active!=="agent-workspace"}><h2>{directIssue?"Fund members":agentLanding?"Member top-ups":"Agent workspace"}</h2>
-    {!data.application?<div className="app-centered-task"><p>Apply to become an agent in three short steps.</p><a className="desk-primary" href="/agents/apply">Apply to become an agent</a></div>:!data.currentAgent&&<p>{data.application.state==="pending"?"Your application is awaiting a decision.":data.application.state==="declined"?"Your application was declined.":"Your application was approved. Check your onboarding eligibility below."}</p>}
+   <section className="desk-panel compact-pane" id="agent-workspace" tabIndex={-1} hidden={active!=="agent-workspace"}><h2>{isFounder||directIssue?"Fund members":agentLanding?"Member top-ups":"Agent workspace"}</h2>
+    {isFounder&&!data.currentAgent?<div className="app-centered-task"><p>Enable your Founder agent profile to receive assigned member top-ups.</p><a className="desk-primary" href="/founder#founder-own-agent">Open my agent profile</a></div>:!data.application?<div className="app-centered-task"><p>Apply to become an agent in three short steps.</p><a className="desk-primary" href="/agents/apply">Apply to become an agent</a></div>:!data.currentAgent&&<p>{data.application.state==="pending"?"Your application is awaiting a decision.":data.application.state==="declined"?"Your application was declined.":"Your application was approved. Check your onboarding eligibility below."}</p>}
     {data.application?.state==="approved"&&!data.currentAgent&&<AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/>}
     {data.currentAgent&&<>
-     <p>{data.currentAgent.directIssue?<><strong>No stock top-up needed.</strong> Your personal balance doesn’t limit member funding.</>:<><strong>{credits(data.currentAgent.stock)}</strong> available in your stock</>}</p>
+     <p>{data.currentAgent.directIssue?<><strong>Unlimited issuance</strong> · You do not need to purchase stock to fund your assigned members.</>:<><strong>{credits(data.currentAgent.stock)}</strong> available in your stock</>}</p>
      <div className="agent-quick-links"><a className="founder-light-action" href="#agent-sharing" onClick={e=>navigate(e,"agent-sharing")}>Member onboarding link</a><a className="founder-light-action" href="#credit-receipts" onClick={e=>navigate(e,"credit-receipts")}>Receipts</a></div><h3>Assigned top-ups{data.canFulfil?" ("+waitingCount+")":""}</h3>
+     {focusMissing&&<Notice kind="info" title="This request is not available for review." detail="It may already be resolved or assigned elsewhere."/>}
      {!data.canFulfil&&<Notice kind="locked" title="Top-up fulfilment is unavailable."/>}
      {data.canFulfil&&!waitingCount&&<Notice kind="empty" title="No top-ups waiting." detail="Share your onboarding link. When an assigned member requests credits, you can fund them here."/>}
      {!selected&&data.queue.slice(clippedQueuePage*previewSize,(clippedQueuePage+1)*previewSize).map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
@@ -185,7 +198,10 @@ export default function CreditWorkspace(){
   {loading&&(data?<Notice kind="loading" title="Refreshing website credits…"/>:<BootState title="Loading website credits…"/>)}
   {data&&<>
    {showAgentFirst&&agentWorkspace}
-   <section className="desk-panel compact-pane" id="your-wallet" tabIndex={-1} hidden={active!=="your-wallet"}><h2>{data.currentAgent?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{data.balance.toLocaleString()}</strong><span>credits available</span></p>
+   <section className="desk-panel compact-pane" id="your-wallet" tabIndex={-1} hidden={active!=="your-wallet"}><h2>{isFounder?"Founder wallet":data.currentAgent?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{unlimited?"Unlimited":data.balance.toLocaleString()}</strong><span>{unlimited?"Founder personal credits":"credits available"}</span></p>
+    {isFounder&&<><p>{unlimited?"Your Founder entitlement covers personal connections and searches. No personal top-up is required.":"Founder issuance and your personal wallet are separate. Unlimited personal usage is not active yet."}</p>{unlimited&&data.balance>0&&<p>Purchased balance: {credits(data.balance)} (kept intact).</p>}
+     <nav className="task-menu" aria-label="Founder funding"><a href="#agent-workspace" onClick={e=>navigate(e,"agent-workspace")}>Fund members <span aria-hidden="true">›</span></a><a href="/founder#founder-stock">Fund agents <span aria-hidden="true">›</span></a><a href="/founder#founder-funding">Funding overview <span aria-hidden="true">›</span></a><a href="/app?view=home">My member account <span aria-hidden="true">›</span></a></nav></>}
+    {!isFounder&&<>
     {data.selected?<p>{data.selected.active?"Your agent is "+data.selected.name+".":"Your assigned agent is unavailable."}</p>:<>
      {data.agents.length>0?<form onSubmit={event=>{event.preventDefault();void submit({action:"select",agentId:agent},"Agent selected.");}}>
       <label>Verified agent<select value={agent} onChange={event=>setAgent(event.target.value)} required><option value="">Choose an agent</option>{data.agents.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
@@ -193,14 +209,17 @@ export default function CreditWorkspace(){
      </form>:<Notice kind="empty" title="No agents are available."/>}
 
     </>}
-    <nav className="task-menu" aria-label="Wallet tasks"><a href="#wallet-topup" onClick={e=>navigate(e,"wallet-topup")}>{open?"View current top-up":"Request top-up"}<span aria-hidden="true">›</span></a><a href="#wallet-history" onClick={e=>navigate(e,"wallet-history")}>Top-up history <span aria-hidden="true">›</span></a></nav>
+    </>}
+    <nav className="task-menu" aria-label="Wallet tasks">{(!isFounder||open)&&<a href="#wallet-topup" onClick={e=>navigate(e,"wallet-topup")}>{open?"View current top-up":"Request top-up"}<span aria-hidden="true">›</span></a>}<a href="#wallet-history" onClick={e=>navigate(e,"wallet-history")}>Top-up history <span aria-hidden="true">›</span></a></nav>
    </section>
-   <section className="desk-panel compact-pane" id="wallet-topup" tabIndex={-1} hidden={active!=="wallet-topup"}><a className="app-back-link" href="#your-wallet" onClick={e=>navigate(e,"your-wallet")}>← Back to Wallet</a><h2>{open?"Current top-up":"Request a top-up"}</h2>
-    {checkout&&<p>After your top-up arrives, <a href={checkoutConnectionReturn(checkout.connectionId)}>return to this connection</a> to review the latest fee and balance.</p>}
+   <section className="desk-panel compact-pane" id="wallet-topup" tabIndex={-1} hidden={active!=="wallet-topup"}><a className="app-back-link" href="#your-wallet" onClick={e=>navigate(e,"your-wallet")}>← Back to Wallet</a><h2>{open?"Current top-up":unlimited?"Founder entitlement":"Request a top-up"}</h2>
+    {unlimited&&<Notice kind="info" title="No personal top-up is needed." detail="Your Founder entitlement covers personal usage. Existing requests can still be cancelled or reviewed."/>}
+    {checkout&&unlimited&&<a className="desk-primary" href={checkoutConnectionReturn(checkout.connectionId)}>Return to connection</a>}
+    {checkout&&!unlimited&&<p>After your top-up arrives, <a href={checkoutConnectionReturn(checkout.connectionId)}>return to this connection</a> to review the latest fee and balance.</p>}
     {data.canTopUp&&data.selected?.active&&!open?<form onSubmit={event=>void topUp(event)}>
       <label>Credit units<input type="number" min={1} max={1000000} step={1} required value={units} onChange={event=>setUnits(event.target.value)}/></label>
       <button className="desk-primary" disabled={locked}>Request top-up</button>
-     </form>:!data.canTopUp&&<Notice kind="locked" title="Top-up requests are unavailable."/>}
+     </form>:!data.canTopUp&&!unlimited&&<Notice kind="locked" title="Top-up requests are unavailable."/>}
     {data.canTopUp&&data.selected?.active&&<div className="agent-contact-options">
      {data.selected.contacts?.whatsapp||data.selected.contacts?.telegram?<><p>Contact {data.selected.name} about credits.</p><div className="desk-actions">
       {data.selected.contacts?.whatsapp&&<a className="desk-primary" href={data.selected.contacts.whatsapp} target="_blank" rel="noopener noreferrer">Message on WhatsApp</a>}
@@ -223,7 +242,7 @@ export default function CreditWorkspace(){
     {chargeError&&<p role="alert">{chargeError}</p>}
     {charges?.length===0&&<p role="status">No connection charges yet.</p>}
     {charges?.slice(clippedReceiptPage*previewSize,(clippedReceiptPage+1)*previewSize).map(({state,receipt})=><article className="desk-entry" key={receipt.id}>
-     <div><strong>{credits(receipt.units)}</strong><small>{state==="charged"?"Charged":state==="credits_restored"?"Credits restored":"Needs review"}</small>
+     <div><strong>{credits(receipt.units)}</strong><small>{receipt.founderSponsored?(state==="credits_restored"?"Founder-sponsored charge reversed":state==="charged"?"Founder-sponsored":"Needs review"):state==="charged"?"Charged":state==="credits_restored"?"Credits restored":"Needs review"}</small>
       <small>Receipt <code style={{overflowWrap:"anywhere"}}>{receipt.id}</code></small></div>
     </article>)}
     <Pager index={clippedReceiptPage} last={lastIndex(charges?.length??0)} update={setReceiptPage} name="Receipt pages"/>

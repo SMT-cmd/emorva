@@ -4,6 +4,7 @@ import {getWebsiteMember} from "../_lib/website-member.js";
 import {contactInput,contactLinks} from "../_lib/agent-contact-links.js";
 import {agentOnboardingStatus,prepareAgentOnboardingLink} from "../_lib/agent-onboarding-links.js";
 import {agentWorkspaceSql} from "../_lib/agent-workspace.js";
+import {founderCreditState} from "../_lib/founder-credits.js";
 import {websiteBalanceSql} from "../_lib/web-credit-recovery.js";
 
 const headers={"cache-control":"private, no-store","vary":"Cookie","referrer-policy":"no-referrer"};
@@ -34,28 +35,31 @@ async function principal(request,env){
  if(!member||!["active","pending"].includes(member.status))throw new ApiError(401,"Sign in on the standalone website.");
  return member;
 }
-async function readWorkspace(env,member){
+async function readWorkspace(env,member,focusRequest=""){
  const id=member.id;
- const [application,currentAgent,selected,available,balance,yours]=await Promise.all([
+ const [application,currentAgent,selected,available,balance,yours,founderCredits]=await Promise.all([
   query(env,"SELECT display_name AS name,state FROM staged_agent_applications WHERE member_id=?",id).first(),
   query(env,"SELECT a.referral_code AS referralCode,c.whatsapp,c.telegram,COALESCE(SUM(s.available),0) AS stock,EXISTS(SELECT 1 FROM staged_founder_roles f WHERE f.member_id=a.agent_id) AS founder FROM website_verified_credit_agents a LEFT JOIN website_agent_contact_channels c ON c.member_id=a.agent_id LEFT JOIN website_agent_lot_stock s ON s.agent_id=a.agent_id WHERE a.agent_id=? GROUP BY a.agent_id",id).first(),
   query(env,"SELECT l.agent_id AS id,a.display_name AS name,a.referral_code IS NOT NULL AS active,c.whatsapp,c.telegram FROM referral_credit_members l LEFT JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id LEFT JOIN website_agent_contact_channels c ON c.member_id=a.agent_id WHERE l.member_id=?",id).first(),
   query(env,"SELECT agent_id AS id,display_name AS name FROM website_verified_credit_agents WHERE agent_id<>? ORDER BY display_name,agent_id LIMIT 100",id).all(),
   query(env,websiteBalanceSql,id).first(),
-  query(env,requestsSql+" WHERE r.member_id=? ORDER BY r.created_at DESC,r.id LIMIT 30",id).all()
+  query(env,requestsSql+" WHERE r.member_id=? ORDER BY r.created_at DESC,r.id LIMIT 30",id).all(),
+  founderCreditState(env,id)
  ]);
  const queue=currentAgent
-  ? (await query(env,requestsSql+" JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id WHERE r.agent_id=? ORDER BY (f.receipt_id IS NULL AND r.cancelled_at IS NULL) DESC,r.created_at DESC,r.id LIMIT 50",id).all()).results
+  ? (await query(env,requestsSql+" JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id WHERE r.agent_id=? ORDER BY (r.id=?) DESC,(f.receipt_id IS NULL AND r.cancelled_at IS NULL) DESC,r.created_at DESC,r.id LIMIT 50",id,focusRequest).all()).results
   : [];
- const canTopUp=live(env)&&member.status==="active";
+ const canTopUp=live(env)&&member.status==="active"&&!founderCredits.founder;
  const memberAgent=selected?{id:selected.id,name:selected.name,active:selected.active,
   contacts:canTopUp&&selected.active?contactLinks(selected):{whatsapp:null,telegram:null}}:null;
  const onboarding=application?.state==="approved"?await agentOnboardingStatus(env,id):null;
- return {application,onboarding,currentAgent:currentAgent?{...currentAgent,directIssue:founderStockEnabled(env)&&currentAgent.founder===1}:null,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
+ return {application,onboarding,founderCredits,currentAgent:currentAgent?{...currentAgent,directIssue:founderStockEnabled(env)&&currentAgent.founder===1}:null,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
 }
 export async function onRequestGet({request,env}){
  try{
-  return reply(await readWorkspace(env,await principal(request,env)));
+  const focus=new URL(request.url).searchParams.get("request");
+  if(focus!==null&&!uuid(focus))throw new ApiError(400,"Choose a valid top-up request.");
+  return reply(await readWorkspace(env,await principal(request,env),focus??""));
  }
  catch(error){return replyError(error);}
 }
@@ -91,6 +95,8 @@ export async function onRequestPost({request,env}){
   }
   if(!uuid(data.requestId))throw new ApiError(400,"Choose a valid top-up request.");
   if(data.action==="request"){
+   const founder=await founderCreditState(env,member.id);
+   if(founder.founder)throw new ApiError(409,founder.unlimited?"Your Founder entitlement already covers your personal usage. No top-up is needed.":"Founder personal credit entitlement is not active yet.");
    if(!live(env))throw new ApiError(403,"Top-ups are disabled.");
    if(!amount(data.units))throw new ApiError(400,"Enter a whole number of credits from 1 to 1,000,000.");
    const previous=await byRequest(env,data.requestId,member.id,"member_id");

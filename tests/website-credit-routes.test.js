@@ -313,3 +313,32 @@ test("a founder acting as the assigned agent fulfils from zero stock without a s
   assert.equal(raw.prepare(websiteBalanceSql).get("outsider").balance,2500);
  }finally{raw.close();}
 });
+
+test("founder wallet entitlement, paginated funding hub and direct request navigation retain assignment controls",async()=>{
+ const {raw,call}=await fixture();
+ try{
+  withSql(raw,"founder-personal-credits");
+  const opts={flags:{FOUNDER_TELEGRAM_SIGNIN_ENABLED:"true",FOUNDER_TELEGRAM_USER_ID:"10105"}};
+  const get=(member,path=workspacePath)=>call(readCredits,path,member,null,opts);
+  const post=(member,body)=>call(postCredits,workspacePath,member,body,opts);
+  const ownerPath="/api/founder-workspace";
+  assert.equal((await call(postFounder,ownerPath,"founder",{action:"enableFounderAgent",name:"Founder"},opts)).status,200);
+  const wallet=await get("founder").then(r=>r.json());
+  assert.deepEqual(wallet.founderCredits,{founder:true,unlimited:true});assert.equal(wallet.canTopUp,false);assert.equal(wallet.balance,0);
+  assert.equal((await post("founder",{action:"request",requestId:crypto.randomUUID(),units:100})).status,409);
+  assert.deepEqual((await get("ada").then(r=>r.json())).founderCredits,{founder:false,unlimited:false});
+  assert.equal((await post("outsider",{action:"select",agentId:"founder"})).status,200);
+  const own=crypto.randomUUID(),other=crypto.randomUUID();
+  assert.equal((await post("outsider",{action:"request",requestId:own,units:100})).status,200);
+  assert.equal((await post("ada",{action:"request",requestId:other,units:200})).status,200);
+  const dashboard=await call(readFounder,ownerPath,"founder",null,opts).then(r=>r.json());
+  assert.deepEqual(dashboard.funding,{total:2,assigned:1});
+  assert.equal((await call(readFounder,ownerPath+"?fundingPage=0","agent",null,opts)).status,401);
+  const page=await call(readFounder,ownerPath+"?fundingPage=0","founder",null,opts).then(r=>r.json());
+  assert.equal(page.total,2);assert.equal(page.requests.find(r=>r.id===own).assignedToFounder,1);assert.equal(page.requests.find(r=>r.id===other).assignedToFounder,0);
+  assert.ok((await get("founder",workspacePath+"?request="+own).then(r=>r.json())).queue.some(r=>r.id===own));
+  assert.ok(!(await get("founder",workspacePath+"?request="+other).then(r=>r.json())).queue.some(r=>r.id===other));
+  assert.equal((await post("founder",{action:"fulfil",requestId:other,reference:"UNAUTH-ASSIGNMENT",reviewed:true})).status,404);
+  assert.equal(raw.prepare(websiteBalanceSql).get("ada").balance,0);
+ }finally{raw.close();}
+});

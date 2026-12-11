@@ -22,7 +22,7 @@ import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactCons
 import WebsiteCheckout from "./WebsiteCheckout";
 import {checkoutConnectionTarget} from "./CheckoutWalletLink";
 import AgeAssurance,{AgeDeclaration,isAgeCheckReturn} from "./AgeAssurance";
-type Member={id:string;status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
+type Member={id:string;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string};
 type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;checkoutMode?:"two_payer"|"requester_only"};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void;openLink?:(url:string)=>void}}}}
@@ -203,6 +203,7 @@ export default function MemberSpace(){
   if(view==="requests"){setRequestSelection(null);setCheckoutReturn(null);}
   requestAnimationFrame(()=>{document.getElementById("member-content")?.focus({preventScroll:true});window.scrollTo(0,0);});
  };
+ const founderUnlimited=member?.founderCredits?.unlimited===true;
  const credit=member?.wallets.find(x=>x.kind==="search")?.balance??0;
  const load=async(refreshProfile=true)=>{
   const body=await readAccountJson<Member>("/api/me",{headers:authHeaders(init)});
@@ -476,7 +477,7 @@ export default function MemberSpace(){
      {searchStep===0&&<label>Connection type<select value={targetIntent} onChange={e=>setTargetIntent(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.label}>{INTENTS.filter(i=>i.group===g.id).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</select></label>}
      {searchStep===1&&<><LocationFields search state={searchStateRegion} lga={searchLga} onState={value=>{setSearchStateRegion(value);setSearchLga("");}} onLga={setSearchLga}/>
    <label>Town or city (optional)<input value={searchCity} onChange={e=>setSearchCity(e.target.value)} maxLength={60}/></label><label>Neighborhood or area (optional)<input value={searchArea} onChange={e=>setSearchArea(e.target.value)} maxLength={60}/></label><p className="member-note">Choose a state, enter a city, or use both.</p></>}
-     {searchStep===2&&<><div className="member-two"><label>Age from<input type="number" min={18} max={99} value={minAge} onChange={e=>setMinAge(Number(e.target.value))}/></label><label>Age to<input type="number" min={18} max={99} value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}/></label></div><p className="member-note">Search credits: <strong>{credit}</strong>. A search uses 5 free credits only if it finds matches. No payment is due when you search.</p></>}
+     {searchStep===2&&<><div className="member-two"><label>Age from<input type="number" min={18} max={99} value={minAge} onChange={e=>setMinAge(Number(e.target.value))}/></label><label>Age to<input type="number" min={18} max={99} value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}/></label></div><p className="member-note">Search credits: <strong>{founderUnlimited?"Unlimited":credit}</strong>. {founderUnlimited?"Your Founder entitlement covers searches.":"A search uses 5 free credits only if it finds matches. No payment is due when you search."}</p></>}
     </div>
     {searchDraftError&&<Notice kind="validation" title={searchDraftError}/>}
     <div className="task-actions">{searchStep>0&&<button type="button" className="member-secondary" onClick={()=>{setSearchStep(searchStep-1);setSearchDraftError("");}}>Back</button>}<button className="member-primary" disabled={busy||searchStep===2&&!online}>{searchStep<2?"Continue":"Find compatible people"}</button></div>

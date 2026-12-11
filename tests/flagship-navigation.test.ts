@@ -33,3 +33,15 @@ test("only an eligible confirmed short alias becomes a shareable link",()=>{
  assert.equal(confirmedOnboardingHref({state:"ready",alias:"bad/token"}),null);
  for(const state of ["disabled","not-approved","verification-required","unavailable","missing-link","service-unavailable"] as const){assert.equal(confirmedOnboardingHref({state}),null);assert.ok(onboardingMessage({state}).detail);}
 });
+
+test("Founder funding routes keep the exact request and never accept external or malformed redirects",()=>{
+ const id="12345678-1234-1234-1234-123456789abc";
+ const route="/app/credits?from=founder&request="+id+"#agent-workspace";
+ assert.equal(safeAppDestination(route),route);
+ assert.equal(safeAppDestination("/founder#founder-member-requests"),"/founder#founder-member-requests");
+ assert.equal(safeAppDestination("/founder#founder-funding"),"/founder#founder-funding");
+ assert.equal(walletReturn("?from=founder&request="+id).href,"/founder#founder-member-requests");
+ assert.equal(safeAppDestination(route.replace(id,"bad")),null);
+ assert.equal(safeAppDestination(route.replace("from=founder","from=home")),null);
+ assert.equal(safeAppDestination(route.replace("#agent-workspace","#your-wallet")),null);
+});

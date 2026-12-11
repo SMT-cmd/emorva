@@ -2,8 +2,8 @@ import {useState} from "react";
 import {checkoutWalletLink} from "./CheckoutWalletLink";
 import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceState";
 
-type Quote={quoteId:string;units:number;balance:number;shortfall:number;checkoutMode?:"two_payer";role?:"finder"|"available_member";confirmed?:boolean;peerConfirmed?:boolean;expiresAt?:string};
-type Receipt={id:string;units:number;chargedAt:string;reversalId?:string};
+type Quote={quoteId:string;units:number;balance:number;shortfall:number;unlimited?:boolean;checkoutMode?:"two_payer";role?:"finder"|"available_member";confirmed?:boolean;peerConfirmed?:boolean;expiresAt?:string};
+type Receipt={id:string;units:number;chargedAt:string;founderSponsored?:boolean;reversalId?:string};
 type ChargeStatus={state:"charged"|"credits_restored"|"needs_review"|"not_charged"|"not_payable";receipt:Receipt|null};
 type Settlement={state:"completed"|"credits_restored";receipt:Receipt}|{state:"awaiting_peer"|"awaiting_funds";receipt?:null};
 function action<T>(body:object){
@@ -71,7 +71,7 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
  }
  const locked=!online||busy;
  if(status?.state==="charged"||status?.state==="credits_restored"){
-  return <Notice kind="success" title={status.state==="charged"?"Website credits charged":"Website credits restored"}
+  return <Notice kind="success" title={status.receipt?.founderSponsored?(status.state==="charged"?"Connection funded by Founder entitlement":"Founder-funded connection reversed"):status.state==="charged"?"Website credits charged":"Website credits restored"}
    detail={status.receipt?.units.toLocaleString()+" credits. Receipt "+status.receipt?.id}/>;
  }
  return <div aria-label="Website connection fee">
@@ -87,10 +87,10 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
   {quote&&<>
    {quote.checkoutMode==="two_payer"&&<p>{quote.role==="available_member"?"Your fee is 80% because you were available when this person found you.":"Your fee is 100% because you found this person."} Neither wallet is charged unless both people confirm and both have enough credits.</p>}
    <p>Connection fee <strong>{quote.units.toLocaleString()} website credits</strong><br/>
-    Your balance {quote.balance.toLocaleString()} credits</p>
+    Your balance {quote.unlimited?"Unlimited (Founder)":quote.balance.toLocaleString()+" credits"}</p>
    {quote.shortfall>0?<p>You need {quote.shortfall.toLocaleString()} more credits. <a href={checkoutWalletLink(connectionId,quote.shortfall)}>Open your website wallet</a>.</p>:<>
-    <p>Sharing contact details still requires both members’ permission.</p>
-    <button type="button" disabled={locked} onClick={()=>void settle()}>{quote.checkoutMode==="two_payer"?(quote.confirmed?"Check and finish connection":"Confirm "+quote.units.toLocaleString()+"-credit fee"):"Confirm and spend "+quote.units.toLocaleString()+" credits"}</button>
+    <p>{quote.unlimited?"Your Founder entitlement covers your fee without debiting purchased credits. ":""}Sharing contact details still requires both members’ permission.</p>
+    <button type="button" disabled={locked} onClick={()=>void settle()}>{quote.checkoutMode==="two_payer"?(quote.confirmed?"Check and finish connection":"Confirm "+quote.units.toLocaleString()+"-credit fee"):quote.unlimited?"Confirm connection using Founder credits":"Confirm and spend "+quote.units.toLocaleString()+" credits"}</button>
    </>}
    <button type="button" disabled={locked} onClick={()=>void review()}>Refresh quote</button>
   </>}

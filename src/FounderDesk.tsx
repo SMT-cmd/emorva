@@ -16,7 +16,9 @@ import "./founder-desk.css";
 type GoogleApi={accounts:{id:{initialize(o:{client_id:string;nonce:string;callback:(reply:{credential?:string})=>void}):void;renderButton(el:HTMLElement,o:{theme:string;size:string;text:string}):void;disableAutoSelect():void}}};
 type Agent={id:string;name:string;state:string;stock:number;referralCode:string|null;agentState:string|null};
 type Issuance={id:string;agentId:string;agentName:string|null;reference:string;units:number;receivedKobo:number;issuedAt:string;kind?:"founder_fulfilment"|"stock"};
-type Workspace={pendingCount?:number;firstPending?:ApplicationRecord|null;agents:Agent[];allocationAgents?:Agent[];issuance?:Issuance[];founderId:string;agencyEnabled:boolean;canIssue:boolean;issuedRateKobo?:number;founderDirect?:boolean};
+type Workspace={founderCredits?:{founder:boolean;unlimited:boolean};funding?:{total:number;assigned:number};pendingCount?:number;firstPending?:ApplicationRecord|null;agents:Agent[];allocationAgents?:Agent[];issuance?:Issuance[];founderId:string;agencyEnabled:boolean;canIssue:boolean;issuedRateKobo?:number;founderDirect?:boolean};
+type FundingRequest={id:string;units:number;agentId:string;agentName:string;memberName:string;stock:number;assignedToFounder:number};
+type FundingPage={total:number;page:number;requests:FundingRequest[]};
 type Allocation={agent:Agent;units:number;requestId:string};
 type AllocationReceipt={id:string;reference:string;units:number};
 class FounderRequestError extends Error{
@@ -54,7 +56,7 @@ async function api(path:string,body?:object,signal?:AbortSignal){
 const teamViews=[
  ["founder-applications","Applications"],["founder-agents","Agents"],["founder-links","Links"],["founder-issuance","History"],["founder-staff","Staff"],["founder-own-agent","My agent"]
 ] as const;
-const founderViews=new Set(["founder-stock",...teamViews.map(([id])=>id)]);
+const founderViews=new Set(["founder-stock","founder-funding","founder-member-requests",...teamViews.map(([id])=>id)]);
 const getFounderView=()=>location.hash.startsWith("#founder-application=")?"founder-application":founderViews.has(location.hash.slice(1))?location.hash.slice(1):"founder-today";
 const pageSize=5;
 function FounderRecordsPager({count,page,onMove,label}:{count:number;page:number;onMove:(page:number)=>void;label:string}){
@@ -83,6 +85,13 @@ export default function FounderDesk(){
   window.addEventListener("hashchange",onView);
   return ()=>{cancelAnimationFrame(frame);window.removeEventListener("hashchange",onView);};
  },[]);
+ const [fundingPage,setFundingPage]=useState(0),[fundingData,setFundingData]=useState<FundingPage|null>(null),[fundingError,setFundingError]=useState(""),[fundingRetry,setFundingRetry]=useState(0);
+ useEffect(()=>{
+  if(view!=="founder-member-requests"||!data)return;
+  const controller=new AbortController();setFundingData(null);setFundingError("");
+  void api("/api/founder-workspace?fundingPage="+fundingPage,undefined,controller.signal).then(result=>{if(!controller.signal.aborted)setFundingData(result as unknown as FundingPage);}).catch(error=>{if(!controller.signal.aborted)setFundingError(error instanceof Error?error.message:"Unable to load requests.");});
+  return ()=>controller.abort();
+ },[view,data,fundingPage,fundingRetry]);
  const [busy,setBusy]=useState(false),[name,setName]=useState("");
  const [query,setQuery]=useState(""),[agent,setAgent]=useState<Agent|null>(null),[units,setUnits]=useState("");
  const [search,setSearch]=useState<{query:string;agents:Agent[];error?:string}|null>(null),[searchAttempt,setSearchAttempt]=useState(0);
@@ -225,7 +234,7 @@ export default function FounderDesk(){
   <NetworkNotice/><ReconnectNotice/>
   <div className="desk-hero founder-heading founder-compact-heading">
    {view==="founder-today"&&<p className="desk-eyebrow">Private workspace</p>}
-   <h1>{view==="founder-today"?"Founder workspace":view==="founder-application"?"Agent review":view==="founder-stock"?"Credit allocation":teamViews.find(([id])=>id===view)?.[1]??"Founder workspace"}</h1>
+   <h1>{view==="founder-today"?"Founder workspace":view==="founder-application"?"Agent review":view==="founder-stock"?"Fund agents":view==="founder-funding"?"Funding":view==="founder-member-requests"?"Member requests":teamViews.find(([id])=>id===view)?.[1]??"Founder workspace"}</h1>
   </div>
    <section id="founder-today" className="founder-view" hidden={view!=="founder-today"} tabIndex={-1}>
    <section className="flagship-priority founder-pending-priority" aria-labelledby="founder-priority-heading">
@@ -236,8 +245,8 @@ export default function FounderDesk(){
     {firstPending&&<a className="app-back-link" href="#founder-applications">View all applications</a>}
    </section>
    <nav className="founder-home-actions" aria-label="Founder tasks">
-    {data.agencyEnabled&&data.founderDirect&&<a href="/app/credits?from=founder#agent-workspace"><DockIcon name="fund"/>Member top-ups</a>}
-    <a href="#founder-agents"><DockIcon name="team"/>Manage agents</a><a href="#founder-stock"><DockIcon name="allocate"/>Allocate credits</a>
+    <a href="#founder-funding"><DockIcon name="fund"/>Funding</a><a href="/app/credits?from=founder#your-wallet">My wallet</a>
+    <a href="#founder-agents"><DockIcon name="team"/>Manage agents</a><a href="#founder-stock"><DockIcon name="allocate"/>Fund agents</a>
     <a href="#founder-links">Onboarding links</a><a href="#founder-issuance">History</a><a href="#founder-staff">Staff access</a>
    </nav>
    <section className="founder-overview" aria-labelledby="founder-overview-title">
@@ -256,6 +265,31 @@ export default function FounderDesk(){
     {teamViews.filter(([id])=>id!=="founder-own-agent"||!hasFounderAgent||data.agencyEnabled).map(([id,label])=><a key={id} href={"#"+id} aria-current={view===id?"page":undefined}>{label}</a>)}
    </nav>}
    <div role="status">{note&&<p className="desk-feedback">{note}</p>}</div>
+   {view==="founder-funding"&&<section id="founder-funding" className="task-surface" tabIndex={-1} aria-labelledby="founder-funding-title">
+    <h2 id="founder-funding-title">Founder credits</h2>
+    <p className="credits-balance"><strong>{data.canIssue?"Unlimited":"Paused"}</strong><span>Issuance capacity</span></p>
+    <p>Issue member credits and agent stock independently of your personal wallet. Existing receipt and eligibility rules apply.</p>
+    <nav className="task-menu" aria-label="Funding tasks">
+     <a href="#founder-member-requests"><span>Fund members{data.funding?` · ${counts.format(data.funding.total)} pending`:""}</span><span aria-hidden="true">›</span></a>
+     <a href={data.agencyEnabled&&data.founderDirect?"/app/credits?from=founder#agent-workspace":"#founder-own-agent"}>My assigned requests <span aria-hidden="true">›</span></a>
+     <a href="#founder-stock">Fund agents <span aria-hidden="true">›</span></a>
+     <a href="/app/credits?from=founder#your-wallet">My wallet <span aria-hidden="true">›</span></a>
+     <a href="#founder-issuance">Issuance history <span aria-hidden="true">›</span></a>
+     <a href="/app?view=home">Open my member account <span aria-hidden="true">›</span></a>
+    </nav>
+    {data.funding&&data.funding.total>data.funding.assigned&&<p className="member-note">{counts.format(data.funding.total-data.funding.assigned)} pending requests are assigned to other agents. Fund their agent stock where necessary; each assigned agent confirms their own member requests.</p>}
+    {!data.agencyEnabled&&<Notice kind="locked" title="Member funding is unavailable" detail="The existing member funding switch is off."/>}
+   </section>}
+   {view==="founder-member-requests"&&<section id="founder-member-requests" className="task-surface" tabIndex={-1}>
+    <a className="app-back-link" href="#founder-funding">← Back to funding</a>
+    <h2>Pending member top-ups</h2><p>Fund your assigned members directly. For another agent's request, allocate stock to that agent; their verified fulfilment remains required.</p>
+    {fundingError?<Notice kind="error" title="Requests could not be loaded" detail={fundingError} onRetry={()=>setFundingRetry(n=>n+1)}/>:!fundingData?<Notice kind="loading" title="Loading member requests…"/>:!fundingData.requests.length?<Notice kind="empty" title="No member top-ups waiting."/>:<>
+     <p role="status">{counts.format(fundingData.total)} pending requests</p>
+     <div className="founder-records">{fundingData.requests.map(r=><article className="desk-entry founder-record" key={r.id}><div><strong>{r.memberName} · {counts.format(r.units)} credits</strong><small>{r.agentName}</small></div>
+      {r.assignedToFounder?<a className="founder-light-action" href={"/app/credits?from=founder&request="+encodeURIComponent(r.id)+"#agent-workspace"}>Review member</a>:<button type="button" className="founder-light-action" onClick={()=>{if(!pending&&!allocating){selectAgent({id:r.agentId,name:r.agentName,stock:r.stock,agentState:"active",state:"approved",referralCode:null});setUnits("");}location.hash="founder-stock";}}>Fund agent</button>}
+     </article>)}</div><FounderRecordsPager count={fundingData.total} page={fundingData.page} onMove={setFundingPage} label="Pending member requests"/>
+    </>}
+   </section>}
    <section id="founder-stock" hidden={view!=="founder-stock"} className="desk-panel task-surface" tabIndex={-1} aria-labelledby="founder-stock-title">
     <h2 id="founder-stock-title">Allocate credits</h2>
     {!canIssue?<Notice kind="locked" title="Credit allocation is off." detail="No credits can be allocated right now."/>:
@@ -343,9 +377,10 @@ export default function FounderDesk(){
    </section>}
   {data&&<nav className="flagship-founder-dock" aria-label="Founder quick navigation">
    <a href="#founder-today" aria-current={view==="founder-today"?"page":undefined}><DockIcon name="today"/>Home</a>
-   {data.agencyEnabled&&data.founderDirect&&<a href="/app/credits?from=founder#agent-workspace"><DockIcon name="fund"/>Fund</a>}
-   <a href="#founder-stock" aria-current={view==="founder-stock"?"page":undefined}><DockIcon name="allocate"/>Allocate</a>
+   <a href="#founder-funding" aria-current={view==="founder-funding"||view==="founder-member-requests"?"page":undefined}><DockIcon name="fund"/>Fund</a>
+   <a href="#founder-stock" aria-current={view==="founder-stock"?"page":undefined}><DockIcon name="allocate"/>Agents</a>
    <a href="#founder-applications" aria-current={teamView?"page":undefined}><DockIcon name="team"/>Team</a>
+   <a href="/app/credits?from=founder#your-wallet"><DockIcon name="fund"/>Wallet</a>
   </nav>}
  </main>;
 }

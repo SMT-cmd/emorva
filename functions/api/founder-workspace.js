@@ -1,4 +1,5 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
+import {founderCreditState} from "../_lib/founder-credits.js";
 import {founderAccess} from "../_lib/founder-access.js";
 import {agentOnboardingStatus,prepareAgentOnboardingLink} from "../_lib/agent-onboarding-links.js";
 import {agentWorkspaceSql,makeAgentReferral} from "../_lib/agent-workspace.js";
@@ -17,6 +18,19 @@ export async function onRequestGet({request,env}){
   const founder=await owner(request,env);
   const params=new URL(request.url).searchParams;
   // These are read-only views behind the same founder session check as the workspace.
+  const fundingPage=params.get("fundingPage");
+  if(fundingPage!==null){
+   if(!/^\d{1,7}$/.test(fundingPage))throw new ApiError(400,"Choose a valid funding page.");
+   const eligible=` FROM website_topup_requests r JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id
+    JOIN referral_credit_members l ON l.member_id=r.member_id AND l.agent_id=r.agent_id
+    JOIN members m ON m.id=r.member_id AND m.status='active' LEFT JOIN member_profiles p ON p.member_id=r.member_id
+    WHERE r.cancelled_at IS NULL AND NOT EXISTS(SELECT 1 FROM website_topup_fulfilments f WHERE f.request_id=r.id)`;
+   const count=await env.DB.prepare("SELECT COUNT(*) AS count"+eligible).bind().first();
+   const total=Number(count?.count??0),page=Math.min(Number(fundingPage),Math.max(0,Math.ceil(total/5)-1));
+   const rows=await env.DB.prepare(`SELECT r.id,r.units,r.agent_id AS agentId,a.display_name AS agentName,
+    COALESCE(NULLIF(p.public_name,''),'Member') AS memberName,COALESCE((SELECT SUM(s.available) FROM website_agent_lot_stock s WHERE s.agent_id=r.agent_id),0) AS stock,(r.agent_id=?) AS assignedToFounder`+eligible+" ORDER BY r.created_at,r.id LIMIT 5 OFFSET ?").bind(founder,page*5).all();
+   return reply({total,page,requests:rows.results});
+  }
   const pendingPage=params.get("pendingPage"),applicationId=params.get("application");
   if(pendingPage!==null&&applicationId!==null)throw new ApiError(400,"Choose one application view.");
   if(applicationId!==null){
@@ -35,15 +49,21 @@ export async function onRequestGet({request,env}){
   }
   const search=(params.get("agentSearch")??params.get("agentQuery")??"").trim();
   if(search.length>60)throw new ApiError(400,"Use a shorter agent name.");
-  const [existing,issuance,allocation,founderAgent,pending,firstPending]=await Promise.all([
+  const [existing,issuance,allocation,founderAgent,pending,firstPending,founderCredits,funding]=await Promise.all([
    env.DB.prepare("SELECT q.member_id id,q.display_name name,q.state,g.referral_code referralCode,COALESCE((SELECT SUM(s.available) FROM website_agent_lot_stock s WHERE s.agent_id=q.member_id),0) stock,g.state AS agentState FROM staged_agent_applications q LEFT JOIN referral_credit_agents g ON g.agent_id=q.member_id ORDER BY q.state,q.display_name LIMIT 100").bind().all(),
    env.DB.prepare("SELECT l.id,l.agent_id AS agentId,l.receipt_reference AS reference,l.issued_units AS units,l.received_kobo AS receivedKobo,l.created_at AS issuedAt,p.display_name AS agentName,CASE WHEN l.receipt_reference LIKE 'founder-direct:%' THEN 'founder_fulfilment' ELSE 'stock' END AS kind FROM referral_credit_lots l LEFT JOIN staged_agent_applications p ON p.member_id=l.agent_id ORDER BY l.created_at DESC,l.id LIMIT 30").bind().all(),
    env.DB.prepare("SELECT a.agent_id AS id,a.display_name AS name,'approved' AS state,'active' AS agentState,COALESCE((SELECT SUM(s.available) FROM website_agent_lot_stock s WHERE s.agent_id=a.agent_id),0) AS stock FROM website_verified_credit_agents a WHERE a.agent_id<>? AND instr(lower(a.display_name),lower(?))>0 ORDER BY a.display_name COLLATE NOCASE,a.agent_id LIMIT 20").bind(founder,search).all(),
    env.DB.prepare("SELECT 1 AS approved FROM website_verified_credit_agents WHERE agent_id=?").bind(founder).first(),
    env.DB.prepare("SELECT COUNT(*) AS count FROM staged_agent_applications WHERE state='pending'").bind().first(),
    env.DB.prepare("SELECT member_id id,display_name name,state FROM staged_agent_applications WHERE state='pending' ORDER BY display_name COLLATE NOCASE,member_id LIMIT 1").bind().first(),
+   founderCreditState(env,founder),
+   env.DB.prepare(`SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN r.agent_id=? THEN 1 ELSE 0 END),0) AS assigned
+    FROM website_topup_requests r JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id
+    JOIN referral_credit_members l ON l.member_id=r.member_id AND l.agent_id=r.agent_id
+    JOIN members m ON m.id=r.member_id AND m.status='active'
+    WHERE r.cancelled_at IS NULL AND NOT EXISTS(SELECT 1 FROM website_topup_fulfilments f WHERE f.request_id=r.id)`).bind(founder).first(),
   ]);
-  return reply({pendingCount:Number(pending?.count??0),firstPending:firstPending??null,agents:existing.results,allocationAgents:allocation.results,issuedRateKobo:50,issuance:issuance.results,founderId:founder,
+  return reply({founderCredits,funding:{total:Number(funding?.total??0),assigned:Number(funding?.assigned??0)},pendingCount:Number(pending?.count??0),firstPending:firstPending??null,agents:existing.results,allocationAgents:allocation.results,issuedRateKobo:50,issuance:issuance.results,founderId:founder,
    founderDirect:!!founderAgent&&stockEnabled(env),agencyEnabled:env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true",canIssue:stockEnabled(env)});
  }catch(e){return responseError(e);}
 }

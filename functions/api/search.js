@@ -1,3 +1,4 @@
+import {founderCreditState,founderEntitledSql} from "../_lib/founder-credits.js";
 import {memberBlockingGuardEnabled} from "../_lib/member-blocking.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
@@ -29,16 +30,26 @@ export async function onRequestPost({request,env}){
   const cached=await findReceipt();
   if(cached)return await replay(cached);
   const matches=await eligibleDiscovery(env.DB,filters);
-  const cost=matches.length?5:0;
+  const {unlimited}=await founderCreditState(env,m.id);
+  const nominal=matches.length?5:0;
+  const cost=unlimited?0:nominal;
   const wallet=await env.DB.prepare("SELECT balance FROM wallets WHERE member_id=? AND kind='search'").bind(m.id).first();
-  if(Number(wallet?.balance||0)<cost)throw new ApiError(402,"No free search credits remaining this month.");
+  if(!unlimited&&Number(wallet?.balance||0)<cost)throw new ApiError(402,"No free search credits remaining this month.");
   try{
+    if(unlimited){
+     // The search receipt is retained at zero debit, with eligibility checked
+     // again at the actual write. No synthetic wallet top-up is issued.
+     const written=await env.DB.prepare(`INSERT INTO search_requests(id,member_id,intent_id,units,results_json)
+      SELECT ?,m.id,?,0,? FROM members m WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed' AND ${founderEntitledSql("m.id")}`).bind(key,intent,JSON.stringify(matches.map(m=>m.id)),m.id).run();
+     if(written.meta?.changes!==1)throw new ApiError(403,"Your Founder entitlement is no longer available.");
+    }else{
     const result=await env.DB.batch([
       env.DB.prepare("INSERT INTO search_requests(id,member_id,intent_id,units,results_json) SELECT ?,?,?,?,? FROM wallets WHERE member_id=? AND kind='search' AND balance>=?").bind(key,m.id,intent,cost,JSON.stringify(matches.map(m=>m.id)),m.id,cost),
       env.DB.prepare("UPDATE wallets SET balance=balance-? WHERE member_id=? AND kind='search' AND EXISTS (SELECT 1 FROM search_requests WHERE id=? AND member_id=?) AND balance>=?").bind(cost,m.id,key,m.id,cost),
       env.DB.prepare("INSERT INTO ledger_entries(id,wallet_id,amount,source,idempotency_key,reference_id) SELECT ?,id,?,?,?,? FROM wallets WHERE member_id=? AND kind='search' AND EXISTS (SELECT 1 FROM search_requests WHERE id=? AND member_id=?)").bind(crypto.randomUUID(),-cost,"search","search:"+key,key,m.id,key,m.id)
     ]);
     if(result[0]?.meta?.changes!==1)throw new ApiError(402,"No credits remaining.");
+    }
   }catch(e){
     const old=await findReceipt();
     if(old)return await replay(old);

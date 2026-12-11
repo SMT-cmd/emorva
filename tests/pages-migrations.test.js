@@ -35,6 +35,7 @@ const stagedReview = [
   "staged/website-two-payer-checkout.sql",
   "staged/member-location.sql",
   "staged/agent-onboarding-aliases.sql",
+  "staged/founder-personal-credits.sql",
 ];
 
 function apply(db, files) {

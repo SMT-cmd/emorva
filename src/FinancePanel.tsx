@@ -2,10 +2,10 @@ import {useEffect,useState,type FormEvent} from "react";
 import {FailureNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {Pager} from "./CompactWorkspace";
 
-type Charge={connectionId:string;spendId:string;units:number;chargedAt:string;pairedSpendId?:string;pairedUnits?:number};
+type Charge={connectionId:string;spendId:string;units:number;chargedAt:string;pairedSpendId?:string;pairedUnits?:number;founderSponsored?:boolean;pairedFounderSponsored?:boolean};
 type Exception={connectionId:string;issue:string};
 type Queue={charges:Charge[];exceptions:Exception[];reversalsEnabled:boolean};
-type Result={state:string;reversal:{id:string;units:number;pairedUnits?:number};replayed:boolean};
+type Result={state:string;reversal:{id:string;units:number;pairedUnits?:number;restoredUnits?:number;pairedRestoredUnits?:number};replayed:boolean};
 const path="/api/finance-operations";
 const reasons=[
  ["service_unavailable","The service was unavailable"],
@@ -54,9 +54,9 @@ export default function FinancePanel(){
    const result=await readAccountJson<Result>(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({spendId:selected.spendId,caseRef,reason,reviewed})});
    if(result.state!=="credits_restored"||result.reversal?.units!==selected.units||typeof result.reversal.id!=="string"||!result.reversal.id||(result.reversal.pairedUnits??0)!==(selected.pairedUnits??0))throw new Error("The reversal could not be confirmed. Check the case before trying again.");
    clear();
-   setStatus(result.reversal.pairedUnits
-    ?`${units(result.reversal.units)} restored to the finder and ${units(result.reversal.pairedUnits)} to the other member. No bank refund was issued.`
-    :`${units(result.reversal.units)} restored. No bank refund was issued.`);
+   const restored=result.reversal.restoredUnits??result.reversal.units;
+   const pairedRestored=result.reversal.pairedRestoredUnits??result.reversal.pairedUnits;
+   setStatus(restored===0||pairedRestored===0?`Reversal recorded. ${units(restored+(pairedRestored??0))} of purchased credits restored; Founder-sponsored usage creates no refundable balance.`:pairedRestored?`${units(restored)} restored to the finder and ${units(pairedRestored)} to the other member. No bank refund was issued.`:`${units(restored)} restored. No bank refund was issued.`);
    // Remove the resolved row before requesting a fresh server snapshot.
    setQueue(q=>q?{...q,charges:q.charges.filter(x=>x.spendId!==selected.spendId)}:q);
    try{setQueue(await readQueue(appliedReceipt));}catch(error){setQueue(null);setFailure(error);}
@@ -81,8 +81,8 @@ export default function FinancePanel(){
    {queue.charges.length===0&&<Notice kind={appliedReceipt?"no-results":"empty"} title={appliedReceipt?"No eligible website charge matches this reference.":"No recent website charges need review."}/>}
    {!selected&&queue.charges.slice(cPage*pageSize,(cPage+1)*pageSize).map(charge=><article className="desk-entry" key={charge.spendId}>
     <div><strong>{charge.pairedUnits?"Two-member checkout":units(charge.units)}</strong><small>{charge.chargedAt} UTC</small>
-     <small>{charge.pairedUnits?`Finder: ${units(charge.units)} · `:""}Receipt <code style={{overflowWrap:"anywhere"}}>{charge.spendId}</code></small>
-     {charge.pairedUnits&&<small>Other member: {units(charge.pairedUnits)} · Receipt <code style={{overflowWrap:"anywhere"}}>{charge.pairedSpendId}</code></small>}
+     <small>{charge.founderSponsored?"Founder-sponsored · ":""}{charge.pairedUnits?`Finder: ${units(charge.units)} · `:""}Receipt <code style={{overflowWrap:"anywhere"}}>{charge.spendId}</code></small>
+     {charge.pairedUnits&&<small>Other member: {units(charge.pairedUnits)}{charge.pairedFounderSponsored?" (Founder-sponsored)":""} · Receipt <code style={{overflowWrap:"anywhere"}}>{charge.pairedSpendId}</code></small>}
     </div>
     {queue.reversalsEnabled&&<div className="desk-actions"><button type="button" disabled={busy||loading||!online} onClick={()=>{clear();setSelected(charge);setStatus("");}}>Review credit restore</button></div>}
    </article>)}
@@ -95,8 +95,8 @@ export default function FinancePanel(){
    <Pager index={ePage} last={last(queue.exceptions.length)} update={setExceptionPage} name="Finance exception pages"/></>}
   </>}
   {selected&&<form onSubmit={event=>void reverse(event)} aria-label="Reviewed credit reversal">
-   <h3>{selected.pairedUnits?"Restore both charges":`Restore ${units(selected.units)}`}</h3>
-   <p>{selected.pairedUnits?`Restore ${units(selected.units)} to the finder and ${units(selected.pairedUnits)} to the other member. `:""}Check the support record before continuing. Future access to the paid connection will end.</p>
+   <h3>{selected.founderSponsored||selected.pairedFounderSponsored?"Review sponsored connection reversal":selected.pairedUnits?"Restore both charges":`Restore ${units(selected.units)}`}</h3>
+   <p>{selected.founderSponsored||selected.pairedFounderSponsored?"Founder-sponsored usage is reversed without issuing purchased credits. ":selected.pairedUnits?`Restore ${units(selected.units)} to the finder and ${units(selected.pairedUnits)} to the other member. `:""}Check the support record before continuing. Future access to the paid connection will end.</p>
    <label>Internal support case reference<input value={caseRef} onChange={event=>setCaseRef(event.target.value)} required minLength={3} maxLength={80} autoComplete="off" pattern="[A-Za-z0-9_\-]+" placeholder="CASE-12345"/></label>
    <label>Decision reason<select value={reason} onChange={event=>setReason(event.target.value)} required><option value="">Choose a reason</option>{reasons.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
    <label><span><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)} style={{width:"auto",minHeight:0}}/> {selected.pairedUnits?"I matched both receipts to the support case and reviewed the combined reversal.":"I matched this exact receipt to the support case and reviewed the decision."}</span></label>

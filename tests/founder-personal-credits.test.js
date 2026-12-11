@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {boot,prepare,person,valid} from './helpers/website-fixture.js';
+import {createWebCreditRecovery,websiteBalanceSql} from '../functions/_lib/web-credit-recovery.js';
+import {founderCreditState} from '../functions/_lib/founder-credits.js';
+import {agentWorkspaceSql} from '../functions/_lib/agent-workspace.js';
+const migration=readFileSync(new URL('../database/staged/founder-personal-credits.sql',import.meta.url),'utf8');
+const founder=person('founder'),normal=person('ada'),peer=person('tunde'),finance=person('finance');
+async function setup(t,joint=false){
+ const ctx=boot();t.after(()=>ctx.raw.close());
+ await prepare(ctx.raw,ctx.flow);
+ Object.assign(ctx.env,{OPERATIONS_ROLES_ENABLED:'true',WEBSITE_CREDIT_REVERSALS_ENABLED:'true',WEBSITE_TWO_PAYER_CHECKOUT_ENABLED:String(joint)});
+ ctx.raw.exec(migration);ctx.raw.exec(migration);
+ return {...ctx,recovery:createWebCreditRecovery(ctx.env),balance:id=>ctx.raw.prepare(websiteBalanceSql).get(id).balance};
+}
+const pay=(flow,id,actor,q)=>flow.settle(actor,{connectionId:id,quoteId:q.quoteId});
+async function accept(flow,a,b){const {id}=await flow.request(a,{recipientId:b.memberId,intent:'fwb'});await flow.decide(b,id,'accept');return id;}
+test('founder pays from unlimited entitlement, not a purchased balance; immutable sponsor receipt and zero refund',async t=>{
+ const {flow,raw,env,recovery,balance}=await setup(t);
+ assert.deepEqual(await founderCreditState(env,'founder'),{founder:true,unlimited:true});
+ assert.deepEqual(await founderCreditState(env,'ada'),{founder:false,unlimited:false});
+ const id=await accept(flow,founder,peer);const quote=await flow.quote(founder,id);
+ assert.equal(quote.unlimited,true);assert.equal(quote.balance,0);assert.equal(quote.shortfall,0);
+ const result=await pay(flow,id,founder,quote);
+ assert.equal(result.state,'completed');assert.equal(result.receipt.founderSponsored,true);
+ assert.equal(balance('founder'),0);assert.equal((await pay(flow,id,founder,quote)).replayed,true);
+ assert.equal((await recovery.status(founder,id)).receipt.founderSponsored,true);
+ assert.equal((await recovery.history(founder)).items[0].receipt.founderSponsored,true);
+ assert.equal(raw.prepare('SELECT count(*) n FROM staged_website_founder_sponsorships').get().n,1);
+ assert.throws(()=>raw.exec('UPDATE staged_website_founder_sponsorships SET units=1'),/append-only/);
+ assert.throws(()=>raw.exec('DELETE FROM staged_website_founder_sponsorships'),/append-only/);
+ const reversal=await recovery.reverse(finance,{spendId:result.receipt.id,caseRef:'FOUND-PERSONAL',reason:'verified_error'});
+ assert.equal(reversal.reversal.restoredUnits,0);assert.equal(balance('founder'),0);
+ assert.equal((await recovery.reverse(finance,{spendId:result.receipt.id,caseRef:'FOUND-PERSONAL',reason:'verified_error'})).replayed,true);
+});
+test('two payers: founder finder covered, ordinary peer must actually pay; reversal restores only paid credits',async t=>{
+ const {flow,raw,recovery,balance}=await setup(t,true);
+ const id=await accept(flow,founder,peer);const a=await flow.quote(founder,id),b=await flow.quote(peer,id);
+ assert.equal(a.shortfall,0);assert.equal(b.shortfall,4000);
+ assert.equal((await pay(flow,id,founder,a)).state,'awaiting_peer');
+ await assert.rejects(pay(flow,id,peer,b),valid(402));
+ const {referral_code:ref}=raw.prepare("SELECT referral_code FROM referral_credit_agents WHERE agent_id='agent'").get();
+ raw.prepare(agentWorkspaceSql.chooseAgent).run('tunde',ref);
+ raw.exec("INSERT INTO referral_credit_allocations(id,lot_id,agent_id,recipient_id,sale_reference,units) VALUES('fund-peer','lot','agent','tunde','FOUND-PEER',5000)");
+ const paid=await pay(flow,id,peer,b);assert.equal(paid.state,'completed');
+ assert.equal(balance('founder'),0);assert.equal(balance('tunde'),1000);
+ const s=await recovery.status(founder,id);assert.equal(s.receipt.founderSponsored,true);
+ assert.notEqual(paid.receipt.founderSponsored,true);
+ const r=await recovery.reverse(finance,{spendId:paid.receipt.id,caseRef:'FOUND-JOINT',reason:'verified_error'});
+ assert.equal(r.reversal.restoredUnits,0);assert.equal(r.reversal.pairedUnits,4000);
+ assert.equal(balance('founder'),0);assert.equal(balance('tunde'),5000);
+});
+test('two payers: founder available member covered; ordinary finder debit and reversal remain real',async t=>{
+ const {flow,raw,recovery,balance}=await setup(t,true);
+ raw.exec("INSERT INTO member_profiles(member_id,public_name,age_years,city,state_region,visibility,permits_invites) VALUES('founder','Founder',30,'Abeokuta','Ogun State','discovery',1); INSERT INTO member_intents(member_id,intent_id) VALUES('founder','fwb');");
+ await flow.availability(founder,'fwb',true);
+ raw.exec("INSERT INTO referral_credit_allocations(id,lot_id,agent_id,recipient_id,sale_reference,units) VALUES('fund-ada','lot','agent','ada','FOUND-ADA',6500)");
+ const id=await accept(flow,normal,founder);const a=await flow.quote(normal,id),b=await flow.quote(founder,id);
+ assert.equal(b.unlimited,true);assert.equal(b.shortfall,0);
+ assert.equal((await pay(flow,id,normal,a)).state,'awaiting_peer');
+ const paid=await pay(flow,id,founder,b);assert.equal(paid.receipt.founderSponsored,true);
+ assert.equal(balance('ada'),1500);assert.equal(balance('founder'),0);
+ const r=await recovery.reverse(finance,{spendId:paid.receipt.id,caseRef:'FOUND-JOINT-PEER',reason:'verified_error'});
+ assert.equal(r.reversal.units,5000);assert.equal(r.reversal.pairedRestoredUnits,0);
+ assert.equal(balance('ada'),6500);assert.equal(balance('founder'),0);
+});
+test('entitlement cannot be retained after revocation and does not bypass age assurance',async t=>{
+ const {raw,flow,balance,env}=await setup(t);
+ const temporary=person("outsider");
+ raw.exec("INSERT INTO staged_founder_roles(member_id) VALUES('outsider')");
+ const id=await accept(flow,temporary,peer),q=await flow.quote(temporary,id);
+ assert.equal(q.unlimited,true);
+ raw.exec("DELETE FROM staged_founder_roles WHERE member_id='outsider'");
+ assert.deepEqual(await founderCreditState(env,'outsider'),{founder:false,unlimited:false});
+ await assert.rejects(pay(flow,id,temporary,q),valid(402));
+ assert.equal(balance('outsider'),0);
+ raw.exec("UPDATE members SET adult_assurance_status='failed' WHERE id='outsider'");
+ await assert.rejects(flow.quote(temporary,id),valid(403));
+});
