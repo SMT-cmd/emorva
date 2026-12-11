@@ -1,6 +1,7 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {founderAccess} from "../_lib/founder-access.js";
 import {agentWorkspaceSql,makeAgentReferral} from "../_lib/agent-workspace.js";
+const stockEnabled=env=>env.WEBSITE_FOUNDER_STOCK_ENABLED==="true"||env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true";
 const reply=data=>Response.json(data,{headers:{"cache-control":"no-store"}});
 const idOk=x=>typeof x==="string"&&/^[A-Za-z0-9_:-]{1,120}$/.test(x);
 async function owner(request,env){
@@ -15,7 +16,7 @@ export async function onRequestGet({request,env}){
   const existing=await env.DB.prepare("SELECT q.member_id id,q.display_name name,q.state,g.referral_code referralCode,COALESCE((SELECT SUM(l.issued_units) FROM referral_credit_lots l WHERE l.agent_id=q.member_id),0)-COALESCE((SELECT SUM(a.units) FROM referral_credit_allocations a WHERE a.agent_id=q.member_id),0) stock,g.state AS agentState FROM staged_agent_applications q LEFT JOIN referral_credit_agents g ON g.agent_id=q.member_id ORDER BY q.state,q.display_name LIMIT 100").bind().all();
   const issuance=await env.DB.prepare("SELECT l.id,l.agent_id AS agentId,l.receipt_reference AS reference,l.issued_units AS units,l.received_kobo AS receivedKobo,l.created_at AS issuedAt,p.display_name AS agentName FROM referral_credit_lots l LEFT JOIN staged_agent_applications p ON p.member_id=l.agent_id ORDER BY l.created_at DESC,l.id LIMIT 30").bind().all();
   return reply({agents:existing.results,issuance:issuance.results,founderId:founder,
-   agencyEnabled:env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true",canIssue:env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true"});
+   agencyEnabled:env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true",canIssue:stockEnabled(env)});
  }catch(e){return responseError(e);}
 }
 export async function onRequestPost({request,env}){
@@ -45,7 +46,7 @@ export async function onRequestPost({request,env}){
    return reply({ok:true});
   }
   if(data.action==="issue"){
-   if(env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED!=="true")throw new ApiError(403,"Live stock issuance is disabled.");
+   if(!stockEnabled(env))throw new ApiError(403,"Live stock issuance is disabled.");
    const {agentId,reference,units,receivedKobo}=data;
    if(!idOk(agentId)||typeof reference!=="string"||!/^[a-z0-9_-]{3,65}$/i.test(reference)||!Number.isSafeInteger(units)||units<=0||units>1000000||!Number.isSafeInteger(receivedKobo)||receivedKobo<0||(founder===agentId?receivedKobo!==0:receivedKobo===0))throw new ApiError(400,"Check the agent, stock amount, and verified receipt reference.");
    const receipt=()=>env.DB.prepare("SELECT id,agent_id AS agentId,founder_id AS founderId,receipt_reference AS reference,received_kobo AS receivedKobo,issued_units AS units FROM referral_credit_lots WHERE receipt_reference=?").bind(reference).first();

@@ -177,3 +177,24 @@ test("founder agency route binds stock issuance and retries to the authorized ow
   assert.equal(record.agents.find(agent=>agent.id==="founder").stock,800);
  }finally{raw.close();}
 });
+
+test("founder-only stock gate enables audit-backed issuance without enabling member wallet mutations",async()=>{
+ const {raw,call}=await fixture();
+ try{
+  const flags={FOUNDER_TELEGRAM_SIGNIN_ENABLED:"true",FOUNDER_TELEGRAM_USER_ID:"10105",WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED:"",WEBSITE_FOUNDER_STOCK_ENABLED:"true"};
+  const path="/api/founder-workspace", invoke=(handler,member,body)=>call(handler,path,member,body,{flags});
+  const issue={action:"issue",agentId:"agent",reference:"FOUNDER-ONLY-RECEIPT",units:300,receivedKobo:15000};
+  assert.equal((await invoke(readFounder,"founder")).status,200);
+  assert.equal((await invoke(readFounder,"founder").then(r=>r.json())).canIssue,true);
+  assert.equal((await invoke(postFounder,"agent",issue)).status,401);
+  assert.equal((await invoke(postFounder,"founder",{...issue,receivedKobo:0})).status,400);
+  const [a,b]=await Promise.all([invoke(postFounder,"founder",issue),invoke(postFounder,"founder",issue)]);
+  assert.equal(a.status,200);assert.equal(b.status,200);
+  assert.deepEqual(await a.json(),await b.json());
+  assert.equal((await invoke(postFounder,"founder",{...issue,units:301})).status,409);
+  const row=raw.prepare("SELECT COUNT(*) AS n FROM referral_credit_lots WHERE receipt_reference=?").get(issue.reference);
+  assert.equal(row.n,1);
+  assert.equal((await call(readCredits,workspacePath,"agent",null,{flags}).then(r=>r.json())).canFulfil,false);
+  assert.equal((await call(postCredits,workspacePath,"ada",{action:"request",requestId:crypto.randomUUID(),units:100},{flags})).status,403);
+ }finally{raw.close();}
+});
