@@ -36,6 +36,7 @@ try{
  for(const width of [320,375,390,768,1024,1440]){
   const context=await browser.newContext({viewport:{width,height:width<420?780:900},hasTouch:width<768,serviceWorkers:"block"});
   let emailSignedIn=true;
+  let founderFunding=false,waiting=false;
   const page=await context.newPage();
   await context.route(externalRequest,route=>route.abort());
   await context.route(origin+"/api/**",r=>{
@@ -44,11 +45,11 @@ try{
     "/api/telegram-web-signin":{enabled:false,signedIn:false},
     "/api/email-signin":{enabled:true,signedIn:emailSignedIn},
     "/api/me":maker,
-    "/api/credits":{application:{name:"Fixture Community",state:"approved"},currentAgent:{referralCode:"fixture",stock:0},
-     selected:null,agents:[],balance:0,requests:[],queue:[],canTopUp:false,canFulfil:false},
+    "/api/credits":{application:{name:"Fixture Community",state:"approved"},currentAgent:{referralCode:"fixture",stock:0,directIssue:founderFunding},
+     selected:null,agents:[],balance:0,requests:[],queue:waiting?[{id:"demo-request",units:500,state:"requested",receiptId:null}]:[],canTopUp:false,canFulfil:founderFunding},
     "/api/free-availability":{available:false,endsAt:null},
     "/api/founder-signin":{signedIn:true,provider:"telegram"},
-    "/api/founder-workspace":{agents:[{id:"qa",name:"Fictional agent with a longer label",state:"pending",stock:0,referralCode:null,agentState:null}],founderId:"fictional-founder",canIssue:false},
+    "/api/founder-workspace":{agents:[{id:"qa",name:"Fictional agent with a longer label",state:"pending",stock:0,referralCode:null,agentState:null}],founderId:"fictional-founder",canIssue:founderFunding,agencyEnabled:founderFunding,founderDirect:founderFunding},
    }[path];
    return r.fulfill({status:answer?200:404,json:answer||{error:"No synthetic fixture."}});
   });
@@ -76,6 +77,25 @@ try{
    if(path==="/app/credits")await page.getByRole("heading",{name:"Agent workspace"}).waitFor();
    await assertFits(page,path,width);
    if(output&&[390,1440].includes(width))await page.screenshot({path:join(output,file+"-"+width+".png"),fullPage:false});
+  }
+  if([390,1440].includes(width)){
+   founderFunding=true;
+   await page.goto(origin+"/founder");
+   await page.getByRole("link",{name:"Fund members",exact:true}).click();
+   await page.getByRole("heading",{name:"Fund members",exact:true}).waitFor();
+   assert.equal(new URL(page.url()).hash,"#agent-workspace");
+   assert.deepEqual((await page.locator("main h2").allTextContents()).slice(0,2),["Fund members","Personal spending balance"]);
+   await page.getByText("No stock top-up needed.",{exact:true}).waitFor();
+   await page.getByText("No top-ups waiting.",{exact:true}).waitFor();
+   await assertFits(page,"Founder wallet with no requests",width);
+   waiting=true;
+   await page.reload();
+   await page.getByRole("heading",{name:"Assigned top-ups (1)",exact:true}).waitFor();
+   assert.equal(await page.getByText("No top-ups waiting.",{exact:true}).count(),0);
+   await page.getByRole("button",{name:"Review top-up",exact:true}).click();
+   await page.getByRole("form",{name:"Confirm top-up"}).waitFor();
+   assert.equal(await page.getByRole("button",{name:"Confirm fulfilment",exact:true}).isEnabled(),false);
+   await assertFits(page,"Founder wallet with pending top-up",width);
   }
   console.log(width+"px: home, member age gate and keyboard navigation, email and Telegram entry, connection centre, agent, founder and staff fit");
   await context.close();

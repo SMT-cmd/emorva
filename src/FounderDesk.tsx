@@ -176,7 +176,8 @@ export default function FounderDesk(){
     </dl>
    </section>
    <nav className="founder-jump" aria-label="Founder sections">
-    <a href="#founder-stock">Allocate credits</a>
+    {data.agencyEnabled&&data.founderDirect&&<a href="/app/credits#agent-workspace">Fund members</a>}
+    <a href="#founder-stock">Allocate to an agent</a>
     <a href="#founder-agents">Agents</a>
     <a href="#founder-links">Share links</a>
     <a href="#founder-issuance">Stock history</a>
@@ -259,7 +260,7 @@ export default function FounderDesk(){
      <label>My agent name <input value={name} onChange={ev=>setName(ev.target.value)} required maxLength={60}/></label>
      <button className="desk-primary" disabled={busy||!online}>Enable my agent profile</button>
     </form>}
-    {data.agencyEnabled&&<a className="founder-action" href="/app/credits">Open website credits</a>}
+    {data.agencyEnabled&&<a className="founder-action" href="/app/credits#agent-workspace">{data.founderDirect?"Open member top-ups":"Open agent workspace"}</a>}
    </section>}
   </>}
   <footer className="founder-footer"><nav aria-label="Founder help and legal"><a href="/safety">Help &amp; safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="#founder-top">Back to top</a></nav><p>Emorva · Founder workspace</p></footer>
