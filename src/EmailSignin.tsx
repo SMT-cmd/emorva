@@ -7,7 +7,7 @@ import AccessDock from "./AccessDock";
 import {telegramOnboardingLink,telegramSigninLink} from "./TelegramWebSignin";
 import {agentOnboardingToken} from "./ReferralLink";
 import {ExperienceError,NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import type {FormEvent} from "react";
 import "./members.css";
 import "./email-signin.css";
@@ -40,7 +40,7 @@ export default function EmailSignin(){
  const [message,setMessage]=useState<{kind:FeedbackKind;text:string}|null>(null),[busy,setBusy]=useState(false),[visible,setVisible]=useState(false);
  const [justConfirmed,setJustConfirmed]=useState(false);
  const [signedIn,setSignedIn]=useState(false),[signupEnabled,setSignupEnabled]=useState(false);
- const codeInput=useRef<HTMLInputElement>(null);
+ const codeInput=useRef<HTMLInputElement>(null),focusCode=useRef(false);
  const heading=useRef<HTMLHeadingElement>(null),moveFocus=useRef(false),initialView=useRef(true);
  const emailFirst=mode==="login"&&part===0, passwordStep=mode==="login"&&part===1;
  const signupFirst=mode==="signup"&&part===0, resetFirst=mode==="reset"&&part===0;
@@ -63,7 +63,10 @@ export default function EmailSignin(){
   void readAccountJson<{enabled?:boolean}>("/api/telegram-web-signin").then(v=>{if(keep)setTelegramEnabled(v.enabled===true);}).catch(()=>{});
   return ()=>{keep=false;};
  },[onboardingCode,agent]);
- useEffect(()=>{if(moveFocus.current){moveFocus.current=false;heading.current?.focus();}},[stageKey]);
+ useLayoutEffect(()=>{
+  if(focusCode.current&&codeInput.current){focusCode.current=false;moveFocus.current=false;codeInput.current.focus();codeInput.current.select();return;}
+  if(moveFocus.current){moveFocus.current=false;heading.current?.focus();}
+ },[stageKey,message]);
  const switchTo=(next:Mode)=>{
   moveFocus.current=true;setMode(next);setPart(0);setMessage(null);setCode("");setPassword("");setVisible(false);
  };
@@ -87,9 +90,9 @@ export default function EmailSignin(){
    throw new Error("Emorva couldn’t confirm the result. Try again.");
   }).catch((error:unknown)=>{
    if((mode==="reset"||mode==="confirm")&&error instanceof ExperienceError&&error.status===401){
-    if(mode==="reset"){moveFocus.current=true;setPart(0);setPassword("");}
+    focusCode.current=true;
+    if(mode==="reset"){setPart(0);setPassword("");}
     setMessage({kind:"expired",text:mode==="reset"?"This reset code is invalid or expired. Check the latest email or request a new code.":"This confirmation code is invalid or expired. Check the latest email or return to account setup."});
-    requestAnimationFrame(()=>{codeInput.current?.focus();codeInput.current?.select();});
     return;
    }
    setMessage({kind:error instanceof ExperienceError&&error.status!==401?error.kind:"error",text:error instanceof Error?error.message:"Couldn’t complete that request. Try again."});
