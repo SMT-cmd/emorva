@@ -10,7 +10,7 @@ try{
  await page.context().route("**/*",r=>r.request().url().startsWith(origin+"/")&&["GET","HEAD"].includes(r.request().method())?r.continue():r.abort());
  for(const width of [320,375,390,768,1024,1440]){
   await page.setViewportSize({width,height:700});
-  for(const path of ["/","/discover","/how-it-works","/safety","/creators","/about","/privacy","/terms","/early-access"]){
+  for(const path of ["/website","/discover","/how-it-works","/safety","/creators","/about","/privacy","/terms","/early-access"]){
    await page.goto(origin+path,{waitUntil:"domcontentloaded",timeout:25000});
    const menu=page.getByRole("button",{name:"Menu",exact:true});
    const quick=page.getByRole("navigation",{name:"Quick navigation",exact:true});
@@ -26,7 +26,7 @@ try{
     await link.focus();
     assert.equal(await link.evaluate(el=>document.elementFromPoint(el.getBoundingClientRect().left+8,el.getBoundingClientRect().top+22)?.closest("a")===el),true,`${name} covered on ${path} at ${width}`);
    }
-   if(path!=="/" )continue;
+   if(path!=="/website")continue;
    await page.evaluate(()=>scrollTo(0,0));
    if(width<=900){
     assert.ok((await menu.boundingBox()).height>=44);
@@ -46,7 +46,7 @@ try{
     await page.goBack({waitUntil:"domcontentloaded"});
    }
    if(width<=600){
-    assert.equal(await quick.getByRole("link",{name:"Home",exact:true}).getAttribute("aria-current"),"page");
+    assert.equal(await quick.getByRole("link",{name:"Home",exact:true}).getAttribute("href"),"/");
     await quick.getByRole("link",{name:"Discover",exact:true}).tap();
     await page.waitForURL(url=>/^\/discover\/?$/.test(url.pathname));
     assert.equal(await quick.getByRole("link",{name:"Discover",exact:true}).getAttribute("aria-current"),"page");

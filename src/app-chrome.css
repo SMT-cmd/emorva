@@ -152,3 +152,9 @@
 .app-access-stage .member-entry:has(>.app-boot-state){background:transparent;border:0;box-shadow:none;padding:12px}
 .member-welcome h1{max-width:17ch;font-size:clamp(29px,9.5vw,44px);line-height:1.06}
 .member-welcome h1 em{font-style:italic}
+
+/* A dedicated authentication choice, not a website CTA section. */
+.welcome-auth-actions{display:grid;width:min(100%,380px);gap:9px}
+.member-welcome .welcome-auth-actions :is(.member-primary,.member-secondary){width:100%;margin:0}
+.member-welcome .welcome-auth-actions a:focus-visible{outline:3px solid #ffd3df;outline-offset:3px}
+@media(max-height:650px){.member-welcome{gap:8px;padding-block:10px!important}.member-welcome .welcome-auth-actions{gap:7px}.member-welcome .member-note{line-height:1.4}}

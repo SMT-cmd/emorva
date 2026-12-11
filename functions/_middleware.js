@@ -5,7 +5,7 @@ const notice="Emorva prohibits unauthorized automated collection, scraping, AI r
 // Keep these explicit client routes in sync with App.tsx and Site.tsx; the
 // routing tests verify the list against both entry points.
 const pageRoutes=new Set([
- "/","/discover","/how-it-works","/safety","/creators","/about","/privacy","/terms","/early-access",
+ "/","/website","/discover","/how-it-works","/safety","/creators","/about","/privacy","/terms","/early-access",
  "/app","/app/credits","/app/desk","/operations","/sign-in/email","/sign-in/telegram","/founder","/agents/apply",
  // Cloudflare's root and offline asset aliases retain their existing behavior.
  "/index","/index.html","/app-offline","/app-offline/index","/app-offline/index.html",

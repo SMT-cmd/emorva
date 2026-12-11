@@ -27,8 +27,11 @@ try{
   });
   const page=await c.newPage();
   try{
-   await page.goto(origin+"/app");
+   // Exercise the actual shared root on mobile, not just the already-correct /app.
+   await page.goto(origin+(width<768?"/":"/app"),{waitUntil:"commit"});
+   await page.waitForURL(origin+"/app");
    await page.locator(".app-boot-state").waitFor();
+   assert.equal(await page.locator(".home-hero,.public-header,.public-footer").count(),0);
    assert.equal(await animation(page,".app-boot-art path"),"app-boot-draw");
    assert.equal(await animation(page,".app-boot-flare"),"boot-flame");
    assert.equal(await animation(page,".app-boot-art i"),"boot-cinder");
@@ -41,8 +44,10 @@ try{
    assert.equal(await animation(page,".app-ambient>span"),"velvet-drift");
    assert.equal(await animation(page,".app-ambient>i"),"velvet-ember");
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`Overflow at ${width}`);
-   await page.getByRole("link",{name:"Continue with email",exact:true}).focus();
-   assert.ok(await page.getByRole("link",{name:"Continue with email",exact:true}).evaluate(el=>el===document.activeElement));
+   await page.getByRole("link",{name:"Sign in with email",exact:true}).focus();
+   assert.ok(await page.getByRole("link",{name:"Sign in with email",exact:true}).evaluate(el=>el===document.activeElement));
+   assert.equal(await page.getByRole("link",{name:"Create an account",exact:true}).count(),1);
+   assert.equal(await page.getByRole("navigation",{name:"App help and navigation"}).getByRole("link").count(),4);
    if(width===390)await screenshot(page,"welcome");
    await page.emulateMedia({reducedMotion:"reduce"});
    for(const selector of [".welcome-heart svg",".app-ambient>span",".app-ambient>i"])assert.equal(await animation(page,selector),"none");

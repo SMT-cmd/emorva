@@ -1,6 +1,7 @@
 import React from "react";
 import {createRoot} from "react-dom/client";
 import App from "./App";
+import {mobileUserAgent,rootAppEntry} from "../shared/entry-routing";
 import AppRecovery from "./AppRecovery";
 import {isTelegramMiniApp,rememberTelegramLaunch} from "./InstallEmorva";
 import "./site.css";
@@ -22,6 +23,12 @@ function loadTelegram() {
 }
 const root=document.getElementById("root");
 if(!root)throw new Error("Emorva root element missing");
+const entry=rootAppEntry(new URL(location.href),{
+ width:window.innerWidth,
+ mobileAgent:mobileUserAgent(navigator.userAgent),
+ touchOnly:navigator.maxTouchPoints>0&&window.matchMedia("(pointer: coarse)").matches&&window.matchMedia("(hover: none)").matches,
+ installed:window.matchMedia("(display-mode: standalone)").matches||(navigator as Navigator&{standalone?:boolean}).standalone===true,
+});
 const telegram=isTelegramMiniApp();
 // Keep fixed app navigation above an overlay keyboard when the browser exposes
 // the visual viewport. A zoomed viewport is not a keyboard.
@@ -44,10 +51,17 @@ function mount(){
  createRoot(root!,{onCaughtError:()=>{/* Do not expose errors with potentially sensitive page details. */}})
   .render(<React.StrictMode><AppRecovery><App/></AppRecovery></React.StrictMode>);
 }
-if(telegram)void loadTelegram().then(mount);
-else mount();
+if(entry){
+ // Navigate before mounting the public site. Use a real document navigation
+ // so /app receives its own headers and Telegram policy; replace avoids a Back loop.
+ location.replace(entry);
+}else{
+ if(/^\/(?:app(?:\/|$)|sign-in\/|founder(?:\/|$)|operations(?:\/|$)|agents\/apply(?:\/|$))/.test(location.pathname))document.title="Emorva";
+ if(telegram)void loadTelegram().then(mount);
+ else mount();
+}
 
-if(import.meta.env.PROD&&window.self===window.top&&!telegram&&"serviceWorker" in navigator){
+if(!entry&&import.meta.env.PROD&&window.self===window.top&&!telegram&&"serviceWorker" in navigator){
  const register=()=>{void navigator.serviceWorker.register("/emorva-sw.js",{updateViaCache:"none"}).catch(()=>{/* The site still works without offline support. */});};
  if(document.readyState==="complete")register();
  else window.addEventListener("load",register,{once:true});

@@ -15,7 +15,7 @@ import {GROUPS,INTENTS,type GroupId} from "../shared/catalog";
 import "./members.css";
 import {emailAction} from "./EmailSignin";
 import InstallEmorva, {isTelegramMiniApp} from "./InstallEmorva";
-import {OpenWebsite,telegramSigninLink,telegramWeb} from "./TelegramWebSignin";
+import {OpenWebsite,telegramOnboardingLink,telegramSigninLink,telegramWeb} from "./TelegramWebSignin";
 import {TelegramAccountLinkSettings} from "./TelegramAccountLink";
 import {IntroductionMedia,PrivateProfileMedia} from "./IntroductionMedia";
 import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactConsent";
@@ -76,8 +76,8 @@ export default function MemberSpace(){
  },[returnedFromAgeCheck]);
  const online=useOnline();
  const [probe,setProbe]=useState(0);
- const [web,setWeb]=useState({enabled:false,signedIn:false,checked:false,error:false});
- const [emailWeb,setEmailWeb]=useState({enabled:false,signedIn:false,checked:false,error:false});
+ const [web,setWeb]=useState({enabled:false,signedIn:false,checked:false,error:false,signupEnabled:false});
+ const [emailWeb,setEmailWeb]=useState({enabled:false,signedIn:false,checked:false,error:false,signupEnabled:false});
  const signedIn=!!init||web.signedIn||emailWeb.signedIn;
  const [agencyEnabled,setAgencyEnabled]=useState(false);
  useEffect(()=>{
@@ -91,8 +91,8 @@ export default function MemberSpace(){
   let live=true;
   for(const [endpoint,update] of [["/api/email-signin",setEmailWeb],["/api/telegram-web-signin",setWeb]] as const){
    update(old=>({...old,checked:false,error:false}));
-   void readAccountJson<{enabled?:boolean;signedIn?:boolean}>(endpoint)
-    .then(state=>{if(live)update({enabled:state.enabled===true,signedIn:state.signedIn===true,checked:true,error:false});})
+   void readAccountJson<{enabled?:boolean;signedIn?:boolean;signupEnabled?:boolean}>(endpoint)
+    .then(state=>{if(live)update({enabled:state.enabled===true,signedIn:state.signedIn===true,checked:true,error:false,signupEnabled:state.signupEnabled===true});})
     .catch(error=>{if(live)update(old=>({...old,checked:true,error:!(error instanceof ExperienceError&&error.status===404)}));});
   }
   return ()=>{live=false;};
@@ -370,12 +370,14 @@ export default function MemberSpace(){
  const entryScreen=!signedIn||accountState!=="ready";
  const entryDestination=safeAppDestination(location.pathname+location.search+location.hash)??"/app";
  const emailEntryHref=(()=>{const url=new URL(emailSigninHref(entryDestination),location.origin);const token=agentOnboardingToken(location.search);if(token)url.searchParams.set("join",token);return url.pathname+url.search;})();
+ const telegramEntryHref=telegramOnboardingLink(agentOnboardingToken(location.search))||telegramSigninLink;
+ const emailChoiceHref=(mode:"login"|"signup")=>{const url=new URL(emailEntryHref,location.origin);url.searchParams.set("mode",mode);return url.pathname+url.search;};
  const content=<>
   <header className="member-header"><a className="member-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span aria-hidden="true">.</span></a>{init&&accountState==="ready"&&<a href="/app/desk" className="member-secondary">Connection centre</a>}{!entryScreen&&<AppHelp/>}</header>
   <NetworkNotice/><ReconnectNotice/>
   {!signedIn?(!web.checked||!emailWeb.checked?<section className="member-panel member-entry"><BootState title="Checking your sign-in…"/></section>:
   web.error||emailWeb.error?<section className="member-panel member-entry"><h1>Sign-in check incomplete</h1><Notice kind="error" title="We couldn’t check your sign-in." detail="Reconnect and try again. You can still open Emorva in Telegram." disabled={!online} onRetry={()=>setProbe(n=>n+1)}/><a className="member-secondary" href={telegramSigninLink}>Open Telegram</a></section>:
-  <section className="member-panel member-entry member-welcome"><WelcomeHeart/><h1>Where chemistry <em>begins.</em></h1><p>Private, consent-first introductions for adults.</p>{emailWeb.enabled&&<a className="member-primary" href={emailEntryHref}>Continue with email</a>}{web.enabled&&<a className={emailWeb.enabled?"member-secondary":"member-primary"} href={telegramSigninLink}>Continue with Telegram</a>}{!emailWeb.enabled&&!web.enabled&&<Notice kind="locked" title="Sign-in is unavailable." detail="Check again later or visit Safety &amp; support."/>}{web.enabled&&<p className="member-note">Tap Start in Telegram, then open Emorva from the bot’s reply.</p>}<p className="member-note">18+ only. Your age is confirmed by a trusted provider, never by a tick box.</p></section>):
+  <section className="member-panel member-entry member-welcome"><WelcomeHeart/><h1>Where chemistry <em>begins.</em></h1><p>Private, consent-first introductions for adults.</p>{emailWeb.enabled&&<div className="welcome-auth-actions"><a className="member-primary" href={emailChoiceHref("login")}>Sign in with email</a>{emailWeb.signupEnabled&&<a className="member-secondary" href={emailChoiceHref("signup")}>Create an account</a>}</div>}{web.enabled&&<a className={emailWeb.enabled?"member-secondary":"member-primary"} href={telegramEntryHref}>Continue with Telegram</a>}{!emailWeb.enabled&&!web.enabled&&<Notice kind="locked" title="Sign-in is unavailable." detail="Check again later or visit Safety &amp; support."/>}{web.enabled&&<p className="member-note">Tap Start in Telegram, then open Emorva from the bot’s reply.</p>}<p className="member-note">18+ only. Your age is confirmed by a trusted provider, never by a tick box.</p></section>):
   accountState!=="ready"?<section className="member-panel member-entry"><h1>Your Emorva account</h1>
   {accountState==="loading"?<BootState title="Loading your account…"/>:accountState==="expired"?<>
    <Notice kind="expired" title="Your session ended." detail="Sign in again to get back to your account."/>

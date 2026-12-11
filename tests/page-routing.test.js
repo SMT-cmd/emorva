@@ -32,7 +32,7 @@ test("all frontend routes, trailing-slash aliases, and known root/offline files 
   ...[...paths.matchAll(/:"(\/[^"]*)"/g)].map(x=>x[1]),
  ];
  assert.ok(known.length>=17);
- for(const path of [...known,"/index","/index.html","/app-offline","/app-offline/index","/app-offline/index.html"]){
+ for(const path of [...known,"/website","/index","/index.html","/app-offline","/app-offline/index","/app-offline/index.html"]){
   for(const url of new Set([path,path==="/"?path:path+"/",path+"?source=navigation"])){
    const response=html();
    assert.equal(await call(url,response),response,url);

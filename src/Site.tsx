@@ -35,9 +35,8 @@ function Home(){
 }
 export default function Site(){
  const path=window.location.pathname.replace(/\/$/,"")||"/";
- const route=(Object.entries(paths).find(([,v])=>v===path)?.[0]||"notFound") as Route|"notFound";
+ const route=(path==="/website"?"home":Object.entries(paths).find(([,v])=>v===path)?.[0]||"notFound") as Route|"notFound";
  useEffect(()=>{
-  if(path==="/" && window.location.hash==="#join"){window.location.replace("/sign-in/email");return;}
   const titles:Record<Route|"notFound",string>={
    home:"Emorva — Where chemistry begins",
    discover:"Discover Connections | Emorva",
