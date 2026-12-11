@@ -268,6 +268,6 @@ export default function MemberSpace(){
    </section>}
   </div></>}
   <div className="member-install-region"><InstallEmorva/></div>
-  <footer className="member-footer">Emorva · Adults 18+ · Privacy by design · <a href="/">Home</a></footer>
+  <footer className="member-footer"><span>Emorva · For adults aged 18 and over</span><nav aria-label="Member help and legal"><a href="/">Home</a><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
  </main>;
 }

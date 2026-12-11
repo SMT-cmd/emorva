@@ -66,3 +66,7 @@
 .member-safety-actions{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;min-width:0;margin-block:8px}
 .member-safety-actions>p,.member-safety-actions>strong,.member-safety-actions>small{flex-basis:100%;margin:0}
 .member-safety-actions>button{min-height:44px}
+.member-footer{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;justify-content:space-between}
+.member-footer nav{display:flex;flex-wrap:wrap;gap:0 14px}
+.member-footer nav a{display:inline-flex;align-items:center;min-height:44px;text-underline-offset:4px}
+.member-footer nav a:focus-visible{outline:2px solid #f5b5cf;outline-offset:2px}

@@ -2,6 +2,7 @@ import StaffAccessPanel from "./StaffAccessPanel";
 import {NetworkNotice,Notice,useOnline} from "./ExperienceState";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import "./connection-desk.css";
+import "./founder-desk.css";
 type GoogleApi={accounts:{id:{initialize(o:{client_id:string;nonce:string;callback:(reply:{credential?:string})=>void}):void;renderButton(el:HTMLElement,o:{theme:string;size:string;text:string}):void;disableAutoSelect():void}}};
 type Agent={id:string;name:string;state:string;stock:number;referralCode:string|null;agentState:string|null};
 type Issuance={id:string;agentId:string;agentName:string|null;reference:string;units:number;receivedKobo:number;issuedAt:string};
@@ -59,20 +60,31 @@ export default function FounderDesk(){
   if(busy||!online)return;setBusy(true);try{await api("/api/founder-workspace",body);await workspace();setNote("Saved.");}catch(e){setNote(e instanceof Error?e.message:"Unable to save.");}finally{setBusy(false);}
  };
  const issue=(ev:FormEvent)=>{ev.preventDefault();void act({action:"issue",agentId,reference,units:Number(units),receivedKobo:Number(receivedKobo)});};
- return <main className="connection-desk"><NetworkNotice/>
-  <header className="desk-hero"><h1>Founder workspace</h1><p>Applications, referral access and agent stock.</p></header>
-  {booting?<Notice kind="loading" title="Checking founder access…"/>:loadFailed?<Notice kind="error" title="Couldn’t open the founder workspace." detail={note} onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:<div role="status">{note&&<p className="desk-feedback">{note}</p>}</div>}
-  {!data&&<div ref={mount}/>}
-  {!data&&provider==="telegram"&&<a href="https://t.me/EmorvaBot">Open Emorva in Telegram</a>}
-  {!data&&provider==="supabase"&&<a className="desk-primary" href="/sign-in/email?next=founder">Sign in with email</a>}
-  {data&&<>
-   <div className="desk-actions"><button type="button" onClick={()=>{void api("/api/founder-signin",{action:"logout"}).then(()=>window.location.reload()).catch(e=>setNote(String(e.message)));}}>Sign out</button></div>
+ return <main className="connection-desk founder-desk"><NetworkNotice/>
+  <header className="founder-top">
+   <a className="founder-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva<span aria-hidden="true">.</span></a>
+   {data&&<div className="desk-actions"><button type="button" onClick={()=>{void api("/api/founder-signin",{action:"logout"}).then(()=>window.location.reload()).catch(e=>setNote(String(e.message)));}}>Sign out</button></div>}
+  </header>
+  <div className="desk-hero founder-heading"><h1>Founder workspace</h1><p>{data?"Manage agents, stock and staff access.":"Sign in to manage your Emorva workspace."}</p></div>
+  {!data?<section className="desk-panel founder-access" aria-label="Founder access">
+   {booting?<Notice kind="loading" title="Checking founder access…"/>:loadFailed?<Notice kind="error" title="Couldn’t open the founder workspace." detail={note} onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:<p className="founder-access-note" role="status">{note}</p>}
+   <div ref={mount} className="founder-google"/>
+   {provider==="telegram"&&<a className="desk-primary founder-access-link" href="https://t.me/EmorvaBot">Open Emorva in Telegram</a>}
+   {provider==="supabase"&&<a className="desk-primary founder-access-link" href="/sign-in/email?next=founder">Sign in with email</a>}
+  </section>:<>
+   <nav className="founder-jump" aria-label="Founder sections">
+    <a href="#founder-agents">Agents</a>
+    <a href="#founder-stock">Issue stock</a>
+    <a href="#founder-issuance">Stock history</a>
+    <a href="#founder-staff">Staff access</a>
+   </nav>
+   <div role="status">{note&&<p className="desk-feedback">{note}</p>}</div>
    {!data.agents.some(a=>a.id===data.founderId)&&<section className="desk-panel"><h2>My agent profile</h2><form onSubmit={ev=>{ev.preventDefault();void act({action:"enableFounderAgent",name});}}><label>My agent name <input value={name} onChange={ev=>setName(ev.target.value)} required maxLength={60}/></label><button className="desk-primary" disabled={busy||!online}>Enable my agent profile</button></form></section>}
-   <section className="desk-panel"><h2>Agents and applications</h2>{!data.agents.length&&<Notice kind="empty" title="No applications yet" detail="New applications will appear here."/>}{data.agents.map(a=><article className="desk-entry" key={a.id}><div><strong>{a.name}</strong><small>{a.state} · {a.stock.toLocaleString()} units</small></div>
+   <section id="founder-agents" className="desk-panel" tabIndex={-1}><h2>Agents and applications</h2>{!data.agents.length&&<Notice kind="empty" title="No applications yet" detail="New applications will appear here."/>}{data.agents.map(a=><article className="desk-entry" key={a.id}><div><strong>{a.name}</strong><small>{a.state} · {a.stock.toLocaleString()} units</small></div>
     {a.state==="pending"&&<div className="desk-actions"><button disabled={busy||!online} onClick={()=>void act({action:"approve",memberId:a.id})}>Approve</button> <button disabled={busy||!online} onClick={()=>void act({action:"decline",memberId:a.id})}>Decline</button></div>}
     {a.referralCode&&a.agentState==="active"&&<p>Referral code: <code>{a.referralCode}</code> · Website signup is required before a referral can be redeemed.</p>}
    </article>)}</section>
-   <section className="desk-panel"><h2>Issue stock</h2>{!data.canIssue?<p>Live credit issuance is off.</p>:<form onSubmit={issue}>
+   <section id="founder-stock" className="desk-panel" tabIndex={-1}><h2>Issue stock</h2>{!data.canIssue?<p>Live credit issuance is off.</p>:<form onSubmit={issue}>
     <label>Agent <select required value={agentId} onChange={e=>setAgentId(e.target.value)}><option value="">Choose an agent</option>{data.agents.filter(a=>a.agentState==="active").map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
     <label>Verified receipt reference <input required value={reference} onChange={e=>setReference(e.target.value)}/></label>
     <label>Credit units <input required type="number" min="1" value={units} onChange={e=>setUnits(e.target.value)}/></label>
@@ -80,13 +92,14 @@ export default function FounderDesk(){
     <button className="desk-primary" disabled={busy||!online}>Record issuance</button>
    </form>}</section>
    {data.agencyEnabled&&<section className="desk-panel"><h2>My agent workspace</h2><a href="/app/credits">Open website credits</a></section>}
-   <section className="desk-panel"><h2>Recent stock issuance</h2>
+   <section id="founder-issuance" className="desk-panel" tabIndex={-1}><h2>Recent stock issuance</h2>
     {!data.issuance?.length?<Notice kind="empty" title="No issuance recorded."/>:data.issuance.map(item=><article className="desk-entry" key={item.id}>
      <div><strong>{item.agentName||item.agentId}</strong><small>Receipt <code style={{overflowWrap:"anywhere"}}>{item.reference}</code></small><small>{item.issuedAt} UTC</small></div>
      <div><strong>{item.units.toLocaleString()} units</strong><small>{item.receivedKobo.toLocaleString()} kobo recorded</small></div>
     </article>)}
    </section>
-   <StaffAccessPanel/>
+   <div id="founder-staff" tabIndex={-1}><StaffAccessPanel/></div>
   </>}
+  <footer className="founder-footer"><nav aria-label="Founder help and legal"><a href="/safety">Help &amp; safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></footer>
  </main>;
 }

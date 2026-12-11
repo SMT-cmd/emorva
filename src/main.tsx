@@ -3,6 +3,7 @@ import {createRoot} from "react-dom/client";
 import App from "./App";
 import {isTelegramMiniApp,rememberTelegramLaunch} from "./InstallEmorva";
 import "./site.css";
+import "./public-navigation.css";
 
 function loadTelegram() {
  if (!isTelegramMiniApp()||window.Telegram?.WebApp) return Promise.resolve();

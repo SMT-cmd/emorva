@@ -1,0 +1,41 @@
+/* Public shell only. Member, staff, verification and checkout keep their own navigation. */
+.public-header .editorial-nav{height:clamp(68px,7vw,82px);gap:clamp(12px,2vw,30px)}
+.public-header .navigation{gap:clamp(15px,2vw,32px)}
+.public-header .navigation a,.public-header .public-desktop-entry{display:inline-flex;align-items:center;min-height:44px;font-size:14px}
+.public-header .navigation a[aria-current=page]{color:white;text-decoration:underline;text-decoration-thickness:2px}
+.public-header .public-desktop-entry{border-radius:9px}
+.public-header .nav-toggle,.public-header .public-menu-only,.public-bottom-nav{display:none}
+.public-header svg,.public-bottom-nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.public-footer .footer-columns a{display:flex;align-items:center;min-height:44px;margin:0;text-decoration:none;font-size:14px}
+.public-footer .footer-columns a:hover{text-decoration:underline}
+.public-footer .footer-main{padding-block:clamp(28px,5vw,64px)}
+.public-footer .footer-fine{flex-wrap:wrap}
+.public-footer a:focus-visible,.public-bottom-nav a:focus-visible,.public-header .nav-toggle:focus-visible{outline:2px solid #fac0d7;outline-offset:3px}
+.emorva-site .skip-to:focus{color:#2a122a}
+@media(max-width:900px){
+ .public-header .editorial-nav{height:64px;gap:12px}
+ .public-header .public-desktop-entry{display:none}
+ .public-header .nav-toggle{width:auto;height:auto;min-height:44px;padding:8px 12px;display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;border:1px solid #a46d9475;border-radius:9px;color:#fff5f7;background:transparent;font-size:14px;font-weight:650}
+ .public-header .navigation{display:none}
+ .public-header .navigation.expanded{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));position:absolute;top:100%;left:0;right:0;padding:12px max(18px,env(safe-area-inset-left)) 16px max(18px,env(safe-area-inset-right));gap:4px 12px;max-height:calc(100dvh - 70px);overflow-y:auto;overscroll-behavior:contain;border-top:1px solid #8b657c66;background:#2a122a;box-shadow:0 16px 30px #1a061a60}
+ .public-header .navigation.expanded a{padding:8px 10px;min-height:44px;border-radius:7px;white-space:normal}
+ .public-header .navigation.expanded a:hover,.public-header .navigation.expanded a[aria-current=page]{background:#48243f}
+ .public-header .navigation.expanded .public-menu-member{color:#ffd3e2;background:#48243f}
+}
+@media(max-width:600px){
+ html:has(.with-public-bottom-nav){scroll-padding-bottom:calc(66px + env(safe-area-inset-bottom))}
+ .with-public-bottom-nav{padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+ .public-bottom-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));position:fixed;z-index:25;inset:auto 0 0;min-height:64px;padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));background:#2a122a;border-top:1px solid #7c4c6e;color:#eddbe6}
+ .public-bottom-nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:55px;gap:3px;padding:3px 1px;text-decoration:none;text-align:center;font-size:clamp(10px,2.9vw,12px);line-height:1.15;border-radius:8px}
+ .public-bottom-nav a[aria-current=page]{color:#ffd5e4;background:#49263f;font-weight:700}
+ .public-bottom-nav a:focus-visible{outline-offset:-3px}
+ .public-footer .footer-columns{row-gap:14px;column-gap:12px}
+ .public-footer .footer-columns a{font-size:13px;line-height:1.35}
+ .public-footer .footer-columns>div{gap:0}
+ .public-footer .footer-columns span{margin-bottom:5px}
+ .public-footer .footer-fine{padding-bottom:18px}
+}
+@media(max-width:900px){
+ .emorva-site :is(.hero-cta .underlined-link,.home-bottom-line a,.text-arrow){display:inline-flex;align-items:center;min-height:44px}
+ .emorva-site .intent-explainer>button{min-width:44px;min-height:44px;top:4px;right:4px}
+}
