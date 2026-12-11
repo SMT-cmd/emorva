@@ -40,6 +40,7 @@ async function setup(t){
   },
   PROFILE_MEDIA_SCANNER:{async fetch(req){
    assert.equal(new URL(req.url).pathname,"/v1/scan");
+   assert.equal(req.signal.aborted,false);
    assert.equal(req.headers.get("content-type"),mime);
    assert.deepEqual(new Uint8Array(await req.arrayBuffer()),png);
    return new Response(null,{status:204});
@@ -171,6 +172,8 @@ test("private intake is gated and scanner failure never creates a media record",
  assert.equal((await run(updateMedia,a,form(),"",{origin:"https://other.example"})).status,403);
  env.PROFILE_MEDIA_SCANNER={async fetch(){return new Response(null,{status:422});}};
  assert.equal((await run(updateMedia,a,form())).status,422);
+ env.PROFILE_MEDIA_SCANNER={async fetch(){throw new DOMException("timeout","TimeoutError");}};
+ assert.equal((await run(updateMedia,a,form())).status,503);
  env.PROFILE_MEDIA_SCANNER={async fetch(){return new Response(null,{status:503});}};
  assert.equal((await run(updateMedia,a,form())).status,503);
  assert.equal(objects.size,0);

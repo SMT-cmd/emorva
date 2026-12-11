@@ -24,3 +24,7 @@ The release operator must verify the signed claim on the authorized Telegram lau
 ## Age declaration
 
 Apply `database/staged/member-age-declaration.sql` after the member schema. A signed-in member can record their own declaration using a whole-number age of 18–99 and an explicit 18+ checkbox. Emorva stores only the boolean and timestamp, not the entered age or any identity document. Repeating the request is safe. This does not alter the member’s account status or approved provider result and does not unlock matching, private media, or payment. The public catalog’s browsing declaration is separate and stays on the device.
+
+## Branded code templates
+
+Use [Confirm signup](../providers/supabase-email/confirm-signup.html) (subject: “Confirm your Emorva email”) and [Reset password](../providers/supabase-email/reset-password.html) (subject: “Reset your Emorva password”) in the Emorva Auth project. Both intentionally use the six-digit Supabase token. Configure the sender on the verified Emorva email domain through custom SMTP. Keep the SMTP password in the provider dashboard, not Git. Installing a template alone does not prove delivery.

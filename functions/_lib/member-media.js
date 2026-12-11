@@ -61,9 +61,9 @@ export async function intakeMemberMedia(request,env,memberId){
 
  // Only the trusted internal scanner receives raw media. It receives no member ID or original filename.
  const scan=await env.PROFILE_MEDIA_SCANNER.fetch(new Request("https://scanner.internal/v1/scan",{
-  method:"POST",headers:{"content-type":file.type},body:bytes
- }));
- await scan.body?.cancel();
+  method:"POST",headers:{"content-type":file.type},body:bytes,signal:AbortSignal.timeout(8_000)
+ })).catch(()=>{throw new ApiError(503,"Media screening is temporarily unavailable.");});
+ if(scan.body)void scan.body.cancel().catch(()=>{});
  if(scan.status===422)throw new ApiError(422,"This file could not pass media screening.");
  if(scan.status!==204)throw new ApiError(503,"Media screening is temporarily unavailable.");
 
