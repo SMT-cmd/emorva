@@ -23,8 +23,6 @@ function TopUpSummary({item}:{item:TopUp}){
  </div>;
 }
 
-import {AgentProfileReviews} from "./ProfileReview";
-
 export default function CreditWorkspace(){
  const online=useOnline();
  const [data,setData]=useState<Workspace|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
@@ -138,7 +136,6 @@ export default function CreditWorkspace(){
     {data.currentAgent&&<>
      <p><strong>{credits(data.currentAgent.stock)}</strong> available in your stock</p>
      <ReferralLink token={data.currentAgent.referralCode}/>
- <AgentProfileReviews/>
      <h3>Assigned top-ups</h3>
      {!data.canFulfil&&<Notice kind="locked" title="Top-up fulfilment is unavailable."/>}
      {!data.queue.length&&<Notice kind="empty" title="No assigned requests."/>}

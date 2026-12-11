@@ -1,7 +1,6 @@
 import {ReferralLink,ShareLink,agentApplicationLink} from "./ReferralLink";
 import "./agent-application.css";
 import StaffAccessPanel from "./StaffAccessPanel";
-import {FounderProfileReviews} from "./ProfileReview";
 import {NetworkNotice,Notice,useOnline} from "./ExperienceState";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import "./connection-desk.css";
@@ -146,7 +145,6 @@ export default function FounderDesk(){
      <div><strong>{counts.format(item.units)} units</strong><small>{money.format(item.receivedKobo/100)} recorded</small></div>
     </article>)}</div>}
    </section>
-   <FounderProfileReviews/>
    <div id="founder-staff" tabIndex={-1}><StaffAccessPanel/><section className="desk-panel founder-staff-placeholder"><h2>Staff access</h2><p>Staff controls appear here when available.</p></section></div>
    {(!hasFounderAgent||data.agencyEnabled)&&<section className="desk-panel founder-own-agent" aria-labelledby="founder-own-agent-title">
     <h2 id="founder-own-agent-title">My agent workspace</h2>

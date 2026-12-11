@@ -26,7 +26,6 @@ const stagedReview = [
   "staged/member-age-declaration.sql",
   "staged/member-media-scan.sql",
   "staged/website-topups.sql",
-  "staged/agent-profile-review.sql",
 ];
 
 function apply(db, files) {
