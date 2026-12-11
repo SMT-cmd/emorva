@@ -112,7 +112,7 @@ export default function FounderDesk(){
     <h2 id="founder-links-title">Share links</h2>
     <div className="founder-links-grid">
      <article><h3>Invite members to my agent account</h3>{founderReferral?<ReferralLink token={founderReferral}/>:<p>Enable your agent profile below to get your personal link.</p>}</article>
-     <article><h3>Recruit new agents</h3><ShareLink href={agentApplicationLink} label="Agent application link" description="Send this link to prospective agents. Their application will come to you for review. Approved agents get their own referral link."/></article>
+     <article><h3>Recruit new agents</h3><ShareLink href={agentApplicationLink} label="Agent application link" description="Send this link to prospective agents. Their application will come to you for review. Approved agents get their own member onboarding link."/></article>
     </div>
    </section>
    <section id="founder-agents" className="desk-panel" tabIndex={-1} aria-labelledby="founder-agents-title">

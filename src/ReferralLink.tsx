@@ -3,19 +3,19 @@ import "./referral-link.css";
 
 const tokenPattern=/^[A-Za-z0-9_-]{3,65}$/;
 const officialOrigin="https://emorva.afrinethub.com.ng";
-export function referralToken(search:string){
- const values=new URLSearchParams(search).getAll("ref");
+export function agentOnboardingToken(search:string){
+ const query=new URLSearchParams(search),values=[...query.getAll("join"),...query.getAll("ref")];
  return values.length===1&&tokenPattern.test(values[0])?values[0]:"";
 }
-export function referralPath(token:string){
- return tokenPattern.test(token)?"/app/credits?ref="+encodeURIComponent(token):"/app/credits";
+export function agentOnboardingSignin(token:string){
+ return tokenPattern.test(token)?"/sign-in/email?join="+encodeURIComponent(token):"/sign-in/email";
 }
-export function referralSignin(token:string){
- return tokenPattern.test(token)?"/sign-in/email?next=referral&ref="+encodeURIComponent(token):"/sign-in/email";
-}
+// Preserve previously shared credit/onboarding links.
+export const referralToken=agentOnboardingToken;
+export const referralSignin=agentOnboardingSignin;
 export const agentApplicationLink=officialOrigin+"/agents/apply";
 export function ReferralLink({token}:{token:string}){
- return tokenPattern.test(token)?<ShareLink href={new URL(referralPath(token),officialOrigin).href} label="Referral link" description="Share this link with someone you’d like to invite to Emorva."/>:null;
+ return tokenPattern.test(token)?<ShareLink href={new URL(agentOnboardingSignin(token),officialOrigin).href} label="Member onboarding link" description="New members who sign up through this link are assigned to you automatically."/>:null;
 }
 export function ShareLink({href,label,description}:{href:string;label:string;description:string}){
  const [status,setStatus]=useState("");

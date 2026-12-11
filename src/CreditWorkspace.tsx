@@ -3,18 +3,19 @@ import {ExperienceError,NetworkNotice,Notice,readAccountJson,useOnline} from "./
 import "./connection-desk.css";
 import "./credits-workspace.css";
 import {ReferralLink,referralSignin,referralToken} from "./ReferralLink";
+import AgentContactFields from "./AgentContactFields";
 
 type Agent={id:string;name:string};
 type TopUp={id:string;units:number;state:"requested"|"fulfilled"|"cancelled";receiptId:string|null};
 type Charge={state:"charged"|"credits_restored"|"needs_review";receipt:{id:string;units:number;chargedAt:string}};
 type Workspace={
  application:{name:string;state:"pending"|"approved"|"declined"}|null;
- currentAgent:{referralCode:string;stock:number}|null;
- selected:{id:string;name:string|null;active:number}|null;
- referral?:{name:string}|null;agents:Agent[];balance:number;requests:TopUp[];queue:TopUp[];canTopUp:boolean;canFulfil:boolean;
+ currentAgent:{referralCode:string;stock:number;whatsapp?:string|null;telegram?:string|null}|null;
+ selected:{id:string;name:string|null;active:number;contacts?:{whatsapp:string|null;telegram:string|null}}|null;
+ agents:Agent[];balance:number;requests:TopUp[];queue:TopUp[];canTopUp:boolean;canFulfil:boolean;
 };
 const path="/api/credits";
-const read=(token:string)=>readAccountJson<Workspace>(path+(token?"?ref="+encodeURIComponent(token):""),{cache:"no-store"});
+const read=()=>readAccountJson<Workspace>(path,{cache:"no-store"});
 const description={requested:"Awaiting fulfilment",fulfilled:"Fulfilled",cancelled:"Cancelled"};
 const credits=(n:number)=>n.toLocaleString()+" credits";
 function TopUpSummary({item}:{item:TopUp}){
@@ -31,15 +32,25 @@ export default function CreditWorkspace(){
  const [chargeError,setChargeError]=useState("");
  const [chargeLoading,setChargeLoading]=useState(false);
  const [agent,setAgent]=useState(""),[name,setName]=useState(""),[units,setUnits]=useState("");
- const [referral]=useState(()=>referralToken(window.location.search));
+ const [contacts,setContacts]=useState({whatsapp:"",telegram:""});
+ const [onboarding]=useState(()=>referralToken(window.location.search));
  const [selected,setSelected]=useState<TopUp|null>(null),[reference,setReference]=useState(""),[reviewed,setReviewed]=useState(false);
  const requestAttempt=useRef<{id:string;units:number}|null>(null);
  useEffect(()=>{
   let active=true;
-  void read(referral).then(workspace=>{if(active)setData(workspace);})
-   .catch(error=>{if(active)setError(error);}).finally(()=>{if(active)setLoading(false);});
+  void read().then(workspace=>{if(active)setData(workspace);})
+   .catch(error=>{
+    if(!active)return;
+    if(onboarding&&error instanceof ExperienceError&&error.status===401){
+     location.replace(referralSignin(onboarding));return;
+    }
+    setError(error);
+   }).finally(()=>{if(active)setLoading(false);});
   return ()=>{active=false;};
- },[referral]);
+ },[onboarding]);
+ const whatsapp=data?.currentAgent?.whatsapp??"";
+ const telegram=data?.currentAgent?.telegram??"";
+ useEffect(()=>{setContacts({whatsapp,telegram});},[whatsapp,telegram]);
  async function loadCharges(){
   if(!online||chargeLoading)return;
   setChargeLoading(true);setChargeError("");
@@ -51,7 +62,7 @@ export default function CreditWorkspace(){
  }
  async function refresh(){
   setLoading(true);setError(null);
-  try{setData(await read(referral));}
+  try{setData(await read());}
   catch(error){setError(error as Error);}
   finally{setLoading(false);}
  }
@@ -61,12 +72,12 @@ export default function CreditWorkspace(){
   try{
    await readAccountJson(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
    setNotice(feedback);
-   try{setData(await read(referral));}catch(error){setError(error as Error);}
+   try{setData(await read());}catch(error){setError(error as Error);}
    return true;
   }catch(error){
    setError(error as Error);
    if(error instanceof ExperienceError&&(error.status===401||error.status===403)){
-    try{setData(await read(referral));}catch{setData(null);}
+    try{setData(await read());}catch{setData(null);}
    }
    return false;
   }finally{setBusy(false);}
@@ -95,7 +106,7 @@ export default function CreditWorkspace(){
   {data&&<nav className="credits-jump" aria-label="Wallet sections"><a href="#your-wallet">Wallet</a><a href="#credit-receipts">Receipts</a><a href="#agent-workspace">Agent workspace</a></nav>}
   {notice&&<Notice kind="success" title={notice}/>}
   {error&&<Notice kind="error" title={error.message} retryLabel="Refresh workspace" onRetry={()=>void refresh()} disabled={locked}/>}
-  {!data&&error instanceof ExperienceError&&error.status===401&&<a className="desk-primary credits-signin" href={referral?referralSignin(referral):"/app"}>{referral?"Sign in to continue with this referral":"Sign in to member space"}</a>}
+  {!data&&error instanceof ExperienceError&&error.status===401&&<a className="desk-primary credits-signin" href={onboarding?referralSignin(onboarding):"/app"}>{onboarding?"Continue to Emorva":"Sign in to member space"}</a>}
   {loading&&<Notice kind="loading" title="Loading website credits…"/>}
   {data&&<>
    <section className="desk-panel" id="your-wallet"><h2>Your wallet</h2><p className="credits-balance"><strong>{data.balance.toLocaleString()}</strong><span>credits available</span></p>
@@ -104,15 +115,19 @@ export default function CreditWorkspace(){
       <label>Verified agent<select value={agent} onChange={event=>setAgent(event.target.value)} required><option value="">Choose an agent</option>{data.agents.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
       <button className="desk-primary" disabled={locked}>Select agent</button>
      </form>:<Notice kind="empty" title="No agents are available."/>}
-     {referral&&(data.referral?<div className="credit-invite"><h3>Your referral</h3><p><strong>{data.referral.name}</strong> invited you. Confirm to choose them as your credit agent. This does not buy credits or charge your wallet.</p>
-      <button type="button" className="desk-primary" disabled={locked} onClick={()=>void submit({action:"select",referralCode:referral},"Referral accepted.")}>Confirm referral</button>
-     </div>:<Notice kind="locked" title="This referral link is unavailable." detail="Ask the agent for a new link or choose an agent from the list."/>) }
+
     </>}
     <h3>Top-ups</h3>
     {data.canTopUp&&data.selected?.active&&!open?<form onSubmit={event=>void topUp(event)}>
       <label>Credit units<input type="number" min={1} max={1000000} step={1} required value={units} onChange={event=>setUnits(event.target.value)}/></label>
       <button className="desk-primary" disabled={locked}>Request top-up</button>
      </form>:!data.canTopUp&&<Notice kind="locked" title="Top-up requests are unavailable."/>}
+    {data.canTopUp&&data.selected?.active&&<div className="agent-contact-options">
+     {data.selected.contacts?.whatsapp||data.selected.contacts?.telegram?<><p>Contact {data.selected.name} about credits.</p><div className="desk-actions">
+      {data.selected.contacts?.whatsapp&&<a className="desk-primary" href={data.selected.contacts.whatsapp} target="_blank" rel="noopener noreferrer">Message on WhatsApp</a>}
+      {data.selected.contacts?.telegram&&<a className="desk-primary" href={data.selected.contacts.telegram} target="_blank" rel="noopener noreferrer">Message on Telegram</a>}
+     </div></>:<p>Your agent hasn’t added contact links yet. You can still send a top-up request here.</p>}
+    </div>}
     {!data.requests.length&&<Notice kind="empty" title="No top-ups yet."/>}
     {data.requests.map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
      {item.state==="requested"&&<button type="button" disabled={locked} onClick={()=>void submit({action:"cancel",requestId:item.id},"Top-up cancelled.")}>Cancel request</button>}
@@ -136,6 +151,12 @@ export default function CreditWorkspace(){
     {data.currentAgent&&<>
      <p><strong>{credits(data.currentAgent.stock)}</strong> available in your stock</p>
      <ReferralLink token={data.currentAgent.referralCode}/>
+     <form aria-label="Agent contact details" onSubmit={event=>{event.preventDefault();void submit({action:"set_agent_contacts",...contacts},"Contact details saved.");}}>
+      <h3>How members reach you</h3>
+      <p>Only members assigned to you can see these links when requesting credits. Leave a field blank to remove it.</p>
+      <AgentContactFields value={contacts} onChange={setContacts} disabled={locked}/>
+      <button className="desk-primary" disabled={locked}>Save contact details</button>
+     </form>
      <h3>Assigned top-ups</h3>
      {!data.canFulfil&&<Notice kind="locked" title="Top-up fulfilment is unavailable."/>}
      {!data.queue.length&&<Notice kind="empty" title="No assigned requests."/>}

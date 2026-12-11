@@ -250,3 +250,25 @@ test("the authenticated profile saves a canonical state and LGA without changing
  const noResult=await run(discover,{intent:"friends",state:"Ogun",lga:"Agege",minAge:18,maxAge:60},{...auth,"idempotency-key":randomUUID()});
  assert.equal(noResult.status,400);
 });
+
+test("Telegram onboarding assigns the active agent at first authenticated access only",async t=>{
+ const {raw,env,run,create,as}=boot();
+ t.after(()=>raw.close());
+ for(const f of ["staged/agent-credit-ledger.sql","staged/agent-applications.sql"])
+  raw.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
+ Object.assign(env,{WEBSITE_AGENT_WORKSPACE_ENABLED:"true",TELEGRAM_PUBLIC_SIGNUP_ENABLED:"true"});
+ raw.exec(`INSERT INTO members(id,status) VALUES ('agent-a','active'),('agent-b','active'),('founder','active');
+ INSERT INTO staged_founder_roles(member_id) VALUES ('founder');
+ INSERT INTO staged_agent_applications(member_id,display_name) VALUES ('agent-a','Agent A'),('agent-b','Agent B');
+ UPDATE staged_agent_applications SET state='approved',referral_code='agent-a-onboarding-code',decided_by='founder',decided_at=datetime('now') WHERE member_id='agent-a';
+ UPDATE staged_agent_applications SET state='approved',referral_code='agent-b-onboarding-code',decided_by='founder',decided_at=datetime('now') WHERE member_id='agent-b';`);
+ const use=(id,onboarding)=>run(readProfile,undefined,{...as(id),"X-Emorva-Onboarding":onboarding});
+ const lookup=raw.prepare("SELECT r.agent_id FROM referral_credit_members r JOIN members m ON m.id=r.member_id WHERE m.telegram_user_id=?");
+ const result=await use(90,"agent-a-onboarding-code");assert.equal(result.status,200);
+ assert.equal(lookup.get("90")?.agent_id,"agent-a");assert.equal((await result.json()).ageAssurance,"unverified");
+ assert.equal((await use(90,"agent-b-onboarding-code")).status,200);assert.equal(lookup.get("90")?.agent_id,"agent-a");
+ create(randomUUID(),"91");
+ assert.equal((await use(91,"agent-b-onboarding-code")).status,200);assert.equal(lookup.get("91"),undefined);
+ raw.exec("UPDATE referral_credit_agents SET state='suspended' WHERE agent_id='agent-b'");
+ assert.equal((await use(92,"agent-b-onboarding-code")).status,200);assert.equal(lookup.get("92"),undefined);
+});

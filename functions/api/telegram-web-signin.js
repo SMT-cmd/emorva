@@ -26,7 +26,7 @@ export async function onRequestPost({request,env}){
   if(!enabled)throw new ApiError(404,"Telegram website sign-in is not active.");
   if(input.action==="issue"){
    const identity=await authenticate(request,env,300);
-   return reply(await issueHandoff(env,identity.telegramId));
+   return reply(await issueHandoff(env,identity.telegramId,{onboardingCode:input.onboardingCode}));
   }
   if(input.action==="redeem"){
    if(await getWebMember(request,env)||await emailMember(request,env))throw new ApiError(409,"Sign out of Emorva on this browser before opening a new sign-in link.");

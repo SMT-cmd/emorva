@@ -67,7 +67,7 @@ export function postWith(fetcher){
    if(body.action==="login"){
     const response=await call("token?grant_type=password",{email,password:passwordOf(body.password,1),...meta});
     if(!response.ok)throw new ApiError(401,"Check your email and password, and confirm your email before signing in.");
-    return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user,{enroll})));
+    return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user,{enroll,onboardingCode:body.onboardingCode})));
    }
    if(body.action==="confirm"||body.action==="reset"){
     if(typeof body.code!=="string"||!/^\d{6}$/.test(body.code))throw new ApiError(400,"Enter the six-digit code from your email.");
@@ -75,7 +75,7 @@ export function postWith(fetcher){
     const password=recovery?passwordOf(body.password,12):null;
     const response=await call("verify",{email,token:body.code,type:recovery?"recovery":"signup",...meta});
     if(!response.ok||typeof response.out?.access_token!=="string"||typeof response.out?.user?.id!=="string")throw new ApiError(401,"This email code is invalid or expired.");
-    if(!recovery)return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user,{enroll})));
+    if(!recovery)return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user,{enroll,onboardingCode:body.onboardingCode})));
     await dropSubjectSessions(env,response.out.user.id);
     const result=await call("user",{password},response.out.access_token);
     if(!result.ok)throw new ApiError(400,"Password reset could not finish. Request a new code and try again.");

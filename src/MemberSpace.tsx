@@ -1,6 +1,6 @@
 import {LocationFields} from "./LocationFields";
 import {canonicalState} from "../shared/nigeria-locations";
-import {referralToken} from "./ReferralLink";
+import {agentOnboardingToken} from "./ReferralLink";
 import {MemberSupport} from "./MemberSupport";
 import {BlockMember,BlockingSettings,type BlockEntry} from "./MemberBlocking";
 import NotificationPreference from "./NotificationPreference";
@@ -46,7 +46,10 @@ function parseAvailability(value:unknown):Availability|null{
  const endsAt=value.endsAt;
  return endsAt===null||(typeof endsAt==="number"&&Number.isSafeInteger(endsAt))?{available:value.available,endsAt}:null;
 }
-function authHeaders(init:string){return {...(init?{"authorization":"tma "+init}:{}),"content-type":"application/json"}}
+function authHeaders(init:string):Record<string,string>{
+ const code=init?agentOnboardingToken(location.search):"";
+ return {...(init?{"authorization":"tma "+init}:{}),...(code?{"X-Emorva-Onboarding":code}:{}),"content-type":"application/json"};
+}
 const fmt=(x:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(x);
 export default function MemberSpace(){
  const init=window.Telegram?.WebApp?.initData||"";
@@ -227,7 +230,7 @@ export default function MemberSpace(){
   </>:accountState==="locked"?<Notice kind="locked" title="Account access unavailable" detail="This account can’t be opened right now."/>:
   <Notice kind="error" title="Couldn’t load your account." detail={status} onRetry={()=>void startAccount()} disabled={!online}/>}</section>:
   <>
-  {telegramEntry&&web.enabled&&<section className="member-panel" aria-label="Telegram sign-in"><h2>Continue on the Emorva website</h2><p className="member-note">You’re signed in through Telegram. Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init} referral={referralToken(location.search)}/></section>}
+  {telegramEntry&&web.enabled&&<section className="member-panel" aria-label="Telegram sign-in"><h2>Continue on the Emorva website</h2><p className="member-note">You’re signed in through Telegram. Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init} onboardingCode={agentOnboardingToken(location.search)}/></section>}
   <nav aria-label="Member space" className="member-tabs">{memberTabs.map(item=><button type="button" key={item.id} aria-current={tab===item.id?"page":undefined} className={tab===item.id?"active":""} onClick={()=>navigate(item.id)}>{tabIcon(item.id)}<span>{item.label}</span></button>)}</nav>
   <div className="member-content" id="member-content" tabIndex={-1}>
   <p role="status" className="member-status">{status}</p>

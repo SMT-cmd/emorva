@@ -178,3 +178,25 @@ test("email sign-in does not open public enrollment and an invite limits provide
  delete env.EMAIL_PUBLIC_SIGNUP_ENABLED;
  assert.equal((await write("login",{password})).status,200,"existing enrolled members can return");
 });
+
+test("a new confirmed email account is automatically linked to its approved onboarding agent exactly once",async t=>{
+ const {sql,env,write,calls}=setup();
+ t.after(()=>sql.close());
+ for(const f of ["staged/agent-credit-ledger.sql","staged/agent-applications.sql"])
+  sql.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
+ env.WEBSITE_AGENT_WORKSPACE_ENABLED="true";
+ sql.exec(`INSERT INTO members(id,status) VALUES ('agent-a','active'),('agent-b','active'),('founder','active');
+ INSERT INTO staged_founder_roles(member_id) VALUES ('founder');
+ INSERT INTO staged_agent_applications(member_id,display_name) VALUES ('agent-a','Agent A'),('agent-b','Agent B');
+ UPDATE staged_agent_applications SET state='approved',referral_code='agent-a-onboarding-code',decided_by='founder',decided_at=datetime('now') WHERE member_id='agent-a';
+ UPDATE staged_agent_applications SET state='approved',referral_code='agent-b-onboarding-code',decided_by='founder',decided_at=datetime('now') WHERE member_id='agent-b';`);
+ assert.equal((await write("signup",{password,onboardingCode:"agent-a-onboarding-code"})).status,200);
+ assert.equal(sql.prepare("SELECT count(*) AS n FROM referral_credit_members").get().n,0);
+ assert.equal((await write("confirm",{code,onboardingCode:"agent-a-onboarding-code"})).status,200);
+ const assigned=sql.prepare("SELECT agent_id FROM referral_credit_members WHERE member_id=?");
+ assert.equal(assigned.get("email:"+user.id)?.agent_id,"agent-a");
+ assert.equal((await write("login",{password,onboardingCode:"agent-b-onboarding-code"})).status,200);
+ assert.equal(assigned.get("email:"+user.id)?.agent_id,"agent-a");
+ assert.equal(calls.some(([,data])=>Object.hasOwn(data,"onboardingCode")),false);
+ assert.equal(sql.prepare("SELECT adult_assurance_status FROM members WHERE id=?").get("email:"+user.id).adult_assurance_status,"unverified");
+});

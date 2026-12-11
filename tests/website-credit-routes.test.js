@@ -37,6 +37,8 @@ async function fixture(){
  // Upgrade a database with existing role, referral, and issuance history.
  withSql(raw,"website-topups");
  withSql(raw,"website-topups");
+ withSql(raw,"agent-contact-links");
+ withSql(raw,"agent-contact-links");
  const cookies={};
  for(const [member,id] of Object.entries({ada:"10102",tunde:"10101",agent:"10103",outsider:"10104",founder:"10105"})){
   raw.prepare("UPDATE members SET telegram_user_id=? WHERE id=?").run(id,member);
@@ -55,7 +57,7 @@ async function fixture(){
  return {raw,flow,call};
 }
 
-test("website credits upgrade keeps roles and referral choice, and fulfilment atomically spends only the agent's lots",async()=>{
+test("website credits upgrade keeps roles and verified manual agent choice, and fulfilment only spends the agent's lots",async()=>{
  const {raw,call}=await fixture();
  try{
   const get=(member,options)=>call(readCredits,workspacePath,member,null,options);
@@ -73,11 +75,10 @@ test("website credits upgrade keeps roles and referral choice, and fulfilment at
   const linkPath=workspacePath+"?ref="+encodeURIComponent(referral);
   assert.equal((await call(readCredits,linkPath,null,null)).status,401);
   const preview=await call(readCredits,linkPath,"tunde",null).then(r=>r.json());
-  assert.deepEqual(preview.referral,{name:"Test Community"});
+  assert.equal(preview.referral,undefined);
   assert.equal(preview.selected,null);
-  assert.equal((await call(readCredits,linkPath,"agent",null).then(r=>r.json())).referral,null);
-  assert.equal((await call(readCredits,workspacePath+"?ref=invalid-link","tunde",null).then(r=>r.json())).referral,null);
-  assert.equal((await post("tunde",{action:"select",referralCode:referral})).status,200);
+  assert.equal((await post("tunde",{action:"select",referralCode:referral})).status,400);
+  assert.equal((await post("tunde",{action:"select",agentId:"agent"})).status,200);
   const afterReferral=await call(readCredits,linkPath,"tunde",null).then(r=>r.json());
   assert.equal(afterReferral.referral,undefined);
   assert.equal(afterReferral.selected.id,"agent");
@@ -115,6 +116,54 @@ test("website credits upgrade keeps roles and referral choice, and fulfilment at
   raw.exec("UPDATE members SET status='suspended' WHERE id='agent'");
   assert.equal((await get("ada").then(r=>r.json())).selected.active,0);
   assert.equal((await get("agent")).status,401);
+ }finally{raw.close();}
+});
+
+test("agent contact settings are validated and reach only active assigned members",async()=>{
+ const {raw,call}=await fixture();
+ try{
+  const get=(member,options)=>call(readCredits,workspacePath,member,null,options);
+  const post=(member,body,options)=>call(postCredits,workspacePath,member,body,options);
+  const save={action:"set_agent_contacts",whatsapp:"+234 801 234 5678",telegram:"@Example_Contact"};
+  assert.equal((await post("ada",{...save,agentId:"agent"})).status,403);
+  assert.equal((await post("agent",save,{headers:{Origin:"https://wrong.example.test"}})).status,403);
+  assert.equal((await post("agent",{...save,whatsapp:"https://evil.example.test"})).status,400);
+  assert.equal((await post("agent",{...save,telegram:"@../../login"})).status,400);
+  assert.equal((await post("agent",save)).status,200);
+  const mine=(await get("agent").then(r=>r.json())).currentAgent;
+  assert.equal(mine.whatsapp,"+2348012345678");
+  assert.equal(mine.telegram,"example_contact");
+  const unassigned=await get("outsider").then(r=>r.json());
+  assert.equal(unassigned.selected,null);
+  assert.deepEqual(unassigned.agents,[{id:"agent",name:"Test Community"}]);
+  const assigned=(await get("ada").then(r=>r.json())).selected;
+  assert.equal(assigned.name,"Test Community");
+  assert.deepEqual(Object.keys(assigned).sort(),["active","contacts","id","name"]);
+  const wa=new URL(assigned.contacts.whatsapp);
+  assert.equal(wa.origin,"https://wa.me");
+  assert.equal(wa.pathname,"/2348012345678");
+  assert.equal(wa.searchParams.get("text"),"Hi, I’d like to ask about Emorva credits.");
+  assert.equal(assigned.contacts.telegram,"https://t.me/example_contact");
+  assert.deepEqual((await get("ada",{flags:{WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED:"false"}}).then(r=>r.json())).selected.contacts,{whatsapp:null,telegram:null});
+  assert.equal((await post("agent",{action:"set_agent_contacts",whatsapp:"",telegram:"@Example_Contact"})).status,200);
+  assert.equal((await get("ada").then(r=>r.json())).selected.contacts.whatsapp,null);
+  raw.exec("UPDATE members SET status='suspended' WHERE id='agent'");
+  assert.deepEqual((await get("ada").then(r=>r.json())).selected.contacts,{whatsapp:null,telegram:null});
+  assert.equal(raw.prepare("SELECT COUNT(*) AS n FROM website_topup_requests").get().n,0);
+ }finally{raw.close();}
+});
+
+test("agent applications may save private contact details without publishing or replacing them",async()=>{
+ const {raw,call}=await fixture();
+ try{
+  const post=(body)=>call(postCredits,workspacePath,"outsider",body);
+  assert.equal((await post({action:"apply",name:"New Agent",telegram:"@private_newagent"})).status,200);
+  assert.equal(raw.prepare("SELECT telegram FROM website_agent_contact_channels WHERE member_id='outsider'").get().telegram,"private_newagent");
+  assert.equal((await post({action:"apply",name:"New Agent",telegram:"@unwanted_change"})).status,200);
+  assert.equal(raw.prepare("SELECT telegram FROM website_agent_contact_channels WHERE member_id='outsider'").get().telegram,"private_newagent");
+  const directory=await call(readCredits,workspacePath,"tunde",null).then(r=>r.json());
+  assert.deepEqual(directory.agents,[{id:"agent",name:"Test Community"}]);
+  assert.equal((await post({action:"set_agent_contacts",telegram:"@still_pending"})).status,403);
  }finally{raw.close();}
 });
 

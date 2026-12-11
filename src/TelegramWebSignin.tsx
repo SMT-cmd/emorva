@@ -1,18 +1,18 @@
-import {referralPath,referralToken} from "./ReferralLink";
+import {agentOnboardingToken} from "./ReferralLink";
 import {useEffect,useState,type FormEvent} from "react";
 import {ExperienceError,NetworkNotice,readAccountJson,useOnline} from "./ExperienceState";
 
 export const telegramSigninLink="https://t.me/EmorvaBot?start=signin";
-export const telegramReferralLink=(referral:string)=>/^[A-Za-z0-9_-]{3,60}$/.test(referral)
- ? "https://t.me/EmorvaBot?start=ref_"+encodeURIComponent(referral):null;
+export const telegramOnboardingLink=(code:string)=>/^[A-Za-z0-9_-]{3,59}$/.test(code)
+ ? "https://t.me/EmorvaBot?start=join_"+encodeURIComponent(code):null;
 
-export async function telegramWeb(action:string,init="",proof?:{code:string;pin:string}){
+export async function telegramWeb(action:string,init="",proof?:{code:string;pin:string}|{onboardingCode:string}){
  return readAccountJson<{code?:string;pin?:string;signedIn?:boolean;workspace?:"member"|"founder"}>("/api/telegram-web-signin",{
   method:"POST",headers:{"content-type":"application/json",...(init?{authorization:"tma "+init}:{})},body:JSON.stringify({action,...proof})
  });
 }
 export function TelegramWebFinish(){
- const [referral]=useState(()=>referralToken(location.search));
+ const [onboardingCode]=useState(()=>agentOnboardingToken(location.search));
  const [handoffCode,setHandoffCode]=useState(()=>window.location.hash.slice(1));
  const [pin,setPin]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[accountLink,setAccountLink]=useState(false);
  const online=useOnline();
@@ -28,7 +28,7 @@ export function TelegramWebFinish(){
   try{
    const {workspace}=await telegramWeb("redeem","",{code:handoffCode,pin:pin.trim().toLowerCase()});
    setHandoffCode("");
-   window.location.replace(workspace==="founder"?"/founder":referral?referralPath(referral):"/app");
+   window.location.replace(workspace==="founder"?"/founder":"/app");
   }catch(error){
    setNote(error instanceof Error?error.message:"Sign-in could not finish.");
    setAccountLink(error instanceof ExperienceError&&error.status===409);
@@ -45,7 +45,7 @@ export function TelegramWebFinish(){
  <label>Code shown in your Mini App <input value={pin} onChange={e=>setPin(e.target.value)} required pattern="[0-9A-Fa-f]{8}" maxLength={8} autoComplete="off" autoCapitalize="none" spellCheck={false}/></label>
  <p>Use only the code shown in your own Emorva Mini App.</p><button type="submit" className="member-primary" disabled={busy||!online}>{busy?"Signing in…":"Sign in"}</button></form>:<p>Open a fresh sign-in link from the Emorva Mini App.</p>}
  {accountLink&&<p><a href="/app?view=profile">Go to your account</a></p>}
- <p role="status">{note}</p><a href={telegramReferralLink(referral)||telegramSigninLink}>Restart Telegram sign-in</a></section></main>;
+ <p role="status">{note}</p><a href={telegramOnboardingLink(onboardingCode)||telegramSigninLink}>Restart Telegram sign-in</a></section></main>;
 }
 
 function FounderPairing({init,onPaired}:{init:string;onPaired:()=>void}){
@@ -90,7 +90,7 @@ function FounderPairing({init,onPaired}:{init:string;onPaired:()=>void}){
  </details>;
 }
 
-export function OpenWebsite({init,referral=""}:{init:string;referral?:string}){
+export function OpenWebsite({init,onboardingCode=""}:{init:string;onboardingCode?:string}){
  const [signin,setSignin]=useState<{url:string;pin:string}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const online=useOnline();
  useEffect(()=>{
@@ -104,10 +104,10 @@ export function OpenWebsite({init,referral=""}:{init:string;referral?:string}){
  const prepare=async()=>{
   setBusy(true);setError("");
   try{
-   const {code,pin}=await telegramWeb("issue",init);
+   const {code,pin}=await telegramWeb("issue",init,onboardingCode?{onboardingCode}:undefined);
    if(!code||!/^[0-9a-f]{64}$/.test(code)||!pin||!/^[0-9a-f]{8}$/.test(pin))throw new Error("No sign-in link was returned.");
    const destination=new URL("/sign-in/telegram#"+code,window.location.origin);
-   if(telegramReferralLink(referral))destination.searchParams.set("ref",referral);
+   if(telegramOnboardingLink(onboardingCode))destination.searchParams.set("join",onboardingCode);
    setSignin({url:destination.href,pin});
   }catch(e){setError(e instanceof Error?e.message:"Could not prepare sign-in.");}
   finally{setBusy(false);}

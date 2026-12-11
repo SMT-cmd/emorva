@@ -26,3 +26,11 @@ Before enabling any live funding, the Emorva finance owner must approve the fund
 
 ### Two-member checkout
 Apply `database/staged/website-two-payer-checkout.sql` after member blocking and website credit recovery, before deploying code that reads its receipt views. Leave `WEBSITE_TWO_PAYER_CHECKOUT_ENABLED` off until checkout approval. The flag marks new website introductions for this model; existing introductions and receipts are never converted. Both members must be active and age-verified, mutually interested and separately confirm their own finite quote on the website. The finder pays the entire configured credit price and the available member pays 80% (two distinct charges, not an allocation). Configure two-member prices divisible by five to preserve exact whole credit amounts. The first confirmation does not hold or debit credits. When the second confirmation arrives, both current balances, participant eligibility, consent, and pending status are checked by the atomic settlement. A shortfall, expiry, cancellation or block never produces a partial debit. A Finance decision on either receipt reverses both charges in one case, restores only the original wallet credits and closes contact access. Turning off the new checkout flag does not delete old receipts or disable Finance recovery.
+
+### Member onboarding links
+
+The agent’s member onboarding link opens account creation, with email or Telegram signup available on the production website. A new member is linked to the active agent that shared it in the same database operation that creates the member account. There is no separate acceptance screen. Already-created members do not inherit an agent or change their existing association when they open a new link. Members who join without an agent can still choose one from the verified directory.
+
+Existing shared links under `/app/credits?ref=…` still work. They send signed-out people to account creation; already-signed-in people stay in their current wallet. The agent's public code is routing information only and cannot authenticate a member or change age, payment, or access permissions.
+
+Approved agents can add WhatsApp and Telegram details in their credit workspace. Only their assigned members see these contact links. Opening a contact link does not share the member's wallet balance or fund an account.

@@ -42,7 +42,7 @@ function websiteSigninMenu(env,referral){
  const base=new URL(configured);
  if(base.protocol!=="https:"||base.username||base.password)throw Error("Invalid website origin");
  const url=new URL("/app?entry=telegram-signin&view=profile",base.origin);
- if(referral)url.searchParams.set("ref",referral);
+ if(referral)url.searchParams.set("join",referral);
  return keyboard([[{text:"Open Emorva and sign in",web_app:{url:url.href}}]]);
 }
 function infoFor(id){
@@ -123,9 +123,9 @@ export async function onRequestPost({request,env}){
    const chatId=data.message.chat.id;const userText=typeof data.message.text==="string"?data.message.text.trim():"";
    if(await handleAlbum(env,data.message,userText))return new Response("OK",{status:200});
    const availabilityCommand=/^\/(available|pause|availability)(?:@EmorvaBot)?$/i.exec(userText)?.[1]?.toLowerCase();
-   const startSignin=/^\/start(?:@EmorvaBot)?\s+(?:signin|ref_([A-Za-z0-9_-]{3,60}))$/i.exec(userText);
+   const startSignin=/^\/start(?:@EmorvaBot)?\s+(?:signin|join_([A-Za-z0-9_-]{3,59})|ref_([A-Za-z0-9_-]{3,60}))$/i.exec(userText);
    if(startSignin&&data.message.from?.id===chatId&&!data.message.from?.is_bot){
-    const sent=await send(env,chatId,"Welcome to Emorva. Tap below to open the app. To return to your browser, choose Sign in on the website. We’ll show you a short one-time code.",websiteSigninMenu(env,startSignin[1]));
+    const sent=await send(env,chatId,"Welcome to Emorva. Tap below to open the app. To return to your browser, choose Sign in on the website. We’ll show you a short one-time code.",websiteSigninMenu(env,startSignin[1]||startSignin[2]));
     if(!sent)return new Response("Temporary error",{status:503});
    }else if(/^\/search(?:@EmorvaBot)?$/i.test(userText)&&env.WEBSITE_CONNECTIONS_ENABLED==="true"&&data.message.from?.id===chatId){
     await send(env,chatId,"Open Emorva to search by location and connection type. You can search without making your profile available.",searchButton(env));

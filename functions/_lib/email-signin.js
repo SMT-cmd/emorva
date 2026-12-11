@@ -1,3 +1,4 @@
+import {newMemberAgentBinding} from "./agent-onboarding.js";
 import {ApiError} from "./auth.js";
 import {pilotAccessRestricted,sameOrigin} from "./telegram-web-session.js";
 
@@ -49,14 +50,17 @@ export async function provider(env,path,data,options={}){
  let out={};try{out=await r.json();}catch{}
  return {ok:r.ok,out};
 }
-export async function emailSession(env,user,{enroll=false}={}){
+export async function emailSession(env,user,{enroll=false,onboardingCode}={}){
  if(!subjectOk(user?.id)||typeof user.email_confirmed_at!=="string"||!user.email_confirmed_at)throw new ApiError(401,"Confirm your email before signing in.");
  const id="email:"+user.id;
  const t=time(),token=lex(crypto.getRandomValues(new Uint8Array(32))),hash=await digest(token);
- const registration=enroll?[
-  env.DB.prepare("INSERT OR IGNORE INTO members(id) VALUES(?)").bind(id),
-  env.DB.prepare("INSERT OR IGNORE INTO email_member_identities(provider_subject,member_id) VALUES(?,?)").bind(user.id,id),
- ]:[];
+ const registration=[];
+ if(enroll){
+  const agent=newMemberAgentBinding(env,id,onboardingCode);
+  registration.push(env.DB.prepare("INSERT OR IGNORE INTO members(id) SELECT ? WHERE NOT EXISTS(SELECT 1 FROM email_member_identities WHERE provider_subject=?)").bind(id,user.id));
+  if(agent)registration.push(agent);
+  registration.push(env.DB.prepare("INSERT OR IGNORE INTO email_member_identities(provider_subject,member_id) VALUES(?,?)").bind(user.id,id));
+ }
  const out=await env.DB.batch([
   ...registration,
   env.DB.prepare("DELETE FROM email_web_sessions WHERE token_hash IN (SELECT token_hash FROM email_web_sessions WHERE expires_at<=? LIMIT 32)").bind(t),

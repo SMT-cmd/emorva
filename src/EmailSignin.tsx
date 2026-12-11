@@ -1,5 +1,5 @@
-import {telegramReferralLink,telegramSigninLink} from "./TelegramWebSignin";
-import {referralPath,referralToken} from "./ReferralLink";
+import {telegramOnboardingLink,telegramSigninLink} from "./TelegramWebSignin";
+import {agentOnboardingToken} from "./ReferralLink";
 import {NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {useEffect,useRef,useState} from "react";
 import type {FormEvent} from "react";
@@ -14,24 +14,23 @@ const views:Record<Mode,{title:string;detail:string;action:string;busy:string}>=
  recover:{title:"Reset your password",detail:"Enter your account email to request a password reset code.",action:"Send reset code",busy:"Requesting your code…"},
  reset:{title:"Choose a new password",detail:"Enter the six-digit reset code from your email and choose a new password.",action:"Update password",busy:"Updating your password…"},
 };
-export async function emailAction(action:Mode|"logout",form?:{email:string;password:string;code:string}){
+export async function emailAction(action:Mode|"logout",form?:{email:string;password:string;code:string;onboardingCode?:string}){
  return readAccountJson<{signedIn?:boolean;checkEmail?:boolean;passwordUpdated?:boolean}>("/api/email-signin",{
   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,...form})
  },action==="reset"?35000:action==="logout"?9000:20000);
 }
 export default function EmailSignin(){
+ const next=new URLSearchParams(location.search).get("next");
+ const founder=next==="founder",agent=next==="agent";
+ const onboardingCode=founder||agent?"":agentOnboardingToken(location.search);
  const [telegramEnabled,setTelegramEnabled]=useState(false);
  const [enabled,setEnabled]=useState<boolean|null>(null),[probe,setProbe]=useState(0),[unavailable,setUnavailable]=useState(false);
- const [mode,setMode]=useState<Mode>("login"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[code,setCode]=useState("");
+ const [mode,setMode]=useState<Mode>(onboardingCode?"signup":"login"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[code,setCode]=useState("");
  const [message,setMessage]=useState<{kind:"error"|"success"|"info";text:string}|null>(null),[busy,setBusy]=useState(false),[visible,setVisible]=useState(false);
  const [signedIn,setSignedIn]=useState(false),[signupEnabled,setSignupEnabled]=useState(false);
  const heading=useRef<HTMLHeadingElement>(null),moveFocus=useRef(false);
- const next=new URLSearchParams(location.search).get("next");
- const founder=next==="founder";
- const referral=next==="referral"?referralToken(location.search):"";
- const agent=next==="agent";
- const telegramLink=referral?telegramReferralLink(referral):telegramSigninLink;
- const destination=founder?"/founder":referral?referralPath(referral):agent?"/agents/apply":"/app",view=views[mode];
+ const telegramLink=onboardingCode?telegramOnboardingLink(onboardingCode):telegramSigninLink;
+ const destination=founder?"/founder":agent?"/agents/apply":"/app",view=views[mode];
  const online=useOnline();
  useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;signupEnabled?:boolean}>("/api/email-signin")
   .then(v=>{if(keep){setEnabled(v.enabled===true);setSignedIn(v.signedIn===true);setSignupEnabled(v.signupEnabled===true);}})
@@ -41,7 +40,7 @@ export default function EmailSignin(){
   let keep=true;
   void readAccountJson<{enabled?:boolean}>("/api/telegram-web-signin").then(v=>{if(keep)setTelegramEnabled(v.enabled===true);}).catch(()=>{});
   return ()=>{keep=false;};
- },[referral,agent]);
+ },[onboardingCode,agent]);
  useEffect(()=>{if(moveFocus.current){moveFocus.current=false;heading.current?.focus();}},[mode]);
  const switchTo=(next:Mode)=>{
   moveFocus.current=true;setMode(next);setMessage(null);setCode("");setPassword("");setVisible(false);
@@ -50,7 +49,7 @@ export default function EmailSignin(){
  const submit=(event:FormEvent)=>{
   event.preventDefault();if(busy||!online)return;
   setBusy(true);setMessage(null);
-  void emailAction(mode,{email,password,code}).then(r=>{
+  void emailAction(mode,{email,password,code,onboardingCode:onboardingCode||undefined}).then(r=>{
    if(r.signedIn){location.replace(destination);return;}
    if(r.checkEmail){
     switchTo(mode==="signup"?"confirm":"reset");
@@ -67,9 +66,10 @@ export default function EmailSignin(){
  <p className="email-eyebrow">{founder?"Founder access":agent?"Agent application":"Your Emorva account"}</p>
  <h1 id="email-title" ref={heading} tabIndex={-1}>{signedIn?"You’re signed in":view.title}</h1>
  {enabled===true&&!signedIn&&<p>{view.detail}</p>}
+ {onboardingCode&&!signedIn&&<p>New accounts created through this link are linked to the agent who shared it.</p>}
  </header>
  {enabled===null?<Notice kind="loading" title="Checking email access…"/>:unavailable?<Notice kind="error" title="Couldn’t check email access." detail="Try again, or open Emorva in Telegram." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:!enabled?<Notice kind="locked" title="Email sign-in isn’t open yet."/>:signedIn?
- <a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":referral?"Continue to referral":agent?"Continue to agent application":"Continue to your account"}</a>:<>
+ <a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":agent?"Continue to agent application":"Continue to your account"}</a>:<>
  {message&&<div className={"email-feedback email-feedback-"+message.kind} role={message.kind==="error"?"alert":"status"}>{message.text}</div>}
  <form className="member-form email-form" onSubmit={submit} aria-busy={busy}>
  <label>Email address<input required type="email" value={email} autoComplete="email" maxLength={254} onChange={e=>setEmail(e.target.value)} readOnly={busy}/></label>

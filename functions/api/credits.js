@@ -1,6 +1,7 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
+import {contactInput,contactLinks} from "../_lib/agent-contact-links.js";
 import {agentWorkspaceSql} from "../_lib/agent-workspace.js";
 import {websiteBalanceSql} from "../_lib/web-credit-recovery.js";
 
@@ -17,6 +18,7 @@ const agentId=value=>typeof value==="string"&&/^[A-Za-z0-9_:-]{1,120}$/.test(val
 const ref=value=>typeof value==="string"&&/^[A-Za-z0-9_-]{3,65}$/.test(value);
 const amount=value=>Number.isSafeInteger(value)&&value>0&&value<=1000000;
 const query=(env,sql,...values)=>env.DB.prepare(sql).bind(...values);
+const contactUpsert=" ON CONFLICT(member_id) DO UPDATE SET whatsapp=excluded.whatsapp,telegram=excluded.telegram";
 const requestsSql="SELECT r.id,r.units,r.created_at AS createdAt, CASE WHEN f.receipt_id IS NOT NULL THEN 'fulfilled' WHEN r.cancelled_at IS NOT NULL THEN 'cancelled' ELSE 'requested' END AS state, f.receipt_id AS receiptId,f.created_at AS fulfilledAt FROM website_topup_requests r LEFT JOIN website_topup_fulfilments f ON f.request_id=r.id";
 const byRequest=(env,id,member,key)=>query(env,requestsSql+" WHERE r.id=? AND r."+key+"=?",id,member).first();
 const assertRequest=(existing,units)=>{
@@ -34,8 +36,8 @@ async function readWorkspace(env,member){
  const id=member.id;
  const [application,currentAgent,selected,available,balance,yours]=await Promise.all([
   query(env,"SELECT display_name AS name,state FROM staged_agent_applications WHERE member_id=?",id).first(),
-  query(env,"SELECT a.referral_code AS referralCode,COALESCE(SUM(s.available),0) AS stock FROM website_verified_credit_agents a LEFT JOIN website_agent_lot_stock s ON s.agent_id=a.agent_id WHERE a.agent_id=? GROUP BY a.agent_id",id).first(),
-  query(env,"SELECT l.agent_id AS id,a.display_name AS name,a.referral_code IS NOT NULL AS active FROM referral_credit_members l LEFT JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id WHERE l.member_id=?",id).first(),
+  query(env,"SELECT a.referral_code AS referralCode,c.whatsapp,c.telegram,COALESCE(SUM(s.available),0) AS stock FROM website_verified_credit_agents a LEFT JOIN website_agent_contact_channels c ON c.member_id=a.agent_id LEFT JOIN website_agent_lot_stock s ON s.agent_id=a.agent_id WHERE a.agent_id=? GROUP BY a.agent_id",id).first(),
+  query(env,"SELECT l.agent_id AS id,a.display_name AS name,a.referral_code IS NOT NULL AS active,c.whatsapp,c.telegram FROM referral_credit_members l LEFT JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id LEFT JOIN website_agent_contact_channels c ON c.member_id=a.agent_id WHERE l.member_id=?",id).first(),
   query(env,"SELECT agent_id AS id,display_name AS name FROM website_verified_credit_agents WHERE agent_id<>? ORDER BY display_name,agent_id LIMIT 100",id).all(),
   query(env,websiteBalanceSql,id).first(),
   query(env,requestsSql+" WHERE r.member_id=? ORDER BY r.created_at DESC,r.id LIMIT 30",id).all()
@@ -43,17 +45,14 @@ async function readWorkspace(env,member){
  const queue=currentAgent
   ? (await query(env,requestsSql+" JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id WHERE r.agent_id=? ORDER BY (f.receipt_id IS NULL AND r.cancelled_at IS NULL) DESC,r.created_at DESC,r.id LIMIT 50",id).all()).results
   : [];
- return {application,currentAgent,selected,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp:live(env)&&member.status==="active",canFulfil:live(env)&&!!currentAgent};
+ const canTopUp=live(env)&&member.status==="active";
+ const memberAgent=selected?{id:selected.id,name:selected.name,active:selected.active,
+  contacts:canTopUp&&selected.active?contactLinks(selected):{whatsapp:null,telegram:null}}:null;
+ return {application,currentAgent,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
 }
 export async function onRequestGet({request,env}){
  try{
-  const member=await principal(request,env),workspace=await readWorkspace(env,member);
-  const token=new URL(request.url).searchParams.get("ref");
-  if(ref(token)&&!workspace.selected){
-   const agent=await query(env,"SELECT display_name AS name FROM website_verified_credit_agents WHERE referral_code=? AND agent_id<>?",token,member.id).first();
-   return reply({...workspace,referral:agent||null});
-  }
-  return reply(workspace);
+  return reply(await readWorkspace(env,await principal(request,env)));
  }
  catch(error){return replyError(error);}
 }
@@ -65,16 +64,24 @@ export async function onRequestPost({request,env}){
   if(data.action==="apply"){
    const name=typeof data.name==="string"?data.name.trim():"";
    if(name.length<2||name.length>60)throw new ApiError(400,"Enter an agent display name.");
-   await query(env,agentWorkspaceSql.apply,name,member.id).run();
+   const {whatsapp,telegram}=contactInput(data);
+   const apply=query(env,agentWorkspaceSql.apply,name,member.id);
+   if(whatsapp||telegram)await env.DB.batch([apply,query(env,
+    "INSERT INTO website_agent_contact_channels(member_id,whatsapp,telegram) SELECT member_id,?,? FROM staged_agent_applications WHERE member_id=? AND state='pending' AND changes()=1 ON CONFLICT(member_id) DO NOTHING",
+    whatsapp,telegram,member.id)]);
+   else await apply.run();
+   return reply(await readWorkspace(env,member));
+  }
+  if(data.action==="set_agent_contacts"){
+   const {whatsapp,telegram}=contactInput(data);
+   const saved=await query(env,"INSERT INTO website_agent_contact_channels(member_id,whatsapp,telegram) SELECT agent_id,?,? FROM website_verified_credit_agents WHERE agent_id=?"+contactUpsert,whatsapp,telegram,member.id).run();
+   if(saved.meta?.changes!==1)throw new ApiError(403,"Only approved agents can change their contact details.");
    return reply(await readWorkspace(env,member));
   }
   if(data.action==="select"){
-   const key=agentId(data.agentId)?["a.agent_id",data.agentId]
-    :ref(data.referralCode)?["a.referral_code",data.referralCode.trim()]:null;
-   if(!key)throw new ApiError(400,"Choose a verified agent or open their referral link.");
-   const [column,value]=key;
-   await query(env,"INSERT INTO referral_credit_members(member_id,agent_id) SELECT m.id,a.agent_id FROM members m CROSS JOIN website_verified_credit_agents a WHERE m.id=? AND m.status IN ('active','pending') AND m.id<>a.agent_id AND "+column+"=? ON CONFLICT(member_id) DO NOTHING",member.id,value).run();
-   const selected=await query(env,"SELECT a.agent_id FROM referral_credit_members l JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id WHERE l.member_id=? AND "+column+"=?",member.id,value).first();
+   if(!agentId(data.agentId))throw new ApiError(400,"Choose a verified agent.");
+   await query(env,"INSERT INTO referral_credit_members(member_id,agent_id) SELECT m.id,a.agent_id FROM members m CROSS JOIN website_verified_credit_agents a WHERE m.id=? AND m.status IN ('active','pending') AND m.id<>a.agent_id AND a.agent_id=? ON CONFLICT(member_id) DO NOTHING",member.id,data.agentId).run();
+   const selected=await query(env,"SELECT a.agent_id FROM referral_credit_members l JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id WHERE l.member_id=? AND a.agent_id=?",member.id,data.agentId).first();
    if(!selected)throw new ApiError(409,"This agent is unavailable or your account already has an assigned agent.");
    return reply(await readWorkspace(env,member));
   }

@@ -6,7 +6,7 @@ export async function memberSession(request,env){
  let member=await getWebsiteMember(request,env);
  if(!member){
   const identity=await authenticate(request,env);
-  member=await telegramMember(env,identity.telegramId);
+  member=await telegramMember(env,identity.telegramId,{onboardingCode:request.headers.get("X-Emorva-Onboarding")});
  }
  await env.DB.prepare("INSERT OR IGNORE INTO wallets (id,member_id,kind,currency,balance,reserved) VALUES (?,?,'search','SEARCH',100,0)").bind("search:"+member.id,member.id).run();
  const period=new Date().toISOString().slice(0,7);

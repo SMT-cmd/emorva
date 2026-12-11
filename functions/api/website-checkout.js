@@ -1,11 +1,27 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
+import {notifyMember} from "../_lib/notifications.js";
 import {createWebsitePaidFlow} from "../_lib/website-paid-flow.js";
 
 const headers={"cache-control":"private, no-store","vary":"Cookie","referrer-policy":"no-referrer"};
 const validId=value=>typeof value==="string"&&/^[A-Za-z0-9_:-]{1,80}$/.test(value);
-export async function onRequestPost({request,env}){
+async function notifySettlement(env,connectionId,payer){
+ if(env.TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED!=="true")return;
+ try{
+  const sends=await env.DB.prepare(`SELECT DISTINCT o.member_id AS memberId,
+   CASE WHEN o.member_id=i.requester_id THEN i.recipient_id ELSE i.requester_id END AS peerId
+   FROM staged_website_outbox o JOIN introduction_requests i ON i.id=o.connection_id
+   JOIN staged_web_connection_spends s ON s.connection_id=i.id
+   WHERE i.id=? AND ? IN(i.requester_id,i.recipient_id) AND o.kind='settled'
+   AND o.member_id IN(i.requester_id,i.recipient_id) AND i.state='completed'
+   AND NOT EXISTS(SELECT 1 FROM staged_web_credit_reversals r WHERE r.spend_id=s.id)`).bind(connectionId,payer).all();
+  await Promise.all((sends.results||[]).map(({memberId,peerId})=>notifyMember(env,memberId,
+   "You have an update on an Emorva connection. Open your requests on Emorva.",
+   {fromMemberId:peerId,interactionId:connectionId})));
+ }catch{/* The private website receipt remains the source of truth. */}
+}
+export async function onRequestPost({request,env,waitUntil}){
  try{
   if(env.WEBSITE_CHECKOUT_ENABLED!=="true"||env.WEBSITE_CREDIT_RECEIPTS_ENABLED!=="true"||env.MEMBER_BLOCKING_GUARDS_REQUIRED!=="true")throw new ApiError(404,"Website checkout is unavailable.");
   if(request.headers.has("authorization"))throw new ApiError(401,"Sign in on the standalone website.");
@@ -19,7 +35,12 @@ export async function onRequestPost({request,env}){
   if(action==="quote")return Response.json(await flow.quote(principal,connectionId),{headers});
   if(action==="settle"){
    if(confirmed!==true||!validId(quoteId))throw new ApiError(400,"Confirm the quoted fee before spending credits.");
-   return Response.json(await flow.settle(principal,{connectionId,quoteId}),{headers});
+   const result=await flow.settle(principal,{connectionId,quoteId});
+   if(result.state==="completed"&&result.replayed===false){
+    const delivery=notifySettlement(env,connectionId,member.id);
+    if(waitUntil)waitUntil(delivery);else await delivery;
+   }
+   return Response.json(result,{headers});
   }
   throw new ApiError(400,"Choose a checkout action.");
  }catch(error){

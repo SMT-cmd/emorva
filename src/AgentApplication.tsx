@@ -1,6 +1,7 @@
 import {useEffect,useState,type FormEvent} from "react";
 import {ExperienceError,NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {ReferralLink} from "./ReferralLink";
+import AgentContactFields from "./AgentContactFields";
 import "./connection-desk.css";
 import "./credits-workspace.css";
 import "./agent-application.css";
@@ -13,6 +14,7 @@ const path="/api/credits";
 export default function AgentApplication(){
  const [data,setData]=useState<Application|null>(null),[state,setState]=useState<"loading"|"signin"|"locked"|"error"|"ready">("loading"),[probe,setProbe]=useState(0);
  const [name,setName]=useState(""),[busy,setBusy]=useState(false),[feedback,setFeedback]=useState("");
+ const [contacts,setContacts]=useState({whatsapp:"",telegram:""});
  const online=useOnline();
  useEffect(()=>{
   let alive=true;
@@ -26,7 +28,7 @@ export default function AgentApplication(){
   if(busy||!online||state!=="ready"||data?.application)return;
   setBusy(true);setFeedback("");
   try{
-   const response=await readAccountJson<Application>(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"apply",name})});
+   const response=await readAccountJson<Application>(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"apply",name,...contacts})});
    setData(response);
   }catch(error){
    if(error instanceof ExperienceError&&error.status===401){setState("signin");return;}
@@ -36,7 +38,7 @@ export default function AgentApplication(){
  return <main className="connection-desk credits-workspace agent-application" id="agent-application">
   <header className="credits-masthead"><a href="/" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a href="/app">Member space</a></header>
   <NetworkNotice/>
-  <div className="desk-hero credits-intro"><p>EMORVA AGENT PROGRAMME</p><h1>Become an Emorva agent</h1><p>Approved agents get their own workspace and referral link. Applying doesn’t cost anything.</p></div>
+  <div className="desk-hero credits-intro"><p>EMORVA AGENT PROGRAMME</p><h1>Become an Emorva agent</h1><p>Approved agents get their own workspace and member onboarding link. Applying doesn’t cost anything.</p></div>
   <section className="desk-panel agent-apply-card" aria-label="Agent application">
    {state==="loading"?<Notice kind="loading" title="Checking your agent application…"/>:
     state==="signin"?<>
@@ -57,6 +59,8 @@ export default function AgentApplication(){
      <h2>Agent application</h2>
      <label>Agent display name<input required value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={60} autoComplete="organization" readOnly={busy}/></label>
      <p>This is the name members will see if your application is approved.</p>
+     <AgentContactFields value={contacts} onChange={setContacts} disabled={busy}/>
+     <p>These contacts are only shared with assigned members once your agent account is active.</p>
      {feedback&&<Notice kind="error" title={feedback}/>}
      <button className="desk-primary" type="submit" disabled={busy||!online}>{busy?"Submitting…":"Submit application"}</button>
     </form>}

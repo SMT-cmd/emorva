@@ -138,11 +138,18 @@ test("price freezes at initial quote and deactivation prevents the pending secon
 });
 
 test("two signed website sessions can confirm concurrently; authenticated receipts stay separate",async t=>{
- const {id,raw,env,balances}=await setup(t);
+ const {id,raw,env,flow,balances}=await setup(t);
  raw.exec(readFileSync(new URL("../database/staged/telegram-web-session.sql",import.meta.url),"utf8"));
  raw.exec("UPDATE members SET telegram_user_id='10102' WHERE id='ada'");
  Object.assign(env,{TELEGRAM_WEB_SIGNIN_ENABLED:"true",TELEGRAM_BOT_TOKEN:"synthetic",
-   WEBSITE_CHECKOUT_ENABLED:"true",WEBSITE_CREDIT_RECEIPTS_ENABLED:"true"});
+   WEBSITE_CHECKOUT_ENABLED:"true",WEBSITE_CREDIT_RECEIPTS_ENABLED:"true",TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED:"true"});
+ await flow.optInNotifications(finder,true);
+ const sent=[];
+ t.mock.method(globalThis,"fetch",async (url,options)=>{
+  assert.equal(new URL(url).origin,"https://api.telegram.org");
+  sent.push(JSON.parse(options.body));
+  return Response.json({ok:true});
+ });
  // SQLite binding fixture uses one connection. D1 serializes writes itself.
  const originalBatch=env.DB.batch.bind(env.DB);
  let tail=Promise.resolve();
@@ -174,6 +181,8 @@ test("two signed website sessions can confirm concurrently; authenticated receip
  assert.equal(peerStatus.receipt.units,4000);
  assert.notEqual(finderStatus.receipt.id,peerStatus.receipt.id);
  assert.deepEqual(balances(),[1500,1000]);
+ assert.deepEqual(sent.map(x=>String(x.chat_id)).sort(),["10101","10102"]);
+ assert.ok(sent.every(x=>x.text==="You have an update on an Emorva connection. Open your requests on Emorva."));
  assert.equal(raw.prepare("SELECT count(*) n FROM staged_web_connection_spends").get().n,1);
  assert.equal(raw.prepare("SELECT count(*) n FROM staged_website_joint_peer_spends").get().n,1);
 });
