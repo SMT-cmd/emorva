@@ -41,7 +41,7 @@ test("all frontend routes, trailing-slash aliases, and known root/offline files 
 });
 
 test("404 correction leaves API, onboarding, methods, non-HTML and existing redirects/errors alone",async()=>{
- for(const path of ["/api","/api/me","/api/telegram/webhook","/a","/a/Abc123"]){
+ for(const path of ["/api","/api/me","/a","/a/Abc123"]){
   assert.equal((await call(path,html())).status,200,path);
  }
  const response=html();
@@ -51,5 +51,44 @@ test("404 correction leaves API, onboarding, methods, non-HTML and existing redi
  for(const status of [302,401,403,404,500]){
   const passed=new Response(null,{status,headers:{"content-type":"text/html"}});
   assert.equal(await call("/any-page",passed),passed);
+ }
+});
+
+test("known documents reject unsupported methods with real branded 405 and Allow",async()=>{
+ for(const path of ["/app","/app/credits/","/founder","/operations","/sign-in/email"]){
+  const result=await onRequest({request:new Request(base+path,{method:"PUT"}),next:()=>assert.fail("unsupported document method reached downstream")});
+  assert.equal(result.status,405);
+  assert.equal(result.headers.get("Allow"),"GET, HEAD");
+  assert.match(result.headers.get("content-type"),/^text\/html/);
+  assert.match(result.headers.get("cache-control"),/no-store/);
+  assert.match(await result.text(),/405.*Method not allowed.*Back to app/s);
+ }
+});
+
+test("405 API responses remain JSON except the plain-text Telegram webhook",async()=>{
+ for(const [path,method,allow] of [["/api/search","GET","POST"],["/api/early-access","GET","POST"],["/api/credits/","PATCH","GET, HEAD, POST"],["/api/availability","PUT","GET, HEAD, POST, DELETE"],["/api/operations-access","POST","GET, HEAD"]]){
+  const result=await onRequest({request:new Request(base+path,{method}),next:()=>assert.fail("unsupported method reached API handler")});
+  assert.equal(result.status,405,path);
+  assert.equal(result.headers.get("Allow"),allow,path);
+  assert.match(result.headers.get("content-type"),/^application\/json/);
+  assert.equal((await result.json()).error,"Method not allowed.");
+ }
+ const webhook=await call("/api/telegram/webhook",html());
+ assert.equal(webhook.status,405);
+ assert.equal(webhook.headers.get("Allow"),"POST");
+ assert.equal(await webhook.text(),"Method not allowed");
+ const head=await call("/api/search",html(),"HEAD");
+ assert.equal(head.status,405);
+ assert.equal(await head.text(),"");
+});
+
+test("allowed methods, provider setup concealment and pre-existing API errors pass through untouched",async()=>{
+ for(const [path,method] of [["/api/telegram/webhook","POST"],["/api/search","POST"],["/api/credits","GET"],["/api/credits","POST"],["/api/availability","DELETE"],["/api/health","HEAD"],["/api/telegram/setup","POST"],["/a/synthetic","GET"]]){
+  const upstream=Response.json({fixture:true},{status:403,headers:{"cache-control":"private, no-store"}});
+  assert.equal(await call(path,upstream,method),upstream,path);
+ }
+ for(const status of [400,401,403,404,405,408,409,423,429,500,503,504]){
+  const upstream=Response.json({error:"synthetic"},{status,headers:{"Allow":"GET","Retry-After":"30"}});
+  assert.equal(await call("/api/credits",upstream),upstream);
  }
 });

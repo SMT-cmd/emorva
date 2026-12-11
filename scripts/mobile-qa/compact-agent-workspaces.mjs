@@ -13,7 +13,7 @@ await c.route(origin+"/api/**",r=>{
  const path=new URL(r.request().url()).pathname;
  if(path==="/api/credits"){
   if(r.request().method()==="POST")apiWrites.push(r.request().postDataJSON());
-  return r.fulfill({json:{application:{state:"approved",name:"Fixture agent"},currentAgent:{stock:100,referralCode:"test-onboarding-token",directIssue:true},selected:null,agents:[],balance:7,requests:[],queue,canTopUp:false,canFulfil:true}});
+  return r.fulfill({json:{application:{state:"approved",name:"Fixture agent"},onboarding:{state:"ready",alias:"12345678"},currentAgent:{stock:100,referralCode:"test-onboarding-token",directIssue:true},selected:null,agents:[],balance:7,requests:[],queue,canTopUp:false,canFulfil:true}});
  }
  if(path==="/api/connection-receipt")return r.fulfill({json:{items:[]}});
  if(path==="/api/agent-onboarding-link")return r.fulfill({json:{alias:"12345678"}});
@@ -22,7 +22,7 @@ await c.route(origin+"/api/**",r=>{
 const p=await c.newPage();
 await p.goto(origin+"/app/credits#agent-workspace");
 const dock=p.getByRole("navigation",{name:"Wallet sections"});
-const topUps=p.getByRole("link",{name:"Fund members",exact:true});
+const topUps=dock.getByRole("link",{name:"Home",exact:true});
 await topUps.waitFor();
 await p.getByRole("heading",{name:"Fund members",exact:true}).waitFor();
 assert.equal(await topUps.getAttribute("aria-current"),"page");
@@ -42,13 +42,13 @@ await p.getByRole("button",{name:"Load receipts"}).click();
 await p.getByText("No connection charges yet.",{exact:true}).waitFor();
 await dock.getByRole("link",{name:"Share",exact:true}).click();
 await p.getByRole("button",{name:"Copy member onboarding link",exact:true}).waitFor();
-await p.goBack();
+await dock.getByRole("link",{name:"Receipts",exact:true}).click();
 await p.getByRole("heading",{name:"Connection receipts",exact:true}).waitFor();
 assert.deepEqual(apiWrites,[]);
 for(const width of [320,375,390,768,1024,1440]){
  await p.setViewportSize({width,height:760});
  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),"Credits overflow at "+width);
- if(width<768){const nav=await dock.boundingBox();assert.ok(nav&&Math.abs(nav.y+nav.height-760)<=4,"Dock sits at the bottom");}
+ if(width<1024){const nav=await dock.boundingBox();assert.ok(nav&&Math.abs(nav.y+nav.height-760)<=4,"Dock sits at the bottom");}
  assert.ok((await dock.getByRole("link",{name:"Share",exact:true}).boundingBox()).height>=44);
 }
 const connection="a7a1258d-b7ce-4718-93e6-069ecb184b4a";

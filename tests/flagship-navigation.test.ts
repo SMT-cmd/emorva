@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {safeAppDestination,emailSigninHref,emailSigninDestination,walletReturn} from "../shared/app-navigation.ts";
+import {applicationReviewHash,applicationReviewId,confirmedApplicationDecision} from "../shared/founder-review.ts";
+import {confirmedOnboardingHref,onboardingMessage} from "../shared/onboarding-link-status.ts";
+
+test("Founder application route round-trips and rejects an injected or invalid ID",()=>{
+ for(const id of ["fixture-member","agent:123","abc_12"]){assert.equal(applicationReviewId(applicationReviewHash(id)),id);}
+ for(const invalid of ["", "../../bad", "bad?x", "bad&x", "a".repeat(121)]){assert.equal(applicationReviewHash(invalid),"#founder-applications");}
+ assert.equal(applicationReviewId("#founder-application=%ZZ"),null);
+ assert.equal(applicationReviewId("#founder-application=%2F%2Fother.example"),null);
+ assert.equal(confirmedApplicationDecision({ok:true}),true);
+ for(const data of [null,{}, {ok:false},{ok:"true"}])assert.equal(confirmedApplicationDecision(data),false);
+});
+test("email handoff keeps a valid deep link but never accepts an external redirect",()=>{
+ for(const destination of ["/founder#founder-application=agent%3A123","/founder#founder-links","/app?view=profile&section=account","/app/credits?from=founder#agent-workspace","/app/desk#wallet","/operations#finance-queue","/agents/apply","/app?view=requests#connection-12345678-1234-1234-1234-123456789abc"]){
+  assert.equal(safeAppDestination(destination),destination);
+  const q=new URL(emailSigninHref(destination),"https://example.test").searchParams;
+  assert.equal(emailSigninDestination(q.get("return"),"/app"),destination);
+ }
+ for(const raw of ["//evil.example","https://evil.example/app","/\\evil.example","/app?view=profile&view=home","/app?next=https://evil.example","/app/credits?from=other","/app/desk#unknown","/operations#founder-today","/app/unknown"]){assert.equal(safeAppDestination(raw),null);assert.equal(emailSigninDestination(raw,"/app"),"/app");}
+});
+test("wallet return destinations are role and context specific",()=>{
+ assert.equal(walletReturn("?from=founder").href,"/founder#founder-today");
+ assert.equal(walletReturn("?from=requests").href,"/app?view=requests");
+ assert.equal(walletReturn("?from=profile").href,"/app?view=profile");
+ assert.equal(walletReturn("?from=agent").href,"/agents/apply");
+ assert.equal(walletReturn("?from=founder&from=agent").href,"/app");
+ assert.equal(walletReturn("?from=https://evil.example").href,"/app");
+});
+test("only an eligible confirmed short alias becomes a shareable link",()=>{
+ assert.equal(confirmedOnboardingHref({state:"ready",alias:"12345678"}),"https://emorva.afrinethub.com.ng/a/12345678");
+ assert.equal(confirmedOnboardingHref({state:"ready",alias:"bad/token"}),null);
+ for(const state of ["disabled","not-approved","verification-required","unavailable","missing-link","service-unavailable"] as const){assert.equal(confirmedOnboardingHref({state}),null);assert.ok(onboardingMessage({state}).detail);}
+});

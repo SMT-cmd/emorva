@@ -54,3 +54,34 @@ test("short onboarding aliases backfill and are generated for new approved agent
  env.WEBSITE_AGENT_WORKSPACE_ENABLED="false";
  assert.equal((await resolve({env,params:{alias:old}})).status,404);
 });
+
+test("approval and onboarding eligibility remain separate; missing aliases can be repaired without altering roles or stock",async t=>{
+ const {agentOnboardingStatus,prepareAgentOnboardingLink}=await import("../functions/_lib/agent-onboarding-links.js");
+ const sql=new DatabaseSync(":memory:");t.after(()=>sql.close());
+ for(const f of ["schema.sql","staged/agent-credit-ledger.sql","staged/agent-applications.sql","staged/website-topups.sql","staged/agent-onboarding-aliases.sql"])migrate(sql,f);
+ sql.exec("INSERT INTO members(id,status) VALUES ('founder','active'),('verified-agent','active'),('pending-agent','pending'),('applicant','active'); INSERT INTO staged_founder_roles(member_id) VALUES ('founder')");
+ const apply=sql.prepare("INSERT INTO staged_agent_applications(member_id,display_name) VALUES (?,?)");
+ for(const id of ["verified-agent","pending-agent","applicant"])apply.run(id,"Synthetic "+id);
+ const approve=sql.prepare("UPDATE staged_agent_applications SET state='approved',referral_code=?,decided_by='founder',decided_at=datetime('now') WHERE member_id=?");
+ approve.run("verified-agent-code-123456","verified-agent");approve.run("pending-agent-code-1234567","pending-agent");
+ const env={DB:binding(sql),WEBSITE_AGENT_WORKSPACE_ENABLED:"true"};
+ const ready=await agentOnboardingStatus(env,"verified-agent");assert.equal(ready.state,"ready");
+ assert.deepEqual(await prepareAgentOnboardingLink(env,"verified-agent"),ready);
+ assert.deepEqual(await agentOnboardingStatus(env,"pending-agent"),{state:"verification-required"});
+ assert.deepEqual(await prepareAgentOnboardingLink(env,"pending-agent"),{state:"verification-required"});
+ assert.deepEqual(await prepareAgentOnboardingLink(env,"applicant"),{state:"not-approved"});
+ // Synthetic missing alias fixture only: a production alias is never deleted or rotated.
+ sql.exec("DELETE FROM agent_onboarding_aliases WHERE agent_id='verified-agent'");
+ assert.deepEqual(await agentOnboardingStatus(env,"verified-agent"),{state:"missing-link"});
+ const fixed=await prepareAgentOnboardingLink(env,"verified-agent");assert.equal(fixed.state,"ready");
+ assert.equal((await resolve({env,params:{alias:fixed.alias}})).headers.get("location"),"/sign-in/email?join=verified-agent-code-123456");
+ assert.deepEqual(await prepareAgentOnboardingLink(env,"verified-agent"),fixed);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM referral_credit_lots").get().n,0);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM staged_founder_roles").get().n,1);
+ assert.equal(sql.prepare("SELECT status FROM members WHERE id='pending-agent'").get().status,"pending");
+ assert.equal(sql.prepare("SELECT state FROM staged_agent_applications WHERE member_id='applicant'").get().state,"pending");
+ sql.exec("UPDATE referral_credit_agents SET state='suspended' WHERE agent_id='verified-agent'");
+ assert.deepEqual(await prepareAgentOnboardingLink(env,"verified-agent"),{state:"unavailable"});
+ assert.equal((await resolve({env,params:{alias:fixed.alias}})).status,404);
+ assert.deepEqual(await prepareAgentOnboardingLink({...env,WEBSITE_AGENT_WORKSPACE_ENABLED:"false"},"verified-agent"),{state:"disabled"});
+});

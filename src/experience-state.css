@@ -52,3 +52,37 @@
  .startup-recovery,.not-found-illustration{animation:emorva-state-arrive .22s ease-out both}
  @keyframes emorva-state-arrive{from{opacity:.85;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 }
+
+.experience-glyph-success{position:relative;isolation:isolate}
+.experience-glyph .experience-sparks{position:absolute;inset:-8px;width:50px;height:50px;color:#6fd6a0;pointer-events:none;opacity:0}
+.experience-no-results{background:#352037;border-color:#a26d94;color:#fbeaf0}
+.experience-validation,.experience-method{background:#472635;border-color:#ff9a92;color:#ffe4e0}
+.experience-timeout,.experience-rate-limit{background:#403126;border-color:#f0c26b;color:#ffebc9}
+.experience-saving,.experience-upload{background:#30203e;border-color:#b8a0e3;color:#f4e8ff}
+.experience-server{background:#492130;border-color:#ff9a92;color:#ffe9ee}
+.experience-missing,.experience-offline{background:#2d2241;border-color:#8170ae;color:#f4e8ff}
+.experience-limit-hint{color:#f0c26b;font-size:.875rem}
+@media(prefers-reduced-motion:no-preference){
+ .experience-success .experience-glyph-success>svg:not(.experience-sparks) path{stroke-dasharray:100;animation:confirmed-check .42s ease-out both}
+ .experience-success .experience-sparks{animation:confirmed-sparks .48s ease-out both}
+ @keyframes confirmed-check{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+ @keyframes confirmed-sparks{0%{opacity:0;transform:scale(.65)}38%{opacity:1}100%{opacity:0;transform:scale(1.13)}}
+}
+@media(prefers-reduced-motion:reduce){.experience-glyph-success svg,.experience-skeleton span{animation:none;stroke-dashoffset:0}}
+/* The loading heart is different from the welcome pulse and the success check. */
+.experience-loading .experience-glyph{color:#ffd3df;box-shadow:0 0 16px #ee7da444;background:radial-gradient(#7a2650,#32132c)}
+@media(prefers-reduced-motion:no-preference){.experience-loading .experience-glyph path{stroke-dasharray:100;animation:loading-heart-draw .48s ease-out both}@keyframes loading-heart-draw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}}
+@media(prefers-reduced-motion:reduce){.experience-loading .experience-glyph path{animation:none;stroke-dashoffset:0}}
+
+/* Confirmed outcomes have their own drawn circle, then check, then sparks. */
+.experience-celebration.experience-notice{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center;gap:10px;padding:18px 14px}
+.experience-celebration .experience-glyph-success{width:82px;height:82px;background:radial-gradient(circle,#6fd6a02b,#24322b);color:#c1f3d1}
+.experience-celebration .experience-glyph-success>svg:not(.experience-sparks){width:66px;height:66px}
+.experience-celebration .experience-sparks{inset:-16px;width:114px;height:114px;color:#c1f3d1}
+@media(prefers-reduced-motion:no-preference){
+ .experience-success .experience-check-ring{stroke-dasharray:100;animation:confirmed-ring .5s ease-out both}
+ .experience-success .experience-glyph-success>svg:not(.experience-sparks) path{animation:confirmed-check .46s .38s ease-out both}
+ .experience-success .experience-sparks{animation:confirmed-sparks .65s .65s ease-out both}
+ @keyframes confirmed-ring{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+}
+@media(prefers-reduced-motion:reduce){.experience-check-ring,.experience-glyph-success path{animation:none!important;stroke-dasharray:none;stroke-dashoffset:0}}

@@ -5,6 +5,7 @@ import AppRecovery from "./AppRecovery";
 import {isTelegramMiniApp,rememberTelegramLaunch} from "./InstallEmorva";
 import "./site.css";
 import "./public-navigation.css";
+import "./task-journey.css";
 
 function loadTelegram() {
  if (!isTelegramMiniApp()||window.Telegram?.WebApp) return Promise.resolve();
@@ -22,7 +23,23 @@ function loadTelegram() {
 const root=document.getElementById("root");
 if(!root)throw new Error("Emorva root element missing");
 const telegram=isTelegramMiniApp();
+// Keep fixed app navigation above an overlay keyboard when the browser exposes
+// the visual viewport. A zoomed viewport is not a keyboard.
+function bindAppViewport(){
+ const v=window.visualViewport;
+ if(!v)return;
+ const update=()=>{
+  const element=document.activeElement;
+  const editing=element instanceof HTMLElement&&element.matches('input:not([type="checkbox"]):not([type="radio"]),textarea,select,[contenteditable="true"]');
+  const inset=editing&&Math.abs(v.scale-1)<.02?Math.max(0,window.innerHeight-v.height-v.offsetTop):0;
+  document.documentElement.style.setProperty("--app-keyboard-inset",Math.round(inset)+"px");
+ };
+ v.addEventListener("resize",update);v.addEventListener("scroll",update);
+ document.addEventListener("focusin",update);document.addEventListener("focusout",()=>requestAnimationFrame(update));
+ update();
+}
 function mount(){
+ bindAppViewport();
  if(telegram)rememberTelegramLaunch();
  createRoot(root!,{onCaughtError:()=>{/* Do not expose errors with potentially sensitive page details. */}})
   .render(<React.StrictMode><AppRecovery><App/></AppRecovery></React.StrictMode>);

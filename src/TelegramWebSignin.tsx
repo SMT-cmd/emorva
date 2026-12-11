@@ -1,3 +1,6 @@
+import {safeAppDestination} from "../shared/app-navigation";
+import {Ambient,ReconnectNotice} from "./AppChrome";
+import type {FeedbackKind} from "../shared/experience-feedback";
 import AccessDock from "./AccessDock";
 import {agentOnboardingToken} from "./ReferralLink";
 import {useEffect,useRef,useState,type FormEvent} from "react";
@@ -15,8 +18,10 @@ export async function telegramWeb(action:string,init="",proof?:{code:string;pin:
 }
 export function TelegramWebFinish(){
  const [onboardingCode]=useState(()=>agentOnboardingToken(location.search));
+ const [returnTo]=useState(()=>safeAppDestination(new URLSearchParams(location.search).get("return")));
  const [handoffCode,setHandoffCode]=useState(()=>window.location.hash.slice(1));
  const [pin,setPin]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false),[accountLink,setAccountLink]=useState(false),[codeRejected,setCodeRejected]=useState(false);
+ const [noteKind,setNoteKind]=useState<FeedbackKind>("error");
  const pinInput=useRef<HTMLInputElement>(null);
  const online=useOnline();
  useEffect(()=>{
@@ -27,21 +32,21 @@ export function TelegramWebFinish(){
   event.preventDefault();
   if(busy||!online)return;
   setBusy(true);
-  setNote("");setCodeRejected(false);setAccountLink(false);
+  setNote("");setNoteKind("error");setCodeRejected(false);setAccountLink(false);
   try{
    const result=await telegramWeb("redeem","",{code:handoffCode,pin:pin.trim().toLowerCase()});
    if(result.signedIn!==true)throw new ExperienceError("Emorva couldn’t confirm sign-in. Check your account before retrying.",503);
    const {workspace}=result;
    setHandoffCode("");
-   window.location.replace(workspace==="founder"?"/founder":"/app");
+   window.location.replace(workspace==="founder"?(returnTo?.startsWith("/founder")?returnTo:"/founder"):(returnTo&&!returnTo.startsWith("/founder")?returnTo:"/app"));
   }catch(error){
    if(error instanceof ExperienceError&&error.status===401){
-    setCodeRejected(true);
+    setCodeRejected(true);setNoteKind("expired");
     setNote("This code or link couldn’t be verified. Check the code in your Mini App, or open a fresh link from Telegram.");
     pinInput.current?.focus();pinInput.current?.select();
-   }else setNote(error instanceof Error?error.message:"Sign-in could not finish.");
+   }else {setNoteKind(error instanceof ExperienceError?error.kind:"error");setNote(error instanceof Error?error.message:"Sign-in could not finish.");}
    setAccountLink(error instanceof ExperienceError&&error.status===409);
-   if(error instanceof ExperienceError&&error.status===503){
+   if(error instanceof ExperienceError&&(error.status===503||error.kind==="timeout")){
     try{
      const current=await readAccountJson<{signedIn:boolean}>("/api/telegram-web-signin",{cache:"no-store"});
      if(current.signedIn)setAccountLink(true);
@@ -49,21 +54,22 @@ export function TelegramWebFinish(){
    }
   }finally{setBusy(false);}
  }
- return <main className="member-app email-access app-access-screen"><div className="email-access-shell app-access-stage">
- <a className="email-brand app-entry-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
- <NetworkNotice/>
+ return <main className="member-app email-access app-access-screen"><Ambient/><div className="email-access-shell app-access-stage">
+ <a className="email-brand app-entry-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
+ <a href="/app" className="app-back-link">← Back to app</a><NetworkNotice/><ReconnectNotice/>
  <section className="member-panel email-card experience-enter" aria-labelledby="telegram-email-title">
  <header className="email-header"><p className="email-eyebrow">Telegram access</p><h1 id="telegram-email-title">Emorva sign-in</h1>
  {available&&<p>Use the code currently shown in your own Emorva Mini App.</p>}
  </header>
- {note&&<div className="email-feedback email-feedback-error" role="alert">{note}</div>}
+ {note&&<Notice kind={noteKind} title={note}/>}
+ {busy&&<Notice kind="saving" title="Confirming your sign-in…"/>}
  {available?<form className="member-form email-form" aria-busy={busy} onSubmit={event=>void finish(event)}>
  <label>Code shown in your Mini App <input ref={pinInput} value={pin} onChange={e=>setPin(e.target.value)} required pattern="[0-9A-Fa-f]{8}" maxLength={8} autoComplete="off" autoCapitalize="none" spellCheck={false} readOnly={busy}/></label>
  <button type="submit" className="member-primary email-primary" disabled={busy||!online}>{busy?"Signing in…":"Sign in"}</button></form>:
- <Notice kind="locked" title="Open a fresh sign-in link from the Emorva Mini App."/>}
+ <Notice kind="expired" title="Open a fresh sign-in link from the Emorva Mini App."/>}
  {accountLink&&<p><a href="/app?view=profile">Go to your account</a></p>}
- <footer className="email-alt"><a className="email-telegram" href={telegramOnboardingLink(onboardingCode)||telegramSigninLink}>{codeRejected?"Get a fresh Telegram link":"Restart Telegram sign-in"}</a>
- </footer>
+ <div className="email-alt"><a className="email-telegram" href={telegramOnboardingLink(onboardingCode)||telegramSigninLink}>{codeRejected?"Get a fresh Telegram link":"Restart Telegram sign-in"}</a>
+ </div>
  </section></div><AccessDock/></main>;
 }
 
@@ -127,6 +133,7 @@ export function OpenWebsite({init,onboardingCode=""}:{init:string;onboardingCode
    if(!code||!/^[0-9a-f]{64}$/.test(code)||!pin||!/^[0-9a-f]{8}$/.test(pin))throw new Error("No sign-in link was returned.");
    const destination=new URL("/sign-in/telegram#"+code,window.location.origin);
    if(telegramOnboardingLink(onboardingCode))destination.searchParams.set("join",onboardingCode);
+   const returnTo=safeAppDestination(location.pathname+location.search+location.hash);if(returnTo)destination.searchParams.set("return",returnTo);
    setSignin({url:destination.href,pin});
   }catch(e){setError(e instanceof Error?e.message:"Could not prepare sign-in.");}
   finally{setBusy(false);}

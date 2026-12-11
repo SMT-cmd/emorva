@@ -1,0 +1,154 @@
+/* Velvet Night, production brand. Ambient artwork does not consume a layout row. */
+.app-access-screen,.member-app-signed,.flagship-workspace,.connection-desk{position:relative;isolation:isolate;min-height:100svh}
+.app-ambient{position:fixed;inset:0;pointer-events:none;z-index:-1;overflow:hidden;background:radial-gradient(ellipse at 15% 15%,#7a26505c,transparent 46%),radial-gradient(ellipse at 92% 90%,#7a265055,transparent 42%),radial-gradient(ellipse at 85% 58%,#42226154,transparent 48%)}
+.app-ambient i{position:absolute;width:3px;height:3px;border-radius:50%;background:#ffd3df;box-shadow:0 0 10px 3px #f29bbb55;opacity:.5}
+.welcome-heart{width:84px;height:84px;display:grid;place-items:center;margin:0 auto 18px;color:#ffd3df;filter:drop-shadow(0 0 12px #ee7da488)}
+.welcome-heart svg{width:64px;height:64px}
+.member-welcome{text-align:center;display:grid;gap:12px;justify-items:center;padding:clamp(16px,5vw,26px)!important;background:transparent!important;border:0!important;box-shadow:none!important}
+.member-welcome h1{font:400 clamp(30px,8vw,44px)/1.1 "DM Serif Display",Georgia,serif;margin:0}
+.member-welcome p{margin:0;color:#cfb0c1;max-width:32ch}
+.member-welcome .member-primary,.member-welcome .member-secondary{width:min(100%,380px);max-width:none;min-height:52px;border-radius:999px;justify-content:center;box-sizing:border-box}
+.member-welcome .member-primary{background:linear-gradient(135deg,#f5a4c0,#ed7da4);color:#351228}
+.member-welcome .member-secondary{border:1px solid #f29bbb}
+.app-help{max-width:100%;color:#fbeaf0;font-size:.875rem;margin:6px 0;align-self:center}
+.app-help summary{cursor:pointer;min-height:44px;display:list-item;align-content:center;padding:4px 12px;border:1px solid #ffbed729;border-radius:999px}
+.app-help[open] summary{border-radius:14px 14px 0 0}
+.app-help nav{display:grid;min-width:min(200px,100%);background:#29132c;border:1px solid #ffbed733;border-radius:0 0 14px 14px;padding:6px}
+.app-help nav a{display:flex;align-items:center;min-height:44px;padding:6px 10px;color:#fbeaf0;text-decoration:underline;overflow-wrap:anywhere}
+.app-help :is(summary,a):focus-visible,.app-system-screen :is(a,button):focus-visible{outline:3px solid #f29bbb;outline-offset:2px}
+.app-system-screen .app-access-stage{justify-content:flex-start}
+.app-system-brand a{display:flex;gap:8px;align-items:center;min-height:44px;color:#fbeaf0;text-decoration:none;font:24px "DM Serif Display",Georgia,serif}
+.app-system-body{flex:1;display:grid;align-content:center;justify-items:center;text-align:center;gap:10px;padding-block:32px}
+.app-system-art .experience-glyph{width:84px;height:84px;background:radial-gradient(circle,#f29bbb 0 45%,#7a2650 46% 70%,#ffbed729 71%);color:#351228;box-shadow:0 0 26px #f29bbb44}
+.app-system-art svg{width:36px;height:36px}
+.app-system-code{font-size:.8rem;color:#cfb0c1;margin:0}
+.app-system-body h1{font:400 clamp(24px,7.4vw,36px)/1.15 "DM Serif Display",Georgia,serif;margin:0;color:#fbeaf0}
+.app-system-body p{margin:0;color:#cfb0c1;overflow-wrap:anywhere}
+.app-system-body .member-primary{min-height:48px;border-radius:999px;margin-top:8px;max-width:100%}
+.app-reconnected{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 14px;margin:8px 0;border:1px solid #6fd6a077;color:#e1f8e8;background:#24322b;border-radius:16px;font-size:.875rem;overflow-wrap:anywhere}
+.app-reconnected button{min-height:44px;border:1px solid currentColor;border-radius:999px;color:inherit;background:transparent;padding:4px 12px}
+@media(prefers-reduced-motion:no-preference){.welcome-heart svg{animation:welcome-heart-pulse .48s ease-out both;transform-origin:center}.app-ambient{animation:ambient-appear .48s ease-out both}@keyframes welcome-heart-pulse{0%{opacity:.65;transform:scale(.88)}55%{opacity:1;transform:scale(1.12)}100%{transform:scale(1)}}@keyframes ambient-appear{from{opacity:.3}to{opacity:1}}}
+@media(prefers-reduced-motion:reduce){.welcome-heart svg,.app-ambient{animation:none;transform:none}}
+@media(max-height:560px){.welcome-heart{height:56px;margin-bottom:4px}.welcome-heart svg{width:48px;height:48px}.app-system-body{padding-block:12px}}
+/* Account controls, not website footers. */
+.flagship-workspace .desk-hero h1{font-size:clamp(24px,5vw,34px)}
+.flagship-workspace .desk-panel h2,.member-app-signed .member-panel h2{font-size:clamp(24px,5vw,30px)}
+.flagship-workspace .desk-panel,.member-app-signed .member-panel{padding:clamp(14px,4vw,18px);margin-block:10px 16px;border-radius:22px}
+.flagship-workspace .desk-panel :is(button,a),.member-app-signed .member-panel :is(button,a){overflow-wrap:anywhere;white-space:normal}
+.flagship-workspace .desk-panel .desk-primary,.member-app-signed .member-primary{border-radius:999px;min-height:48px}
+.flagship-workspace .desk-panel h3{margin-top:18px}
+.flagship-workspace .desk-panel label{margin-block:12px}
+.flagship-workspace .desk-entry{padding-block:11px;gap:10px}
+.flagship-workspace .desk-hero{padding-block:14px 10px}
+.flagship-workspace .desk-hero h1{margin-block:5px}
+.flagship-workspace .desk-hero p{margin-block:4px}
+.flagship-workspace .flagship-brand,.member-header,.founder-top,.credits-masthead{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;justify-content:space-between}
+@media(max-width:1023px){.flagship-workspace:has(>.flagship-founder-dock){padding-bottom:calc(84px + env(safe-area-inset-bottom))}.member-app-signed .member-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}.member-app-signed .member-tabs :is(button,a){font-size:clamp(.72rem,3.3vw,.875rem)}}
+.member-tabs .member-wallet-tab{display:flex;align-items:center;justify-content:center;gap:7px;padding:9px 16px;text-decoration:none;color:#f0c7d8;border:1px solid transparent;border-radius:11px;min-height:44px;min-width:0}
+.member-tabs .member-wallet-tab:focus-visible{outline:2px solid #ffd4e6;outline-offset:2px}
+@media(max-width:1023px){.member-app-signed .member-tabs:not(:has(.member-wallet-tab)){grid-template-columns:repeat(3,minmax(0,1fr))}.member-tabs .member-wallet-tab{flex-direction:column;gap:2px;padding:5px 4px;min-height:54px}}
+@media(min-width:1024px){.member-app-signed>.member-tabs .member-wallet-tab{justify-content:flex-start;min-height:48px;padding:8px 10px}}
+
+/* App surfaces reserve a real navigation area at phone and tablet widths. */
+.app-back-link{display:inline-flex;align-items:center;min-height:44px;max-width:100%;gap:6px;color:#ffd3df;text-decoration:underline;background:none;border:0;font:inherit;overflow-wrap:anywhere;cursor:pointer}
+.founder-home-actions,.member-home-actions,.agent-quick-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.founder-home-actions a,.agent-quick-links a{display:flex;align-items:center;gap:6px;min-height:48px;min-width:0;border:1px solid #ffbed733;border-radius:14px;padding:8px 12px;color:#fbeaf0;text-decoration:none;overflow-wrap:anywhere;background:#ffffff09}
+.founder-home-actions a[hidden]{display:none}
+.founder-home-actions a svg{flex:none}
+.application-summary{display:grid;gap:8px;margin:12px 0}.application-summary>div{display:grid;gap:4px;padding:10px 12px;border-bottom:1px solid #ffbed733;min-width:0}.application-summary dt{color:#cfb0c1;font-size:.85rem}.application-summary dd{margin:0;overflow-wrap:anywhere;font-weight:700}
+.application-actions{display:grid;gap:8px;margin:12px 0}.application-actions :is(button,a){min-height:48px;max-width:100%;width:100%}.application-confirm{border:1px solid #ffbed733;border-radius:18px;padding:12px}
+.founder-task{min-width:0}.founder-pending-priority h2 span{display:block;font-size:1.35em;margin-top:4px}
+.founder-pending-priority .app-back-link{margin-top:6px;justify-content:center}.founder-task .referral-share{max-width:100%;min-width:0}
+.app-task-with-dock .app-access-dock{position:fixed;inset:auto 0 0}.app-task-with-dock{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
+.flagship-workspace,.member-app-signed{overflow-wrap:anywhere}
+@media(max-width:1023px){
+ .flagship-workspace:has(>.flagship-founder-dock),.compact-workspace:has(>.compact-task-dock),.member-app-signed,.app-task-with-dock{padding-bottom:calc(92px + env(safe-area-inset-bottom) + var(--app-keyboard-inset,0px))}
+ .flagship-workspace>.flagship-founder-dock,.compact-workspace>.compact-task-dock,.member-app-signed>.member-tabs,.app-task-with-dock>.app-access-dock{bottom:var(--app-keyboard-inset,0px)}
+ .flagship-workspace :is(input,textarea,select,button,a),.member-app-signed :is(input,textarea,select,button,a){scroll-margin-bottom:calc(90px + env(safe-area-inset-bottom) + var(--app-keyboard-inset,0px))}
+ .member-app-signed .member-tabs,.compact-workspace>.compact-task-dock,.flagship-workspace>.flagship-founder-dock{max-width:100%;box-sizing:border-box}
+ .member-app-signed .member-tabs :is(button,a),.compact-workspace>.compact-task-dock a,.flagship-founder-dock a{white-space:normal;overflow-wrap:anywhere;min-height:54px}
+ .member-app-signed input:not([type=checkbox]):not([type=radio]),.member-app-signed select,.flagship-workspace input:not([type=checkbox]):not([type=radio]),.flagship-workspace select{font-size:1rem}
+ .founder-desk .founder-team-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.founder-desk .founder-team-tabs a{padding:5px;min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:360px){.founder-home-actions,.agent-quick-links{gap:5px}.founder-home-actions a,.agent-quick-links a{padding:7px}.founder-desk .founder-team-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:768px){.founder-pending-priority{display:block}.founder-pending-priority .flagship-primary{width:auto}.application-actions{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:no-preference){
+ .founder-task,.compact-pane:not([hidden]),.member-home-panel{animation:app-task-in .24s ease-out both}
+ @keyframes app-task-in{from{opacity:.78;transform:translateY(5px)}to{opacity:1;transform:none}}
+}
+@media(prefers-reduced-motion:reduce){.app-ambient i,.founder-task,.compact-pane,.member-home-panel{animation:none;transform:none}}
+/* Pending startup: a single outline draw, with a warm ember glow. No simulated completion. */
+.app-boot-state{min-height:min(54svh,360px);display:grid;align-content:center;justify-items:center;text-align:center;gap:9px;padding:20px 12px;max-width:100%;box-sizing:border-box;color:#fbeaf0}
+.app-boot-state strong{font:400 clamp(20px,5vw,29px)/1.25 "DM Serif Display",Georgia,serif;overflow-wrap:anywhere}
+.app-boot-state p{color:#cfb0c1;font-size:.9rem;margin:0;max-width:30ch}
+.app-boot-art{position:relative;display:grid;place-items:center;width:126px;height:126px;color:#ffd0bd;background:radial-gradient(ellipse at 50% 65%,#e7805033 0%,#c42d6844 30%,transparent 72%);isolation:isolate}
+.app-boot-art svg{width:78px;height:78px;filter:drop-shadow(0 0 9px #ff9b6d99)}
+.app-boot-art i{position:absolute;width:4px;height:4px;background:#ffc18a;border-radius:50%;box-shadow:0 0 8px #ffba75;bottom:26%;left:28%;opacity:.4}
+.app-boot-art i:nth-child(2){left:72%;bottom:44%;width:3px;height:3px}.app-boot-art i:nth-child(3){left:48%;bottom:77%;width:2px;height:2px}
+.app-boot-track{width:82px;height:3px;border-radius:9px;background:linear-gradient(90deg,#984564,#ffb997,#984564);opacity:.75}
+@media(prefers-reduced-motion:no-preference){.app-boot-art path{stroke-dasharray:100;animation:app-boot-draw .62s ease-out both}.app-boot-art i{animation:app-boot-ember .8s ease-out both}.app-boot-art i:nth-child(2){animation-delay:.1s}.app-boot-art i:nth-child(3){animation-delay:.2s}@keyframes app-boot-draw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}@keyframes app-boot-ember{from{opacity:0;transform:translateY(18px) scale(.6)}to{opacity:.4;transform:none}}}
+@media(prefers-reduced-motion:reduce){.app-boot-art *{animation:none!important;transform:none!important;stroke-dasharray:none}}
+@media(max-height:560px){.app-boot-state{min-height:0;padding:12px 8px}.app-boot-art{width:88px;height:88px}.app-boot-art svg{width:58px;height:58px}}
+
+/* Reference motion: candlelit drifting pools, rising embers, independent welcome
+   heartbeat. Decorative cycles finish within five seconds, without delaying
+   navigation. Reduced Motion receives a stable, fully drawn composition. */
+.app-ambient{background:radial-gradient(110% 55% at 15% 0%,#4b164266,transparent 62%),radial-gradient(90% 45% at 100% 100%,#5a1a3c66,transparent 62%)}
+.app-ambient>span{position:absolute;border-radius:50%;width:clamp(220px,70vw,540px);aspect-ratio:1;pointer-events:none;transform-origin:center;opacity:.72;background:radial-gradient(circle,#a8316d70,transparent 69%)}
+.app-ambient>span:nth-of-type(1){left:-18%;top:-5%}
+.app-ambient>span:nth-of-type(2){right:-22%;top:33%;background:radial-gradient(circle,#6b2a8f60,transparent 70%)}
+.app-ambient>span:nth-of-type(3){left:12%;bottom:-18%;background:radial-gradient(circle,#ed8f794f,#e0668f22 40%,transparent 72%)}
+.app-ambient>i{top:auto;bottom:5%;width:4px;height:4px;opacity:.25;background:#ffc2b0;box-shadow:0 0 10px 2px #f29b8e77}
+.app-ambient>i:nth-of-type(1){left:13%;bottom:14%}
+.app-ambient>i:nth-of-type(2){left:29%;bottom:5%;width:3px;height:3px}
+.app-ambient>i:nth-of-type(3){left:48%;bottom:19%}
+.app-ambient>i:nth-of-type(4){left:64%;bottom:6%;width:2px;height:2px}
+.app-ambient>i:nth-of-type(5){left:81%;bottom:13%}
+.app-ambient>i:nth-of-type(6){left:91%;bottom:4%;width:3px;height:3px}
+.member-welcome h1 em{color:#f29bbb;font-style:normal}
+.welcome-heart{width:112px;height:112px;margin-bottom:8px;color:#ee91b1;filter:none}
+.welcome-heart svg{width:102px;height:102px;filter:drop-shadow(0 0 12px #ee7da488)}
+.app-boot-state{gap:10px}
+.app-boot-art{width:156px;height:156px;color:#ffd3df;background:none;overflow:visible}
+.app-boot-flare{position:absolute;inset:-18%;border-radius:50%;z-index:-1;background:radial-gradient(ellipse at 50% 56%,#f6a37838 0%,#c1377359 28%,#70265520 52%,transparent 72%);opacity:.86}
+.app-boot-art svg{width:124px;height:124px;filter:drop-shadow(0 0 7px #f29bbb) drop-shadow(0 0 18px #ee7da477)}
+.app-boot-art i{bottom:17%;left:18%;opacity:.45}
+.app-boot-art i:nth-of-type(2){left:32%;bottom:12%;width:3px;height:3px}
+.app-boot-art i:nth-of-type(3){left:68%;bottom:21%;width:4px;height:4px}
+.app-boot-art i:nth-of-type(4){left:82%;bottom:16%;width:2px;height:2px}
+.app-boot-art i:nth-of-type(5){left:45%;bottom:8%;width:3px;height:3px}
+.app-boot-track{background:#f29bbb32;overflow:hidden;opacity:1}
+.app-boot-track::before{content:"";display:block;width:37%;height:100%;border-radius:inherit;background:#ffd3df}
+@media(prefers-reduced-motion:no-preference){
+ .app-ambient>span{animation:velvet-drift 2.4s ease-in-out 2 alternate both}
+ .app-ambient>span:nth-of-type(2){animation-direction:alternate-reverse}
+ .app-ambient>span:nth-of-type(3){animation-direction:alternate;animation-duration:2.3s}
+ @keyframes velvet-drift{from{transform:translate(-2%,-2%) scale(.94);opacity:.52}to{transform:translate(9%,5%) scale(1.12);opacity:.86}}
+ .app-ambient>i{animation:velvet-ember 3.8s ease-out 1 both}
+ .app-ambient>i:nth-of-type(even){animation-delay:.8s;animation-duration:3.8s}
+ @keyframes velvet-ember{0%{opacity:0;transform:translate(0,12px) scale(.65)}18%{opacity:.78}85%{opacity:.3}100%{opacity:.18;transform:translate(16px,-min(36svh,280px)) scale(.5)}}
+ .welcome-heart svg{animation:velvet-heartbeat 1.5s ease-in-out 3 both}
+ @keyframes velvet-heartbeat{0%,100%{transform:scale(1)}18%{transform:scale(1.09)}32%{transform:scale(1.015)}48%{transform:scale(1.06)}70%{transform:scale(1)}}
+ .app-boot-art path{stroke-dasharray:100;animation:app-boot-draw 1.2s ease-out both}
+ .app-boot-flare{animation:boot-flame 2.3s ease-in-out 2 alternate both}
+ @keyframes boot-flame{from{transform:scale(.92);opacity:.55}to{transform:scale(1.12);opacity:1}}
+ .app-boot-art i{animation:boot-cinder 3.8s ease-out 1 both}
+ .app-boot-art i:nth-of-type(2),.app-boot-art i:nth-of-type(4){animation-delay:.7s}
+ @keyframes boot-cinder{0%{transform:translateY(14px) scale(.7);opacity:0}20%{opacity:.9}100%{transform:translate(12px,-116px) scale(.4);opacity:.14}}
+ /* Indeterminate activity is only mounted during an actual request. */
+ .app-boot-track::before{animation:boot-pending 1.4s ease-in-out infinite alternate}
+ @keyframes boot-pending{from{transform:translateX(0)}to{transform:translateX(170%)}}
+}
+@media(prefers-reduced-motion:reduce){
+ .app-ambient>span,.app-ambient>i,.welcome-heart svg,.app-boot-flare,.app-boot-art i,.app-boot-track::before{animation:none!important;transform:none!important}
+ .app-boot-art path{stroke-dasharray:none;stroke-dashoffset:0}
+}
+@media(max-height:560px){.welcome-heart{height:70px;width:70px;margin-bottom:0}.welcome-heart svg{width:66px;height:66px}.app-boot-art{width:102px;height:102px}.app-boot-art svg{width:88px;height:88px}}
+/* Visible selection, like the reference tabs, without relying only on colour. */
+:is(.flagship-founder-dock,.compact-task-dock,.member-tabs,.app-access-dock) [aria-current=page]{box-shadow:inset 0 2px 0 #f29bbb;font-weight:750}
+:is(.flagship-founder-dock,.compact-task-dock,.member-tabs,.app-access-dock) [aria-current=page] svg{color:#ffd3df;filter:drop-shadow(0 0 5px #f29bbb88)}
+/* The welcome and real boot are full app moments, not bordered website cards. */
+.app-access-screen.app-access-screen{background:radial-gradient(110% 55% at 15% 0%,#4b1642,transparent 62%),radial-gradient(90% 45% at 100% 100%,#5a1a3c,transparent 62%),#17061a}
+.app-access-stage .member-entry:has(>.app-boot-state){background:transparent;border:0;box-shadow:none;padding:12px}
+.member-welcome h1{max-width:17ch;font-size:clamp(29px,9.5vw,44px);line-height:1.06}
+.member-welcome h1 em{font-style:italic}

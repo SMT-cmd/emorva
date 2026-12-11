@@ -170,3 +170,42 @@ html:has(.startup-screen),body:has(.startup-screen) { margin: 0; background: #27
  .startup-launch .startup-ambience,.startup-launch .startup-activity { display: none; }
  .startup-launch .startup-hero-symbol { animation: none; }
 }
+
+/* Outline drawing belongs to real bootstrap; the logo stays visible, and no
+   artificial minimum display time is imposed. */
+.startup-heart-outline{display:block;width:64px;height:64px;color:#ffd3df;filter:drop-shadow(0 0 11px #f29bbb);}
+.startup-hero-symbol{width:min(12vw,48px)}
+@media(prefers-reduced-motion:no-preference){
+ .startup-heart-outline path{stroke-dasharray:100;stroke-dashoffset:0;animation:emorva-heart-draw .48s ease-out both}
+ @keyframes emorva-heart-draw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+ .startup-hero-symbol,.startup-ambience::before,.startup-activity::after{animation-duration:.48s}
+}
+@media(prefers-reduced-motion:reduce){.startup-heart-outline path{stroke-dasharray:none;stroke-dashoffset:0;animation:none}}
+.startup-http-error .startup-panel{text-align:center;background:transparent;box-shadow:none;border:0}
+.startup-http-error .startup-brand,.startup-http-error .startup-actions{justify-content:center}
+.startup-http-error .startup-actions a:first-child{color:#351228;background:#f29bbb;border-color:#f29bbb;font-weight:700}
+.startup-heart-outline{filter:drop-shadow(0 0 7px #ffbe99) drop-shadow(0 0 16px #ee7da4);}
+@media(prefers-reduced-motion:no-preference){.startup-ambience i{animation:emorva-startup-ember .48s ease-out both}@keyframes emorva-startup-ember{from{opacity:0;transform:translateY(16px)}to{opacity:.7;transform:none}}}
+@media(prefers-reduced-motion:reduce){.startup-ambience i{animation:none}}
+
+/* Match the outline of the reference without replacing the actual brand mark. */
+.startup-heart-outline{width:clamp(104px,33vw,150px);height:auto;filter:drop-shadow(0 0 8px #f29bbb) drop-shadow(0 0 20px #ee7da477)}
+.startup-launch .startup-hero-brand{gap:7px}
+.startup-ambience::before{inset:0;background:radial-gradient(ellipse at 50% 52%,#f6a37830,#c1377350 26%,transparent 63%),radial-gradient(ellipse at 12% 13%,#a8316d44,transparent 48%),radial-gradient(ellipse at 91% 86%,#6b2a8f44,transparent 44%)}
+.startup-ambience i{inset:auto;bottom:8%;width:4px;height:4px;background:#ffc2b0;box-shadow:0 0 10px 2px #f29b8e77}
+.startup-ambience i:nth-child(1){left:12%;top:auto;bottom:11%;right:auto}
+.startup-ambience i:nth-child(2){left:29%;top:auto;bottom:5%;right:auto;width:3px;height:3px}
+.startup-ambience i:nth-child(3){left:47%;top:auto;bottom:15%;right:auto;width:2px;height:2px}
+.startup-ambience i:nth-child(4){left:66%;bottom:4%}
+.startup-ambience i:nth-child(5){left:79%;bottom:12%;width:3px;height:3px}
+.startup-ambience i:nth-child(6){left:91%;bottom:8%;width:2px;height:2px}
+@media(prefers-reduced-motion:no-preference){
+ .startup-heart-outline path{animation:emorva-heart-draw 1.2s ease-out both}
+ .startup-ambience::before{animation:startup-candlelight 2.3s ease-in-out 2 alternate both}
+ @keyframes startup-candlelight{from{opacity:.55;transform:scale(.94)}to{opacity:.95;transform:scale(1.06)}}
+ .startup-ambience i{animation:startup-cinder 3.8s ease-out 1 both}
+ .startup-ambience i:nth-child(even){animation-delay:.8s}
+ @keyframes startup-cinder{0%{opacity:0;transform:translateY(8px)}20%{opacity:.85}100%{opacity:.2;transform:translate(16px,-min(45svh,320px)) scale(.5)}}
+}
+@media(prefers-reduced-motion:reduce){.startup-ambience::before,.startup-ambience i,.startup-heart-outline path{animation:none!important;transform:none;stroke-dashoffset:0}}
+@media(max-height:560px){.startup-heart-outline{width:86px}.startup-launch .startup-panel{padding-block:8px}.startup-launch .startup-brand{margin-bottom:5px}}

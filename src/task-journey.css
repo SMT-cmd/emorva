@@ -1,0 +1,79 @@
+/* App task surfaces: the viewport is the surface, not a dashboard card.
+   Natural reflow remains available for short displays and enlarged text. */
+.task-progress{display:grid;gap:7px;margin:0 0 16px;color:#e7bfd2;font-size:.82rem;font-weight:600;line-height:1.4}
+.task-progress-track{display:flex;gap:5px;min-width:0}
+.task-progress-track i{height:4px;flex:1;border-radius:99px;background:#ffbed733}
+.task-progress-track i.done{background:#f29bbb}
+.task-heading{font:400 clamp(26px,7vw,36px)/1.13 "DM Serif Display",Georgia,serif;color:#fbeaf0;margin:4px 0 12px;overflow-wrap:anywhere}
+.task-heading:focus{outline:none}
+.task-form,.task-fields{display:grid;gap:12px;min-width:0;width:100%;max-width:100%}
+.task-fields>p{margin:0;line-height:1.5}
+.task-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch;margin-top:12px;min-width:0}
+.task-actions>*{flex:1 1 auto;min-height:48px;max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center;justify-content:center}
+.task-actions>:only-child{width:100%}
+.task-actions button[type=submit],.task-actions .desk-primary{flex:2 1 10rem}
+.task-summary{margin:0;display:grid;gap:0}
+.task-summary>div{display:grid;gap:3px;min-width:0;padding:12px 0;border-bottom:1px solid #ffbed729}
+.task-summary dt{font-size:.82rem;color:#cfb0c1}
+.task-summary dd{margin:0;font-size:1rem;font-weight:650;overflow-wrap:anywhere}
+/* Inputs remain visually recognizable. Remove the unnecessary enclosing panels. */
+.app-access-screen .app-access-stage .email-card,.app-access-screen .app-access-stage .founder-access,
+.app-access-screen .app-access-stage .member-entry,.flagship-workspace .desk-panel.task-surface,
+.flagship-workspace .compact-pane,.flagship-workspace .agent-apply-card,
+.member-app-signed .member-content>.member-panel{
+ background:none;border:0;box-shadow:none;border-radius:0;padding-inline:0;
+}
+.app-access-screen .app-access-stage .email-card,.app-access-screen .app-access-stage .founder-access{padding-block:10px}
+.app-access-screen .app-access-stage>.app-back-link{align-self:flex-start;padding:2px 0}
+.app-access-screen .email-identity{background:none;border:0;border-bottom:1px solid #ffbed733;border-radius:0;padding:4px 0}
+.app-access-screen .email-header p:not(.email-eyebrow){margin-bottom:12px}
+.app-access-screen .email-card .email-form{gap:12px}
+.app-access-screen .email-card :is(input,button,a){scroll-margin-bottom:calc(76px + env(safe-area-inset-bottom))}
+.app-access-screen .email-card .email-alt{border:0;margin-top:5px;padding:0}
+.app-access-screen .email-card .email-actions{margin-top:8px}
+.app-access-screen .member-entry:not(.member-welcome):has(.app-boot-state)>h1{display:none}
+.task-screen{display:flex;flex-direction:column;min-height:100svh;min-height:100dvh}
+.task-screen .task-screen-title{padding-block:10px 0}
+.task-screen .agent-apply-card{width:100%;max-width:460px;margin-inline:auto;flex:1;display:flex;flex-direction:column;justify-content:center;padding-block:18px}
+.task-screen .agent-apply-card .task-form{margin-block:auto}
+.task-screen .agent-apply-card .task-actions .desk-primary{width:100%;max-width:none}
+.task-screen .task-screen-title h1{font:400 clamp(22px,5vw,28px)/1.2 "DM Serif Display",Georgia,serif;margin:0}
+.task-screen .agent-apply-card:has(.app-boot-state) .app-boot-state{min-height:0}
+.task-screen .agent-apply-card form label{margin-block:6px}
+.task-screen .agent-apply-card .referral-share{margin:12px 0 0}
+.member-app-signed .member-content{max-width:820px}
+.member-app-signed .member-home-actions,.task-menu{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:14px 0;min-width:0}
+.member-app-signed .member-home-actions :is(a,button),.task-menu :is(a,button){display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;min-height:52px;border:0;border-bottom:1px solid #ffbed729;border-radius:0;background:transparent;color:#fbeaf0;text-align:start;padding:12px 0;text-decoration:none;overflow-wrap:anywhere;font:inherit}
+.member-app-signed .member-home-actions :is(a,button)::after{content:"›";margin-inline-start:auto;font-size:1.25rem;color:#f29bbb;flex:none}
+.task-menu :is(a,button) span{font-size:1.25rem;color:#f29bbb;flex:none}
+.task-menu :is(a,button):focus-visible,.task-actions :is(a,button):focus-visible{outline:2px solid #ffd3df;outline-offset:3px}
+.task-menu :is(a,button):hover{background:#ffffff08}
+.member-app-signed .member-home-panel{max-width:640px}
+.member-app-signed .member-home-panel h1{font:400 clamp(30px,7vw,40px)/1.15 "DM Serif Display",Georgia,serif;margin:4px 0 14px}
+.member-app-signed .member-setup-card{background:none;border:0;box-shadow:none;padding-inline:0;max-width:100%}
+.member-app-signed .member-content .member-spotlight article,.member-app-signed .member-content .member-request{background:none;border:0;box-shadow:none;border-radius:0;padding-inline:0}
+.member-app-signed .member-content .member-spotlight article{display:grid;gap:8px;justify-items:start;margin:4px 0}
+.member-app-signed .member-content .member-spotlight article h3{font:400 clamp(28px,7vw,36px)/1.15 "DM Serif Display",Georgia,serif;margin:0}
+.member-app-signed .member-content .member-spotlight article p{margin:0}
+.app-centered-task{min-height:min(44svh,360px);display:grid;align-content:center;justify-items:center;gap:12px;text-align:center;padding:16px 0;max-width:100%;overflow-wrap:anywhere}
+.app-centered-task h3{font:400 clamp(25px,6vw,34px)/1.16 "DM Serif Display",Georgia,serif;margin:0}
+.app-centered-task>p{margin:0;color:#cfb0c1;max-width:35ch}
+.app-centered-task :is(.member-primary,.member-secondary){width:min(100%,300px);max-width:none;justify-content:center}
+.flagship-workspace .desk-panel.task-surface .task-form{max-width:480px;margin-inline:auto}
+.flagship-workspace .desk-panel.task-surface .task-heading{font-size:clamp(26px,6vw,34px);margin:4px 0 16px}
+.flagship-workspace .desk-panel.task-surface .founder-stock-form fieldset>div{background:none;border:0;padding-inline:0}
+.flagship-workspace .desk-panel.task-surface .founder-stock-form .task-actions button{width:auto;max-width:100%}
+.flagship-workspace .desk-panel.task-surface .founder-allocation-success{display:grid;justify-items:center;gap:12px;text-align:center;background:none;border:0}
+/* Confirmations occupy the same centered screen plane as the reference. */
+.app-access-screen .experience-celebration,.task-screen .experience-celebration,.task-surface .experience-celebration{background:none;border:0;box-shadow:none}
+@media(prefers-reduced-motion:no-preference){.task-fields{animation:task-field-enter .23s ease-out both}@keyframes task-field-enter{from{opacity:.55;transform:translateY(6px)}to{opacity:1;transform:none}}}
+@media(prefers-reduced-motion:reduce){.task-fields{animation:none;transform:none}}
+@media(max-width:767px){
+ .member-app-signed .member-header{padding:10px max(14px,env(safe-area-inset-left),env(safe-area-inset-right));gap:8px}
+ .member-app-signed .member-content>.member-panel{margin:8px 0 14px;padding-block:10px}
+ .member-app-signed .member-content .member-panel h2{font-size:clamp(25px,7vw,32px)}
+ .task-screen .agent-apply-card{padding-block:12px}
+ .app-access-screen .app-access-stage{padding-block-start:calc(12px + env(safe-area-inset-top));padding-block-end:12px}
+ .app-access-screen .app-access-stage>.app-back-link{min-height:44px}
+}
+@media(max-height:560px){.app-centered-task{min-height:0;padding-block:12px}.task-screen .agent-apply-card{justify-content:flex-start}.app-access-screen .app-access-stage{justify-content:flex-start}.task-progress{margin-bottom:8px}}

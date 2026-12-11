@@ -49,7 +49,9 @@ try{
   await page.goBack();
   await page.getByRole("heading",{name:"Availability",exact:true}).waitFor();
   await page.goto(origin+"/app?view=profile#private-details");
-  await page.getByRole("heading",{name:"Account",exact:true}).waitFor();
+  await page.getByRole("heading",{name:"Privacy and blocked accounts",exact:true}).waitFor();
+ await page.getByRole("button",{name:"Back to Account",exact:false}).click();
+ await page.getByRole("heading",{name:"Account",exact:true}).waitFor();
   await page.goto(origin+"/app?view=requests#connection-"+mutual);
   const picker=page.getByLabel("Choose a request");
   await picker.waitFor();

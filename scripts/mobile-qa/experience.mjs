@@ -72,9 +72,11 @@ try{
  await page.getByRole("link",{name:"Sign in again"}).waitFor();
  member="available";
  await page.goto(origin+"/app");
- await page.getByRole("heading",{name:"Your profile"}).waitFor();
+ await page.getByRole("navigation",{name:"Your account tools"}).waitFor();
  await page.getByRole("navigation",{name:"Member space"}).getByRole("button",{name:"Discover"}).click();
  const panel=page.getByRole("heading",{name:"Discover",exact:true}).locator("..");
+ const advanceSearch=async()=>{await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("button",{name:"Continue",exact:true}).click();};
+ await advanceSearch();
  await panel.getByText("A search uses 5 free credits only if it finds matches. No payment is due when you search.",{exact:false}).waitFor();
  assert.equal(await panel.getByText("Connection fee at launch:",{exact:false}).count(),0);
  await page.getByRole("button",{name:"Find compatible people"}).click();
@@ -83,9 +85,13 @@ try{
  await page.emulateMedia({reducedMotion:"no-preference"});
  assert.equal(await panel.evaluate(e=>getComputedStyle(e).animationName),"emorva-enter");
  search="error";
+ await page.getByRole("button",{name:"Edit search preferences"}).click();
+ await advanceSearch();
  await page.getByRole("button",{name:"Find compatible people"}).click();
  await page.getByText("We couldn’t confirm this search.",{exact:true}).waitFor();
  assert.equal(submits,2,"Search must not be retried automatically.");
+ await page.getByRole("button",{name:"Edit search preferences"}).click();
+ await advanceSearch();
  await context.setOffline(true);
  await page.getByText("You’re offline.",{exact:false}).waitFor();
  assert.equal(await page.getByRole("button",{name:"Find compatible people"}).isEnabled(),false);
@@ -102,8 +108,10 @@ try{
  await page.getByRole("button",{name:"Confirm block",exact:true}).click();
  await page.getByText("Account blocked. No notice was sent.",{exact:true}).waitFor();
  assert.equal(await page.getByRole("heading",{name:/Example Profile/}).count(),0);
- await page.getByRole("navigation",{name:"Member space"}).getByRole("button",{name:"Profile"}).click();
+ await page.getByRole("navigation",{name:"Member space"}).getByRole("button",{name:"Home",exact:true}).click();
+ await page.getByRole("navigation",{name:"Your account tools"}).getByRole("button",{name:"Profile",exact:true}).click();
  await page.getByRole("navigation",{name:"Profile sections"}).getByRole("button",{name:"Account",exact:true}).click();
+ await page.getByRole("button",{name:"Privacy and blocked accounts",exact:false}).click();
  await page.getByText("Blocked accounts (1)",{exact:true}).click();
  await page.getByRole("button",{name:"Unblock account",exact:true}).click();
  await page.getByRole("button",{name:"Confirm unblock",exact:true}).click();

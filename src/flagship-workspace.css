@@ -29,7 +29,7 @@
 @media(max-width:520px){.flagship-primary{width:100%;justify-content:center}}
 
 .flagship-founder-dock{display:none}
-@media(max-width:767px){
+@media(max-width:1023px){
  .flagship-founder-dock{
   display:flex;position:fixed;z-index:15;left:0;right:0;bottom:0;
   padding:5px max(10px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));

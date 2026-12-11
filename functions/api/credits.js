@@ -2,6 +2,7 @@ import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
 import {contactInput,contactLinks} from "../_lib/agent-contact-links.js";
+import {agentOnboardingStatus,prepareAgentOnboardingLink} from "../_lib/agent-onboarding-links.js";
 import {agentWorkspaceSql} from "../_lib/agent-workspace.js";
 import {websiteBalanceSql} from "../_lib/web-credit-recovery.js";
 
@@ -49,7 +50,8 @@ async function readWorkspace(env,member){
  const canTopUp=live(env)&&member.status==="active";
  const memberAgent=selected?{id:selected.id,name:selected.name,active:selected.active,
   contacts:canTopUp&&selected.active?contactLinks(selected):{whatsapp:null,telegram:null}}:null;
- return {application,currentAgent:currentAgent?{...currentAgent,directIssue:founderStockEnabled(env)&&currentAgent.founder===1}:null,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
+ const onboarding=application?.state==="approved"?await agentOnboardingStatus(env,id):null;
+ return {application,onboarding,currentAgent:currentAgent?{...currentAgent,directIssue:founderStockEnabled(env)&&currentAgent.founder===1}:null,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
 }
 export async function onRequestGet({request,env}){
  try{
@@ -62,6 +64,7 @@ export async function onRequestPost({request,env}){
   const member=await principal(request,env);
   sameOrigin(request);
   const data=await bodyJson(request,1000);
+  if(data.action==="prepareOnboardingLink")return reply({onboarding:await prepareAgentOnboardingLink(env,member.id)});
   if(data.action==="apply"){
    const name=typeof data.name==="string"?data.name.trim():"";
    if(name.length<2||name.length>60)throw new ApiError(400,"Enter an agent display name.");

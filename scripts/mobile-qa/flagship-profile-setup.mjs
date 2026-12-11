@@ -27,6 +27,8 @@ try {
   });
   const page=await context.newPage();
   await page.goto(origin+"/app");
+ if(checked)await page.getByRole("button",{name:"Complete profile",exact:true}).click();
+ else {await page.getByRole("button",{name:"Continue age check",exact:true}).click();await page.getByRole("button",{name:"Continue with private profile",exact:true}).click();}
   const wizard=page.locator(".member-setup-card");
   await wizard.getByText("Profile setup · Step 1 of 4").waitFor();
   await wizard.getByRole("button",{name:"Continue"}).click();

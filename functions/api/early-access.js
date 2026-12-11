@@ -32,4 +32,4 @@ export async function onRequestPost({request,env}){
   return fail(503,"Early access is temporarily unavailable.");
  }
 }
-export async function onRequestGet(){return fail(405,"Method not allowed.");}
+export async function onRequestGet(){return Response.json({error:"Method not allowed."},{status:405,headers:{"cache-control":"no-store","Allow":"POST"}});}

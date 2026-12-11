@@ -28,3 +28,5 @@
  min-height: 44px;
 }
 .introduction-media .experience-notice { margin: 0; }
+
+.media-upload-progress{display:grid;gap:5px;color:#cfb0c1}.media-upload-progress progress{width:100%;accent-color:#f29bbb;height:12px}

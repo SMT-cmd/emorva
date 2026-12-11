@@ -1,4 +1,5 @@
 import "./flagship-workspace.css";
+import {AppMissing} from "./AppChrome";
 import AgentApplication from "./AgentApplication";
 import OperationsDesk from "./OperationsDesk";
 import EmailSignin from "./EmailSignin";
@@ -18,6 +19,7 @@ export default function App(){
  if(path==="/sign-in/telegram")return <TelegramWebFinish/>;
  if(path==="/founder")return <FounderDesk/>;
  if(path==="/agents/apply")return <AgentApplication/>;
+ if(path.startsWith("/app/")&&path!=="/app/credits"&&path!=="/app/desk")return <AppMissing/>;
  if(isTelegramMiniApp()&&hasTelegramAccountLink())return <TelegramAccountLinkClaim/>;
  if(path==="/app/credits")return isTelegramMiniApp()?<MemberSpace/>:<CreditWorkspace/>;
  if(path==="/app/desk")return <ConnectionDesk/>;
