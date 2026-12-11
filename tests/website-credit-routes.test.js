@@ -70,7 +70,17 @@ test("website credits upgrade keeps roles and referral choice, and fulfilment at
   const directory=(await get("tunde").then(r=>r.json())).agents[0];
   assert.deepEqual(directory,{id:"agent",name:"Test Community"});
   const referral=(await get("agent").then(r=>r.json())).currentAgent.referralCode;
+  const linkPath=workspacePath+"?ref="+encodeURIComponent(referral);
+  assert.equal((await call(readCredits,linkPath,null,null)).status,401);
+  const preview=await call(readCredits,linkPath,"tunde",null).then(r=>r.json());
+  assert.deepEqual(preview.referral,{name:"Test Community"});
+  assert.equal(preview.selected,null);
+  assert.equal((await call(readCredits,linkPath,"agent",null).then(r=>r.json())).referral,null);
+  assert.equal((await call(readCredits,workspacePath+"?ref=invalid-link","tunde",null).then(r=>r.json())).referral,null);
   assert.equal((await post("tunde",{action:"select",referralCode:referral})).status,200);
+  const afterReferral=await call(readCredits,linkPath,"tunde",null).then(r=>r.json());
+  assert.equal(afterReferral.referral,undefined);
+  assert.equal(afterReferral.selected.id,"agent");
   assert.equal((await post("tunde",{action:"select",agentId:"agent"})).status,200);
   assert.equal((await post("tunde",{action:"select",agentId:"outsider"})).status,409);
   raw.exec("INSERT INTO referral_credit_lots(id,agent_id,founder_id,receipt_reference,received_kobo,issued_units) VALUES('lot-extra','agent','founder','SECOND-LOT',100,1000)");

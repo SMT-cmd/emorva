@@ -34,3 +34,19 @@
 
 /operations/
   X-Robots-Tag: noindex, nofollow
+
+/app/credits
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+
+/app/credits/
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+
+/sign-in/email
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+
+/sign-in/email/
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow

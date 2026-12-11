@@ -1,3 +1,4 @@
+import {referralPath,referralToken} from "./ReferralLink";
 import {NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {useEffect,useRef,useState} from "react";
 import type {FormEvent} from "react";
@@ -23,8 +24,10 @@ export default function EmailSignin(){
  const [message,setMessage]=useState<{kind:"error"|"success"|"info";text:string}|null>(null),[busy,setBusy]=useState(false),[visible,setVisible]=useState(false);
  const [signedIn,setSignedIn]=useState(false),[signupEnabled,setSignupEnabled]=useState(false);
  const heading=useRef<HTMLHeadingElement>(null),moveFocus=useRef(false);
- const founder=new URLSearchParams(location.search).get("next")==="founder";
- const destination=founder?"/founder":"/app",view=views[mode];
+ const next=new URLSearchParams(location.search).get("next");
+ const founder=next==="founder";
+ const referral=next==="referral"?referralToken(location.search):"";
+ const destination=founder?"/founder":referral?referralPath(referral):"/app",view=views[mode];
  const online=useOnline();
  useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;signupEnabled?:boolean}>("/api/email-signin")
   .then(v=>{if(keep){setEnabled(v.enabled===true);setSignedIn(v.signedIn===true);setSignupEnabled(v.signupEnabled===true);}})
@@ -56,7 +59,7 @@ export default function EmailSignin(){
  {enabled===true&&!signedIn&&<p>{view.detail}</p>}
  </header>
  {enabled===null?<Notice kind="loading" title="Checking email access…"/>:unavailable?<Notice kind="error" title="Couldn’t check email access." detail="Try again, or open Emorva in Telegram." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:!enabled?<Notice kind="locked" title="Email sign-in isn’t open yet."/>:signedIn?
- <a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":"Continue to your account"}</a>:<>
+ <a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":referral?"Continue to referral":"Continue to your account"}</a>:<>
  {message&&<div className={"email-feedback email-feedback-"+message.kind} role={message.kind==="error"?"alert":"status"}>{message.text}</div>}
  <form className="member-form email-form" onSubmit={submit} aria-busy={busy}>
  <label>Email address<input required type="email" value={email} autoComplete="email" maxLength={254} onChange={e=>setEmail(e.target.value)} readOnly={busy}/></label>
@@ -83,6 +86,6 @@ export default function EmailSignin(){
  </>}
  </div>
  </>}
- {!signedIn&&<footer className="email-alt"><a href="https://t.me/EmorvaBot">Open Emorva in Telegram</a></footer>}
+ <footer className="email-alt"><nav aria-label="Sign-in help and legal"><a href="/safety">Safety</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav>{!signedIn&&!referral&&<a href="https://t.me/EmorvaBot">Open Emorva in Telegram</a>}</footer>
  </section></div></main>;
 }

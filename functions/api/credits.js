@@ -46,7 +46,15 @@ async function readWorkspace(env,member){
  return {application,currentAgent,selected,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp:live(env)&&member.status==="active",canFulfil:live(env)&&!!currentAgent};
 }
 export async function onRequestGet({request,env}){
- try{return reply(await readWorkspace(env,await principal(request,env)));}
+ try{
+  const member=await principal(request,env),workspace=await readWorkspace(env,member);
+  const token=new URL(request.url).searchParams.get("ref");
+  if(ref(token)&&!workspace.selected){
+   const agent=await query(env,"SELECT display_name AS name FROM website_verified_credit_agents WHERE referral_code=? AND agent_id<>?",token,member.id).first();
+   return reply({...workspace,referral:agent||null});
+  }
+  return reply(workspace);
+ }
  catch(error){return replyError(error);}
 }
 export async function onRequestPost({request,env}){
@@ -63,7 +71,7 @@ export async function onRequestPost({request,env}){
   if(data.action==="select"){
    const key=agentId(data.agentId)?["a.agent_id",data.agentId]
     :ref(data.referralCode)?["a.referral_code",data.referralCode.trim()]:null;
-   if(!key)throw new ApiError(400,"Choose a verified agent or enter a referral code.");
+   if(!key)throw new ApiError(400,"Choose a verified agent or open their referral link.");
    const [column,value]=key;
    await query(env,"INSERT INTO referral_credit_members(member_id,agent_id) SELECT m.id,a.agent_id FROM members m CROSS JOIN website_verified_credit_agents a WHERE m.id=? AND m.status IN ('active','pending') AND m.id<>a.agent_id AND "+column+"=? ON CONFLICT(member_id) DO NOTHING",member.id,value).run();
    const selected=await query(env,"SELECT a.agent_id FROM referral_credit_members l JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id WHERE l.member_id=? AND "+column+"=?",member.id,value).first();

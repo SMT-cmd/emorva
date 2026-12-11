@@ -1,0 +1,9 @@
+.referral-share{min-width:0;display:grid;gap:10px;padding:14px;background:#322131;border:1px solid #684358;border-radius:12px;overflow-wrap:anywhere}
+.desk-entry>.referral-share{flex:1 1 100%}
+.referral-share strong{color:#fff1f5;font-size:15px}
+.referral-share p{margin:4px 0 0;font-size:13px;line-height:1.55}
+.referral-share-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.referral-share-actions button{min-height:44px;font-size:14px}
+.referral-secondary{background:transparent;color:#ffdbeb;border:1px solid #96647d;border-radius:10px;padding:8px 12px}
+.referral-url{color:#ffd3e5;overflow-wrap:anywhere;text-underline-offset:3px}
+.referral-share [role=status]:not(:empty){font-size:13px;color:#f4cedd}
