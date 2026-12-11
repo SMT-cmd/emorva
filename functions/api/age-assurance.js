@@ -4,7 +4,12 @@ import {getWebsiteMember} from "../_lib/website-member.js";
 
 const reply=payload=>Response.json(payload,{headers:{"cache-control":"private, no-store","referrer-policy":"no-referrer"}});
 const attemptFor=(db,memberId)=>db.prepare("SELECT attempt_id,expires_at,decision FROM member_age_assurance_attempts WHERE member_id=?").bind(memberId).first();
-const enabled=env=>env.AGE_ASSURANCE_ENABLED==="true"&&typeof env.AGE_ASSURANCE_PROVIDER?.fetch==="function";
+function explicitlyDisabled(env){
+ const flag=env.AGE_ASSURANCE_ENABLED;
+ if(flag==="false")return true;
+ if(flag!==undefined&&flag!=="true")throw new ApiError(503,"Age verification is temporarily unavailable.");
+ return false;
+}
 const now=()=>Math.floor(Date.now()/1000);
 
 async function browserMember(request,env){
@@ -15,6 +20,7 @@ async function browserMember(request,env){
 }
 
 function providerOrigin(env){
+ if(typeof env.AGE_ASSURANCE_PROVIDER?.fetch!=="function")throw new ApiError(503,"Age verification is temporarily unavailable.");
  try{
   const url=new URL(env.AGE_ASSURANCE_PROVIDER_ORIGIN);
   if(url.protocol==="https:"&&url.href===url.origin+"/")return url.origin;
@@ -37,7 +43,7 @@ async function adapter(env,action,attempt){
 
 export async function onRequestGet({request,env}){
  try{
-  if(!enabled(env))return reply({enabled:false});
+  if(explicitlyDisabled(env))return reply({enabled:false});
   providerOrigin(env);
   const member=await browserMember(request,env);
   const attempt=await attemptFor(env.DB,member.id);
@@ -48,7 +54,7 @@ export async function onRequestGet({request,env}){
 
 export async function onRequestPost({request,env}){
  try{
-  if(!enabled(env))throw new ApiError(404,"Age verification unavailable.");
+  if(explicitlyDisabled(env))throw new ApiError(404,"Age verification unavailable.");
   sameOrigin(request);
   const origin=providerOrigin(env);
   const member=await browserMember(request,env);

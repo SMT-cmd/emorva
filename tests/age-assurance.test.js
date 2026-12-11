@@ -37,12 +37,27 @@ test("adult matching unlocks only for the website member whose trusted provider 
  const alice=await cookie("101"),bob=await cookie("102");
  const member=id=>({...db.prepare("SELECT status,adult_assurance_status FROM members WHERE telegram_user_id=?").get(id)});
  const get=(cookie,config=env)=>onRequestGet({env:config,request:new Request(origin+"/api/age-assurance",{headers:{cookie}})});
- const post=(cookie,action,headers={})=>onRequestPost({env,request:new Request(origin+"/api/age-assurance",{
+ const post=(cookie,action,headers={},config=env)=>onRequestPost({env:config,request:new Request(origin+"/api/age-assurance",{
   method:"POST",headers:{cookie,origin,"content-type":"application/json",...headers},
   body:JSON.stringify({action,age:27,decision:"passed",ageAtLeast18:true}),
  })});
 
- assert.deepEqual(await (await get(alice,{...env,AGE_ASSURANCE_PROVIDER:undefined})).json(),{enabled:false});
+ const {AGE_ASSURANCE_ENABLED:flag,...defaultConfig}=env;
+ for(const config of [env,defaultConfig]){
+  assert.deepEqual(await (await get(alice,config)).json(),{enabled:true,state:"unverified"});
+ }
+ const off={...env,AGE_ASSURANCE_ENABLED:"false"};
+ assert.deepEqual(await (await get(alice,off)).json(),{enabled:false});
+ assert.equal((await post(alice,"begin",{},off)).status,404);
+ for(const config of [
+  {...defaultConfig,AGE_ASSURANCE_PROVIDER:undefined},
+  {...env,AGE_ASSURANCE_PROVIDER:undefined},
+  {...env,AGE_ASSURANCE_PROVIDER_ORIGIN:"http://assurance.test"},
+  {...env,AGE_ASSURANCE_ENABLED:"typo"},
+ ]){
+  assert.equal((await get(alice,config)).status,503);
+  assert.equal((await post(alice,"begin",{},config)).status,503);
+ }
  assert.equal((await post(alice,"begin",{origin:"https://another.test"})).status,403);
  assert.equal((await post(alice,"begin",{authorization:"tma synthetic"})).status,401);
  assert.equal(calls.length,0);
@@ -56,7 +71,7 @@ test("adult matching unlocks only for the website member whose trusted provider 
  launchUrl="https://other.test/verify";
  assert.equal((await post(alice,"begin")).status,503);
  launchUrl=provider+"/verify";
- assert.deepEqual(await (await post(alice,"begin")).json(),{state:"pending",url:launchUrl});
+ assert.deepEqual(await (await post(alice,"begin",{},defaultConfig)).json(),{state:"pending",url:launchUrl});
  assert.equal(calls[0].attemptId,calls[1].attemptId,"Retry reuses the same provider attempt");
  assert.deepEqual(await (await post(bob,"check")).json(),{state:"expired"});
  assert.deepEqual(await (await post(alice,"check")).json(),{state:"pending"});
