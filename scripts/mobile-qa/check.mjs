@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {mkdir} from "node:fs/promises";
 import {join} from "node:path";
 import {pathToFileURL} from "node:url";
+import {createOfflineOrigin} from "./fixtures/offline-origin.mjs";
 
 const origin=process.env.EMORVA_QA_URL||"http://127.0.0.1:4187";
 assert.match(origin,/^(?:http:\/\/(?:localhost|127\.0\.0\.1):\d+|https:\/\/[a-f0-9]{8}\.emorva\.pages\.dev)$/,"For local QA or an immutable Emorva Preview only.");
@@ -27,16 +28,18 @@ const pathChecks=[
  ["/sign-in/email",/sign in with email/i,"email"],
  ["/founder",/founder workspace/i,"founder"],
 ];
+let offlineOrigin;
 try{
  for(const width of [320,375,390,768,1024,1440]){
-  const context=await browser.newContext({viewport:{width,height:width<420?780:900},hasTouch:width<768});
+  const context=await browser.newContext({viewport:{width,height:width<420?780:900},hasTouch:width<768,serviceWorkers:"block"});
+  let emailSignedIn=true;
   const page=await context.newPage();
   await context.route(externalRequest,route=>route.abort());
   await context.route(origin+"/api/**",r=>{
    const path=new URL(r.request().url()).pathname;
    const answer={
     "/api/telegram-web-signin":{enabled:false,signedIn:false},
-    "/api/email-signin":{enabled:true,signedIn:true},
+    "/api/email-signin":{enabled:true,signedIn:emailSignedIn},
     "/api/me":maker,
     "/api/credits":{application:{name:"Fixture Community",state:"approved"},currentAgent:{referralCode:"fixture",stock:0},
      selected:null,agents:[],balance:0,requests:[],queue:[],canTopUp:false,canFulfil:false},
@@ -47,6 +50,7 @@ try{
    return r.fulfill({status:answer?200:404,json:answer||{error:"No synthetic fixture."}});
   });
   for(const [path,heading,file] of pathChecks){
+   emailSignedIn=path!=="/sign-in/email";
    await page.goto(origin+path,{waitUntil:"domcontentloaded"});
    await page.getByRole("heading",{name:heading}).first().waitFor();
    if(path==="/app"){
@@ -71,11 +75,12 @@ try{
   console.log(width+"px: home, member age gate and keyboard navigation, email, agent and founder fit");
   await context.close();
  }
+ offlineOrigin=await createOfflineOrigin();
  const offline=await browser.newContext({viewport:{width:390,height:780},hasTouch:true});
  const page=await offline.newPage();
  const sdk=[];
- await offline.route(externalRequest,r=>{if(r.request().url().includes("telegram-web-app.js"))sdk.push(r.request().url());return r.abort();});
- await page.goto(origin+"/app");
+ await offline.route(url=>new URL(url).origin!==offlineOrigin.origin,r=>{if(r.request().url().includes("telegram-web-app.js"))sdk.push(r.request().url());return r.abort();});
+ await page.goto(offlineOrigin.origin+"/app");
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  const guide=page.getByText("Add Emorva to your home screen",{exact:true});
  await guide.click();
@@ -100,14 +105,14 @@ try{
  });
  assert.equal(offlineAsset.ok,true);
  assert.match(offlineAsset.type,/text\/html/);
- await offline.setOffline(true);
+ offlineOrigin.setOffline(true);
  await page.reload();
  await page.getByRole("heading",{name:"You’re offline",exact:true}).waitFor();
  await page.close();
  const reopened=await offline.newPage();
- await reopened.goto(origin+manifest.start_url);
+ await reopened.goto(offlineOrigin.origin+manifest.start_url);
  await reopened.getByRole("heading",{name:"You’re offline",exact:true}).waitFor();
- await offline.setOffline(false);
+ offlineOrigin.setOffline(false);
  await reopened.reload();
  await reopened.getByRole("heading",{name:/your space to connect|sign-in check incomplete/i}).waitFor();
  console.log("Standalone install, canonical offline asset, offline reopen, reconnect and private-cache isolation verified");
@@ -153,4 +158,4 @@ try{
  assert.equal(await mini.evaluate(()=>window.syntheticHandoff),origin+"/sign-in/telegram#"+code);
  await miniApp.close();
  console.log("Emulated Android Telegram WebView uses signed-init headers and the external-browser handoff without loading website credits or installing a service worker");
-}finally{await browser.close();}
+}finally{await browser.close();await offlineOrigin?.close();}

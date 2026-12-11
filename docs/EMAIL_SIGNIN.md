@@ -35,4 +35,13 @@ The project already has branded code templates. While custom SMTP is off, Supaba
 
 Once live checks are authorized, test one allowlisted signup and one unlisted rejection through the Supabase provider and the website before connecting the verified Resend sender. Keep templates, URL settings and unrelated auth flags unchanged. Never store the SMTP password or the pilot email list in Git. [Supabase Auth Hooks](https://supabase.com/docs/guides/auth/auth-hooks/before-user-created-hook).
 
-The separate PostgreSQL fixture checks migration replay, role permissions, an expired invitation, and allowed/denied signup cases. Use the isolated `providers/supabase-email/pilot-signup-guard.test.mjs` test with the `@electric-sql/pglite` package available (or set `PGLITE_PATH` to its installed entry point). It never contacts Supabase.
+## Run the email and signup-guard checks without sending mail
+
+From the repository root, using Node 22.16 or newer:
+
+```sh
+npm ci --prefix providers/supabase-email --ignore-scripts
+npm test --prefix providers/supabase-email
+```
+
+The first command installs only the pinned test dependency. The tests need no credentials, running services, or internet access after installation. The PostgreSQL fixture checks migration replay and permissions. The integration fixture uses the actual signup guard, web API routes and branded templates with a synthetic Auth implementation and an in-memory outbox. It verifies that an unlisted or expired email cannot sign up directly at the provider, that an invited email can confirm its account and reset its password, and that a reset revokes existing web sessions. It does not prove live SMTP delivery, and does not activate the pilot hook or open signup.

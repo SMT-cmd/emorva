@@ -1,13 +1,13 @@
 import {ApiError,bodyJson} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {activeMember,enabled,failure,member,reply,supportKinds} from "../_lib/member-support.js";
-const fields="id,kind,state,created_at AS createdAt,closed_at AS closedAt";
+const fields="id,kind,state,created_at AS createdAt,closed_at AS closedAt,outcome";
 
 export async function onRequestGet({request,env}){
  try{
   if(!enabled(env))return reply({enabled:false});
   const id=await member(request,env);
-  const {results}=await env.DB.prepare("SELECT "+fields+" FROM member_support_requests WHERE member_id=? AND "+activeMember+" ORDER BY created_at DESC,id LIMIT 30").bind(id,id).all();
+  const {results}=await env.DB.prepare("SELECT "+fields+" FROM member_support_requests WHERE member_id=? AND "+activeMember+" ORDER BY CASE WHEN state='open' THEN 0 ELSE 1 END,coalesce(closed_at,created_at) DESC,id LIMIT 30").bind(id,id).all();
   return reply({enabled:true,items:results||[]});
  }catch(error){return failure(error);}
 }

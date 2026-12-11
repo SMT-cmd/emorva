@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {createHmac,randomUUID} from "node:crypto";
 import {readFileSync} from "node:fs";
 import test from "node:test";
+import {createScanner} from "../providers/media-scan/index.mjs";
 import {boot,prepare,person} from "./helpers/website-fixture.js";
 import {createWebsitePaidFlow} from "../functions/_lib/website-paid-flow.js";
 import {issueHandoff,redeemHandoff,webCookie} from "../functions/_lib/telegram-web-session.js";
@@ -226,4 +227,71 @@ test("scanned media stays quarantined until delegated review, then requires an o
  raw.prepare("DELETE FROM member_blocks WHERE blocker_id=? AND blocked_id=?").run(peer,owner);
  assert.equal((await grant(a,"share")).status,409);
  assert.equal((await play(b)).status,404);
+});
+
+
+test("the private scanner bridge feeds authenticated upload quarantine and delegated moderation",async t=>{
+ const {raw,env,objects,owner,a,c,r,run}=await setup(t);
+ const scannerEnv={SCANNER_ENDPOINT:"https://scan.fixture.example/check",SCANNER_BEARER:"synthetic-scanner-token"};
+ const calls=[];
+ let upstream=422;
+ const scanner=createScanner(async (target,options)=>{
+  const verifiedRequest={endpoint:target.href,method:options.method,redirect:options.redirect,headers:options.headers,
+   bytes:new Uint8Array(await options.body.arrayBuffer()),objects:objects.size,signal:options.signal.aborted};
+  calls.push(verifiedRequest);
+  if(upstream==="timeout")throw new DOMException("synthetic scanner timeout","TimeoutError");
+  return new Response(null,{status:upstream});
+ });
+ let bindingCalls=0;
+ const serviceBinding={fetch(request){
+  bindingCalls++;
+  assert.equal(request.url,"https://scanner.internal/v1/scan");
+  assert.deepEqual([...request.headers],[["content-type",mime]]);
+  return scanner.fetch(request,scannerEnv);
+ }};
+ delete env.PROFILE_MEDIA_SCANNER;
+ assert.equal((await run(updateMedia,a,form())).status,404);
+ assert.equal(bindingCalls,0);
+ env.PROFILE_MEDIA_SCANNER=serviceBinding;
+ const rows=()=>raw.prepare("SELECT count(*) AS n FROM profile_media WHERE member_id=?").get(owner).n;
+ const proofs=()=>raw.prepare("SELECT count(*) AS n FROM staged_member_media_scans").get().n;
+ for(const [result,status] of [[422,422],[503,503],[200,503],[302,503],["timeout",503]]){
+  upstream=result;
+  assert.equal((await run(updateMedia,a,form())).status,status);
+  assert.equal(objects.size,0);
+  assert.equal(rows(),0);
+  assert.equal(proofs(),0);
+ }
+ upstream=204;
+ const upload=await run(updateMedia,a,form());
+ assert.equal(upload.status,200);
+ const {id,status}=await upload.json();
+ const key=owner+"/"+id;
+ assert.equal(status,"pending");
+ assert.equal(objects.size,1);
+ assert.ok(objects.has(key));
+ assert.deepEqual({...raw.prepare("SELECT audience,moderation_status,storage_key FROM profile_media WHERE id=?").get(id)},
+  {audience:"hidden",moderation_status:"pending",storage_key:key});
+ assert.equal(raw.prepare("SELECT storage_etag FROM staged_member_media_scans WHERE media_id=?").get(id).storage_etag,objects.get(key).etag);
+ assert.equal(bindingCalls,6);
+ assert.equal(calls.length,6);
+ for(const call of calls)assert.deepEqual(call,{endpoint:scannerEnv.SCANNER_ENDPOINT,method:"POST",redirect:"manual",
+  headers:{"content-type":mime,authorization:"Bearer "+scannerEnv.SCANNER_BEARER},bytes:png,objects:0,signal:false});
+
+ const queueItem={id,decision:"approve",reviewed:true};
+ assert.equal((await run(review,r,queueItem)).status,409,"a scan cannot substitute for opening the exact object");
+ assert.equal((await run(preview,c,undefined,"?preview="+id)).status,403);
+ const viewed=await run(preview,r,undefined,"?preview="+id);
+ assert.equal(viewed.status,200);
+ assert.deepEqual(new Uint8Array(await viewed.arrayBuffer()),png);
+ assert.equal((await run(review,r,queueItem)).status,200);
+ assert.deepEqual({...raw.prepare("SELECT audience,moderation_status FROM profile_media WHERE id=?").get(id)},
+  {audience:"hidden",moderation_status:"approved"});
+});
+
+test("the scanner deployment example has no public route",()=>{
+ const config=readFileSync(new URL("../providers/media-scan/wrangler.toml.example",import.meta.url),"utf8");
+ assert.match(config,/^workers_dev\s*=\s*false\s*$/m);
+ assert.match(config,/^preview_urls\s*=\s*false\s*$/m);
+ assert.doesNotMatch(config,/^\s*routes?\s*=/m);
 });

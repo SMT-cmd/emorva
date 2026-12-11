@@ -3,7 +3,9 @@ import {requireOperator,operationsEnabled} from "./operations-access.js";
 import {telegramMember} from "./telegram-web-session.js";
 import {getWebsiteMember} from "./website-member.js";
 
-export const supportKinds=new Set(["account_help","safety_help","privacy_access","privacy_correction","privacy_deletion"]);
+import {supportTopics} from "../../shared/support-outcomes.ts";
+
+export const supportKinds=new Set(Object.keys(supportTopics));
 const headers={"cache-control":"private, no-store","vary":"Cookie, Authorization","cross-origin-resource-policy":"same-origin","referrer-policy":"no-referrer"};
 export const reply=body=>Response.json(body,{headers});
 export function failure(error){

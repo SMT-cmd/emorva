@@ -1,5 +1,6 @@
 import {ApiError,bodyJson} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
+import {supportOutcomes} from "../../shared/support-outcomes.ts";
 import {authorizedReviewer,failure,reply,reviewer} from "../_lib/member-support.js";
 
 export async function onRequestGet({request,env}){
@@ -14,13 +15,17 @@ export async function onRequestPost({request,env}){
   sameOrigin(request);
   const id=await reviewer(request,env);
   const body=await bodyJson(request,500);
-  if(typeof body.id!=="string"||!/^[0-9a-f-]{36}$/.test(body.id)||body.handled!==true||Object.keys(body).length!==2)throw new ApiError(400,"Confirm the request has been handled before closing it.");
-  const condition=" WHERE id=? AND state='open' AND member_id<>? AND "+authorizedReviewer;
+  if(typeof body.id!=="string"||!/^[0-9a-f-]{36}$/.test(body.id)||body.handled!==true
+   ||typeof body.outcome!=="string"||!Object.hasOwn(supportOutcomes,body.outcome)||Object.keys(body).length!==3)
+   throw new ApiError(400,"Choose an outcome and confirm before closing the request.");
+  const kinds=supportOutcomes[body.outcome].kinds;
+  const condition=" WHERE id=? AND state='open' AND member_id<>? AND kind IN ("+kinds.map(()=>"?").join(",")+") AND "+authorizedReviewer;
+  const scoped=[body.id,id,...kinds,id];
   const changes=await env.DB.batch([
-   env.DB.prepare("INSERT INTO admin_audit(id,actor,action,subject) SELECT ?,?,'support:closed',id FROM member_support_requests"+condition).bind(crypto.randomUUID(),id,body.id,id,id),
-   env.DB.prepare("UPDATE member_support_requests SET state='closed',closed_at=datetime('now')"+condition).bind(body.id,id,id),
+   env.DB.prepare("INSERT INTO admin_audit(id,actor,action,subject) SELECT ?,?,?,id FROM member_support_requests"+condition).bind(crypto.randomUUID(),id,"support:closed:"+body.outcome,...scoped),
+   env.DB.prepare("UPDATE member_support_requests SET state='closed',closed_at=datetime('now'),outcome=?"+condition).bind(body.outcome,...scoped),
   ]);
-  if(changes.some(result=>result.meta?.changes!==1))throw new ApiError(409,"This request is no longer open or needs another reviewer.");
-  return reply({closed:true});
+  if(changes.some(result=>result.meta?.changes!==1))throw new ApiError(409,"This request is not open for that outcome or needs another reviewer.");
+  return reply({closed:true,outcome:body.outcome});
  }catch(error){return failure(error);}
 }
