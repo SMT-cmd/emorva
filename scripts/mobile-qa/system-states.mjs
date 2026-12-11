@@ -31,6 +31,7 @@ try{
   assert.equal(await logo.getAttribute("src"),"/assets/emorva-mark.png");
   await page.waitForFunction(()=>document.querySelector(".startup-hero-symbol").naturalWidth>0);
   assert.equal(await logo.evaluate(element=>getComputedStyle(element).animationName),"none");
+  assert.equal(await page.locator(".startup-heart-outline path").evaluate(element=>getComputedStyle(element).animationName),"none");
   await fit(page,width);
   unblock();
   await page.getByRole("heading",{name:/where chemistry begins/i}).waitFor();
@@ -47,11 +48,15 @@ try{
   await c.addCookies([cookie]);
   const memberMissing=new URL("/app/mistyped-link",origin).href;
   await page.goto(memberMissing);
-  await page.getByRole("link",{name:"Return to member space"}).waitFor();
+  await page.getByRole("link",{name:"Back to app"}).waitFor();
+  assert.equal(await page.locator(".app-system-screen").count(),1);
+  await page.waitForFunction(()=>document.activeElement?.id==="app-missing-title");
   await fit(page,width);
   await c.clearCookies();
   await page.goto(memberMissing);
-  await page.getByRole("link",{name:"Return to member space"}).waitFor();
+  await page.getByRole("link",{name:"Back to app"}).waitFor();
+  assert.equal(await page.locator(".app-system-screen").count(),1);
+  await page.waitForFunction(()=>document.activeElement?.id==="app-missing-title");
 
   // Simulate a render failure in Discover, not a network write.
   await page.addInitScript(()=>{
@@ -104,13 +109,14 @@ try{
  assert.deepEqual(await launcher.locator(".startup-hero-symbol").evaluate(element=>{
   const style=getComputedStyle(element);return [style.animationName,style.animationIterationCount];
  }),["emorva-launch-mark","1"]);
+ assert.equal(await launcher.locator(".startup-heart-outline path").evaluate(element=>getComputedStyle(element).animationName),"emorva-heart-draw");
  await fit(animated,390);
  releaseModule();
  await animated.getByRole("status").filter({hasText:"Loading your account"}).waitFor();
  assert.equal(await launcher.count(),0);
  assert.ok((await animated.locator(".member-entry").evaluate(element=>getComputedStyle(element).backgroundImage)).includes("radial-gradient"));
  releaseAccount();
- await animated.getByRole("heading",{name:"Your profile"}).waitFor();
+ await animated.getByRole("heading",{name:"Welcome to Emorva"}).waitFor();
  assert.equal(await animated.getByRole("status").filter({hasText:"Loading your account"}).count(),0);
  await animatedContext.close();
  console.log("Bounded normal-motion launch, real signed-in boot, and mount without an artificial wait passed.");
@@ -132,7 +138,7 @@ try{
     }
     uploads++;
     mediaMode="uploaded";
-    return route.fulfill({json:{id:"fixture-media"}});
+    return route.fulfill({json:{ok:true,id:"fixture-media",status:"pending"}});
    }
    await new Promise(resolve=>setTimeout(resolve,300));
    if(mediaMode==="error")return route.fulfill({status:503,contentType:"text/html",body:"<p>fixture failure</p>"});

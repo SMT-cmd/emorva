@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -22,3 +22,34 @@ jobs:
       - run: npm test
       - run: npm run build:pages
       - run: npx --no-install wrangler pages functions build functions --outdir .tmp/pages-functions
+      - name: Verify built application in Chromium and WebKit
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          qa="$RUNNER_TEMP/emorva-qa"
+          npm install --prefix "$qa" --no-audit --no-fund playwright@1.55.1
+          "$qa/node_modules/.bin/playwright" install --with-deps chromium webkit
+          export PLAYWRIGHT_ENTRY="$qa/node_modules/playwright/index.mjs"
+          export CHROMIUM_PATH="$(node -e 'console.log(require(process.argv[1]).chromium.executablePath())' "$qa/node_modules/playwright")"
+          export EMORVA_QA_URL=http://127.0.0.1:4187
+          export EMORVA_QA_ARTIFACTS="$RUNNER_TEMP/emorva-screenshots"
+          npm exec -- vite preview --config vite.pages.config.ts --host 127.0.0.1 --port 4187 --strictPort > "$RUNNER_TEMP/emorva-preview.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent "$EMORVA_QA_URL/app" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent "$EMORVA_QA_URL/app" >/dev/null
+          EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/flagship-motion.mjs
+          EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/flagship-motion.mjs
+          node scripts/mobile-qa/email-access.mjs
+      - name: Save synthetic browser evidence
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: emorva-mobile-qa
+          path: ${{ runner.temp }}/emorva-screenshots
+          if-no-files-found: ignore
+          retention-days: 1

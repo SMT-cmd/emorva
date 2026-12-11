@@ -1,0 +1,14 @@
+export type OnboardingStatus={state:"ready";alias:string}|{state:"disabled"|"not-approved"|"verification-required"|"unavailable"|"missing-link"|"service-unavailable"};
+export const officialOrigin="https://emorva.afrinethub.com.ng";
+export const validOnboardingAlias=(value:unknown):value is string=>typeof value==="string"&&/^(?:[0-9a-f]{8}|[0-9a-f]{10}|[0-9a-f]{12}|[0-9a-f]{16})$/.test(value);
+export function confirmedOnboardingHref(value:OnboardingStatus|null|undefined){return value?.state==="ready"&&validOnboardingAlias(value.alias)?officialOrigin+"/a/"+value.alias:null;}
+export function onboardingMessage(value:OnboardingStatus|null|undefined){
+ switch(value?.state){
+  case "verification-required":return {title:"Application approved. Verification still needed",detail:"The agent needs to complete the existing account verification before inviting members. No further approval is needed."};
+  case "disabled":return {title:"Agent onboarding is unavailable",detail:"The agent workspace is currently switched off. Existing account and credit records have not changed."};
+  case "not-approved":return {title:"Agent application not approved",detail:"A member onboarding link is only available after approval and account verification."};
+  case "missing-link":return {title:"Member link not prepared",detail:"This agent is eligible. Prepare the existing account’s short link without allocating credits or changing permissions."};
+  case "unavailable":return {title:"Agent account unavailable",detail:"The application is approved, but the account is not currently eligible to invite members. Check its account status."};
+  default:return {title:"Member link could not be confirmed",detail:"Refresh the account status before sharing a link. No link has been generated or replaced."};
+ }
+}

@@ -54,18 +54,18 @@ try{
   });
 
   const page=await context.newPage();
-  await page.goto(width===320?at(forgedReturn):at("/app"));
+  await page.goto(width===320?at(forgedReturn):at("/app?view=profile&section=age"));
   const card=page.getByRole("region",{name:"Age verification"});
   if(width===320){
    await page.waitForURL(at(cleanReturn));
    await text(card,"Age check in progress").waitFor();
    assert.equal(checks,1,"Return marker requests one server check");
-   assert.equal(await page.getByRole("button",{name:"Profile",exact:true}).getAttribute("aria-current"),"page");
+   assert.equal(await page.getByRole("navigation",{name:"Member space"}).getByRole("button",{name:"Home",exact:true}).getAttribute("aria-current"),"page");
    assert.equal(verified,false);
    assert.equal(await page.getByText("Age verified",{exact:true}).count(),0);
    await page.getByRole("button",{name:"Discover",exact:true}).click();
-   assert.equal(await page.getByRole("button",{name:"Find compatible people"}).isDisabled(),true);
-   await page.getByRole("button",{name:"Profile",exact:true}).click();
+   assert.equal(await page.getByRole("button",{name:"Find compatible people"}).count(),0);
+   await page.getByRole("button",{name:"Go to profile",exact:true}).click();
   }
   if(width===375){
    await text(card,"Couldn’t confirm your age-check status. Try again when connected.").waitFor();
@@ -120,7 +120,7 @@ try{
   await page.getByText("Age verified",{exact:true}).waitFor();
   assert.ok(loads>=prior+2,"Server re-read after return and successful check");
   await assert.doesNotReject(()=>page.waitForURL(at(cleanReturn)));
-  assert.equal(await page.getByRole("button",{name:"Profile",exact:true}).getAttribute("aria-current"),"page");
+  assert.equal(await page.getByRole("navigation",{name:"Member space"}).getByRole("button",{name:"Home",exact:true}).getAttribute("aria-current"),"page");
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.equal(context.pages().length,1,"Same-tab provider launch and return");
   console.log("PASS remote age journey at "+width+"px");
@@ -148,7 +148,7 @@ try{
    return r.fulfill({status:404,json:{}});
   });
   const p=await alias.newPage();
-  await p.goto(at("/app?view=profile"));
+  await p.goto(at("/app?view=profile&section=age"));
   const region=p.getByRole("region",{name:"Age verification"});
   const link=region.getByRole("link",{name:"Open Emorva to verify"});
   await link.waitFor();
@@ -177,7 +177,7 @@ try{
   return route.fulfill({status:404,json:{}});
  });
  const t=await telegram.newPage();
- await t.goto(at("/app"));
+ await t.goto(at("/app?view=profile&section=age"));
  await t.getByText("Declaration recorded",{exact:true}).waitFor();
  assert.equal(remoteCalls,0);
  assert.equal(await t.getByRole("region",{name:"Age verification",exact:true}).count(),0);

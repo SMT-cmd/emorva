@@ -23,7 +23,7 @@ const assertFits=async(page,path,width)=>{
 };
 const pathChecks=[
  ["/",/chemistry/i,"home"],
- ["/app",/profile/i,"member"],
+ ["/app",/welcome to emorva|welcome, qa fixture/i,"member"],
  ["/app/credits",/agent workspace/i,"agent"],
  ["/sign-in/email",/sign in with email/i,"email"],
  ["/sign-in/telegram",/emorva sign-in/i,"telegram-signin"],
@@ -45,12 +45,13 @@ try{
     "/api/telegram-web-signin":{enabled:false,signedIn:false},
     "/api/email-signin":{enabled:true,signedIn:emailSignedIn},
     "/api/me":maker,
-    "/api/credits":{application:{name:"Fixture Community",state:"approved"},currentAgent:{referralCode:"fixture",stock:0,directIssue:founderFunding},
+    "/api/credits":{application:{name:"Fixture Community",state:"approved"},onboarding:{state:"ready",alias:"12345678"},currentAgent:{referralCode:"fixture",stock:0,directIssue:founderFunding},
      selected:null,agents:[],balance:0,requests:[],queue:waiting?[{id:"demo-request",units:500,state:"requested",receiptId:null}]:[],canTopUp:false,canFulfil:founderFunding},
     "/api/free-availability":{available:false,endsAt:null},
     "/api/founder-signin":{signedIn:true,provider:"telegram"},
-    "/api/founder-workspace":{agents:[{id:"qa",name:"Fictional agent with a longer label",state:"pending",stock:0,referralCode:null,agentState:null}],founderId:"fictional-founder",canIssue:founderFunding,agencyEnabled:founderFunding,founderDirect:founderFunding},
+    "/api/founder-workspace":{pendingCount:1,firstPending:{id:"qa",name:"Fictional agent with a longer label",state:"pending"},agents:[{id:"qa",name:"Fictional agent with a longer label",state:"pending",stock:0,referralCode:null,agentState:null}],founderId:"fictional-founder",canIssue:founderFunding,agencyEnabled:founderFunding,founderDirect:founderFunding},
    }[path];
+   if(path==="/api/founder-workspace"){const q=new URL(r.request().url()).searchParams;if(q.has("pendingPage"))return r.fulfill({json:{pendingCount:1,page:0,applications:[{id:"qa",name:"Fictional agent with a longer label",state:"pending"}]}});if(q.has("application"))return r.fulfill({json:{application:{id:"qa",name:"Fictional agent with a longer label",state:"pending"}}});}
    return r.fulfill({status:answer?200:404,json:answer||{error:"No synthetic fixture."}});
   });
   for(const [path,heading,file] of pathChecks){
@@ -72,7 +73,8 @@ try{
     assert.equal(await page.getByRole("button",{name:/find compatible people/i}).isEnabled(),false,"Unverified member must not search");
     await nav.getByRole("button",{name:/requests|introductions/i}).click();
     await page.getByRole("heading",{name:/requests|introductions/i}).first().waitFor();
-    await nav.getByRole("button",{name:/profile/i}).click();
+    await nav.getByRole("button",{name:"Home",exact:true}).click();
+    await page.getByRole("navigation",{name:"Your account tools"}).getByRole("button",{name:"Profile",exact:true}).click();
     await page.getByRole("heading",{name:/your profile/i}).waitFor();
    }
    if(path==="/sign-in/telegram")await page.getByText("Open a fresh sign-in link from the Emorva Mini App.",{exact:true}).waitFor();
@@ -82,14 +84,14 @@ try{
     await page.getByRole("heading",{name:"Agent workspace"}).waitFor();
     assert.deepEqual((await page.locator("main h2").allTextContents()).slice(0,2),["Member top-ups","Personal spending balance"]);
    }
-   if(["/app","/founder","/operations"].includes(path))assert.equal(await page.getByRole("link",{name:"Emorva home",exact:true}).locator("img").getAttribute("src"),"/assets/emorva-mark.png");
+   if(["/app","/founder","/operations"].includes(path))assert.equal(await page.getByRole("link",{name:/emorva home|founder home/i}).locator("img").getAttribute("src"),"/assets/emorva-mark.png");
    await assertFits(page,path,width);
    if(output&&[390,1440].includes(width))await page.screenshot({path:join(output,file+"-"+width+".png"),fullPage:false});
   }
   if([390,1440].includes(width)){
    founderFunding=true;
    await page.goto(origin+"/founder");
-   const priority=page.getByRole("region",{name:"Fund your members",exact:true});
+   const priority=page.getByRole("region",{name:/Pending applications/});
    await priority.waitFor();
    const roleNav=page.getByRole("navigation",{name:"Founder quick navigation",exact:true});
    if(width===390){
@@ -98,13 +100,12 @@ try{
     await page.getByRole("heading",{name:"Allocate credits",exact:true}).waitFor();
     assert.equal(await priority.isVisible(),false);
     await roleNav.getByRole("link",{name:"Team",exact:true}).click();
-    await page.getByRole("heading",{name:"Agents and applications",exact:true}).waitFor();
-    await page.getByRole("navigation",{name:"Team sections"}).getByRole("link",{name:"History",exact:true}).click();
+    await page.getByRole("region",{name:"Pending applications",exact:true}).waitFor();
+    await roleNav.getByRole("link",{name:"Home",exact:true}).click();
+    await page.getByRole("navigation",{name:"Founder tasks"}).getByRole("link",{name:"History",exact:true}).click();
     await page.getByRole("heading",{name:"Recent stock issuance",exact:true}).waitFor();
-    assert.equal(await page.getByRole("heading",{name:"Agents and applications",exact:true}).isVisible(),false);
-    await page.goBack();
-    await page.getByRole("heading",{name:"Agents and applications",exact:true}).waitFor();
-    await roleNav.getByRole("link",{name:"Today",exact:true}).click();
+    assert.equal(await priority.isVisible(),false);
+    await roleNav.getByRole("link",{name:"Home",exact:true}).click();
     await priority.waitFor();
     const dock=page.getByRole("navigation",{name:"Founder quick navigation",exact:true});
     assert.equal(await dock.getByRole("link").count(),4);
@@ -115,7 +116,7 @@ try{
     assert.ok(sidebar.x+sidebar.width<=content.x,"The founder sidebar must not cover content.");
    }
    if(output)await page.screenshot({path:join(output,"founder-today-"+width+".png"),fullPage:false});
-   await priority.getByRole("link",{name:"Open member top-ups",exact:true}).click();
+   await page.getByRole("navigation",{name:"Founder tasks"}).getByRole("link",{name:"Member top-ups",exact:true}).click();
    await page.getByRole("heading",{name:"Fund members",exact:true}).waitFor();
    assert.equal(new URL(page.url()).hash,"#agent-workspace");
    assert.deepEqual((await page.locator("main h2").allTextContents()).slice(0,2),["Fund members","Personal spending balance"]);
@@ -207,7 +208,7 @@ try{
   return route.fulfill({status:answers[path]?200:404,json:answers[path]||{error:"No fixture"}});
  });
  await mini.goto(origin+"/app/credits#tgWebAppData=synthetic&tgWebAppPlatform=android");
- await mini.getByRole("heading",{name:"Your profile"}).waitFor();
+ await mini.getByRole("navigation",{name:"Your account tools"}).waitFor();
  assert.equal(await mini.getByText("Add Emorva to your home screen",{exact:true}).count(),0);
  assert.equal(await mini.getByRole("link",{name:"Credits and agents"}).count(),0);
  assert.ok(!apiRequests.includes("/api/credits"),"Telegram must not request the website credits surface");

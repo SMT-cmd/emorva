@@ -12,7 +12,7 @@ try{
  await context.addInitScript(()=>Object.defineProperty(navigator,"clipboard",{value:{writeText:async value=>{window.copied=value;}}}));
  await context.route("https://**/*",r=>r.abort());
  let signedIn=false,assigned=false,agent=false,posts=[];
- const model=()=>({selected:assigned?{id:"fixture-agent",active:1,name:"Fixture agent"}:null,application:agent?{name:"Fixture agent",state:"approved"}:null,currentAgent:agent?{referralCode:token,stock:20}:null,agents:[],balance:0,requests:[],queue:[],canTopUp:false,canFulfil:false});
+ const model=()=>({selected:assigned?{id:"fixture-agent",active:1,name:"Fixture agent"}:null,application:agent?{name:"Fixture agent",state:"approved"}:null,currentAgent:agent?{referralCode:token,stock:20}:null,onboarding:agent?{state:"ready",alias:"01234567"}:null,agents:[],balance:0,requests:[],queue:[],canTopUp:false,canFulfil:false});
  await context.route(origin+short,r=>r.fulfill({status:302,headers:{location:signup}}));
  await context.route(origin+"/api/credits",r=>{
   if(!signedIn)return r.fulfill({status:401,json:{error:"Sign in on the standalone website."}});
@@ -38,10 +38,14 @@ try{
  await page.getByRole("heading",{name:"Create your account"}).waitFor();
  assert.equal(await page.getByRole("link",{name:"Continue with Telegram"}).getAttribute("href"),"https://t.me/EmorvaBot?start=join_"+token);
  await page.getByRole("textbox",{name:"Email address"}).fill("test@example.invalid");
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ assert.deepEqual(posts,[]);
  await page.getByLabel("New password",{exact:true}).fill("not-a-real-password");
  await page.getByRole("button",{name:"Create an account",exact:true}).click();
  await page.getByLabel("Six-digit code",{exact:true}).fill("123456");
  await page.getByRole("button",{name:"Confirm email",exact:true}).click();
+ await page.getByText("Your email is confirmed.",{exact:true}).waitFor();
+ await page.getByRole("link",{name:"Continue to your account"}).click();
  await page.waitForURL(origin+"/app");
  await page.goto(origin+"/app/credits");
  await page.getByText("Your agent is Fixture agent.",{exact:true}).waitFor();

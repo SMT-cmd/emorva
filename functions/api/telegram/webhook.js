@@ -171,4 +171,4 @@ export async function onRequestPost({request,env}){
   return new Response("Temporary error",{status:503});
  }
 }
-export async function onRequestGet(){return new Response("Method not allowed",{status:405});}
+export async function onRequestGet(){return new Response("Method not allowed",{status:405,headers:{"Allow":"POST","cache-control":"no-store"}});}

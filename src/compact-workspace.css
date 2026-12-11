@@ -6,7 +6,7 @@
 .compact-pager span{font-size:.8rem;color:#f7dce7;text-align:center}
 .compact-pager button{min-height:44px;border:1px solid #754861;border-radius:10px;padding:4px 8px;background:#35152f;color:#fff5fa}
 .compact-pager button:disabled{opacity:.45}
-@media(max-width:767px){
+@media(max-width:1023px){
  .compact-workspace:has(>.compact-task-dock){padding-bottom:calc(76px + env(safe-area-inset-bottom))}
  .compact-workspace>.compact-task-dock{
   position:fixed;z-index:15;inset:auto 0 0;box-sizing:border-box;width:100%;margin:0;display:flex;flex-wrap:nowrap;gap:4px;

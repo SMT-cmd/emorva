@@ -6,9 +6,9 @@ const destinations=[
  {href:"/privacy",label:"Privacy",path:"M5 11h14v10H5zM8 11V8a4 4 0 0 1 8 0v3m-4 4v2"},
  {href:"/terms",label:"Terms",path:"M6 3h9l3 3v15H6zm2 7h8m-8 4h8m-8 4h4"},
 ] as const;
-export default function AccessDock(){
+export default function AccessDock({homeHref="/app"}:{homeHref?:string}={}){
  return <nav className="app-access-dock" aria-label="App help and navigation">
-  {destinations.map(({href,label,path})=><a href={href} key={href}>
+  {destinations.map(({href,label,path})=><a href={label==="Home"?homeHref:href} key={href} aria-current={label==="Home"&&location.pathname==="/app"?"page":undefined}>
    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path}/></svg>
    <span>{label}</span>
   </a>)}

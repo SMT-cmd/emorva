@@ -10,7 +10,7 @@ try{
  await context.route("https://**/*",r=>r.abort());
  let member=false,fail=true,pending=false,approved=false,writes=0;
  const whatsapp="+234 801 234 5678",telegram="@fixture_agent";
- const application=()=>({application:approved||pending?{name:"Fixture Community",state:approved?"approved":"pending"}:null,currentAgent:approved?{referralCode:"fixture-valid-agent-link",stock:100}:null});
+ const application=()=>({application:approved||pending?{name:"Fixture Community",state:approved?"approved":"pending"}:null,onboarding:approved?{state:"ready",alias:"01234567"}:null,currentAgent:approved?{referralCode:"fixture-valid-agent-link",stock:100}:null});
  await context.route(origin+"/api/credits",r=>{
   if(!member)return r.fulfill({status:401,json:{error:"Sign in on the standalone website."}});
   if(r.request().method()==="POST"){
@@ -31,24 +31,32 @@ try{
   return r.fulfill({json:{alias:code==="fixture-valid-agent-link"?"01234567":"89abcdef"}});
  });
  await context.route(origin+"/api/founder-signin",r=>r.fulfill({json:{signedIn:true,provider:"supabase"}}));
- await context.route(origin+"/api/founder-workspace",r=>r.fulfill({json:{canIssue:false,agencyEnabled:true,founderId:"fixture-owner",agents:[{id:"fixture-owner",name:"Fixture owner",state:"approved",agentState:"active",stock:0,referralCode:"founder-different-valid-link"}],issuance:[]}}));
+ await context.route(origin+"/api/founder-workspace*",r=>new URL(r.request().url()).searchParams.has("application")?r.fulfill({json:{application:{id:"fixture-owner",name:"Fixture owner",state:"approved",onboarding:{state:"ready",alias:"89abcdef"}}}}):r.fulfill({json:{canIssue:false,agencyEnabled:true,founderId:"fixture-owner",agents:[{id:"fixture-owner",name:"Fixture owner",state:"approved",agentState:"active",stock:0,referralCode:"founder-different-valid-link"}],issuance:[]}}));
  await context.route(origin+"/api/founder-operations",r=>r.fulfill({json:{items:[]}}));
  const page=await context.newPage();
  await page.goto(origin+"/agents/apply");
  await page.getByRole("link",{name:"Continue with email",exact:true}).click();
- await page.waitForURL(origin+"/sign-in/email?next=agent");
+ await page.waitForURL(url=>url.pathname==="/sign-in/email"&&url.searchParams.get("next")==="agent"&&url.searchParams.get("return")==="/agents/apply");
  await page.getByLabel("Email address",{exact:true}).fill("agent@example.invalid");
  await page.getByRole("button",{name:"Continue",exact:true}).click();
  await page.getByLabel("Password",{exact:true}).fill("fixture-only-no-account");
  await page.getByRole("button",{name:"Sign in with email",exact:true}).click();
  await page.waitForURL(origin+"/agents/apply");
  await page.getByLabel("Agent display name",{exact:true}).fill("Fixture Community");
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ assert.equal(writes,0);
  await page.getByRole("button",{name:"Submit application",exact:true}).click();
  await page.getByRole("alert").getByText("Please try again.").waitFor();
- assert.equal(await page.getByLabel("Agent display name",{exact:true}).inputValue(),"Fixture Community");
+ await page.getByRole("button",{name:"Check application status",exact:true}).click();
+ await page.getByRole("heading",{name:"Review your application"}).waitFor();
+ assert.equal(await page.getByText("Fixture Community",{exact:true}).count(),1);
+ await page.getByRole("button",{name:"Back",exact:true}).click();
  await page.getByLabel("WhatsApp number (optional)",{exact:true}).fill(whatsapp);
  await page.getByLabel("Telegram username (optional)",{exact:true}).fill(telegram);
  fail=false;
+ await page.getByRole("button",{name:"Continue",exact:true}).click();
+ assert.equal(writes,1);
  await page.getByRole("button",{name:"Submit application",exact:true}).click();
  await page.getByText("Application received",{exact:true}).waitFor();
  assert.equal(await page.getByRole("button",{name:"Copy member onboarding link",exact:true}).count(),0);
@@ -66,6 +74,7 @@ try{
  await page.goto(origin+"/founder#founder-links");
  await page.getByRole("button",{name:"Copy agent application link",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.copied),"https://emorva.afrinethub.com.ng/agents/apply");
+ await page.getByRole("link",{name:"View my member onboarding link",exact:true}).click();
  await page.getByRole("button",{name:"Copy member onboarding link",exact:true}).click();
  assert.equal(await page.evaluate(()=>window.copied),"https://emorva.afrinethub.com.ng/a/89abcdef");
  await page.getByRole("navigation",{name:"Founder quick navigation"}).getByRole("link",{name:"Allocate",exact:true}).click();

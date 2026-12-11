@@ -5,7 +5,7 @@ const playwright=process.env.PLAYWRIGHT_ENTRY?pathToFileURL(process.env.PLAYWRIG
 const {chromium}=await import(playwright);
 const origin=new URL(process.env.QA_BASE_URL||"http://127.0.0.1:4279");
 assert.ok(["127.0.0.1","localhost"].includes(origin.hostname),"Run this smoke test locally");
-const target=new URL("/app",origin).href;
+const target=new URL("/app?view=profile&section=age",origin).href;
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE,args:["--no-sandbox"]});
 try{
  for(const width of [320,375,390,768,1024,1440]){

@@ -1,8 +1,9 @@
 import {useEffect,useState} from "react";
 import "./referral-link.css";
+import {confirmedOnboardingHref,officialOrigin,onboardingMessage,type OnboardingStatus} from "../shared/onboarding-link-status";
+import {Notice,FailureNotice,readAccountJson,useOnline} from "./ExperienceState";
 
 const tokenPattern=/^[A-Za-z0-9_-]{3,65}$/;
-const officialOrigin="https://emorva.afrinethub.com.ng";
 export function agentOnboardingToken(search:string){
  const query=new URLSearchParams(search),values=[...query.getAll("join"),...query.getAll("ref")];
  return values.length===1&&tokenPattern.test(values[0])?values[0]:"";
@@ -40,6 +41,33 @@ export function ReferralLink({token}:{token:string}){
   <button type="button" className="referral-secondary" onClick={()=>{setLoaded(null);retry(value=>value+1);}}>Try again</button></div>;
  return <ShareLink key={loaded.alias} href={officialOrigin+"/a/"+loaded.alias} label="Member onboarding link"
   description="New members who sign up through this link are assigned to you automatically."/>;
+}
+/** Status returned only by the authenticated agent or founder workspace. */
+export function AgentOnboardingShare({status,founderMemberId,onRefresh}:{status:OnboardingStatus|null|undefined;founderMemberId?:string;onRefresh:()=>void|Promise<void>}){
+ const [busy,setBusy]=useState(false),[updated,setUpdated]=useState<OnboardingStatus|null>(null),[error,setError]=useState<unknown>(null);
+ const online=useOnline();
+ useEffect(()=>{setUpdated(null);setError(null);},[status,founderMemberId]);
+ const current=updated??status;
+ const href=confirmedOnboardingHref(current);
+ const message=onboardingMessage(current);
+ async function prepare(){
+  if(busy||!online||current?.state!=="missing-link")return;
+  setBusy(true);setError(null);
+  try{
+   const result=await readAccountJson<{onboarding:OnboardingStatus}>(founderMemberId?"/api/founder-workspace":"/api/credits",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(founderMemberId?{action:"prepareOnboardingLink",memberId:founderMemberId}:{action:"prepareOnboardingLink"})});
+   if(!result.onboarding||typeof result.onboarding.state!=="string")throw new Error("Link preparation could not be confirmed.");
+   setUpdated(result.onboarding);
+  }catch(e){setError(e);}finally{setBusy(false);}
+ }
+ if(href)return <ShareLink href={href} label="Member onboarding link" description="Members who register through this link are assigned automatically. They do not need to enter a referral code."/>;
+ return <div className="referral-share">
+  <Notice kind={current?.state==="missing-link"?"info":"locked"} title={message.title} detail={message.detail}/>
+  {error!=null&&<FailureNotice error={error} onRetry={()=>void onRefresh()} disabled={!online||busy}/>}
+  {busy&&<Notice kind="saving" title="Preparing your link…"/>}
+  {current?.state==="missing-link"&&<button type="button" className="desk-primary" disabled={busy||!online||error!=null} onClick={()=>void prepare()}>Prepare member link</button>}
+  {current?.state==="verification-required"&&!founderMemberId&&<a className="desk-primary" href="/app?view=profile#age-verification">Open account verification</a>}
+  <button type="button" className="referral-secondary" disabled={!online||busy} onClick={()=>{setUpdated(null);setError(null);void onRefresh();}}>Refresh link status</button>
+ </div>;
 }
 export function ShareLink({href,label,description}:{href:string;label:string;description:string}){
  const [status,setStatus]=useState("");

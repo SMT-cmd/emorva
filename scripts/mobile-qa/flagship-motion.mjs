@@ -1,0 +1,92 @@
+// Real built application, synthetic read-only sign-in fixtures and one synthetic
+// Founder approval. Never use a production origin. No mock app or paid action.
+import assert from "node:assert/strict";
+import {mkdir} from "node:fs/promises";
+import {pathToFileURL} from "node:url";
+const origin=process.env.EMORVA_QA_URL||"http://127.0.0.1:4187";
+assert.match(origin,/^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
+const {chromium,webkit}=process.env.PLAYWRIGHT_ENTRY?await import(pathToFileURL(process.env.PLAYWRIGHT_ENTRY).href):await import("playwright");
+const engine=process.env.EMORVA_QA_ENGINE||"chromium";
+assert.ok(["chromium","webkit"].includes(engine));
+const browser=await (engine==="webkit"?webkit:chromium).launch(engine==="chromium"?{executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]}:{});
+const output=process.env.EMORVA_QA_ARTIFACTS;
+if(output)await mkdir(output,{recursive:true});
+const screenshot=async(page,name)=>{if(output)await page.screenshot({path:`${output}/${engine}-${name}.png`});};
+const animation=async(page,selector)=>page.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName);
+try{
+ for(const width of [320,375,390,768,1024,1440]){
+  const c=await browser.newContext({viewport:{width,height:width===320?540:844},reducedMotion:"no-preference",serviceWorkers:"block",hasTouch:width<1024});
+  await c.route("https://**/*",route=>route.abort());
+  let release;
+  const hold=new Promise(resolve=>{release=resolve;});
+  await c.route(origin+"/api/**",async route=>{
+   const path=new URL(route.request().url()).pathname;
+   if(path==="/api/email-signin"){await hold;return route.fulfill({json:{enabled:true,signedIn:false,signupEnabled:true}});}
+   if(path==="/api/telegram-web-signin")return route.fulfill({json:{enabled:true,signedIn:false}});
+   return route.fulfill({status:404,json:{error:"Synthetic fixture unavailable"}});
+  });
+  const page=await c.newPage();
+  try{
+   await page.goto(origin+"/app");
+   await page.locator(".app-boot-state").waitFor();
+   assert.equal(await animation(page,".app-boot-art path"),"app-boot-draw");
+   assert.equal(await animation(page,".app-boot-flare"),"boot-flame");
+   assert.equal(await animation(page,".app-boot-art i"),"boot-cinder");
+   assert.equal(await page.locator(".welcome-heart").count(),0);
+   if(width===390)await screenshot(page,"boot");
+   release();
+   await page.locator(".member-welcome").waitFor();
+   assert.equal(await page.locator(".app-boot-state").count(),0);
+   assert.equal(await animation(page,".welcome-heart svg"),"velvet-heartbeat");
+   assert.equal(await animation(page,".app-ambient>span"),"velvet-drift");
+   assert.equal(await animation(page,".app-ambient>i"),"velvet-ember");
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`Overflow at ${width}`);
+   await page.getByRole("link",{name:"Continue with email",exact:true}).focus();
+   assert.ok(await page.getByRole("link",{name:"Continue with email",exact:true}).evaluate(el=>el===document.activeElement));
+   if(width===390)await screenshot(page,"welcome");
+   await page.emulateMedia({reducedMotion:"reduce"});
+   for(const selector of [".welcome-heart svg",".app-ambient>span",".app-ambient>i"])assert.equal(await animation(page,selector),"none");
+   console.log(`${engine} ${width}px: held real request, release to welcome, independent motion, focus, reduced motion, no sideways overflow`);
+  }finally{release();await c.close();}
+ }
+ const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block",reducedMotion:"no-preference"});
+ await c.route("https://**/*",route=>route.abort());
+ let approved=false,writes=0,releaseWrite;
+ const pending={id:"fixture-agent",name:"Synthetic agent",state:"pending"};
+ const pendingWrite=new Promise(resolve=>{releaseWrite=resolve;});
+ await c.route(origin+"/api/**",async route=>{
+  const url=new URL(route.request().url());
+  if(url.pathname==="/api/founder-signin")return route.fulfill({json:{signedIn:true,provider:"telegram"}});
+  if(url.pathname==="/api/founder-workspace"){
+   if(route.request().method()==="POST"){
+    assert.deepEqual(route.request().postDataJSON(),{action:"approve",memberId:pending.id});writes++;
+    await pendingWrite;approved=true;return route.fulfill({json:{ok:true}});
+   }
+   if(url.searchParams.has("application"))return route.fulfill({json:{application:{...pending,state:approved?"approved":"pending",onboarding:approved?{state:"verification-required"}:null}}});
+   if(url.searchParams.has("pendingPage"))return route.fulfill({json:{applications:approved?[]:[pending],pendingCount:approved?0:1,page:0}});
+   return route.fulfill({json:{founderId:"fixture-owner",pendingCount:approved?0:1,firstPending:approved?null:pending,agents:[],issuance:[],canIssue:false,agencyEnabled:false}});
+  }
+  return route.fulfill({status:404,json:{error:"Synthetic fixture unavailable"}});
+ });
+ const page=await c.newPage();
+ try{
+  await page.goto(origin+"/founder#founder-today");
+  await page.getByRole("link",{name:"Review next application"}).click();
+  await page.getByRole("button",{name:"Approve",exact:true}).click();
+  await page.getByRole("button",{name:"Confirm approval",exact:true}).click();
+  await page.getByText("Recording your decision…",{exact:true}).waitFor();
+  assert.equal(await page.locator(".experience-celebration").count(),0);
+  releaseWrite();
+  await page.getByText("Application approved",{exact:true}).waitFor();
+  assert.equal(writes,1);
+  assert.equal(await animation(page,".experience-celebration .experience-check-ring"),"confirmed-ring");
+  assert.equal(await animation(page,".experience-celebration .experience-sparks"),"confirmed-sparks");
+  await screenshot(page,"confirmed-application");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  assert.equal(await animation(page,".experience-celebration .experience-check-ring"),"none");
+  await page.getByRole("navigation",{name:"Founder quick navigation"}).getByRole("link",{name:"Home",exact:true}).click();
+  await page.getByRole("link",{name:"Open applications"}).waitFor();
+  assert.equal(writes,1);
+  console.log(`${engine}: founder review only animates after confirmed server response; Home reachable with no additional write`);
+ }finally{releaseWrite();await c.close();}
+}finally{await browser.close();}

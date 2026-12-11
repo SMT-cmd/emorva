@@ -23,6 +23,34 @@ async function mediaApi<T>(suffix="",options?:RequestInit){
  return payload;
 }
 
+/** Report actual transmitted bytes. A full upload is not acceptance. No replay. */
+function uploadPrivateMedia(file:File,init:string|undefined,onProgress:(fraction:number|null)=>void,signal:AbortSignal){
+ return new Promise<{ok:true;id:string;status:"pending"}>((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();
+  const uncertain=()=>new Error("The upload could not be confirmed. Refresh the media list before trying again.");
+  const abort=()=>xhr.abort();
+  const cleanup=()=>signal.removeEventListener("abort",abort);
+  xhr.open("POST",endpoint);
+  xhr.timeout=90000;
+  for(const [key,value] of Object.entries(auth(init)))xhr.setRequestHeader(key,value);
+  xhr.upload.onprogress=event=>onProgress(event.lengthComputable&&event.total>0?Math.min(1,event.loaded/event.total):null);
+  xhr.onload=()=>{
+   cleanup();
+   try{
+    const payload=JSON.parse(xhr.responseText);
+    if(xhr.status<200||xhr.status>=300)throw new Error(typeof payload?.error==="string"?payload.error:"The upload was not accepted.");
+    if(payload?.ok!==true||typeof payload.id!=="string"||!payload.id||payload.status!=="pending")throw uncertain();
+    resolve(payload);
+   }catch(error){reject(error instanceof SyntaxError?uncertain():error);}
+  };
+  xhr.onerror=xhr.ontimeout=xhr.onabort=()=>{cleanup();reject(uncertain());};
+  if(signal.aborted){reject(uncertain());return;}
+  signal.addEventListener("abort",abort,{once:true});
+  const body=new FormData();body.set("file",file);
+  try{xhr.send(body);}catch(error){cleanup();reject(error);}
+ });
+}
+
 type OwnMedia={id:string;media_type:string;moderation_status:string;created_at:string;can_withdraw?:number};
 type ProfileMediaState={enabled:boolean;canUpload:boolean;canWithdraw?:boolean;media:OwnMedia[]};
 
@@ -37,6 +65,8 @@ export function PrivateProfileMedia({init}:{init?:string}){
  const [notice,setNotice]=useState("");
  const [error,setError]=useState("");
  const input=useRef<HTMLInputElement>(null);
+ const upload=useRef<AbortController|null>(null);
+ const [uploadProgress,setUploadProgress]=useState<number|null|undefined>(undefined);
 
  const refresh=async(signal?:AbortSignal)=>{
   setLoading(true);
@@ -54,7 +84,7 @@ export function PrivateProfileMedia({init}:{init?:string}){
  useEffect(()=>{
   const controller=new AbortController();
   void refresh(controller.signal);
-  return ()=>controller.abort();
+  return ()=>{controller.abort();upload.current?.abort();};
  },[init]);
 
  async function submit(event:FormEvent<HTMLFormElement>){
@@ -63,17 +93,17 @@ export function PrivateProfileMedia({init}:{init?:string}){
   setBusy(true);
   setError("");
   setNotice("");
+  const controller=new AbortController();upload.current=controller;setUploadProgress(null);
   try{
-   const body=new FormData();
-   body.set("file",file);
-   await mediaApi("",{method:"POST",headers:auth(init),body});
+   await uploadPrivateMedia(file,init,setUploadProgress,controller.signal);
+   if(controller.signal.aborted)return;
    setFile(undefined);
    if(input.current)input.current.value="";
    setNotice("File submitted for private review.");
    await refresh();
   }catch(cause){
-   setError(cause instanceof Error?cause.message:"The upload did not complete.");
-  }finally{setBusy(false);}
+   if(!controller.signal.aborted)setError(cause instanceof Error?cause.message:"The upload did not complete.");
+  }finally{if(upload.current===controller)upload.current=null;if(!controller.signal.aborted){setUploadProgress(undefined);setBusy(false);}}
  }
 
  async function withdraw(id:string){
@@ -110,6 +140,7 @@ export function PrivateProfileMedia({init}:{init?:string}){
     }}/>
    </label>
    {fileError&&<p id="private-media-file-error" role="alert">{fileError}</p>}
+   {uploadProgress!==undefined&&<div className="media-upload-progress" role="status"><Notice kind="upload" title={uploadProgress===1?"Waiting for Emorva to confirm receipt…":"Uploading private media…"}/><progress aria-label="Upload progress" max={1} value={uploadProgress??undefined}/>{uploadProgress!==null&&<span>{Math.floor(uploadProgress*100)}% transferred</span>}</div>}
    <button type="submit" disabled={!file||busy||loading||!online||!!error}>{busy?"Submitting…":"Submit for review"}</button>
   </form>}
   {state?.enabled&&!state.canUpload&&!loading&&!error&&<Notice kind="locked" title="Uploads are unavailable for this account." detail="An active account and completed age verification are required."/>}

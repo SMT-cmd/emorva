@@ -43,6 +43,7 @@ try{
  await page.getByRole("button",{name:"Review connection fee"}).click();
  await page.getByRole("link",{name:"Open your website wallet"}).click();
  await page.waitForURL(url=>url.pathname==="/app/credits"&&url.search===""&&url.hash.includes("credits=1250"));
+ await page.getByRole("link",{name:"Request top-up",exact:false}).click();
  const amount=page.getByRole("spinbutton",{name:"Credit units"});
  await amount.waitFor();
  assert.equal(await amount.inputValue(),"1250");

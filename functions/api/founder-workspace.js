@@ -1,5 +1,6 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {founderAccess} from "../_lib/founder-access.js";
+import {agentOnboardingStatus,prepareAgentOnboardingLink} from "../_lib/agent-onboarding-links.js";
 import {agentWorkspaceSql,makeAgentReferral} from "../_lib/agent-workspace.js";
 const stockEnabled=env=>env.WEBSITE_FOUNDER_STOCK_ENABLED==="true"||env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true";
 const reply=data=>Response.json(data,{headers:{"cache-control":"no-store"}});
@@ -15,15 +16,34 @@ export async function onRequestGet({request,env}){
  try{
   const founder=await owner(request,env);
   const params=new URL(request.url).searchParams;
+  // These are read-only views behind the same founder session check as the workspace.
+  const pendingPage=params.get("pendingPage"),applicationId=params.get("application");
+  if(pendingPage!==null&&applicationId!==null)throw new ApiError(400,"Choose one application view.");
+  if(applicationId!==null){
+   if(!idOk(applicationId))throw new ApiError(400,"Choose an application.");
+   const application=await env.DB.prepare("SELECT member_id id,display_name name,state FROM staged_agent_applications WHERE member_id=?").bind(applicationId).first();
+   if(!application)throw new ApiError(404,"This application could not be found.");
+   return reply({application:{...application,onboarding:application.state==="approved"?await agentOnboardingStatus(env,applicationId):null}});
+  }
+  if(pendingPage!==null){
+   if(!/^\d{1,7}$/.test(pendingPage))throw new ApiError(400,"Choose a valid application page.");
+   const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM staged_agent_applications WHERE state='pending'").bind().first();
+   const pendingCount=Number(count?.count??0);
+   const page=Math.min(Number(pendingPage),Math.max(0,Math.ceil(pendingCount/5)-1));
+   const applications=await env.DB.prepare("SELECT member_id id,display_name name,state FROM staged_agent_applications WHERE state='pending' ORDER BY display_name COLLATE NOCASE,member_id LIMIT 5 OFFSET ?").bind(page*5).all();
+   return reply({pendingCount,page,applications:applications.results});
+  }
   const search=(params.get("agentSearch")??params.get("agentQuery")??"").trim();
   if(search.length>60)throw new ApiError(400,"Use a shorter agent name.");
-  const [existing,issuance,allocation,founderAgent]=await Promise.all([
+  const [existing,issuance,allocation,founderAgent,pending,firstPending]=await Promise.all([
    env.DB.prepare("SELECT q.member_id id,q.display_name name,q.state,g.referral_code referralCode,COALESCE((SELECT SUM(s.available) FROM website_agent_lot_stock s WHERE s.agent_id=q.member_id),0) stock,g.state AS agentState FROM staged_agent_applications q LEFT JOIN referral_credit_agents g ON g.agent_id=q.member_id ORDER BY q.state,q.display_name LIMIT 100").bind().all(),
    env.DB.prepare("SELECT l.id,l.agent_id AS agentId,l.receipt_reference AS reference,l.issued_units AS units,l.received_kobo AS receivedKobo,l.created_at AS issuedAt,p.display_name AS agentName,CASE WHEN l.receipt_reference LIKE 'founder-direct:%' THEN 'founder_fulfilment' ELSE 'stock' END AS kind FROM referral_credit_lots l LEFT JOIN staged_agent_applications p ON p.member_id=l.agent_id ORDER BY l.created_at DESC,l.id LIMIT 30").bind().all(),
    env.DB.prepare("SELECT a.agent_id AS id,a.display_name AS name,'approved' AS state,'active' AS agentState,COALESCE((SELECT SUM(s.available) FROM website_agent_lot_stock s WHERE s.agent_id=a.agent_id),0) AS stock FROM website_verified_credit_agents a WHERE a.agent_id<>? AND instr(lower(a.display_name),lower(?))>0 ORDER BY a.display_name COLLATE NOCASE,a.agent_id LIMIT 20").bind(founder,search).all(),
    env.DB.prepare("SELECT 1 AS approved FROM website_verified_credit_agents WHERE agent_id=?").bind(founder).first(),
+   env.DB.prepare("SELECT COUNT(*) AS count FROM staged_agent_applications WHERE state='pending'").bind().first(),
+   env.DB.prepare("SELECT member_id id,display_name name,state FROM staged_agent_applications WHERE state='pending' ORDER BY display_name COLLATE NOCASE,member_id LIMIT 1").bind().first(),
   ]);
-  return reply({agents:existing.results,allocationAgents:allocation.results,issuedRateKobo:50,issuance:issuance.results,founderId:founder,
+  return reply({pendingCount:Number(pending?.count??0),firstPending:firstPending??null,agents:existing.results,allocationAgents:allocation.results,issuedRateKobo:50,issuance:issuance.results,founderId:founder,
    founderDirect:!!founderAgent&&stockEnabled(env),agencyEnabled:env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true",canIssue:stockEnabled(env)});
  }catch(e){return responseError(e);}
 }
@@ -45,6 +65,10 @@ export async function onRequestPost({request,env}){
     if(prior?.state!=="active")throw new ApiError(409,"This agent profile is not available for approval.");
    }
    return reply({ok:true});
+  }
+  if(data.action==="prepareOnboardingLink"){
+   if(!idOk(data.memberId))throw new ApiError(400,"Choose an agent.");
+   return reply({onboarding:await prepareAgentOnboardingLink(env,data.memberId)});
   }
   if(data.action==="approve"||data.action==="decline"){
    if(!idOk(data.memberId))throw new ApiError(400,"Choose an application.");

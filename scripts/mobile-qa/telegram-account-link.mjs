@@ -36,7 +36,7 @@ try{
   return route.fulfill({json:{}});
  });
  const page=await context.newPage();
- await page.goto(origin+"/app?view=profile&section=account");
+ await page.goto(origin+"/app?view=profile&section=telegram");
  await page.getByRole("button",{name:"Link Telegram",exact:true}).click();
  const deep=page.getByRole("link",{name:"Open Telegram to verify"});
  assert.equal(await deep.getAttribute("href"),"https://t.me/EmorvaBot?start="+start);

@@ -48,7 +48,7 @@
 .member-request button{font:inherit;color:#ffcce2;background:#49213f;border:1px solid var(--member-stroke);border-radius:9px;padding:8px 12px;cursor:pointer}
 .member-request span{margin-inline-start:auto}
 .member-footer{line-height:1.5;padding:24px var(--member-gutter)}
-@media(max-width:720px){
+@media(max-width:1023px){
  .member-app-signed{padding-bottom:calc(74px + env(safe-area-inset-bottom));scroll-padding-bottom:calc(90px + env(safe-area-inset-bottom))}
  .member-tabs{position:fixed;z-index:20;inset:auto 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;width:100%;margin:0;padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:#270f28;border:0;border-top:1px solid #80506e;box-shadow:0 -4px 20px #14061550}
  .member-tabs button{min-height:54px;padding:5px 4px;flex-direction:column;gap:2px;font-size:13px}
