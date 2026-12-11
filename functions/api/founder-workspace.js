@@ -27,7 +27,7 @@ export async function onRequestGet({request,env}){
   }
   if(pendingPage!==null){
    if(!/^\d{1,7}$/.test(pendingPage))throw new ApiError(400,"Choose a valid application page.");
-   const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM staged_agent_applications WHERE state='pending'").first();
+   const count=await env.DB.prepare("SELECT COUNT(*) AS count FROM staged_agent_applications WHERE state='pending'").bind().first();
    const pendingCount=Number(count?.count??0);
    const page=Math.min(Number(pendingPage),Math.max(0,Math.ceil(pendingCount/5)-1));
    const applications=await env.DB.prepare("SELECT member_id id,display_name name,state FROM staged_agent_applications WHERE state='pending' ORDER BY display_name COLLATE NOCASE,member_id LIMIT 5 OFFSET ?").bind(page*5).all();
@@ -40,8 +40,8 @@ export async function onRequestGet({request,env}){
    env.DB.prepare("SELECT l.id,l.agent_id AS agentId,l.receipt_reference AS reference,l.issued_units AS units,l.received_kobo AS receivedKobo,l.created_at AS issuedAt,p.display_name AS agentName,CASE WHEN l.receipt_reference LIKE 'founder-direct:%' THEN 'founder_fulfilment' ELSE 'stock' END AS kind FROM referral_credit_lots l LEFT JOIN staged_agent_applications p ON p.member_id=l.agent_id ORDER BY l.created_at DESC,l.id LIMIT 30").bind().all(),
    env.DB.prepare("SELECT a.agent_id AS id,a.display_name AS name,'approved' AS state,'active' AS agentState,COALESCE((SELECT SUM(s.available) FROM website_agent_lot_stock s WHERE s.agent_id=a.agent_id),0) AS stock FROM website_verified_credit_agents a WHERE a.agent_id<>? AND instr(lower(a.display_name),lower(?))>0 ORDER BY a.display_name COLLATE NOCASE,a.agent_id LIMIT 20").bind(founder,search).all(),
    env.DB.prepare("SELECT 1 AS approved FROM website_verified_credit_agents WHERE agent_id=?").bind(founder).first(),
-   env.DB.prepare("SELECT COUNT(*) AS count FROM staged_agent_applications WHERE state='pending'").first(),
-   env.DB.prepare("SELECT member_id id,display_name name,state FROM staged_agent_applications WHERE state='pending' ORDER BY display_name COLLATE NOCASE,member_id LIMIT 1").first(),
+   env.DB.prepare("SELECT COUNT(*) AS count FROM staged_agent_applications WHERE state='pending'").bind().first(),
+   env.DB.prepare("SELECT member_id id,display_name name,state FROM staged_agent_applications WHERE state='pending' ORDER BY display_name COLLATE NOCASE,member_id LIMIT 1").bind().first(),
   ]);
   return reply({pendingCount:Number(pending?.count??0),firstPending:firstPending??null,agents:existing.results,allocationAgents:allocation.results,issuedRateKobo:50,issuance:issuance.results,founderId:founder,
    founderDirect:!!founderAgent&&stockEnabled(env),agencyEnabled:env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true",canIssue:stockEnabled(env)});
