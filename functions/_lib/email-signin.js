@@ -35,12 +35,15 @@ export async function provider(env,path,data,options={}){
  // Log only transport metadata. Provider bodies, credentials and email addresses stay private.
  const warn=(reason,status)=>console.warn("Emorva Auth upstream failure",{operation,reason,status,elapsedMs:Date.now()-started});
  let r;
- try{r=await fetcher(env.EMORVA_AUTH_URL+"/auth/v1/"+path,{method:path==="user"?"PUT":"POST",headers,body:JSON.stringify(data),redirect:"error",signal});}
+ // Older Pages compatibility dates do not support redirect:"error". Manual mode
+ // never forwards email, passwords or bearer tokens; reject every 3xx ourselves.
+ try{r=await fetcher(env.EMORVA_AUTH_URL+"/auth/v1/"+path,{method:path==="user"?"PUT":"POST",headers,body:JSON.stringify(data),redirect:"manual",signal});}
  catch{
   warn(signal.aborted?"timeout":"connection",null);
   if(signal.aborted)throw new ApiError(503,"Email sign-in is taking longer than expected. If you requested a code, check your email before trying again.");
   throw new ApiError(503,"Couldn’t reach email sign-in. Please try again.");
  }
+ if(r.redirected||(r.status>=300&&r.status<400)){warn("provider_redirect",r.status);throw new ApiError(503,"Email sign-in is temporarily unavailable. Please try again shortly.");}
  if(r.status===429)throw new ApiError(429,"Too many attempts. Try again shortly.");
  if(r.status>=500){warn("provider_response",r.status);throw new ApiError(503,"Email sign-in is temporarily unavailable. Please try again shortly.");}
  let out={};try{out=await r.json();}catch{}

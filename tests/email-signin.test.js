@@ -102,6 +102,22 @@ test("email transport uses a bounded timeout, fails safely, and does not retry a
  ]);
  assert.doesNotMatch(JSON.stringify(warnings.mock.calls.map(x=>x.arguments)),/private@|provider-secret|person@|sb_publishable/);
 });
+test("the Workers-compatible redirect policy never forwards account details",async t=>{
+ const {sql,env}=setup();
+ t.after(()=>sql.close());
+ const warnings=t.mock.method(console,"warn",()=>{});
+ const calls=[];
+ const post=postWith(async(url,options)=>{
+  calls.push([url,options.redirect]);
+  return Response.redirect("https://unexpected.example/private",307);
+ });
+ const response=await post({env,request:new Request(origin+"/api/email-signin",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify({action:"signup",email,password})})});
+ assert.equal(response.status,503);
+ assert.equal((await response.json()).checkEmail,undefined);
+ assert.deepEqual(calls,[[env.EMORVA_AUTH_URL+"/auth/v1/signup","manual"]]);
+ assert.equal(warnings.mock.calls[0].arguments[1].reason,"provider_redirect");
+ assert.doesNotMatch(JSON.stringify(warnings.mock.calls[0].arguments),/unexpected\.example|person@|sb_publishable/);
+});
 test("password recovery revokes sessions; the founder pilot and misconfigured signup fail closed",async()=>{
  const {env,get,write,state}=setup();
  state.openSignup=true;
