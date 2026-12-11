@@ -20,3 +20,7 @@ Apply `database/staged/telegram-account-link.sql` following the web-session sche
 From the existing website account, open **Profile → Account → Link Telegram**. Inside the Mini App, confirm the Telegram account, then return to the original browser tab. Check that the account number matches before approving. Requests expire after ten minutes. Starting a new one invalidates the previous one. A Telegram identity with an existing separate Emorva account cannot be linked automatically, and the configured founder Telegram account is excluded. Linking leaves the email account’s canonical member, wallet and assurance in place. It conveys no permissions and does not opt into updates.
 
 The release operator must verify the signed claim on the authorized Telegram launch URL before enabling linking. The local fixture uses synthetic Supabase users, Telegram init data and D1 rows and does not exercise provider delivery or the real Telegram Mini App.
+
+## Age declaration
+
+Apply `database/staged/member-age-declaration.sql` after the member schema. A signed-in member can record their own declaration using a whole-number age of 18–99 and an explicit 18+ checkbox. Emorva stores only the boolean and timestamp, not the entered age or any identity document. Repeating the request is safe. This does not alter the member’s account status or approved provider result and does not unlock matching, private media, or payment. The public catalog’s browsing declaration is separate and stays on the device.

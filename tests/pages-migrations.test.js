@@ -23,6 +23,7 @@ const stagedReview = [
   "staged/website-credit-recovery.sql",
   "staged/member-blocking.sql",
   "staged/member-age-assurance.sql",
+  "staged/member-age-declaration.sql",
   "staged/member-media-scan.sql",
   "staged/website-topups.sql",
 ];

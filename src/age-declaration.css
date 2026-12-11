@@ -1,0 +1,33 @@
+.account-age-declaration {
+ display: grid;
+ gap: 9px;
+ max-width: 34rem;
+ margin-block: 16px;
+ padding: clamp(13px, 3vw, 20px);
+ border: 1px solid #8b5875;
+ border-radius: 14px;
+ background: #2e162c;
+ color: #fff1f6;
+}
+.member-panel .account-age-declaration h3,.account-age-declaration p { margin: 0; }
+.account-age-declaration p { font-size: .9rem; line-height: 1.55; overflow-wrap: anywhere; }
+.account-age-declaration form { display: grid; justify-items: start; gap: 9px; }
+.account-age-declaration .experience-notice { margin: 0; }
+.account-age-field { display: grid; gap: 4px; font-weight: 600; }
+.account-age-field input {
+ width: 7rem;
+ max-width: 100%;
+ min-height: 44px;
+ padding: 8px 10px;
+ border: 1px solid #a2718c;
+ border-radius: 8px;
+ background: #201020;
+ color: #fff1f6;
+ font-size: 1rem;
+}
+.account-age-confirmation { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.account-age-confirmation input { flex: 0 0 21px; width: 21px; height: 21px; margin: 0; accent-color: #eb9ab9; }
+.account-age-declaration button { min-height: 44px; }
+.account-age-declaration input:focus-visible,.account-age-declaration button:focus-visible { outline: 2px solid #ffc5df; outline-offset: 3px; }
+.account-age-error { color: #ffc4d6; font-weight: 700; }
+.account-age-declaration [tabindex="-1"]:focus-visible { outline: 2px solid #ffc5df; outline-offset: 3px; border-radius: 12px; }

@@ -1,0 +1,48 @@
+.adult-browsing {
+ display: grid;
+ justify-items: start;
+ gap: 12px;
+ max-width: 34rem;
+ margin-block-start: 16px;
+ padding: clamp(14px, 4vw, 24px);
+ border: 1px solid #d4acbe;
+ border-radius: 16px;
+ background: #fff9fa;
+ color: #3b2434;
+}
+.adult-browsing h3,.adult-browsing p { margin: 0; }
+.adult-browsing h3 { font: 400 1.45rem/1.2 "DM Serif Display", Georgia, serif; }
+.adult-browsing p { font-size: .9rem; line-height: 1.55; }
+.adult-browsing-age { display: grid; gap: 5px; font-weight: 700; }
+.adult-browsing-age input {
+ box-sizing: border-box;
+ width: 8rem;
+ max-width: 100%;
+ min-height: 44px;
+ padding: 8px 10px;
+ border: 1px solid #8b5973;
+ border-radius: 8px;
+ background: white;
+ color: #3b2434;
+ font-size: 1rem;
+}
+.adult-browsing-confirmation {
+ display: flex;
+ align-items: center;
+ gap: 10px;
+ min-height: 44px;
+ cursor: pointer;
+}
+.adult-browsing-confirmation input {
+ width: 21px;
+ height: 21px;
+ flex-shrink: 0;
+ accent-color: #873b62;
+ margin: 0;
+}
+.adult-browsing .adult-browsing-error { font-weight: 700; color: #9a2445; }
+.adult-browsing button { min-height: 44px; border: 0; border-radius: 9px; }
+.adult-browsing input:focus-visible,.adult-browsing button:focus-visible,.catalog-heading h2:focus-visible {
+ outline: 2px solid #80375e;
+ outline-offset: 3px;
+}

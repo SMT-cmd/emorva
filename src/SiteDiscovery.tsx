@@ -1,13 +1,70 @@
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState,type FormEvent} from "react";
 import {GROUPS,INTENTS,type GroupId} from "../shared/catalog";
 import {price,PageIntro,EarlyAccessNudge} from "./SiteShared";
+import "./adult-browsing.css";
 const groupIcons:Record<GroupId,string>={social:"01",dating:"02",adult:"03",activities:"04",creators:"05"};
+function AdultBrowsingForm({onConfirm}:{onConfirm:()=>void}){
+ const [age,setAge]=useState("");
+ const [confirmed,setConfirmed]=useState(false);
+ const [error,setError]=useState<"age"|"confirmation"|null>(null);
+ const ageField=useRef<HTMLInputElement>(null);
+ const confirmationField=useRef<HTMLInputElement>(null);
+
+ function submit(event:FormEvent<HTMLFormElement>){
+  event.preventDefault();
+  const years=age.trim();
+  if(!/^[0-9]{2}$/.test(years)||Number(years)<18){
+   setError("age");
+   ageField.current?.focus();
+   return;
+  }
+  if(!confirmed){
+   setError("confirmation");
+   confirmationField.current?.focus();
+   return;
+  }
+  onConfirm();
+ }
+
+ return <form className="adult-browsing" noValidate onSubmit={submit} aria-describedby="adult-browsing-scope">
+  <h3>Confirm your age to browse</h3>
+  <p id="adult-browsing-scope">For ages 18 and over. This opens the catalogue only. It does not verify your age or enable member search, matching, payments or media sharing.</p>
+  <label className="adult-browsing-age">
+   <span>Age (in years)</span>
+   <input ref={ageField} type="text" inputMode="numeric" pattern="[0-9]{2}" autoComplete="off" required
+    value={age} aria-invalid={error==="age"||undefined}
+    aria-describedby={error==="age"?"adult-browsing-error":undefined}
+    onChange={event=>{setAge(event.target.value);if(error==="age")setError(null);}}/>
+  </label>
+  <label className="adult-browsing-confirmation">
+   <input ref={confirmationField} type="checkbox" required checked={confirmed}
+    aria-invalid={error==="confirmation"||undefined}
+    aria-describedby={error==="confirmation"?"adult-browsing-error":undefined}
+    onChange={event=>{setConfirmed(event.target.checked);if(error==="confirmation")setError(null);}}/>
+   <span>I confirm I’m 18 or older.</span>
+  </label>
+  {error&&<p id="adult-browsing-error" className="adult-browsing-error" role="alert">
+   {error==="age"?"Enter an age from 18 to 99 in whole years.":"Check the box to confirm you’re 18 or older."}
+  </p>}
+  <button type="submit" className="button button-rose">Continue browsing</button>
+ </form>;
+}
+
 export function Discover(){
  const [adultBrowsing,setAdultBrowsing]=useState(()=>{
    try{return window.sessionStorage.getItem("emorva-adult-browsing")==="yes";}catch{return false;}
  });
+ const catalogueHeading=useRef<HTMLHeadingElement>(null);
+ const focusCatalogue=useRef(false);
+ useEffect(()=>{
+   if(adultBrowsing&&focusCatalogue.current){
+     focusCatalogue.current=false;
+     catalogueHeading.current?.focus();
+   }
+ },[adultBrowsing]);
  function confirmAdultBrowsing(){
    try{window.sessionStorage.setItem("emorva-adult-browsing","yes");}catch{}
+   focusCatalogue.current=true;
    setAdultBrowsing(true);
  }
 
@@ -50,10 +107,9 @@ export function Discover(){
    <div className="catalog-main" id="category-options">
     <div className="catalog-heading">
      <p className="micro-label">EXPLORE / {active.label.toUpperCase()}</p>
-     <h2>{active.label}</h2>
+     <h2 ref={catalogueHeading} tabIndex={-1}>{active.label}</h2>
      {showOptions?<p>{items.length} ways to connect. Choose an option to read more before joining early access.</p>:
-     <div><p>This section is for adults aged 18 and over. This confirmation only opens the catalog; it does not verify anyone for matching.</p>
-     <button type="button" className="button button-rose" onClick={confirmAdultBrowsing}>I’m 18 or older</button></div>}
+     <AdultBrowsingForm onConfirm={confirmAdultBrowsing}/>}
     </div>
     <div className="intent-list">
      {items.map(i=><button key={i.id} className={selected===i.id?"intent-row selected":"intent-row"} onClick={()=>setSelected(selected===i.id?null:i.id)} aria-expanded={selected===i.id}>
