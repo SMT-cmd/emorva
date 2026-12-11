@@ -11,7 +11,7 @@ PROOFAGE_PRIVATE_CONFIRMED = "false"
 PROOFAGE_NO_CARD_CONFIRMED = "false"
 PROOFAGE_MAX_STARTS = "450"
 PROOFAGE_WORKSPACE_ID = "replace with the per-environment workspace ID"
-PROOFAGE_RETURN_URL = "replace with the per-environment HTTPS account return"
+PROOFAGE_RETURN_URL = "https://your-emorva-host.example/app?age-check=return"
 
 [[d1_databases]]
 binding = "PROOFAGE_AGE_DB"

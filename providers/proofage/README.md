@@ -29,7 +29,9 @@ production accounts, or secrets were used in this repository.
   later). Inject its client into createProofAgeService with a hard timeout and
   no automatic retry during app calls (the existing app timeout is eight
   seconds). Put app-only D1 in the Worker and apply proofage-adapter.sql there;
-  set AGE_ASSURANCE_PROVIDER_ORIGIN=https://idv.proofage.net on the app.
+  set AGE_ASSURANCE_PROVIDER_ORIGIN=https://idv.proofage.net on the app. Set
+  `PROOFAGE_MODE` explicitly and set `PROOFAGE_RETURN_URL` to the matching
+  Emorva host's `/app?age-check=return`; the browser cannot consume other return routes.
   Keep AV Sandbox DB, keys and deployment entirely separate from production.
 - The [hosted return](https://docs.proofage.net/integration/web/redirect) carries
   no verdict. The adapter uses signed backend polling. No inbound webhook is
@@ -39,10 +41,10 @@ production accounts, or secrets were used in this repository.
 - **Go-live blocker:** the Private-mode guide describes the age_threshold block,
   but [the endpoint](https://docs.proofage.net/api-reference/verification/get-verification-age-estimation-result)
   explicitly describes Estimation workspaces. Confirm a same-verification 18+
-  decision is exposed on a dedicated ID workspace in the sandbox. If not,
-  stop and obtain a documented ID-workspace age-assertion method from the
-  provider rather than backfilling approval from browser return, sample
-  outcomes, or an unqualified approval from a configurable workspace.
+  decision is exposed on the dedicated live private ID workspace during the
+  controlled pilot. A null threshold result stays pending, an explicit negative
+  result stays failed, and a malformed or mismatched result is unavailable.
+  Never infer approval from the browser return or a simulator outcome.
 - The local verdict stores only opaque IDs through the adapter contract.
   Every production reservation and cross-provider switch still requires
   isolation, identity binding and owner-approved policy; never overwrite an

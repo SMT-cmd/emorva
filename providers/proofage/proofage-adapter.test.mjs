@@ -11,7 +11,7 @@ const verification='03f88dd9-0f9e-4c69-8d9c-0fd625f41f49';
 const cfg={id:workspace, mode:'live', flow_type:'age',
   age_mode:'document_verification',age_threshold:18,verification_type:'documents_and_liveness',
   webhook_include_document_data:false,allow_expired_documents:false};
-const now=1000, expiresAt=2200, callbackUrl='https://emorva.afrinethub.com.ng/app/account';
+const now=1000, expiresAt=2200, callbackUrl='https://emorva.afrinethub.com.ng/app?view=profile&age-check=return#age-verification';
 
 function harness(t, options={}){
   const sqlite=new DatabaseSync(':memory:');
@@ -36,7 +36,7 @@ function harness(t, options={}){
     },
   };
   const service=createProofAgeService({client,db,workspaceId:workspace,callbackUrl,
-    verifiedPrivateConfig:true,verifiedNoPaymentMethod:true,maxReservations:1,
+    expectedMode:'live',verifiedPrivateConfig:true,verifiedNoPaymentMethod:true,maxReservations:1,
     wallClock:()=>now,...options.service});
   const fetch=(route,attemptId=a,ex=expiresAt)=>service.fetch(new Request(`https://age-assurance.internal/${route}`,{
     method:'POST',body:JSON.stringify({attemptId,expiresAt:ex,minimumAge:18})}));
@@ -77,4 +77,31 @@ test('approved test-workspace checks never return a usable age pass',async t=>{
   const {fetch}=harness(t,{workspace:{...cfg,mode:'test'},service:{expectedMode:'test',verifiedNoPaymentMethod:false}});
   assert.equal((await fetch('begin')).status,200);
   assert.deepEqual(await (await fetch('check')).json(),{attemptId:a,decision:'pending'});
+});
+
+test('authenticated results distinguish missing, pending, and explicit negative threshold evidence',async t=>{
+  for (const [evidence,expectedStatus,decision] of [
+    [{verification_id:verification,age_threshold:{minimum:18,passed:null},gender:null},200,'pending'],
+    [{verification_id:verification,age_threshold:{minimum:18,passed:false},gender:null},200,'failed'],
+    [{verification_id:verification,age_threshold:{minimum:18},gender:null},503,undefined],
+    [{verification_id:b,age_threshold:{minimum:18,passed:true},gender:null},503,undefined],
+  ]){
+    const fixture=harness(t,{evidence}); await fixture.fetch('begin');
+    const response=await fixture.fetch('check');
+    assert.equal(response.status,expectedStatus);
+    assert.equal((await response.json()).decision,decision);
+  }
+});
+
+test('a return must reach the actual Emorva result page and the mode must be explicit',async t=>{
+  for (const service of [
+    {callbackUrl:'https://emorva.afrinethub.com.ng/app/account'},
+    {callbackUrl:'https://emorva.afrinethub.com.ng/app?age-check=return&age-check=return'},
+    {callbackUrl:'https://emorva.afrinethub.com.ng/app'},
+    {expectedMode:undefined},
+  ]){
+    const fixture=harness(t,{service});
+    assert.equal((await fixture.fetch('begin')).status,503);
+    assert.equal(fixture.creates.length,0);
+  }
 });

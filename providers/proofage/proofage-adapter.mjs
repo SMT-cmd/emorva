@@ -20,7 +20,7 @@ function safeHostedLink(raw) {
 }
 
 export function createProofAgeService({
-  client, db, workspaceId, callbackUrl, expectedMode='live',
+  client, db, workspaceId, callbackUrl, expectedMode,
   verifiedPrivateConfig=false, verifiedNoPaymentMethod=false, maxReservations=450,
   wallClock=()=>Math.floor(Date.now()/1000),
 }){
@@ -29,6 +29,7 @@ export function createProofAgeService({
   try { callback=new URL(callbackUrl); } catch {}
   const configOK = !!client&&!!db&&uuid.test(workspaceId??'')&&
     callback?.protocol==='https:'&&!callback?.username&&!callback?.password&&
+    /^\/app\/?$/.test(callback.pathname)&&callback.searchParams.getAll('age-check').join(',')==='return'&&(!callback.hash||callback.hash==='#age-verification')&&
     ['live','test'].includes(expectedMode)&&verifiedPrivateConfig===true&&
     (expectedMode==='test'||verifiedNoPaymentMethod===true)&&
     Number.isInteger(maxReservations)&&maxReservations>0&&maxReservations<=450;
@@ -87,13 +88,16 @@ export function createProofAgeService({
 
       if (expectedMode!=='live') return reply({attemptId,decision:'pending'});
 
-      // Private-mode guide documents this block, but the endpoint reference only
-      // promises it for estimation workspaces. Prove its ID-mode behaviour in
-      // sandbox; reject missing/unavailable results rather than infer an age verdict.
+      // ProofAge Private mode documents the age_threshold field for ID checks.
+      // Only use the explicit result for this exact verification and threshold.
+      // A null verdict can still be pending; generic approval is not age proof.
       const evidence=await v.estimation();
       if (evidence?.verification_id!==reservation.verification_id||
-        evidence?.age_threshold?.minimum!==18||evidence.age_threshold.passed!==true||
-        evidence.gender!==null||wallClock()>=expiresAt) return invalid();
+        evidence?.age_threshold?.minimum!==18||evidence.gender!==null||wallClock()>=expiresAt) return invalid();
+      const passed=evidence.age_threshold.passed;
+      if(passed===null)return reply({attemptId,decision:'pending'});
+      if(passed===false)return reply({attemptId,decision:'failed'});
+      if(passed!==true)return invalid();
       return reply({attemptId,decision:'passed',ageAtLeast18:true});
     } catch (error) {
       if (error?.statusCode===402&&error?.code==='PAYMENT_METHOD_REQUIRED') {
