@@ -46,9 +46,11 @@ try{
    const result=p.getByRole("dialog",{name:"Age verification complete",exact:true});
    await result.waitFor();assert.equal(await result.evaluate(el=>el.matches(":modal")),true);
    assert.equal(await result.evaluate(el=>getComputedStyle(el).animationName),"completion-in");
+   assert.equal(await result.evaluate(el=>getComputedStyle(el).opacity),"1","Dialog stays opaque throughout entrance");
+   assert.equal(await result.evaluate(el=>getComputedStyle(el,"::backdrop").backgroundColor),"rgb(22, 12, 24)","Background remains visually isolated");
    const bounds=await result.boundingBox();assert.ok(bounds&&bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=width+1&&bounds.y+bounds.height<=pageHeight+1);
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   if(out&&width===390)await p.screenshot({path:out+"/"+engine+"-verification-completion.png"});
+   if(out&&width===390)await p.screenshot({path:out+"/"+engine+"-verification-completion.png",animations:"disabled"});
    await p.keyboard.press("Escape");
    await p.locator("dialog.app-completion").waitFor({state:"detached"});
    await p.reload();await p.getByRole("heading",{name:"Age verification complete",exact:true}).waitFor();
@@ -65,7 +67,7 @@ try{
    await p.getByRole("dialog",{name:"Submitting…"}).waitFor();assert.equal(await p.locator("dialog.experience-celebration").count(),0);
    releaseWrite();const topup=p.getByRole("dialog",{name:"Top-up requested.",exact:true});await topup.waitFor();
    assert.match(await topup.innerText(),/No credits have been added yet/);
-   if(out&&width===390)await p.screenshot({path:out+"/"+engine+"-topup-completion.png"});
+   if(out&&width===390)await p.screenshot({path:out+"/"+engine+"-topup-completion.png",animations:"disabled"});
    await p.emulateMedia({reducedMotion:"reduce"});assert.equal(await topup.evaluate(el=>getComputedStyle(el).animationName),"none");
    await topup.getByRole("button",{name:"Done"}).click();
    await p.locator("dialog.app-completion").waitFor({state:"detached"});
