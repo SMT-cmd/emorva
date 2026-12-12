@@ -11,7 +11,15 @@ assert.ok(["chromium","webkit"].includes(engine));
 const browser=await (engine==="webkit"?webkit:chromium).launch(engine==="chromium"?{executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]}:{});
 const output=process.env.EMORVA_QA_ARTIFACTS;
 if(output)await mkdir(output,{recursive:true});
-const screenshot=async(page,name)=>{if(output)await page.screenshot({path:`${output}/${engine}-${name}.png`});};
+const screenshot=async(page,name)=>{
+ if(!output)return;
+ // Animations have already been asserted above. Capture a stable frame
+ // without changing the document's motion preference or waiting for loops.
+ // Screenshots are evidence, not behavioral assertions; a renderer failure
+ // must be reported explicitly and must not stop subsequent browser checks.
+ try{await page.screenshot({path:`${output}/${engine}-${name}.png`,animations:"disabled",timeout:12000});}
+ catch(error){console.warn(engine+" "+name+" screenshot unavailable: "+String(error));}
+};
 const animation=async(page,selector)=>page.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName);
 const welcomeSelectors=[".welcome-heart svg",".app-ambient>span",".app-ambient>i",".welcome-main"];
 async function assertReduced(page,selectors){
@@ -139,7 +147,7 @@ try{
   assert.equal(writes,1);
   assert.equal(await animation(page,".experience-celebration .experience-check-ring"),"confirmed-ring");
   assert.equal(await animation(page,".experience-celebration .experience-sparks"),"confirmed-sparks");
-  if(output)await page.screenshot({path:`${output}/${engine}-confirmed-application.png`,animations:"disabled"});
+  await screenshot(page,"confirmed-application");
   await page.emulateMedia({reducedMotion:"reduce"});
   assert.equal(await animation(page,".experience-celebration .experience-check-ring"),"none");
   await page.getByRole("dialog",{name:"Application approved"}).getByRole("button",{name:"Done",exact:true}).click();
