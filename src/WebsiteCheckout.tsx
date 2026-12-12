@@ -1,5 +1,5 @@
-import {CompletionDialog} from "./CompletionDialog";
-import {useState} from "react";
+import {ActionSheet,CompletionDialog,PendingMoment} from "./CompletionDialog";
+import {useRef,useState} from "react";
 import {checkoutWalletLink} from "./CheckoutWalletLink";
 import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceState";
 
@@ -21,6 +21,7 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
  const [status,setStatus]=useState<ChargeStatus|null>(null);
  const [celebrate,setCelebrate]=useState(false);
  const [busy,setBusy]=useState(false);
+ const writeLock=useRef(false);
  const [error,setError]=useState("");
  const [uncertain,setUncertain]=useState(false);
  const [waiting,setWaiting]=useState<"awaiting_peer"|"awaiting_funds"|null>(null);
@@ -49,8 +50,8 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
   finally{setBusy(false);}
  }
  async function settle(){
-  if(!quote||quote.shortfall>0||busy)return;
-  setBusy(true);setError("");setQuote(null);
+  if(!quote||quote.shortfall>0||busy||!online||writeLock.current)return;
+  writeLock.current=true;setBusy(true);setError("");setQuote(null);
   try{
    const result=await action<Settlement>({action:"settle",connectionId,quoteId:quote.quoteId,confirmed:true});
    if(result.state==="awaiting_peer"||result.state==="awaiting_funds"){
@@ -70,7 +71,7 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
      setError(error instanceof Error?error.message:"The charge did not complete.");
     }
    }catch{setError("Check the receipt before trying to pay again.");}
-  }finally{setBusy(false);}
+  }finally{writeLock.current=false;setBusy(false);}
  }
  const locked=!online||busy;
  if(status?.state==="charged"||status?.state==="credits_restored"){
@@ -88,15 +89,17 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
   {(completed||uncertain)&&<button type="button" disabled={locked} onClick={()=>void check()}>{busy?"Checking…":"Check receipt"}</button>}
   {!completed&&!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
    <button type="button" disabled={locked} onClick={()=>void review()}>{busy?"Loading fee…":waiting?"Check connection fee status":"Review connection fee"}</button>}
-  {quote&&<>
+  {busy&&!quote&&<PendingMoment title="Checking connection fee…"/>}
+  {quote&&<ActionSheet title="Review connection fee" busy={busy} onDismiss={()=>setQuote(null)}>
+   <div className="app-fee-review">
    {quote.checkoutMode==="two_payer"&&<p>{quote.role==="available_member"?"Your fee is 80% because you were available when this person found you.":"Your fee is 100% because you found this person."} Neither wallet is charged unless both people confirm and both have enough credits.</p>}
-   <p>Connection fee <strong>{quote.units.toLocaleString()} website credits</strong><br/>
-    Your balance {quote.unlimited?"Unlimited (Founder)":quote.balance.toLocaleString()+" credits"}</p>
+   <dl className="app-review-summary"><div><dt>Connection fee</dt><dd>{quote.units.toLocaleString()} website credits</dd></div><div><dt>Your balance</dt><dd>{quote.unlimited?"Unlimited (Founder)":quote.balance.toLocaleString()+" credits"}</dd></div></dl>
+   <div className="app-sheet-actions">
    {quote.shortfall>0?<p>You need {quote.shortfall.toLocaleString()} more credits. <a href={checkoutWalletLink(connectionId,quote.shortfall)}>Open your website wallet</a>.</p>:<>
     <p>{quote.unlimited?"Your Founder entitlement covers your fee without debiting purchased credits. ":""}Sharing contact details still requires both members’ permission.</p>
-    <button type="button" disabled={locked} onClick={()=>void settle()}>{quote.checkoutMode==="two_payer"?(quote.confirmed?"Check and finish connection":"Confirm "+quote.units.toLocaleString()+"-credit fee"):quote.unlimited?"Confirm connection using Founder credits":"Confirm and spend "+quote.units.toLocaleString()+" credits"}</button>
+    <button className="app-completion-primary" type="button" disabled={locked} onClick={()=>void settle()}>{quote.checkoutMode==="two_payer"?(quote.confirmed?"Check and finish connection":"Confirm "+quote.units.toLocaleString()+"-credit fee"):quote.unlimited?"Confirm connection using Founder credits":"Confirm and spend "+quote.units.toLocaleString()+" credits"}</button>
    </>}
-   <button type="button" disabled={locked} onClick={()=>void review()}>Refresh quote</button>
-  </>}
+   <button type="button" disabled={locked} onClick={()=>void review()}>Refresh quote</button></div></div>
+  </ActionSheet>}
  </div>;
 }

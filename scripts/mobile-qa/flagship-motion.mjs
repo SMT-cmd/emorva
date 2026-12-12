@@ -32,7 +32,9 @@ try{
    await page.waitForURL(origin+"/app");
    await page.locator(".app-boot-state").waitFor();
    assert.equal(await page.locator(".home-hero,.public-header,.public-footer").count(),0);
-   assert.equal(await animation(page,".app-boot-art path"),"app-boot-draw");
+   assert.equal(await animation(page,".app-boot-ring-progress"),"brand-ring-spin");
+   assert.equal(await animation(page,".app-boot-logo"),"brand-mark-breathe");
+   assert.equal(await page.locator(".member-header,.app-access-dock,.member-welcome").count(),0,"Startup must be isolated");
    assert.equal(await animation(page,".app-boot-flare"),"boot-flame");
    assert.equal(await animation(page,".app-boot-art i"),"boot-cinder");
    assert.equal(await page.locator(".welcome-heart").count(),0);
@@ -40,6 +42,11 @@ try{
    release();
    await page.locator(".member-welcome").waitFor();
    assert.equal(await page.locator(".app-boot-state").count(),0);
+   const photo=page.locator(".welcome-photo>img");
+   await photo.evaluate(img=>img.decode());
+   assert.ok(await photo.evaluate(img=>img.naturalWidth>0));
+   const image=await photo.boundingBox(),brand=await page.locator(".member-entry-branding").boundingBox();
+   assert.ok(image&&brand&&brand.y>image.y+image.height-35,"Brand follows the photographic welcome");
    assert.equal(await animation(page,".welcome-heart svg"),"velvet-heartbeat");
    assert.equal(await animation(page,".app-ambient>span"),"velvet-drift");
    assert.equal(await animation(page,".app-ambient>i"),"velvet-ember");
@@ -50,7 +57,7 @@ try{
    assert.equal(await page.getByRole("navigation",{name:"App help and navigation"}).getByRole("link").count(),4);
    if(width===390)await screenshot(page,"welcome");
    await page.emulateMedia({reducedMotion:"reduce"});
-   for(const selector of [".welcome-heart svg",".app-ambient>span",".app-ambient>i"])assert.equal(await animation(page,selector),"none");
+   for(const selector of [".welcome-heart svg",".app-ambient>span",".app-ambient>i",".welcome-main"])assert.equal(await animation(page,selector),"none");
    console.log(`${engine} ${width}px: held real request, release to welcome, independent motion, focus, reduced motion, no sideways overflow`);
   }finally{release();await c.close();}
  }

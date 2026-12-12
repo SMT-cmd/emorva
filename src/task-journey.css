@@ -120,3 +120,31 @@
 .app-receipt-summary{border-bottom:1px solid #ffbed729;padding:16px 0}
 .app-receipt-summary p{margin:8px 0 0;overflow-wrap:anywhere}
 .member-app-signed .member-profile-sections{margin-bottom:18px}
+
+/* Focused wizard questions, not multiple cards or competing panel headings. */
+.member-setup-overview{display:flex;align-items:center;justify-content:center;gap:20px;padding:18px 0 6px}
+.member-setup-ring{width:116px;height:116px;position:relative;display:grid;place-items:center;flex:none}
+.member-setup-ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.member-setup-ring circle{stroke-width:8;stroke-linecap:round}
+.setup-ring-track{stroke:#ffbed729}.setup-ring-value{stroke:#f29bbb;filter:drop-shadow(0 0 5px #ee91b155)}
+.member-setup-ring>span{display:grid;text-align:center;gap:2px}
+.member-setup-ring strong{font:30px/1 "DM Serif Display",Georgia,serif;color:#fbeaf0}
+.member-setup-ring small,.member-setup-checklist{font-size:.84rem;color:#e5bfd4}
+.member-setup-checklist{display:grid;gap:10px}
+.member-app-signed .member-setup-screen{max-width:520px}
+.member-app-signed .member-setup-screen .member-panel-head{margin-bottom:16px}
+.member-app-signed .member-setup-card{display:flex;flex-direction:column;gap:14px;min-height:min(51svh,410px)}
+.member-app-signed .profile-setup-fields{display:grid;gap:18px;align-content:center;flex:1 0 auto;margin-block:12px 20px}
+.member-app-signed .profile-setup-fields h3{text-align:center;font-size:clamp(26px,7vw,34px);margin:0 0 8px}
+.member-app-signed .profile-setup-fields>p{text-align:center;max-width:36ch;margin-inline:auto}
+.member-app-signed .member-setup-card .task-progress{margin:0}
+.member-app-signed .member-setup-card .member-action-row{margin-top:auto}
+.member-app-signed .member-setup-card .member-action-row button{min-height:52px}
+.member-app-signed .member-setup-card :is(input:not([type=checkbox]),select){min-height:54px;font-size:16px}
+.app-access-screen .email-stage h1{text-align:center}
+.app-access-screen .email-stage p{text-align:center}
+.app-access-screen .email-card .email-form{gap:18px}
+.app-access-screen .email-card .email-form input:not([type=checkbox]){min-height:54px}
+.task-screen .agent-apply-card .task-heading{text-align:center}
+@media(prefers-reduced-motion:no-preference){.member-setup-ring .setup-ring-value{animation:setup-ring-reveal .55s ease-out both}@keyframes setup-ring-reveal{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}}
+@media(max-height:560px){.member-app-signed .member-setup-card{min-height:0}.member-app-signed .profile-setup-fields{margin-block:4px 12px}}
