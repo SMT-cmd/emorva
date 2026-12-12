@@ -44,6 +44,12 @@ jobs:
             sleep 1
           done
           curl --fail --silent "$EMORVA_QA_URL/app" >/dev/null
+          # Reproduce both cases on the original app before the full mandatory gate.
+          # Collect both outcomes even if the first one fails.
+          repro_status=0
+          EMORVA_REPRO_MODE=alone node scripts/mobile-qa/webkit-heart-repro.mjs || repro_status=1
+          EMORVA_REPRO_MODE=fifth node scripts/mobile-qa/webkit-heart-repro.mjs || repro_status=1
+          test "$repro_status" -eq 0
           EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/flagship-motion.mjs
           EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/flagship-motion.mjs
           node scripts/mobile-qa/email-access.mjs
