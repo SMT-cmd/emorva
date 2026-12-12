@@ -11,17 +11,9 @@ const mode=process.env.EMORVA_REPRO_MODE||"alone";
 assert.ok(["alone","fifth"].includes(mode));
 assert.ok(["chromium","webkit"].includes(engine));
 const browser=await (engine==="webkit"?webkit:chromium).launch(engine==="chromium"?{executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]}:{});
-const output=process.env.EMORVA_QA_ARTIFACTS;
+const variant=process.env.EMORVA_REPRO_VARIANT||"candidate";
+const output=process.env.EMORVA_QA_ARTIFACTS?process.env.EMORVA_QA_ARTIFACTS+"/"+variant:undefined;
 if(output)await mkdir(output,{recursive:true});
-const screenshot=async(page,name)=>{
- if(!output)return;
- // Animations have already been asserted above. Capture a stable frame
- // without changing the document's motion preference or waiting for loops.
- // Screenshots are evidence, not behavioral assertions; a renderer failure
- // must be reported explicitly and must not stop subsequent browser checks.
- try{await page.screenshot({path:`${output}/${engine}-${name}.png`,animations:"disabled",timeout:12000});}
- catch(error){console.warn(engine+" "+name+" screenshot unavailable: "+String(error));}
-};
 const animation=async(page,selector)=>page.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName);
 const welcomeSelectors=[".welcome-heart svg",".app-ambient>span",".app-ambient>i",".welcome-main"];
 async function assertReduced(page,selectors){
@@ -38,6 +30,7 @@ async function assertReduced(page,selectors){
  }
 }
 
+let failed=0;
 try{
  for(const width of mode==="alone"?[1024]:[320,375,390,768,1024]){
   const c=await browser.newContext({viewport:{width,height:width===320?540:844},reducedMotion:"no-preference",serviceWorkers:"block",hasTouch:width<1024});
@@ -75,9 +68,11 @@ try{
    assert.equal(await animation(page,".app-boot-flare"),"boot-flame");
    assert.equal(await animation(page,".app-boot-art i"),"boot-cinder");
    assert.equal(await page.locator(".welcome-heart").count(),0);
-   if(width===390)await screenshot(page,"boot");
-   release();
+
+   stage="boot-complete";snapshot=await bounded(capture(),5000);
+   release();stage="welcome-transition";
    await page.locator(".member-welcome").waitFor();
+   stage="welcome-mounted";snapshot=await bounded(capture(),5000);
    assert.equal(await page.locator(".app-boot-state").count(),0);
    const photo=page.locator(".welcome-photo>img");
    await photo.evaluate(img=>img.decode());
@@ -98,7 +93,7 @@ try{
    assert.ok(await page.getByRole("link",{name:"Sign in with email",exact:true}).evaluate(el=>el===document.activeElement));
    assert.equal(await page.getByRole("link",{name:"Create an account",exact:true}).count(),1);
    assert.equal(await page.getByRole("navigation",{name:"App help and navigation"}).getByRole("link").count(),4);
-   if(width===390)await screenshot(page,"welcome");
+
    // Check live preference changes on the representative mobile viewport.
    // WebKit has intermittently lost the document during repeated media overrides
    // across contexts. Also exercise reduced motion from initial page load below.
@@ -106,16 +101,18 @@ try{
     await page.emulateMedia({reducedMotion:"reduce"});
     await assertReduced(page,welcomeSelectors);
    }
-   console.log(`${engine} ${width}px: held real request, release to welcome, independent motion, focus, no sideways overflow`);
+   console.log(`${variant} ${mode} ${engine} ${width}px: held real request, release to welcome, independent motion, focus, no sideways overflow`);
   }catch(error){
-   const failure={mode,width,stage,url:page.url(),error:String(error),events,snapshot,atFailure:null};
+   failed++;
+   const failure={variant,mode,width,stage,url:page.url(),error:String(error),events,snapshot,atFailure:null};
    try{failure.atFailure=await bounded(capture(),5000);}catch(e){failure.captureError=String(e);}
    console.error("WEBKIT_REPRO_FAILURE "+JSON.stringify({...failure,snapshot:failure.snapshot&&{...failure.snapshot,dom:undefined},atFailure:failure.atFailure&&{...failure.atFailure,dom:undefined}}));
    if(output)await writeFile(output+"/webkit-repro-"+mode+"-"+width+"-failure.json",JSON.stringify(failure,null,2));
-   throw error;
+   // Record every attempted viewport. A failed context is never reported as a pass.
   }finally{
-   if(output&&width===1024)await writeFile(output+"/webkit-repro-"+mode+"-"+width+"-events.json",JSON.stringify({mode,width,stage,route:page.url(),events,snapshot},null,2));
+   if(output)await writeFile(output+"/webkit-repro-"+mode+"-"+width+"-events.json",JSON.stringify({variant,mode,width,stage,route:page.url(),events,snapshot},null,2));
    release();await c.close();
   }
  }
 }finally{await browser.close();}
+assert.equal(failed,0,variant+" "+mode+" had failed WebKit viewports");

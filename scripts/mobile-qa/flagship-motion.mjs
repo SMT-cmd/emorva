@@ -1,7 +1,7 @@
 // Real built application, synthetic read-only sign-in fixtures and one synthetic
 // Founder approval. Never use a production origin. No mock app or paid action.
 import assert from "node:assert/strict";
-import {mkdir} from "node:fs/promises";
+import {mkdir,writeFile} from "node:fs/promises";
 import {pathToFileURL} from "node:url";
 const origin=process.env.EMORVA_QA_URL||"http://127.0.0.1:4187";
 assert.match(origin,/^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/);
@@ -12,7 +12,7 @@ const browser=await (engine==="webkit"?webkit:chromium).launch(engine==="chromiu
 const output=process.env.EMORVA_QA_ARTIFACTS;
 if(output)await mkdir(output,{recursive:true});
 const screenshot=async(page,name)=>{
- if(!output)return;
+ if(!output||process.env.EMORVA_MOTION_CAPTURE!=="1")return;
  // Animations have already been asserted above. Capture a stable frame
  // without changing the document's motion preference or waiting for loops.
  // Screenshots are evidence, not behavioral assertions; a renderer failure
@@ -21,6 +21,25 @@ const screenshot=async(page,name)=>{
  catch(error){console.warn(engine+" "+name+" screenshot unavailable: "+String(error));}
 };
 const animation=async(page,selector)=>page.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName);
+// A renderer failure must leave actionable route/DOM/console evidence.
+function monitor(page,label){
+ const events=[];let snapshot=null,stage="initial";
+ const note=(type,value)=>events.push({stage,type,value});
+ page.on("console",m=>note("console",{level:m.type(),text:m.text()}));
+ page.on("pageerror",e=>note("pageerror",String(e)));
+ page.on("crash",()=>note("crash",page.url()));
+ page.on("requestfailed",r=>note("requestfailed",{url:r.url(),error:r.failure()?.errorText}));
+ page.on("framenavigated",f=>{if(f===page.mainFrame())note("route",f.url());});
+ const read=()=>page.evaluate(()=>({route:location.href,width:innerWidth,height:innerHeight,ready:document.readyState,dom:document.documentElement.outerHTML.slice(0,100000),heart:document.querySelector(".welcome-heart")?.outerHTML??null}));
+ async function boundedRead(){let timer;try{return await Promise.race([read(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("DOM capture timed out")),5000);})]);}finally{clearTimeout(timer);}}
+ return {async mark(name){stage=name;snapshot=await boundedRead();},async failed(error){
+  let current=null,captureError=null;
+  try{current=await boundedRead();}catch(e){captureError=String(e);}
+  const data={engine,label,stage,route:page.url(),error:String(error),events,snapshot,current,captureError};
+  console.error("MOTION_FAILURE "+JSON.stringify({...data,snapshot:snapshot&&{...snapshot,dom:undefined},current:current&&{...current,dom:undefined}}));
+  if(output)await writeFile(output+"/"+engine+"-"+label+"-failure.json",JSON.stringify(data,null,2));
+ }};
+}
 const welcomeSelectors=[".welcome-heart svg",".app-ambient>span",".app-ambient>i",".welcome-main"];
 async function assertReduced(page,selectors){
  // Read all nodes in one document snapshot. A missing node is a failure, not
@@ -48,7 +67,7 @@ try{
    if(path==="/api/telegram-web-signin")return route.fulfill({json:{enabled:true,signedIn:false}});
    return route.fulfill({status:404,json:{error:"Synthetic fixture unavailable"}});
   });
-  const page=await c.newPage();
+  const page=await c.newPage(),diagnostic=monitor(page,"normal-"+width);
   try{
    // Exercise the actual shared root on mobile, not just the already-correct /app.
    await page.goto(origin+(width<768?"/":"/app"),{waitUntil:"commit"});
@@ -61,6 +80,7 @@ try{
    assert.equal(await animation(page,".app-boot-flare"),"boot-flame");
    assert.equal(await animation(page,".app-boot-art i"),"boot-cinder");
    assert.equal(await page.locator(".welcome-heart").count(),0);
+   await diagnostic.mark("boot-complete");
    if(width===390)await screenshot(page,"boot");
    release();
    await page.locator(".member-welcome").waitFor();
@@ -70,6 +90,7 @@ try{
    assert.ok(await photo.evaluate(img=>img.naturalWidth>0));
    const image=await photo.boundingBox(),brand=await page.locator(".member-entry-branding").boundingBox();
    assert.ok(image&&brand&&brand.y>image.y+image.height-35,"Brand follows the photographic welcome");
+   await diagnostic.mark("before-heart-evaluation");
    assert.equal(await animation(page,".welcome-heart svg"),"velvet-heartbeat");
    assert.equal(await animation(page,".app-ambient>span"),"velvet-drift");
    assert.equal(await animation(page,".app-ambient>i"),"velvet-ember");
@@ -87,7 +108,7 @@ try{
     await assertReduced(page,welcomeSelectors);
    }
    console.log(`${engine} ${width}px: held real request, release to welcome, independent motion, focus, no sideways overflow`);
-  }finally{release();await c.close();}
+  }catch(error){await diagnostic.failed(error);throw error;}finally{release();await c.close();}
  }
  // Check reduced motion on first paint at every supported width, with real
  // request-controlled startup and the same production welcome component.
@@ -95,6 +116,7 @@ try{
   const c=await browser.newContext({viewport:{width,height:width===320?540:844},reducedMotion:"reduce",serviceWorkers:"block",hasTouch:width<1024});
   let release;
   const hold=new Promise(resolve=>{release=resolve;});
+  const p=await c.newPage(),diagnostic=monitor(p,"reduced-"+width);
   try{
    await c.route("https://**/*",route=>route.abort());
    await c.route(origin+"/api/**",async route=>{
@@ -103,17 +125,17 @@ try{
     if(path==="/api/telegram-web-signin")return route.fulfill({json:{enabled:true,signedIn:false}});
     return route.fulfill({status:404,json:{error:"Synthetic fixture unavailable"}});
    });
-   const p=await c.newPage();
    await p.goto(origin+"/app",{waitUntil:"commit"});
    await p.locator(".app-boot-state").waitFor();
    await assertReduced(p,[".app-boot-ring-progress",".app-boot-logo",".app-boot-flare",".app-boot-art i",".app-ambient>span",".app-ambient>i"]);
-   release();
+   await diagnostic.mark("reduced-startup");release();
    await p.locator(".member-welcome").waitFor();
+   await diagnostic.mark("reduced-welcome");
    await assertReduced(p,welcomeSelectors);
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    assert.equal(await p.locator(".app-boot-state").count(),0);
    console.log(engine+" "+width+"px: initial reduced-motion startup and welcome, all decoration static");
-  }finally{release();await c.close();}
+  }catch(error){await diagnostic.failed(error);throw error;}finally{release();await c.close();}
  }
  const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block",reducedMotion:"no-preference"});
  await c.route("https://**/*",route=>route.abort());

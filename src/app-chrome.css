@@ -180,7 +180,7 @@
 .app-boot-ring circle{fill:none;stroke-width:2.8;stroke-linecap:round}
 .app-boot-ring-track{stroke:#ffbed726}
 .app-boot-ring-progress{stroke:#f29bbb;stroke-dasharray:28 72;transform-origin:center}
-.app-boot-logo{position:relative;z-index:1;width:54%;height:54%;object-fit:contain;filter:drop-shadow(0 0 14px #f29bbb6b)}
+.app-boot-logo{position:relative;z-index:1;width:54%;height:54%;object-fit:contain;filter:none}
 .app-opening-wordmark{font:400 34px/1.1 "DM Serif Display",Georgia,serif;color:#fff2f8}
 .app-opening-wordmark span{color:#f29bbb}
 .app-brand-opening strong{font:400 14px/1.45 "DM Sans",system-ui,sans-serif;color:#e5cbd9}
@@ -190,7 +190,9 @@
 .welcome-photo>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 25%}
 .welcome-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 28%,#17061a26 58%,#17061a 100%);pointer-events:none}
 .welcome-photo .welcome-heart{position:absolute;z-index:1;left:9%;top:34%;width:clamp(48px,14vw,70px);height:clamp(48px,14vw,70px);margin:0;color:#ffd3df}
-.welcome-photo .welcome-heart svg{width:100%;height:100%;filter:drop-shadow(0 0 15px #f8b9bc99)}
+.welcome-photo .welcome-heart{isolation:isolate}
+.welcome-photo .welcome-heart::before{content:"";position:absolute;inset:-26%;z-index:-1;border-radius:50%;background:radial-gradient(circle,#f8b9bc4d 0%,#f29bbb24 35%,transparent 72%);pointer-events:none}
+.welcome-photo .welcome-heart svg{width:100%;height:100%;filter:none;transform-origin:center}
 .app-welcome-screen .member-welcome .member-header{position:relative;z-index:2;margin:-19px 0 10px;min-height:0;box-shadow:none;background:none}
 .app-welcome-screen .member-entry-branding{margin:0;gap:5px}
 .app-welcome-screen .member-entry-branding .member-brand{min-height:44px;font-size:30px}
@@ -209,8 +211,13 @@
  .app-brand-opening .app-boot-logo{animation:brand-mark-breathe 1.5s ease-in-out 3 both}
  .welcome-main{animation:welcome-reveal .4s cubic-bezier(.2,.8,.2,1) both}
  @keyframes brand-ring-spin{to{transform:rotate(360deg)}}
- @keyframes brand-mark-breathe{50%{transform:scale(1.07);filter:drop-shadow(0 0 20px #f29bbb99)}}
+ @keyframes brand-mark-breathe{50%{transform:scale(1.07)}}
  @keyframes welcome-reveal{from{opacity:.65;transform:translateY(9px)}to{opacity:1;transform:none}}
 }
 @media(prefers-reduced-motion:reduce){.app-boot-ring-progress,.app-boot-logo,.welcome-main{animation:none!important;transform:none!important}.app-boot-ring-progress{stroke-dasharray:28 72!important}}
 @media(max-height:650px){.welcome-photo{height:clamp(90px,20svh,146px)}.app-welcome-screen .member-welcome .member-header{margin-top:-12px;margin-bottom:6px}.welcome-main{gap:8px}.welcome-main h1{font-size:clamp(25px,7.2vw,33px)}.welcome-main .welcome-auth-actions{gap:7px}}
+
+/* Keep compositing predictable in WebKit: animated logo and SVG transform
+   without a filter surface; the candlelit glow is a separate static layer.
+   The actual heartbeat, startup and reduced-motion behaviors are unchanged. */
+.app-brand-opening .app-boot-art::before{content:"";position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle,#f29bbb36,transparent 70%);pointer-events:none}
