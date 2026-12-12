@@ -34,6 +34,8 @@ jobs:
           export CHROMIUM_PATH="$(node -e 'console.log(require(process.argv[1]).chromium.executablePath())' "$qa/node_modules/playwright")"
           export EMORVA_QA_URL=http://127.0.0.1:4187
           export EMORVA_QA_ARTIFACTS="$RUNNER_TEMP/emorva-screenshots"
+          export QA_BASE_URL="$EMORVA_QA_URL"
+          export CHROMIUM_EXECUTABLE="$CHROMIUM_PATH"
           npm exec -- vite preview --config vite.pages.config.ts --host 127.0.0.1 --port 4187 --strictPort > "$RUNNER_TEMP/emorva-preview.log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
@@ -49,6 +51,11 @@ jobs:
           EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/mobile-root-entry.mjs
           EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/mobile-information.mjs
           EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/mobile-information.mjs
+          node scripts/mobile-qa/remote-age-return.mjs
+          node scripts/mobile-qa/flagship-profile-setup.mjs
+          node scripts/mobile-qa/checkout-wallet.mjs
+          EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/completion-moments.mjs
+          EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/completion-moments.mjs
       - name: Save synthetic browser evidence
         if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
@@ -57,3 +64,13 @@ jobs:
           path: ${{ runner.temp }}/emorva-screenshots
           if-no-files-found: ignore
           retention-days: 1
+
+      - name: Package exact review source
+        if: success()
+        run: git archive --format=zip --prefix=emorva/ -o emorva-review-source.zip HEAD
+      - name: Save review source
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emorva-review-source
+          path: emorva-review-source.zip

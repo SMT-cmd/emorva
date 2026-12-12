@@ -66,7 +66,7 @@ try {
    assert.equal(await wizard.getByRole("button",{name:"Save profile"}).count(),0);
    await wizard.getByRole("button",{name:"Check saved profile"}).click();
   }
-  await page.getByRole("status").filter({hasText:"Profile saved."}).waitFor();
+  await page.getByRole("dialog",{name:"Profile saved."}).waitFor();
   assert.equal(posts,1);
   assert.equal(await wizard.count(),0);
   await page.reload();

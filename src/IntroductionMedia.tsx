@@ -1,3 +1,4 @@
+import {CompletionDialog} from "./CompletionDialog";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Notice,useOnline} from "./ExperienceState";
 import "./introduction-media.css";
@@ -126,7 +127,7 @@ export function PrivateProfileMedia({init}:{init?:string}){
   {!online&&<Notice kind="info" title="You’re offline." detail="Reconnect to refresh or submit private media."/>}
   {loading&&<Notice kind="loading" title="Loading private media…"/>}
   {error&&<Notice kind="error" title="Private media is temporarily unavailable." detail={error} onRetry={()=>void refresh()} retryLabel="Refresh media" disabled={loading||busy||!online}/>}
-  {notice&&<Notice kind="success" title={notice}/>}
+  {!busy&&notice&&<CompletionDialog title={notice} onDismiss={()=>setNotice("")}/>}
   {state?.canUpload&&<form onSubmit={submit} aria-busy={busy}>
    <p>JPEG, PNG, WebP, MP4 or WebM up to 15 MB. Approved files stay private until you choose to share one with a connection.</p>
    <label>Choose a photo or video
@@ -186,7 +187,7 @@ export function IntroductionMedia({connectionId}:{connectionId:string}){
  useEffect(()=>{
   const controller=new AbortController();
   setState(undefined);
-  setOpen(undefined);
+  setOpen(undefined);setNotice("");
   void refresh(controller.signal);
   return ()=>controller.abort();
  },[connectionId]);
@@ -197,7 +198,8 @@ export function IntroductionMedia({connectionId}:{connectionId:string}){
   setNotice("");
   setError("");
   try{
-   await mediaApi("",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({connectionId,mediaId,action})});
+   const result=await mediaApi<{shared?:boolean}>("",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({connectionId,mediaId,action})});
+   if(result.shared!==(action==="share"))throw new Error("Sharing could not be confirmed. Refresh before trying again.");
    setNotice(action==="share"?"Shared with this connection.":"Sharing stopped.");
    await refresh();
   }catch(cause){setError(cause instanceof Error?cause.message:"Couldn’t update sharing.");}
@@ -209,7 +211,7 @@ export function IntroductionMedia({connectionId}:{connectionId:string}){
   {!online&&<Notice kind="info" title="You’re offline." detail="Reconnect to view or change sharing."/>}
   {loading&&<Notice kind="loading" title="Checking private media…"/>}
   {error&&<Notice kind="error" title="Shared media is temporarily unavailable." detail={error} onRetry={()=>void refresh()} retryLabel="Refresh media" disabled={loading||busy||!online}/>}
-  {notice&&<Notice kind="success" title={notice}/>}
+  {!busy&&notice&&<CompletionDialog title={notice} onDismiss={()=>setNotice("")}/>}
   {state?.available&&<>
    <h4>Private media</h4>
    <p>Sharing is optional. You can stop future access, but copies already saved can’t be withdrawn.</p>

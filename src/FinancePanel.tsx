@@ -1,3 +1,4 @@
+import {CompletionDialog,PendingMoment} from "./CompletionDialog";
 import {useEffect,useState,type FormEvent} from "react";
 import {FailureNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {Pager} from "./CompactWorkspace";
@@ -24,13 +25,14 @@ async function readQueue(receipt=""){
  return result;
 }
 
-export default function FinancePanel(){
+export default function FinancePanel({visible=true}:{visible?:boolean}={}){
  const online=useOnline();
  const [queue,setQueue]=useState<Queue|null>(null),[selected,setSelected]=useState<Charge|null>(null);
  const [receipt,setReceipt]=useState(""),[appliedReceipt,setAppliedReceipt]=useState("");
  const [caseRef,setCaseRef]=useState(""),[reason,setReason]=useState(""),[reviewed,setReviewed]=useState(false);
  const [status,setStatus]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
  const [failure,setFailure]=useState<unknown>(null),[chargePage,setChargePage]=useState(0),[exceptionPage,setExceptionPage]=useState(0);
+ useEffect(()=>{if(!visible)setStatus("");},[visible]);
  const pageSize=4,last=(n:number)=>Math.max(0,Math.ceil(n/pageSize)-1);
  const cPage=Math.min(chargePage,last(queue?.charges.length??0)),ePage=Math.min(exceptionPage,last(queue?.exceptions.length??0));
  const clear=()=>{setSelected(null);setCaseRef("");setReason("");setReviewed(false);};
@@ -69,10 +71,10 @@ export default function FinancePanel(){
  return <section className="desk-panel" aria-labelledby="finance-operations">
   <h2 id="finance-operations">Finance review</h2>
   <p>Review website-credit charges and restore credits when appropriate. A restore closes the paid connection and does not send cash back.</p>
-  {status&&<Notice kind="success" centered title={status}/>}
+  {visible&&!busy&&status&&<CompletionDialog title="Credit restoration recorded" detail={status} onDismiss={()=>setStatus("")}/>}
   {failure!=null&&<FailureNotice error={failure} onRetry={()=>void refresh(appliedReceipt)} disabled={busy||loading||!online}/>}
   {loading&&<Notice kind="loading" title="Loading Finance cases…"/>}
-  {busy&&<Notice kind="saving" title="Recording credit restore…"/>}
+  {visible&&busy&&<PendingMoment title="Recording credit restore…"/>}
   <form onSubmit={event=>{event.preventDefault();void refresh(receipt.trim());}}>
    <label>Website receipt reference<input value={receipt} onChange={event=>setReceipt(event.target.value)} maxLength={80} autoComplete="off" placeholder="Leave blank for the recent queue"/></label>
    <div className="desk-actions"><button type="submit" disabled={busy||loading||!online}>Find a charge</button><button type="button" disabled={busy||loading||!online} onClick={()=>{setReceipt("");void refresh("");}}>Show recent charges</button></div>

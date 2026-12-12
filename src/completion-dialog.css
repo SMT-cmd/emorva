@@ -1,0 +1,55 @@
+html:has(.app-completion[open]){overflow:hidden;overscroll-behavior:none}
+dialog.app-completion{position:fixed;inset:0;margin:auto;width:min(calc(100% - 40px),370px);max-width:calc(100% - 32px);max-height:calc(100dvh - 40px);overflow:auto;overscroll-behavior:contain;padding:clamp(24px,7vw,36px) 24px;border:1px solid #c89eb34d;border-radius:26px;box-sizing:border-box;color:#fff2f8;background:#2a182b;box-shadow:0 22px 80px #0a040b99;font-family:"DM Sans",system-ui,sans-serif}
+dialog.app-completion::backdrop{background:#100811e8}
+.app-completion-content{display:grid;justify-items:center;gap:16px;text-align:center;min-width:0}
+.app-completion .experience-glyph-success{width:78px;height:78px;background:radial-gradient(circle,#a2e2bd24,transparent 75%);color:#b8ebcb;margin:4px 0 2px}
+.app-completion .experience-glyph-success>svg:not(.experience-sparks){width:60px;height:60px}
+.app-completion h2{font:400 clamp(24px,6.2vw,30px)/1.17 "DM Serif Display",Georgia,serif;margin:0;overflow-wrap:anywhere;color:#fff2f8}
+.app-completion p{font-size:1rem;line-height:1.55;color:#e5cbd9;margin:0;max-width:32ch;overflow-wrap:anywhere}
+.app-completion-actions{width:100%;display:grid;gap:8px;margin-top:6px}
+.app-completion-actions :is(button,a){box-sizing:border-box;width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;font:650 .95rem/1.35 "DM Sans",system-ui,sans-serif;padding:10px 14px;border-radius:999px;text-decoration:none;overflow-wrap:anywhere;cursor:pointer}
+.app-completion-primary{border:1px solid transparent;background:#eda3c1;color:#301127}
+.app-completion-secondary{border:1px solid #e4adca70;color:#ffe7f1;background:transparent}
+.app-completion-actions :is(a,button):focus-visible{outline:2px solid #ffd9e9;outline-offset:3px}
+.app-completion.is-leaving{pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+ dialog.app-completion[open]{animation:completion-in .24s cubic-bezier(.2,.8,.2,1) both}
+ dialog.app-completion[open]::backdrop{animation:completion-backdrop-in .24s ease-out both}
+ dialog.app-completion.is-leaving{animation:completion-out .18s ease-in both}
+ dialog.app-completion.is-leaving::backdrop{animation:completion-backdrop-out .18s ease-in both}
+ @keyframes completion-in{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+ @keyframes completion-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(8px) scale(.98)}}
+ @keyframes completion-backdrop-in{from{opacity:0}to{opacity:1}}
+ @keyframes completion-backdrop-out{from{opacity:1}to{opacity:0}}
+}
+@media(prefers-reduced-motion:reduce){dialog.app-completion,dialog.app-completion::backdrop{animation:none!important;transform:none!important}}
+@media(max-height:480px){dialog.app-completion{padding:18px;max-height:calc(100dvh - 24px)}.app-completion-content{gap:9px}.app-completion .experience-glyph-success{width:58px;height:58px}.app-completion .experience-glyph-success>svg:not(.experience-sparks){width:44px;height:44px}}
+
+html:has(dialog.app-completion[open]) .app-ambient{visibility:hidden}
+.app-pending-art{display:grid;place-items:center;position:relative;isolation:isolate;width:110px;height:110px;color:#ffb6d0}
+.app-pending-art span{position:absolute;inset:8px;border-radius:50%;background:radial-gradient(#d1719950,transparent 70%);z-index:-1}
+.app-pending-track{width:100%;height:4px;border-radius:8px;background:#ffbed729;overflow:hidden}
+.app-pending-track i{display:block;width:36%;height:100%;background:#f29bbb;border-radius:8px}
+@media(prefers-reduced-motion:no-preference){
+ .app-pending-art svg path{stroke-dasharray:100;animation:pending-draw .5s ease-out both}
+ .app-pending-art span{animation:pending-glow 1.15s ease-in-out 4 alternate}
+ .app-pending-track i{animation:pending-track 1s ease-in-out 4 alternate}
+ @keyframes pending-draw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+ @keyframes pending-glow{from{opacity:.55;transform:scale(.8)}to{opacity:1;transform:scale(1.15)}}
+ @keyframes pending-track{from{transform:translateX(0)}to{transform:translateX(175%)}}
+}
+
+dialog.app-action-sheet{width:min(calc(100% - 32px),480px);text-align:start;padding:24px;max-height:calc(100dvh - 32px)}
+.app-sheet-header{display:flex;gap:12px;align-items:center;justify-content:space-between;margin:0 0 18px}
+.app-sheet-header button{flex:none;width:44px;height:44px;border-radius:50%;background:#fff1;border:1px solid #ffbed740;color:#fff2f8;font:28px/1 system-ui;cursor:pointer}
+.app-action-sheet .member-form{display:grid;gap:16px}
+.app-action-sheet :is(input,select,textarea){color:#fff2f8;background:#1d1121;border:1px solid #bc85a1;border-radius:12px;min-height:48px;padding:10px 12px;font:inherit;max-width:100%;width:100%;box-sizing:border-box}
+.app-action-sheet label{display:grid;gap:8px}
+.app-action-sheet form>p{margin:0;max-width:none}
+.app-action-sheet .app-sheet-actions{display:grid;gap:10px}
+.app-action-sheet .app-sheet-actions :is(button,a){min-height:48px;display:flex;justify-content:center;align-items:center;padding:12px;border-radius:999px;font:inherit;text-decoration:none;box-sizing:border-box;width:100%}
+.app-action-sheet .app-sheet-actions button[type=submit]{background:#eda3c1;color:#301127;border:0}
+.app-action-sheet .app-sheet-actions button[type=button]{border:1px solid #e4adca70;color:#ffe7f1;background:transparent}
+.app-action-sheet button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:767px){dialog.app-action-sheet{inset:auto 0 0;margin:0 auto;width:100%;max-width:100%;border-radius:26px 26px 0 0;max-height:calc(100dvh - max(24px,env(safe-area-inset-top)));padding:22px max(20px,env(safe-area-inset-left),env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:no-preference) and (max-width:767px){dialog.app-action-sheet[open]{animation:sheet-in .26s ease-out both}dialog.app-action-sheet.is-leaving{animation:sheet-out .18s ease-in both}@keyframes sheet-in{from{transform:translateY(100%);opacity:.7}to{transform:none;opacity:1}}@keyframes sheet-out{to{transform:translateY(100%);opacity:.7}}}

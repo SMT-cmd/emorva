@@ -109,7 +109,7 @@ try{
  await begin.click();
  await page.getByLabel("New password",{exact:true}).fill("another-synthetic-password");
  await page.getByRole("button",{name:"Update password",exact:true}).click();
- await page.getByRole("status").getByText("Password updated. Sign in with your new password.",{exact:true}).waitFor();
+ await page.getByRole("dialog",{name:"Password updated. Sign in with your new password."}).getByRole("button",{name:"Done"}).click();
  assert.deepEqual(submits,["login","signup","signup","recover","reset","reset"]);
  await page.goto(origin+"/sign-in/telegram");
  await page.getByText("Open a fresh sign-in link from the Emorva Mini App.",{exact:true}).waitFor();

@@ -117,6 +117,10 @@ try{
    slowAccount=false;
    await card.getByRole("button",{name:"Check verification"}).click();
   }
+  const complete=page.getByRole("dialog",{name:"Age verification complete",exact:true});
+  await complete.waitFor();
+  await page.keyboard.press("Escape");
+  await complete.waitFor({state:"detached"});
   await page.getByText("Age verified",{exact:true}).waitFor();
   assert.ok(loads>=prior+2,"Server re-read after return and successful check");
   await assert.doesNotReject(()=>page.waitForURL(at(cleanReturn)));

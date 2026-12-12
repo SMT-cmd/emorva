@@ -1,3 +1,4 @@
+import {CompletionDialog} from "./CompletionDialog";
 import {useState} from "react";
 import {checkoutWalletLink} from "./CheckoutWalletLink";
 import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceState";
@@ -18,6 +19,7 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
  const online=useOnline();
  const [quote,setQuote]=useState<Quote|null>(null);
  const [status,setStatus]=useState<ChargeStatus|null>(null);
+ const [celebrate,setCelebrate]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [uncertain,setUncertain]=useState(false);
@@ -56,13 +58,14 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
     return;
    }
    setWaiting(null);
-   if(!result.receipt?.id)throw new Error("The charge result needs a status check.");
-   setStatus({state:result.state==="credits_restored"?"credits_restored":"charged",receipt:result.receipt});
+   if(!["completed","credits_restored"].includes(result.state)||!result.receipt?.id)throw new Error("The charge result needs a status check.");
+   setStatus({state:result.state==="credits_restored"?"credits_restored":"charged",receipt:result.receipt});setCelebrate(true);
    onSettled?.();
   }catch(error){
    setUncertain(true);
    try{
     const latest=await statusCheck();
+    if((latest.state==="charged"||latest.state==="credits_restored")&&latest.receipt?.id)setCelebrate(true);
     if(latest.state==="not_charged"||latest.state==="not_payable"){
      setError(error instanceof Error?error.message:"The charge did not complete.");
     }
@@ -71,8 +74,9 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
  }
  const locked=!online||busy;
  if(status?.state==="charged"||status?.state==="credits_restored"){
-  return <Notice kind="success" title={status.receipt?.founderSponsored?(status.state==="charged"?"Connection funded by Founder entitlement":"Founder-funded connection reversed"):status.state==="charged"?"Website credits charged":"Website credits restored"}
-   detail={status.receipt?.units.toLocaleString()+" credits. Receipt "+status.receipt?.id}/>;
+  const title=status.receipt?.founderSponsored?(status.state==="charged"?"Connection funded by Founder entitlement":"Founder-funded connection reversed"):status.state==="charged"?"Website credits charged":"Website credits restored";
+  const detail=status.receipt?.units.toLocaleString()+" credits. Receipt "+status.receipt?.id;
+  return <><div className="app-receipt-summary"><strong>{celebrate?"Receipt recorded":title}</strong><p>{detail}</p></div>{!busy&&celebrate&&<CompletionDialog title={title} detail="The receipt is available in your wallet." onDismiss={()=>setCelebrate(false)}/>}</>;
  }
  return <div aria-label="Website connection fee">
   {error&&<Notice kind="error" title="Connection fee" detail={error}/>}
