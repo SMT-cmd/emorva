@@ -42,7 +42,9 @@ try{
  const page=await context.newPage();
  await page.goto(origin+"/app?view=requests");
  await page.getByRole("button",{name:"Review connection fee"}).click();
- await page.getByRole("link",{name:"Open your website wallet"}).click();
+ const fee=page.getByRole("dialog",{name:"Review connection fee",exact:true});
+ await fee.waitFor();assert.equal(await fee.evaluate(el=>el.matches(":modal")),true);
+ await fee.getByRole("link",{name:"Open your website wallet"}).click();
  await page.waitForURL(url=>url.pathname==="/app/credits"&&url.search===""&&url.hash.includes("credits=1250"));
  await page.getByRole("link",{name:"Request top-up",exact:false}).click();
  const amount=page.getByRole("spinbutton",{name:"Credit units"});
@@ -63,8 +65,9 @@ try{
  await page.waitForURL(origin+"/app?view=requests#connection-"+id);
  await page.waitForFunction(id=>document.activeElement?.id==="connection-"+id,id);
  await page.getByRole("button",{name:"Review connection fee"}).click();
- await page.getByRole("button",{name:"Confirm 5,000-credit fee"}).waitFor();
- assert.equal(writes.length,3);
+ await fee.getByRole("button",{name:"Confirm 5,000-credit fee"}).waitFor();
+ await page.keyboard.press("Escape");await fee.waitFor({state:"detached"});
+ assert.equal(writes.length,3,"Closing a quote cannot charge credits");
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  console.log("Mobile wallet retains the editable shortfall, requests credits only on confirmation, and returns to the exact connection without settling it.");
 }finally{await browser.close();}

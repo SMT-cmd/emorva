@@ -128,7 +128,7 @@ try{
    await page.getByRole("heading",{name:"Assigned top-ups (1)",exact:true}).waitFor();
    assert.equal(await page.getByText("No top-ups waiting.",{exact:true}).count(),0);
    await page.getByRole("button",{name:"Review top-up",exact:true}).click();
-   await page.getByRole("form",{name:"Confirm top-up"}).waitFor();
+   await page.getByRole("dialog",{name:"Confirm top-up"}).getByRole("button",{name:"Continue to confirmation"}).click();
    assert.equal(await page.getByRole("button",{name:"Confirm fulfilment",exact:true}).isEnabled(),false);
    await assertFits(page,"Founder wallet with pending top-up",width);
    if(output)await page.screenshot({path:join(output,"founder-fund-"+width+".png"),fullPage:false});

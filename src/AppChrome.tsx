@@ -5,17 +5,17 @@ import "./app-chrome.css";
 
 /** Decoration only. Never delays rendering or intercepts input. */
 export function Ambient(){
- return <div className="app-ambient" aria-hidden="true"><span/><span/><span/><i/><i/><i/><i/><i/><i/></div>;
+ return <div className="app-ambient" aria-hidden="true"><span/><span/><span/>{Array.from({length:9},(_,index)=><i key={index}/>)}</div>;
 }
 const heartPath="M75 118S28 90 28 56a24 24 0 0 1 47-9 24 24 0 0 1 47 9c0 34-47 62-47 62z";
 export function WelcomeHeart(){
  return <div className="welcome-heart" aria-hidden="true"><svg viewBox="0 0 150 150" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round"><path d={heartPath}/></svg></div>;
 }
 /** A real account request owns this state; no minimum display time or simulated progress. */
-export function BootState({title}:{title:string}){
- return <section className="app-boot-state" role="status" aria-live="polite">
-  <div className="app-boot-art" aria-hidden="true"><span className="app-boot-flare"/><i/><i/><i/><i/><i/><svg viewBox="0 0 150 150" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"><path pathLength="100" d={heartPath}/></svg></div>
-  <strong>{title}</strong><p>Connecting securely to Emorva.</p><span className="app-boot-track" aria-hidden="true"/>
+export function BootState({title,branded=false}:{title:string;branded?:boolean}){
+ return <section className={"app-boot-state"+(branded?" app-brand-opening":"")} role="status" aria-live="polite">
+  <div className="app-boot-art" aria-hidden="true"><span className="app-boot-flare"/><i/><i/><i/><i/><i/>{branded?<><svg className="app-boot-ring" viewBox="0 0 120 120" fill="none"><circle className="app-boot-ring-track" cx="60" cy="60" r="54"/><circle className="app-boot-ring-progress" cx="60" cy="60" r="54" pathLength="100"/></svg><img className="app-boot-logo" src="/assets/emorva-mark.png" width="72" height="72" alt=""/></>:<svg viewBox="0 0 150 150" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"><path pathLength="100" d={heartPath}/></svg>}</div>
+  {branded&&<div className="app-opening-wordmark" aria-hidden="true">emorva<span>.</span></div>}<strong>{title}</strong>{!branded&&<><p>Connecting securely to Emorva.</p><span className="app-boot-track" aria-hidden="true"/></>}
  </section>;
 }
 /** Public legal documents remain public; private screens use contextual help. */

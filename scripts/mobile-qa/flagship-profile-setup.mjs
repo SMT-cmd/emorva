@@ -27,10 +27,13 @@ try {
   });
   const page=await context.newPage();
   await page.goto(origin+"/app");
+ const setupProgress=page.getByRole("progressbar",{name:"Account setup",exact:true});await setupProgress.waitFor();
+ assert.equal(await setupProgress.getAttribute("aria-valuenow"),checked?"1":"0");
  if(checked)await page.getByRole("button",{name:"Complete profile",exact:true}).click();
  else {await page.getByRole("button",{name:"Continue age check",exact:true}).click();await page.getByRole("button",{name:"Continue with private profile",exact:true}).click();}
   const wizard=page.locator(".member-setup-card");
   await wizard.getByText("Profile setup · Step 1 of 4").waitFor();
+ assert.equal(await page.getByRole("navigation",{name:"Profile sections"}).count(),0);
   await wizard.getByRole("button",{name:"Continue"}).click();
   await wizard.getByRole("alert").getByText("Enter at least 2 characters for your display name.").waitFor();
   await wizard.getByLabel("Display name").fill("Test Member");

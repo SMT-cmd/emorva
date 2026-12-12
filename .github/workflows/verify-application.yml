@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "22.16.0"
@@ -36,14 +38,43 @@ jobs:
           export EMORVA_QA_ARTIFACTS="$RUNNER_TEMP/emorva-screenshots"
           export QA_BASE_URL="$EMORVA_QA_URL"
           export CHROMIUM_EXECUTABLE="$CHROMIUM_PATH"
-          npm exec -- vite preview --config vite.pages.config.ts --host 127.0.0.1 --port 4187 --strictPort > "$RUNNER_TEMP/emorva-preview.log" 2>&1 &
-          server=$!
+          start_preview() {
+            npm exec -- vite preview --config vite.pages.config.ts --host 127.0.0.1 --port 4187 --strictPort > "$RUNNER_TEMP/emorva-preview.log" 2>&1 &
+            server=$!
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent "$EMORVA_QA_URL/app" >/dev/null; then break; fi
+              sleep 1
+            done
+            curl --fail --silent "$EMORVA_QA_URL/app" >/dev/null
+          }
+          # Compare the original application rendering with the candidate on
+          # the same free runner. Original failure is diagnostic, NOT the release gate.
+          # The only application file changed by this investigation is this CSS file.
+          if [ "${{ github.event.pull_request.number }}" = "10" ]; then
+            baseline=123cbe31b718cd9b9a1727018512d155f59b611f
+            test "$(git diff --name-only "$baseline" HEAD -- src)" = "src/app-chrome.css"
+            mv dist "$RUNNER_TEMP/emorva-candidate-dist"
+            git show "$baseline:src/app-chrome.css" > src/app-chrome.css
+            npm run build:pages
+            start_preview
+            baseline_alone=0
+            baseline_fifth=0
+            DEBUG=pw:browser EMORVA_REPRO_VARIANT=baseline EMORVA_REPRO_MODE=alone node scripts/mobile-qa/webkit-heart-repro.mjs || baseline_alone=$?
+            DEBUG=pw:browser EMORVA_REPRO_VARIANT=baseline EMORVA_REPRO_MODE=fifth node scripts/mobile-qa/webkit-heart-repro.mjs || baseline_fifth=$?
+            echo "WEBKIT_BASELINE_RESULTS alone=$baseline_alone fifth=$baseline_fifth"
+            # Keep the preview server alive and swap its static dist to the exact
+            # candidate output already compiled above. Browsers use fresh contexts.
+            mv dist "$RUNNER_TEMP/emorva-baseline-dist"
+            mv "$RUNNER_TEMP/emorva-candidate-dist" dist
+            git restore --source=HEAD -- src/app-chrome.css
+            test -z "$(git diff --name-only -- src)"
+          else
+            start_preview
+          fi
           trap 'kill "$server" 2>/dev/null || true' EXIT
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent "$EMORVA_QA_URL/app" >/dev/null; then break; fi
-            sleep 1
-          done
-          curl --fail --silent "$EMORVA_QA_URL/app" >/dev/null
+          # Candidate reproductions and full functional gate are mandatory.
+          EMORVA_REPRO_VARIANT=candidate EMORVA_REPRO_MODE=alone node scripts/mobile-qa/webkit-heart-repro.mjs
+          EMORVA_REPRO_VARIANT=candidate EMORVA_REPRO_MODE=fifth node scripts/mobile-qa/webkit-heart-repro.mjs
           EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/flagship-motion.mjs
           EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/flagship-motion.mjs
           node scripts/mobile-qa/email-access.mjs
@@ -56,6 +87,8 @@ jobs:
           node scripts/mobile-qa/checkout-wallet.mjs
           EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/completion-moments.mjs
           EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/completion-moments.mjs
+          EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/flagship-review-journeys.mjs
+          EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/flagship-review-journeys.mjs
       - name: Save synthetic browser evidence
         if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4

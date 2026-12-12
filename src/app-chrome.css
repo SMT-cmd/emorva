@@ -165,3 +165,59 @@
 .app-access-stage .member-welcome{gap:14px}
 .app-access-stage .member-welcome .welcome-auth-actions{margin-top:8px;gap:10px}
 @media(max-height:650px){.member-entry-branding{gap:4px;margin-bottom:4px}.app-access-stage .member-welcome{gap:8px}.app-access-stage .member-welcome .welcome-auth-actions{margin-top:4px;gap:7px}}
+
+/* Flagship reference: existing original brand photography and real logo.
+   The opening screen is mounted only while the actual account check runs. */
+.app-ambient>i:nth-of-type(7){left:8%;bottom:1%;width:3px;height:3px}
+.app-ambient>i:nth-of-type(8){left:56%;bottom:2%;width:3px;height:3px}
+.app-ambient>i:nth-of-type(9){left:74%;bottom:7%;width:2px;height:2px}
+.app-welcome-screen.app-access-screen,.app-opening-screen.app-access-screen{background:radial-gradient(ellipse at 50% 35%,#4d183d,transparent 70%),#17061a}
+.app-opening-screen .app-access-stage{flex:1;min-height:100svh;min-height:100dvh;justify-content:center}
+.app-opening-screen .member-entry{margin:0;min-height:0}
+.app-brand-opening{min-height:0;gap:14px}
+.app-brand-opening .app-boot-art{width:clamp(116px,34vw,152px);height:clamp(116px,34vw,152px)}
+.app-brand-opening .app-boot-ring{position:absolute;inset:0;width:100%;height:100%;filter:none}
+.app-boot-ring circle{fill:none;stroke-width:2.8;stroke-linecap:round}
+.app-boot-ring-track{stroke:#ffbed726}
+.app-boot-ring-progress{stroke:#f29bbb;stroke-dasharray:28 72;transform-origin:center}
+.app-boot-logo{position:relative;z-index:1;width:54%;height:54%;object-fit:contain;filter:none}
+.app-opening-wordmark{font:400 34px/1.1 "DM Serif Display",Georgia,serif;color:#fff2f8}
+.app-opening-wordmark span{color:#f29bbb}
+.app-brand-opening strong{font:400 14px/1.45 "DM Sans",system-ui,sans-serif;color:#e5cbd9}
+.app-welcome-screen .app-access-stage{width:min(100%,520px);padding:0 0 12px;justify-content:center}
+.app-welcome-screen .member-welcome{width:100%;max-width:none;display:flex;flex-direction:column;align-items:center;gap:0;padding:0!important;margin:0!important;overflow:visible}
+.welcome-photo{position:relative;width:100%;height:clamp(126px,26svh,248px);flex:none;overflow:hidden;border-radius:0 0 34px 34px;isolation:isolate}
+.welcome-photo>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 25%}
+.welcome-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 28%,#17061a26 58%,#17061a 100%);pointer-events:none}
+.welcome-photo .welcome-heart{position:absolute;z-index:1;left:9%;top:34%;width:clamp(48px,14vw,70px);height:clamp(48px,14vw,70px);margin:0;color:#ffd3df}
+.welcome-photo .welcome-heart{isolation:isolate}
+.welcome-photo .welcome-heart::before{content:"";position:absolute;inset:-26%;z-index:-1;border-radius:50%;background:radial-gradient(circle,#f8b9bc4d 0%,#f29bbb24 35%,transparent 72%);pointer-events:none}
+.welcome-photo .welcome-heart svg{width:100%;height:100%;filter:none;transform-origin:center}
+.app-welcome-screen .member-welcome .member-header{position:relative;z-index:2;margin:-19px 0 10px;min-height:0;box-shadow:none;background:none}
+.app-welcome-screen .member-entry-branding{margin:0;gap:5px}
+.app-welcome-screen .member-entry-branding .member-brand{min-height:44px;font-size:30px}
+.app-welcome-screen .member-age-label{letter-spacing:.15em;font-size:12px}
+.welcome-main{display:grid;justify-items:center;gap:12px;width:100%;padding:0 max(20px,env(safe-area-inset-left),env(safe-area-inset-right)) 8px;box-sizing:border-box}
+.welcome-main h1{font-size:clamp(28px,8.4vw,38px);line-height:1.06;margin:0}
+.welcome-main>p{font-size:.94rem;line-height:1.45}
+.welcome-main .welcome-auth-actions{margin:4px 0 0!important;gap:10px}
+.welcome-main .member-primary,.welcome-main .member-secondary{margin:0;min-height:48px}
+.welcome-main .member-note{font-size:.78rem;color:#dfc0cf}
+.app-welcome-screen .member-install-region{padding-inline:max(20px,env(safe-area-inset-left),env(safe-area-inset-right));margin:2px auto 0}
+.app-welcome-screen .member-install-region .emorva-install{margin:0;padding:0;background:none;border:0;box-shadow:none}
+.app-welcome-screen .member-install-region .emorva-install summary{min-height:44px;color:#dfc0cf;font-size:.82rem;text-align:center}
+@media(prefers-reduced-motion:no-preference){
+ .app-brand-opening .app-boot-ring-progress{animation:brand-ring-spin 1.6s linear infinite}
+ .app-brand-opening .app-boot-logo{animation:brand-mark-breathe 1.5s ease-in-out 3 both}
+ .welcome-main{animation:welcome-reveal .4s cubic-bezier(.2,.8,.2,1) both}
+ @keyframes brand-ring-spin{to{transform:rotate(360deg)}}
+ @keyframes brand-mark-breathe{50%{transform:scale(1.07)}}
+ @keyframes welcome-reveal{from{opacity:.65;transform:translateY(9px)}to{opacity:1;transform:none}}
+}
+@media(prefers-reduced-motion:reduce){.app-boot-ring-progress,.app-boot-logo,.welcome-main{animation:none!important;transform:none!important}.app-boot-ring-progress{stroke-dasharray:28 72!important}}
+@media(max-height:650px){.welcome-photo{height:clamp(90px,20svh,146px)}.app-welcome-screen .member-welcome .member-header{margin-top:-12px;margin-bottom:6px}.welcome-main{gap:8px}.welcome-main h1{font-size:clamp(25px,7.2vw,33px)}.welcome-main .welcome-auth-actions{gap:7px}}
+
+/* Keep compositing predictable in WebKit: animated logo and SVG transform
+   without a filter surface; the candlelit glow is a separate static layer.
+   The actual heartbeat, startup and reduced-motion behaviors are unchanged. */
+.app-brand-opening .app-boot-art::before{content:"";position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle,#f29bbb36,transparent 70%);pointer-events:none}

@@ -1,5 +1,5 @@
 import {CompletionDialog,PendingMoment} from "./CompletionDialog";
-import {TaskHeading,TaskProgress} from "./TaskJourney";
+import {SetupProgress,TaskHeading,TaskProgress} from "./TaskJourney";
 import {emailSigninHref,safeAppDestination} from "../shared/app-navigation";
 import {BootState,Ambient,AppHelp,WelcomeHeart,ReconnectNotice} from "./AppChrome";
 import AccessDock from "./AccessDock";
@@ -380,14 +380,17 @@ export default function MemberSpace(){
  const emailEntryHref=(()=>{const url=new URL(emailSigninHref(entryDestination),location.origin);const token=agentOnboardingToken(location.search);if(token)url.searchParams.set("join",token);return url.pathname+url.search;})();
  const telegramEntryHref=telegramOnboardingLink(agentOnboardingToken(location.search))||telegramSigninLink;
  const emailChoiceHref=(mode:"login"|"signup")=>{const url=new URL(emailEntryHref,location.origin);url.searchParams.set("mode",mode);return url.pathname+url.search;};
+ const opening=entryScreen&&(!signedIn?(!web.checked||!emailWeb.checked):accountState==="loading");
+ const welcome=!signedIn&&web.checked&&emailWeb.checked&&!web.error&&!emailWeb.error;
+ const header=<header className="member-header"><div className={entryScreen?"member-entry-branding":"member-header-branding"}><a className="member-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span aria-hidden="true">.</span></a>{!signedIn&&<span className="member-age-label" aria-label="Adults 18 and older">18+</span>}</div>{init&&accountState==="ready"&&<a href="/app/desk" className="member-secondary">Connection centre</a>}{!entryScreen&&<AppHelp/>}</header>;
  const content=<>
-  <header className="member-header"><div className={entryScreen?"member-entry-branding":"member-header-branding"}><a className="member-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span aria-hidden="true">.</span></a>{!signedIn&&<span className="member-age-label" aria-label="Adults 18 and older">18+</span>}</div>{init&&accountState==="ready"&&<a href="/app/desk" className="member-secondary">Connection centre</a>}{!entryScreen&&<AppHelp/>}</header>
-  <NetworkNotice/><ReconnectNotice/>
-  {!signedIn?(!web.checked||!emailWeb.checked?<section className="member-panel member-entry"><BootState title="Checking your sign-in…"/></section>:
+  {!opening&&!welcome&&header}
+  {!opening&&<><NetworkNotice/><ReconnectNotice/></>}
+  {!signedIn?(!web.checked||!emailWeb.checked?<section className="member-panel member-entry"><BootState branded title="Checking your sign-in…"/></section>:
   web.error||emailWeb.error?<section className="member-panel member-entry"><h1>Sign-in check incomplete</h1><Notice kind="error" title="We couldn’t check your sign-in." detail="Reconnect and try again. You can still open Emorva in Telegram." disabled={!online} onRetry={()=>setProbe(n=>n+1)}/><a className="member-secondary" href={telegramSigninLink}>Open Telegram</a></section>:
-  <section className="member-panel member-entry member-welcome"><WelcomeHeart/><h1>Where chemistry <em>begins.</em></h1><p>Private, consent-first introductions for adults.</p>{emailWeb.enabled&&<div className="welcome-auth-actions"><a className="member-primary" href={emailChoiceHref("login")}>Sign in with email</a>{emailWeb.signupEnabled&&<a className="member-secondary" href={emailChoiceHref("signup")}>Create an account</a>}</div>}{web.enabled&&<a className={emailWeb.enabled?"member-secondary":"member-primary"} href={telegramEntryHref}>Continue with Telegram</a>}{!emailWeb.enabled&&!web.enabled&&<Notice kind="locked" title="Sign-in is unavailable." detail="Check again later or visit Safety &amp; support."/>}{web.enabled&&<p className="member-note">Tap Start in Telegram, then open Emorva from the bot’s reply.</p>}</section>):
+  <section className="member-panel member-entry member-welcome"><div className="welcome-photo" aria-hidden="true"><img src="/assets/hero.jpg" alt="" fetchPriority="high"/><WelcomeHeart/></div>{header}<div className="welcome-main"><h1>Where chemistry <em>begins.</em></h1><p>Private, consent-first introductions for adults.</p>{emailWeb.enabled&&<div className="welcome-auth-actions"><a className="member-primary" href={emailChoiceHref("login")}>Sign in with email</a>{emailWeb.signupEnabled&&<a className="member-secondary" href={emailChoiceHref("signup")}>Create an account</a>}</div>}{web.enabled&&<a className={emailWeb.enabled?"member-secondary":"member-primary"} href={telegramEntryHref}>Continue with Telegram</a>}{!emailWeb.enabled&&!web.enabled&&<Notice kind="locked" title="Sign-in is unavailable." detail="Check again later or visit Safety &amp; support."/>}{web.enabled&&<p className="member-note">In Telegram, tap Start to continue.</p>}</div></section>):
   accountState!=="ready"?<section className="member-panel member-entry"><h1>Your Emorva account</h1>
-  {accountState==="loading"?<BootState title="Loading your account…"/>:accountState==="expired"?<>
+  {accountState==="loading"?<BootState branded title="Loading your account…"/>:accountState==="expired"?<>
    <Notice kind="expired" title="Your session ended." detail="Sign in again to get back to your account."/>
    <a className="member-primary" href={init?telegramSigninLink:emailWeb.enabled?emailEntryHref:telegramSigninLink}>Sign in again</a>
   </>:accountState==="locked"?<Notice kind="forbidden" title="Account access unavailable" detail="This account can’t be opened right now."/>:
@@ -398,21 +401,22 @@ export default function MemberSpace(){
   <p role="status" className="member-status">{busy?"":status}</p>
   {tab==="home"&&<section className="member-panel member-home-panel experience-enter" aria-labelledby="member-home-heading">
    <h1 id="member-home-heading">{member?.profile?.public_name?`Welcome, ${member.profile.public_name}`:"Welcome to Emorva"}</h1>
+   {(!canMatch||isFirstProfile)&&<SetupProgress ageConfirmed={!!canMatch} profileSaved={!isFirstProfile}/>}
    <div className="member-next-card member-home-next"><h2>{!canMatch?"Finish your age check first":isFirstProfile?"Finish your profile":"You’re all set"}</h2><p>{!canMatch?"Confirm you’re 18 or older with a trusted provider before discovering people.":isFirstProfile?"Complete your profile one question at a time.":"Discover adults who’ve confirmed they’re 18+. Contact details stay private until you both agree."}</p><button type="button" className="member-primary" onClick={()=>navigate(!canMatch||isFirstProfile?"profile":"discover",!canMatch?"age":"details")}>{!canMatch?"Continue age check":isFirstProfile?"Complete profile":"Start discovering"}</button></div>
    <nav className="member-home-actions" aria-label="Your account tools"><button type="button" className="member-secondary" onClick={()=>navigate("profile")}>{tabIcon("profile")}Profile</button><a className="member-secondary" href="/app?view=profile&section=availability">Availability</a><a className="member-secondary" href="/app?view=profile&section=media">Photos &amp; videos</a><a className="member-secondary" href="/app?view=profile&section=account">Account &amp; help</a>{init&&<a className="member-secondary" href="/app/desk#wallet">Wallet</a>}</nav>
   </section>}
   {tab!=="home"&&<button className="app-back-link" type="button" onClick={()=>tab==="profile"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?openProfileSection("account"):navigate("home")}>{tab==="profile"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?"← Back to Account":"← Back to Home"}</button>}
 
 
-  {tab==="profile"&&["details","availability","media","account"].includes(profileSection)&&<nav className="member-profile-sections" aria-label="Profile sections">
+  {tab==="profile"&&!(isFirstProfile&&profileSection==="details")&&["details","availability","media","account"].includes(profileSection)&&<nav className="member-profile-sections" aria-label="Profile sections">
    {profileSections.map(section=><button type="button" className="member-secondary" key={section.id} aria-current={profileSection===section.id||section.id==="details"&&profileSection==="age"||section.id==="account"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?"page":undefined} onClick={()=>openProfileSection(section.id)}>{section.label}</button>)}
   </nav>}
-  {tab==="profile"&&profileSection==="details"&&<section className="member-panel experience-enter"><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>Your profile</h2><span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</span></div>
-  <p className="member-note">Your profile stays private until you verify your age and choose to be discoverable.</p>
-  {!canMatch&&<button type="button" className="member-secondary" onClick={()=>openProfileSection("age")}>Open age verification</button>}
+  {tab==="profile"&&profileSection==="details"&&<section className={"member-panel experience-enter"+(isFirstProfile?" member-setup-screen":"")}><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>{isFirstProfile?"Set up your profile":"Your profile"}</h2>{!isFirstProfile&&<span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</span>}</div>
+  {!isFirstProfile&&<p className="member-note">Your profile stays private until you verify your age and choose to be discoverable.</p>}
+  {!canMatch&&!isFirstProfile&&<button type="button" className="member-secondary" onClick={()=>openProfileSection("age")}>Open age verification</button>}
   {isFirstProfile?<form aria-labelledby="profile-setup-title" className="member-form member-setup-card" noValidate onSubmit={advanceSetup}>
-   <div className="member-setup-progress"><span>Profile setup · Step {setupStep+1} of {setupTitles.length}</span><progress aria-label="Profile setup progress" max={setupTitles.length} value={setupStep+1}/></div>
-   <h3 id="profile-setup-title" tabIndex={-1}>{setupTitles[setupStep]}</h3>
+   <TaskProgress current={setupStep+1} total={setupTitles.length} label="Profile setup progress" prefix="Profile setup · "/>
+   <div className="task-fields profile-setup-fields" key={setupStep}><h3 id="profile-setup-title" tabIndex={-1}>{setupTitles[setupStep]}</h3>
    {setupStep===0&&<label>Display name<input id="profile-setup-name" value={name} maxLength={40} required aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setName(e.target.value);setSetupIssue("");}} placeholder="First name or nickname" autoComplete="nickname"/></label>}
    {setupStep===1&&<><p className="member-note">This is for your profile. Only a verification provider can confirm that you’re 18 or older.</p><label>Age (years)<input id="profile-setup-age" value={age} maxLength={2} required inputMode="numeric" aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setAge(e.target.value);setSetupIssue("");}}/></label></>}
    {setupStep===2&&<><p className="member-note">Choose a state or enter your town or city. Don’t enter a street address.</p><LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");setSetupIssue("");}} onLga={setLocalGovernment}/>
@@ -423,6 +427,7 @@ export default function MemberSpace(){
      <p className="member-note">Your profile will stay hidden. After age verification, you can choose to make it discoverable.</p>}
     <p className="member-note">Nothing is saved until you choose Save profile. You can edit these details later.</p>
    </>}
+   </div>
    {setupIssue&&<p id="profile-setup-issue" role="alert">{setupIssue}</p>}
    {!online&&setupStep===3&&<p className="member-note">Your draft is still here. Reconnect to save it.</p>}
    <div className="member-action-row">
@@ -435,7 +440,7 @@ export default function MemberSpace(){
    <TaskHeading stage={editStep} id="edit-profile-question">{["Your name and age","Where are you based?","Connection preferences","Visibility and save"][editStep]}</TaskHeading>
    <div className="task-fields" key={editStep}>
     {editStep===0&&<><label>Display name<input required minLength={2} maxLength={40} value={name} onChange={e=>setName(e.target.value)} autoComplete="nickname"/></label><label>Age<input required type="number" min={18} max={99} value={age} onChange={e=>setAge(e.target.value)}/></label><label>About you (optional)<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={400}/></label></>}
-    {editStep===1&&<><LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");}} onLga={setLocalGovernment}/><label>Town or city (optional)<input value={city} maxLength={60} onChange={e=>setCity(e.target.value)}/></label><label>Neighborhood or area (optional)<input value={area} maxLength={60} onChange={e=>setArea(e.target.value)} placeholder="e.g. Ikeja, not a street address"/></label></>}
+    {editStep===1&&<><LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");}} onLga={setLocalGovernment}/><label>Town or city (optional)<input value={city} maxLength={60} onChange={e=>setCity(e.target.value)}/></label><details className="member-location-options" open={area?true:undefined}><summary>Add a neighbourhood or area (optional)</summary><label>Neighborhood or area (optional)<input value={area} maxLength={60} onChange={e=>setArea(e.target.value)} placeholder="e.g. Ikeja, not a street address"/></label></details></>}
     {editStep===2&&<><div className="member-group-tabs" aria-label="Connection preference categories">{GROUPS.map(g=><button type="button" aria-pressed={group===g.id} className={group===g.id?"active":""} onClick={()=>setGroup(g.id)} key={g.id}>{g.label}</button>)}</div><div className="member-options">{INTENTS.filter(i=>i.group===group).map(i=><label key={i.id}><input type="checkbox" checked={intentIds.includes(i.id)} onChange={e=>setIntentIds(old=>e.target.checked?[...old,i.id]:old.filter(x=>x!==i.id))}/><span>{i.label}</span></label>)}</div></>}
     {editStep===3&&<><p className="member-note">Review: {name}, {age} · {city||stateRegion}</p><label className="member-discovery"><input type="checkbox" checked={discoverable} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults discover my profile after age assurance.</span></label><p className="member-note">Changes are saved together. Verification is still required for matching.</p></>}
    </div>
@@ -553,7 +558,7 @@ export default function MemberSpace(){
 
   {entryScreen&&!signedIn&&web.checked&&emailWeb.checked&&<div className="member-install-region"><InstallEmorva/></div>}
  </>;
- return <main className={"member-app"+(entryScreen?" app-access-screen":" member-app-signed")}><Ambient/>{entryScreen?<><div className="app-access-stage">{content}</div><AccessDock/></>:content}
+ return <main className={"member-app"+(entryScreen?" app-access-screen":" member-app-signed")+(opening?" app-opening-screen":welcome?" app-welcome-screen":"")}><Ambient/>{entryScreen?<><div className="app-access-stage">{content}</div>{!opening&&<AccessDock/>}</>:content}
  {!entryScreen&&busy&&<PendingMoment title={tab==="discover"&&searchState==="loading"?"Looking for compatible profiles…":tab==="profile"&&profileSection==="details"?"Saving your profile…":"Working on your request…"}/>}
  {!entryScreen&&!busy&&memberCompletion?.view===tab&&<CompletionDialog title={memberCompletion.title} detail={memberCompletion.detail} onDismiss={()=>setMemberCompletion(null)}/>}
  {!entryScreen&&!busy&&tab==="profile"&&profileSection==="age"&&canMatch&&ageConfirmedHere&&<CompletionDialog title="Age verification complete" detail="Your 18+ check passed. You can discover other verified adults." primary={{label:"Continue profile",run:()=>openProfileSection("details")}} secondary={{label:"Open Discover",run:()=>navigate("discover")}} onDismiss={()=>setAgeConfirmedHere(false)}/>}

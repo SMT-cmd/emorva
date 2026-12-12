@@ -1,5 +1,6 @@
-import {CompletionDialog,PendingMoment} from "./CompletionDialog";
-import {useEffect,useState,type FormEvent} from "react";
+import {TaskHeading,TaskProgress} from "./TaskJourney";
+import {ActionSheet,CompletionDialog,PendingMoment} from "./CompletionDialog";
+import {useEffect,useRef,useState,type FormEvent} from "react";
 import {FailureNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {Pager} from "./CompactWorkspace";
 
@@ -32,10 +33,12 @@ export default function FinancePanel({visible=true}:{visible?:boolean}={}){
  const [caseRef,setCaseRef]=useState(""),[reason,setReason]=useState(""),[reviewed,setReviewed]=useState(false);
  const [status,setStatus]=useState(""),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
  const [failure,setFailure]=useState<unknown>(null),[chargePage,setChargePage]=useState(0),[exceptionPage,setExceptionPage]=useState(0);
- useEffect(()=>{if(!visible)setStatus("");},[visible]);
+ const [reviewStep,setReviewStep]=useState(0);
+ const writeLock=useRef(false);
+ useEffect(()=>{if(!visible){setStatus("");setSelected(null);setReviewStep(0);setCaseRef("");setReason("");setReviewed(false);}},[visible]);
  const pageSize=4,last=(n:number)=>Math.max(0,Math.ceil(n/pageSize)-1);
  const cPage=Math.min(chargePage,last(queue?.charges.length??0)),ePage=Math.min(exceptionPage,last(queue?.exceptions.length??0));
- const clear=()=>{setSelected(null);setCaseRef("");setReason("");setReviewed(false);};
+ const clear=()=>{setSelected(null);setReviewStep(0);setCaseRef("");setReason("");setReviewed(false);};
  useEffect(()=>{
   let active=true;
   void readQueue().then(data=>{if(active)setQueue(data);}).catch((error:unknown)=>{if(active)setFailure(error);}).finally(()=>{if(active)setLoading(false);});
@@ -50,8 +53,8 @@ export default function FinancePanel({visible=true}:{visible?:boolean}={}){
  }
  async function reverse(event:FormEvent){
   event.preventDefault();
-  if(!selected||!caseRef||!reviewed||!reason||busy||loading||!online)return;
-  setBusy(true);setStatus("");setFailure(null);
+  if(reviewStep!==2||!selected||!caseRef||!reviewed||!reason||busy||loading||!online||writeLock.current)return;
+  writeLock.current=true;setBusy(true);setStatus("");setFailure(null);
   try{
    const result=await readAccountJson<Result>(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({spendId:selected.spendId,caseRef,reason,reviewed})});
    if(result.state!=="credits_restored"||result.reversal?.units!==selected.units||typeof result.reversal.id!=="string"||!result.reversal.id||(result.reversal.pairedUnits??0)!==(selected.pairedUnits??0))throw new Error("The reversal could not be confirmed. Check the case before trying again.");
@@ -66,7 +69,7 @@ export default function FinancePanel({visible=true}:{visible?:boolean}={}){
    setFailure(error);
    // Do not leave a stale review actionable after an uncertain write.
    setQueue(null);clear();
-  }finally{setBusy(false);}
+  }finally{writeLock.current=false;setBusy(false);}
  }
  return <section className="desk-panel" aria-labelledby="finance-operations">
   <h2 id="finance-operations">Finance review</h2>
@@ -81,14 +84,14 @@ export default function FinancePanel({visible=true}:{visible?:boolean}={}){
   </form>
   {queue&&<>
    {queue.charges.length===0&&<Notice kind={appliedReceipt?"no-results":"empty"} title={appliedReceipt?"No eligible website charge matches this reference.":"No recent website charges need review."}/>}
-   {!selected&&queue.charges.slice(cPage*pageSize,(cPage+1)*pageSize).map(charge=><article className="desk-entry" key={charge.spendId}>
+   {queue.charges.slice(cPage*pageSize,(cPage+1)*pageSize).map(charge=><article className="desk-entry" key={charge.spendId}>
     <div><strong>{charge.pairedUnits?"Two-member checkout":units(charge.units)}</strong><small>{charge.chargedAt} UTC</small>
      <small>{charge.founderSponsored?"Founder-sponsored · ":""}{charge.pairedUnits?`Finder: ${units(charge.units)} · `:""}Receipt <code style={{overflowWrap:"anywhere"}}>{charge.spendId}</code></small>
      {charge.pairedUnits&&<small>Other member: {units(charge.pairedUnits)}{charge.pairedFounderSponsored?" (Founder-sponsored)":""} · Receipt <code style={{overflowWrap:"anywhere"}}>{charge.pairedSpendId}</code></small>}
     </div>
     {queue.reversalsEnabled&&<div className="desk-actions"><button type="button" disabled={busy||loading||!online} onClick={()=>{clear();setSelected(charge);setStatus("");}}>Review credit restore</button></div>}
    </article>)}
-   {!selected&&<Pager index={cPage} last={last(queue.charges.length)} update={setChargePage} name="Finance charge pages"/>}
+   {<Pager index={cPage} last={last(queue.charges.length)} update={setChargePage} name="Finance charge pages"/>}
    {!queue.reversalsEnabled&&<Notice kind="locked" title="Credit reversals are not enabled."/>}
    {!selected&&<><h3>Reconciliation exceptions</h3>
    {queue.exceptions.length===0?<Notice kind="empty" title="No exceptions in the current queue."/>:queue.exceptions.slice(ePage*pageSize,(ePage+1)*pageSize).map(item=><article className="desk-entry" key={item.connectionId}>
@@ -96,13 +99,31 @@ export default function FinancePanel({visible=true}:{visible?:boolean}={}){
    </article>)}
    <Pager index={ePage} last={last(queue.exceptions.length)} update={setExceptionPage} name="Finance exception pages"/></>}
   </>}
-  {selected&&<form onSubmit={event=>void reverse(event)} aria-label="Reviewed credit reversal">
-   <h3>{selected.founderSponsored||selected.pairedFounderSponsored?"Review sponsored connection reversal":selected.pairedUnits?"Restore both charges":`Restore ${units(selected.units)}`}</h3>
-   <p>{selected.founderSponsored||selected.pairedFounderSponsored?"Founder-sponsored usage is reversed without issuing purchased credits. ":selected.pairedUnits?`Restore ${units(selected.units)} to the finder and ${units(selected.pairedUnits)} to the other member. `:""}Check the support record before continuing. Future access to the paid connection will end.</p>
-   <label>Internal support case reference<input value={caseRef} onChange={event=>setCaseRef(event.target.value)} required minLength={3} maxLength={80} autoComplete="off" pattern="[A-Za-z0-9_\-]+" placeholder="CASE-12345"/></label>
-   <label>Decision reason<select value={reason} onChange={event=>setReason(event.target.value)} required><option value="">Choose a reason</option>{reasons.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-   <label><span><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)} style={{width:"auto",minHeight:0}}/> {selected.pairedUnits?"I matched both receipts to the support case and reviewed the combined reversal.":"I matched this exact receipt to the support case and reviewed the decision."}</span></label>
-   <div className="desk-actions"><button type="submit" disabled={busy||!online||!reviewed||!caseRef||!reason}>Confirm credit restore</button><button type="button" disabled={busy} onClick={clear}>Cancel review</button></div>
-  </form>}
+  {visible&&selected&&!busy&&<ActionSheet title="Review credit restore" onDismiss={clear}>
+   <form className="member-form task-form" onSubmit={event=>{event.preventDefault();if(reviewStep===1)setReviewStep(2);else if(reviewStep===2)void reverse(event);}} aria-label="Reviewed credit reversal">
+    <TaskProgress current={reviewStep+1} total={3} label="Finance review progress"/>
+    <TaskHeading stage={reviewStep} id="finance-review-question">{["Review the request","Record your decision","Confirm credit restore"][reviewStep]}</TaskHeading>
+    <div className="task-fields" key={reviewStep}>
+     {reviewStep===0&&<>
+      <dl className="app-review-summary"><div><dt>{selected.pairedUnits?"Finder’s charge":"Charge"}</dt><dd>{units(selected.units)}{selected.founderSponsored?" · Founder-sponsored":""}</dd></div><div><dt>Receipt</dt><dd>{selected.spendId}</dd></div>{selected.pairedUnits&&<><div><dt>Other member’s charge</dt><dd>{units(selected.pairedUnits)}{selected.pairedFounderSponsored?" · Founder-sponsored":""}</dd></div><div><dt>Other receipt</dt><dd>{selected.pairedSpendId}</dd></div></>}</dl>
+      <p>Restoring credits is not a cash refund. Future access to the paid connection will end.{selected.founderSponsored||selected.pairedFounderSponsored?" Founder-sponsored usage is reversed without issuing purchased credits.":""}</p>
+     </>}
+     {reviewStep===1&&<>
+      <label>Internal support case reference<input value={caseRef} onChange={event=>setCaseRef(event.target.value)} required minLength={3} maxLength={80} autoComplete="off" pattern="[A-Za-z0-9_\-]+" placeholder="CASE-12345"/></label>
+      <label>Decision reason<select value={reason} onChange={event=>setReason(event.target.value)} required><option value="">Choose a reason</option>{reasons.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+      <p>Only the existing, authorized credit-restore operation is available here.</p>
+     </>}
+     {reviewStep===2&&<>
+      <dl className="app-review-summary"><div><dt>Case</dt><dd>{caseRef}</dd></div><div><dt>Receipt</dt><dd>{selected.spendId}</dd></div><div><dt>Decision</dt><dd>{reasons.find(([value])=>value===reason)?.[1]}</dd></div><div><dt>Charge{selected.pairedUnits?"s":""}</dt><dd>{units(selected.units+(selected.pairedUnits??0))}</dd></div></dl>
+      <p>{selected.founderSponsored||selected.pairedFounderSponsored?"Sponsored usage does not create purchased credits. ":""}No bank refund will be issued.</p>
+      <label><span><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)}/> {selected.pairedUnits?"I matched both receipts to the support case and reviewed the combined reversal.":"I matched this exact receipt to the support case and reviewed the decision."}</span></label>
+     </>}
+    </div>
+    <div className="app-sheet-actions">
+     {reviewStep===0?<button type="button" className="app-completion-primary" onClick={()=>setReviewStep(1)}>Continue</button>:reviewStep===1?<button type="submit">Review decision</button>:<button type="submit" disabled={!online||!reviewed||!caseRef||!reason||loading}>Confirm credit restore</button>}
+     {reviewStep>0&&<button type="button" onClick={()=>{setReviewed(false);setReviewStep(step=>step-1);}}>Back</button>}
+    </div>
+   </form>
+  </ActionSheet>}
  </section>;
 }
