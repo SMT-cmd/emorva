@@ -86,7 +86,7 @@ try{
   assert.equal(writes,1);
   assert.equal(await animation(page,".experience-celebration .experience-check-ring"),"confirmed-ring");
   assert.equal(await animation(page,".experience-celebration .experience-sparks"),"confirmed-sparks");
-  await screenshot(page,"confirmed-application");
+  if(output)await page.screenshot({path:`${output}/${engine}-confirmed-application.png`,animations:"disabled"});
   await page.emulateMedia({reducedMotion:"reduce"});
   assert.equal(await animation(page,".experience-celebration .experience-check-ring"),"none");
   await page.getByRole("dialog",{name:"Application approved"}).getByRole("button",{name:"Done",exact:true}).click();

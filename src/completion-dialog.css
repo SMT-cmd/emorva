@@ -1,6 +1,6 @@
 html:has(.app-completion[open]){overflow:hidden;overscroll-behavior:none}
 dialog.app-completion{position:fixed;inset:0;margin:auto;width:min(calc(100% - 40px),370px);max-width:calc(100% - 32px);max-height:calc(100dvh - 40px);overflow:auto;overscroll-behavior:contain;padding:clamp(24px,7vw,36px) 24px;border:1px solid #c89eb34d;border-radius:26px;box-sizing:border-box;color:#fff2f8;background:#2a182b;box-shadow:0 22px 80px #0a040b99;font-family:"DM Sans",system-ui,sans-serif}
-dialog.app-completion::backdrop{background:#100811e8}
+dialog.app-completion::backdrop{background:#160c18}
 .app-completion-content{display:grid;justify-items:center;gap:16px;text-align:center;min-width:0}
 .app-completion .experience-glyph-success{width:78px;height:78px;background:radial-gradient(circle,#a2e2bd24,transparent 75%);color:#b8ebcb;margin:4px 0 2px}
 .app-completion .experience-glyph-success>svg:not(.experience-sparks){width:60px;height:60px}
@@ -14,13 +14,9 @@ dialog.app-completion::backdrop{background:#100811e8}
 .app-completion.is-leaving{pointer-events:none}
 @media(prefers-reduced-motion:no-preference){
  dialog.app-completion[open]{animation:completion-in .24s cubic-bezier(.2,.8,.2,1) both}
- dialog.app-completion[open]::backdrop{animation:completion-backdrop-in .24s ease-out both}
  dialog.app-completion.is-leaving{animation:completion-out .18s ease-in both}
- dialog.app-completion.is-leaving::backdrop{animation:completion-backdrop-out .18s ease-in both}
- @keyframes completion-in{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+ @keyframes completion-in{from{transform:translateY(14px) scale(.96)}to{transform:none}}
  @keyframes completion-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(8px) scale(.98)}}
- @keyframes completion-backdrop-in{from{opacity:0}to{opacity:1}}
- @keyframes completion-backdrop-out{from{opacity:1}to{opacity:0}}
 }
 @media(prefers-reduced-motion:reduce){dialog.app-completion,dialog.app-completion::backdrop{animation:none!important;transform:none!important}}
 @media(max-height:480px){dialog.app-completion{padding:18px;max-height:calc(100dvh - 24px)}.app-completion-content{gap:9px}.app-completion .experience-glyph-success{width:58px;height:58px}.app-completion .experience-glyph-success>svg:not(.experience-sparks){width:44px;height:44px}}
@@ -52,4 +48,4 @@ dialog.app-action-sheet{width:min(calc(100% - 32px),480px);text-align:start;padd
 .app-action-sheet .app-sheet-actions button[type=button]{border:1px solid #e4adca70;color:#ffe7f1;background:transparent}
 .app-action-sheet button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:767px){dialog.app-action-sheet{inset:auto 0 0;margin:0 auto;width:100%;max-width:100%;border-radius:26px 26px 0 0;max-height:calc(100dvh - max(24px,env(safe-area-inset-top)));padding:22px max(20px,env(safe-area-inset-left),env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom))}}
-@media(prefers-reduced-motion:no-preference) and (max-width:767px){dialog.app-action-sheet[open]{animation:sheet-in .26s ease-out both}dialog.app-action-sheet.is-leaving{animation:sheet-out .18s ease-in both}@keyframes sheet-in{from{transform:translateY(100%);opacity:.7}to{transform:none;opacity:1}}@keyframes sheet-out{to{transform:translateY(100%);opacity:.7}}}
+@media(prefers-reduced-motion:no-preference) and (max-width:767px){dialog.app-action-sheet[open]{animation:sheet-in .26s ease-out both}dialog.app-action-sheet.is-leaving{animation:sheet-out .18s ease-in both}@keyframes sheet-in{from{transform:translateY(100%)}to{transform:none}}@keyframes sheet-out{to{transform:translateY(100%);opacity:.7}}}
