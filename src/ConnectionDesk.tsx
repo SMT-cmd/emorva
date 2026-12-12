@@ -1,3 +1,4 @@
+import {CompletionDialog} from "./CompletionDialog";
 import AccessDock from "./AccessDock";
 import {CompactDock,useWorkspacePage,type WorkspaceLink} from "./CompactWorkspace";
 import "./compact-workspace.css";
@@ -22,6 +23,8 @@ export default function ConnectionDesk(){
  const online=useOnline();
  const [detailsLoading,setDetailsLoading]=useState(false),[detailsReady,setDetailsReady]=useState(false);
  const [loading,setLoading]=useState(true),[failure,setFailure]=useState<unknown>(null),[confirmed,setConfirmed]=useState(false);
+ const [confirmationTab,setConfirmationTab]=useState("");
+ useEffect(()=>{setConfirmed(false);setStatus("");},[tab]);
  const headers={"authorization":"tma "+init,"content-type":"application/json"};
  async function api<T>(url:string,method="GET",body?:unknown):Promise<T>{
   return readAccountJson<T>(url,{method,headers,body:body?JSON.stringify(body):undefined});
@@ -39,7 +42,7 @@ export default function ConnectionDesk(){
  useEffect(()=>{if(!init){setLoading(false);return;}void refresh();},[init]);
  async function perform(action:()=>Promise<unknown>,success:string){
   if(busy||!online||loading||failure!=null)return;setBusy(true);setStatus("");setConfirmed(false);setFailure(null);
-  try{const result=await action() as {ok?:boolean};if(result?.ok!==true)throw new Error("Emorva could not confirm the action. Refresh before repeating it.");setConfirmed(true);setStatus(success);try{await load();}catch(error){setFailure(error);}}
+  try{const result=await action() as {ok?:boolean};if(result?.ok!==true)throw new Error("Emorva could not confirm the action. Refresh before repeating it.");setConfirmationTab(tab);setConfirmed(true);setStatus(success);try{await load();}catch(error){setFailure(error);}}
   catch(e){setFailure(e);}finally{setBusy(false)}
  }
  async function saveDetails(e:FormEvent){e.preventDefault();await perform(()=>api("/api/private-profile","POST",profile),"Private details saved. They are not public.");}
@@ -55,7 +58,7 @@ export default function ConnectionDesk(){
    <nav className="agent-quick-links" aria-label="Account tools"><a className="founder-light-action" href="#register" onClick={e=>navigate(e,"register")}>Registration</a><a className="founder-light-action" href="#details" onClick={e=>navigate(e,"details")}>Private details</a></nav>
    {loading&&<BootState title="Loading connection centre…"/>}
    {busy&&<Notice kind="saving" title="Submitting…"/>}
-   {confirmed&&status&&<Notice kind="success" title={status}/>}
+   {!busy&&confirmed&&confirmationTab===tab&&status&&<CompletionDialog title={status} onDismiss={()=>{setConfirmed(false);setStatus("");}}/>}
    {failure!=null&&<FailureNotice error={failure} onRetry={()=>void refresh()} disabled={busy||loading||!online}/>}
    {!loading&&failure==null&&<>
    {tab==="register"&&<ProfileExtras init={init}/>}

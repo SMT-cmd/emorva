@@ -41,7 +41,7 @@ export default function OperationsDesk(){
   if(item.id==="trust-safety-queue")return <><h2>Trust &amp; Safety</h2><SafetyReportsPanel/></>;
   if(item.id==="media-queue")return <MediaModerationPanel/>;
   if(item.id==="support-queue")return <SupportQueue/>;
-  return <FinancePanel/>;
+  return <FinancePanel visible={active===item.id}/>;
  };
  return <main className="connection-desk flagship-workspace flagship-operations compact-workspace"><Ambient/><NetworkNotice/><ReconnectNotice/><header className="flagship-brand"><a href={items.length?"#staff-home":"/app"} aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva</a><AppHelp homeHref={items.length?"/operations#staff-home":"/app"}/></header><div className="desk-hero"><h1>{roles.length===1&&roles.includes("finance")?"Finance workspace":roles.length===1&&roles.includes("trust_safety")?"Trust & Safety workspace":"Emorva staff"}</h1><p>Choose an assigned queue.</p></div>
  {state==="loading"&&<BootState title="Checking staff access…"/>}

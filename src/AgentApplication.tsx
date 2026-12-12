@@ -1,3 +1,4 @@
+import {CompletionDialog,PendingMoment} from "./CompletionDialog";
 import {confirmedCreditAction} from "../shared/credit-action-confirmation";
 import {TaskHeading,TaskProgress} from "./TaskJourney";
 import {useEffect,useRef,useState,type FormEvent} from "react";
@@ -65,7 +66,7 @@ export default function AgentApplication(){
      <AgentOnboardingShare status={data.onboarding} onRefresh={()=>setProbe(n=>n+1)}/>
     </>:data?.application?<>
      <h2>Application status</h2>
-     {data.application.state==="pending"?<Notice kind={submitted?"success":"info"} centered={submitted} title="Application received" detail="The Emorva team will review it. Return to this page to check the decision." onRetry={()=>setProbe(n=>n+1)} retryLabel="Check application status" disabled={!online}/>:
+     {data.application.state==="pending"?<><Notice kind="info" title="Awaiting review" detail="Return here to check the decision." onRetry={()=>setProbe(n=>n+1)} retryLabel="Check application status" disabled={!online}/>{!busy&&submitted&&<CompletionDialog title="Application received" detail="The Emorva team will review your application." onDismiss={()=>setSubmitted(false)}/>}</>:
       data.application.state==="declined"?<Notice kind="locked" title="Application not approved" detail="You can still use your member account."/>:
       <AgentOnboardingShare status={data.onboarding} onRefresh={()=>setProbe(n=>n+1)}/>}
     </>:<form className="task-form" onSubmit={e=>void apply(e)} aria-busy={busy}>
@@ -78,7 +79,7 @@ export default function AgentApplication(){
      </div>
      {feedback!=null&&<FailureNotice error={feedback}/>}
      {uncertain&&<Notice kind="info" title="Check your application status before submitting again." detail="Your draft is still here."/>}
-     {busy&&<Notice kind="saving" title="Submitting application…"/>}
+     {busy&&<PendingMoment title="Submitting application…"/>}
      <div className="task-actions">
       {step>0&&!uncertain&&<button type="button" className="member-secondary" disabled={busy} onClick={()=>{setFeedback(null);setStep(step-1);}}>Back</button>}
       {uncertain?<button type="button" className="desk-primary" disabled={busy||!online} onClick={()=>setProbe(n=>n+1)}>Check application status</button>:<button className="desk-primary" type="submit" disabled={busy||step===2&&!online}>{step<2?"Continue":busy?"Submitting…":"Submit application"}</button>}

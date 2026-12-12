@@ -82,13 +82,15 @@ try{
   await page.getByText("Recording your decision…",{exact:true}).waitFor();
   assert.equal(await page.locator(".experience-celebration").count(),0);
   releaseWrite();
-  await page.getByText("Application approved",{exact:true}).waitFor();
+  await page.getByRole("dialog",{name:"Application approved",exact:true}).waitFor();
   assert.equal(writes,1);
   assert.equal(await animation(page,".experience-celebration .experience-check-ring"),"confirmed-ring");
   assert.equal(await animation(page,".experience-celebration .experience-sparks"),"confirmed-sparks");
   await screenshot(page,"confirmed-application");
   await page.emulateMedia({reducedMotion:"reduce"});
   assert.equal(await animation(page,".experience-celebration .experience-check-ring"),"none");
+  await page.getByRole("dialog",{name:"Application approved"}).getByRole("button",{name:"Done",exact:true}).click();
+  await page.locator("dialog.app-completion").waitFor({state:"detached"});
   await page.getByRole("navigation",{name:"Founder quick navigation"}).getByRole("link",{name:"Home",exact:true}).click();
   await page.getByRole("link",{name:"Open applications"}).waitFor();
   assert.equal(writes,1);

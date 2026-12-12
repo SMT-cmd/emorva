@@ -77,3 +77,46 @@
  .app-access-screen .app-access-stage>.app-back-link{min-height:44px}
 }
 @media(max-height:560px){.app-centered-task{min-height:0;padding-block:12px}.task-screen .agent-apply-card{justify-content:flex-start}.app-access-screen .app-access-stage{justify-content:flex-start}.task-progress{margin-bottom:8px}}
+
+/* The app viewport is the canvas. Only actionable controls receive a surface. */
+.member-app-signed .member-home-next{padding:18px 0 20px;background:none;border:0;box-shadow:none;border-radius:0}
+.member-app-signed .member-home-next p{color:#cfb0c1;max-width:40ch}
+.member-app-signed .member-home-panel h1{margin:12px 0 6px}
+.member-app-signed .member-home-actions{margin-block:8px 24px}
+.member-app-signed .member-availability-focus{min-height:min(44svh,360px);display:grid;justify-items:center;align-content:center;gap:18px;text-align:center;padding:20px 0}
+.member-availability-focus h3{font:400 clamp(24px,6vw,30px)/1.2 "DM Serif Display",Georgia,serif;margin:0 0 8px}
+.member-availability-focus p{max-width:34ch;margin:0 auto;color:#cfb0c1}
+.member-availability-focus .member-primary{width:min(100%,340px);min-height:48px}
+.availability-state-mark,.member-static-check{display:grid;place-items:center;border:1px solid #f29bbb55;border-radius:50%;width:82px;height:82px;color:#b8ebcb;background:radial-gradient(circle,#f29bbb14,transparent 70%)}
+.availability-state-mark span{width:24px;height:24px;border-radius:50%;border:2px solid #e2b8cf;background:#946c87}
+.availability-state-mark span.is-available{background:#a7dfb9;border-color:#b8ebcb;box-shadow:0 0 24px #a7dfb94d}
+.member-app-signed .member-verified-state{gap:16px}
+.member-app-signed .member-content .member-screen-title{margin:12px 0 20px}
+.member-app-signed .task-form,.member-app-signed .task-fields,.app-access-screen .email-card .email-form,.task-screen .agent-apply-card .task-form{gap:18px}
+.member-app-signed .task-fields label,.member-app-signed .member-setup-card label{gap:8px}
+.member-app-signed .task-fields :is(input:not([type=checkbox]),select,textarea),.member-app-signed .member-setup-card :is(input:not([type=checkbox]),select){min-height:48px}
+.member-location-options{margin:6px 0;color:#e5bfd4}
+.member-location-options summary{display:list-item;min-height:44px;padding-block:12px;cursor:pointer}
+.member-location-options .location-filter-label{font-size:.85rem}
+.member-location-options .member-location-filter{margin-top:8px}
+.credits-workspace .compact-wallet-heading{padding:14px 0 6px}
+.credits-workspace .compact-wallet-heading h1{font:400 clamp(26px,6vw,34px)/1.2 "DM Serif Display",Georgia,serif;margin:0}
+.credits-workspace .compact-pane{padding-block:14px 24px}
+.credits-workspace .compact-pane .credits-balance{display:grid;justify-items:start;gap:8px;padding:16px 0 20px}
+.credits-workspace .compact-pane form{display:grid;gap:16px}
+.credits-workspace .compact-pane form :is(input:not([type=checkbox]),select){min-height:48px}
+.credits-workspace .compact-pane form .desk-primary{min-height:48px}
+.credits-workspace .agent-contact-options .desk-actions{display:grid;gap:8px}
+.credits-workspace .agent-contact-options .desk-actions a{min-height:48px;justify-content:center}
+@media(max-width:767px){.member-app-signed .member-content>.member-panel{padding-block:16px 24px}.member-app-signed .member-profile-sections{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap;padding-block:4px}.member-app-signed .member-profile-sections button{flex:0 0 auto;min-height:44px;padding-inline:13px}.member-app-signed .member-location .member-two{grid-template-columns:minmax(0,1fr)}.member-app-signed .task-actions{margin-top:18px}.member-app-signed .member-location{gap:10px}.credits-workspace .compact-pane .desk-primary{max-width:none}.credits-workspace .agent-contact-options{margin:18px 0}.member-app-signed .member-home-next .member-primary{width:100%;max-width:380px}}
+@media(max-height:560px){.member-app-signed .member-availability-focus{min-height:0;padding:12px 0;gap:12px}}
+
+.credits-workspace .compact-pane>h2{font:400 clamp(26px,6vw,34px)/1.2 "DM Serif Display",Georgia,serif;margin:10px 0 22px}
+.member-app-signed .remote-age-check .member-action-row{display:grid;gap:10px}
+.member-app-signed .remote-age-check .member-action-row :is(a,button){min-height:48px}
+.member-app-signed .account-age-declaration{border:0;background:none;box-shadow:none;padding:12px 0;gap:14px}
+.member-app-signed .account-age-declaration form{gap:15px}
+.member-app-signed .account-age-declaration .experience-notice{background:none;border:0;padding-inline:0}
+.app-receipt-summary{border-bottom:1px solid #ffbed729;padding:16px 0}
+.app-receipt-summary p{margin:8px 0 0;overflow-wrap:anywhere}
+.member-app-signed .member-profile-sections{margin-bottom:18px}

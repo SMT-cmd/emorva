@@ -19,7 +19,7 @@ export function LocationFields({state,lga,onState,onLga,search=false}:{
     {options.map(name=><option key={name} value={name}>{name}</option>)}
    </select></label>
   </div>
-  {state&&<label className="member-location-filter">Find an LGA by name<input value={query} maxLength={60} placeholder={state==="Ogun"?"e.g. Owode":"Type part of the name"} onChange={e=>setQuery(e.target.value)}/></label>}
+  {state&&<details className="member-location-options"><summary>Find an LGA by name</summary><label className="member-location-filter"><span className="location-filter-label">LGA name</span><input value={query} maxLength={60} placeholder={state==="Ogun"?"e.g. Owode":"Type part of the name"} onChange={e=>setQuery(e.target.value)}/></label></details>}
   <p id={helpId} className="member-note" aria-live="polite">{!state?"Choose a state to see its local government areas.":query&&!choices.length?"No LGA has that name. Try a shorter name, or enter your town or area below.":"Select an LGA if you want to narrow the location."}</p>
  </div>;
 }

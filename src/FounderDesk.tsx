@@ -1,3 +1,4 @@
+import {CompletionDialog} from "./CompletionDialog";
 import {TaskHeading,TaskProgress} from "./TaskJourney";
 import {allocationStage} from "../shared/task-journey";
 import {emailSigninHref} from "../shared/app-navigation";
@@ -99,6 +100,8 @@ export default function FounderDesk(){
  const [reviewAllocation,setReviewAllocation]=useState(false);
  const allocationStep=allocationStage(!!agent,reviewAllocation,!!pending);
  const [allocationError,setAllocationError]=useState(""),[lastReceipt,setLastReceipt]=useState<{receipt:AllocationReceipt;agentName:string}|null>(null);
+ const [allocationCelebration,setAllocationCelebration]=useState(false);
+ useEffect(()=>{if(view!=="founder-stock")setAllocationCelebration(false);},[view]);
  const submitLock=useRef(false),amountInput=useRef<HTMLInputElement|null>(null),searchInput=useRef<HTMLInputElement|null>(null);
  const online=useOnline();
  const [probe,setProbe]=useState(0),[booting,setBooting]=useState(true),[loadFailed,setLoadFailed]=useState(false);
@@ -187,7 +190,7 @@ export default function FounderDesk(){
     const receipt=result.receipt as AllocationReceipt|undefined;
     if(!receipt?.id||!receipt.reference||receipt.units!==attempt.units)throw new Error("The server did not confirm the receipt.");
     savePending(null);setAgent(null);setQuery("");setSearch(null);setUnits("");setReviewAllocation(false);
-    setLastReceipt({receipt,agentName:attempt.agent.name});
+    setLastReceipt({receipt,agentName:attempt.agent.name});setAllocationCelebration(getFounderView()==="founder-stock");
     try{await workspace();}catch{ /* A confirmed receipt stays visible even if the history cannot refresh. */ }
    }catch(error){
     if(error instanceof FounderRequestError&&error.status>=400&&error.status<500&&error.status!==408&&error.status!==429){
@@ -333,7 +336,7 @@ export default function FounderDesk(){
     {allocationError&&<p className="founder-allocation-message" role="alert">{allocationError}</p>}
     {allocating&&<Notice kind="saving" title="Recording allocation…"/>}
     {lastReceipt&&<div className="founder-allocation-message founder-allocation-success">
-     <Notice kind="success" centered title={`${counts.format(lastReceipt.receipt.units)} credits allocated to ${lastReceipt.agentName}.`}/>
+     <h3>{counts.format(lastReceipt.receipt.units)} credits allocated to {lastReceipt.agentName}.</h3>{view==="founder-stock"&&!allocating&&allocationCelebration&&<CompletionDialog title="Credits allocated" detail={`${counts.format(lastReceipt.receipt.units)} credits allocated to ${lastReceipt.agentName}.`} onDismiss={()=>setAllocationCelebration(false)}/>}
      <span>Receipt <code>{lastReceipt.receipt.reference}</code> · <a href="#founder-issuance">View history</a></span><button className="desk-primary" type="button" onClick={()=>setLastReceipt(null)}>New allocation</button>
     </div>}
    </section>

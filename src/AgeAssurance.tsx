@@ -1,3 +1,4 @@
+import {PendingMoment} from "./CompletionDialog";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import "./age-declaration.css";
@@ -281,9 +282,9 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
   {show&&<section id="age-verification" aria-label="Age verification" className="age-assurance remote-age-check">
    <h3 ref={title} tabIndex={-1}>Verify your age</h3>
    {!online&&<Notice kind="info" title="You’re offline." detail="Reconnect to start a check or see your result."/>}
-   {busy&&<Notice kind="loading" title={busy==="begin"?"Preparing a secure age check…":"Checking with the verification provider…"}/>}
+   {busy&&(busy==="begin"||busy==="check"||returned)?<PendingMoment title={busy==="begin"?"Preparing a secure age check…":"Checking with the verification provider…"} detail="Your age check must be confirmed by the provider."/>:busy?<Notice kind="loading" title="Checking with the verification provider…"/>:null}
    {enabled===true&&
-     <Notice kind={state==="passed"?"success":state==="capacity"?"locked":"info"} {...messages[state]}/>}
+     <Notice kind={state==="passed"?"info":state==="capacity"?"locked":"info"} {...messages[state]}/>}
    {enabled===true&&state!=="passed"&&<p className="member-note">You can keep using your account without starting this check. <a href="/privacy#age-check-privacy">How age-check data is handled</a>.</p>}
    {state==="capacity"&&waiting&&<p>Try again after <time dateTime={new Date(retryAt*1000).toISOString()}>{new Date(retryAt*1000).toLocaleString([], {dateStyle:"medium",timeStyle:"short"})}</time>.</p>}
    {error&&<Notice kind="error" title={error}/>}

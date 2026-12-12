@@ -58,7 +58,7 @@ try{
  await page.getByRole("button",{name:"Continue",exact:true}).click();
  assert.equal(writes,1);
  await page.getByRole("button",{name:"Submit application",exact:true}).click();
- await page.getByText("Application received",{exact:true}).waitFor();
+ await page.getByRole("dialog",{name:"Application received",exact:true}).getByRole("button",{name:"Done"}).click();
  assert.equal(await page.getByRole("button",{name:"Copy member onboarding link",exact:true}).count(),0);
  assert.equal(writes,2);
  approved=true;

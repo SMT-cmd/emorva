@@ -1,3 +1,4 @@
+import {CompletionDialog,PendingMoment} from "./CompletionDialog";
 import {walletReturn,emailSigninHref} from "../shared/app-navigation";
 import AccessDock from "./AccessDock";
 import {confirmedCreditAction,type CreditAction} from "../shared/credit-action-confirmation";
@@ -38,7 +39,7 @@ function TopUpSummary({item}:{item:TopUp}){
 export default function CreditWorkspace(){
  const online=useOnline();
  const [data,setData]=useState<Workspace|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
- const [error,setError]=useState<Error|null>(null),[notice,setNotice]=useState("");
+ const [error,setError]=useState<Error|null>(null),[notice,setNotice]=useState<{title:string;scope:string}|null>(null);
  const [charges,setCharges]=useState<Charge[]|null>(null);
  const [chargeError,setChargeError]=useState("");
  const [chargeLoading,setChargeLoading]=useState(false);
@@ -89,11 +90,11 @@ export default function CreditWorkspace(){
  }
  async function submit(body:CreditAction,feedback:string){
   if(busy||!online)return false;
-  setBusy(true);setError(null);setNotice("");
+  setBusy(true);setError(null);setNotice(null);const scope=active;
   try{
    const result=await readAccountJson<Partial<Workspace>&{request?:TopUp}>(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
    if(!confirmedCreditAction(body,result))throw new Error("Emorva could not confirm the result. Refresh the workspace before repeating this action.");
-   setNotice(feedback);
+   setNotice({title:feedback,scope});
    try{setData(await read());}catch(error){setError(error as Error);}
    return true;
   }catch(error){
@@ -135,6 +136,7 @@ export default function CreditWorkspace(){
  ];
  const taskPages=[...pages,{id:"wallet-topup",label:"Request top-up",icon:"wallet" as const},{id:"wallet-history",label:"Top-up history",icon:"receipt" as const},...(data?.currentAgent?[{id:"agent-contacts",label:"Contact details",icon:"people" as const}]:[])];
  const {active,navigate}=useWorkspacePage(taskPages,showAgentFirst?"agent-workspace":"your-wallet");
+ useEffect(()=>{setNotice(null);},[active]);
  const dockActive=active==="wallet-topup"||active==="wallet-history"?"your-wallet":active==="agent-contacts"?"agent-sharing":active;
  const founderOrigin=originReturn.href.startsWith("/founder");
  const dockPages=isFounder?[{id:"founder-home",label:"Home",icon:"home" as const,href:"/founder#founder-today"},{...pages[0],label:"Members",icon:"people" as const},{id:"founder-stock",label:"Agents",icon:"people" as const,href:"/founder#founder-stock"},pages[1],pages[2]]:founderOrigin?[{id:"founder-home",label:"Home",icon:"home" as const,href:originReturn.href},{...pages[0],label:"Fund",icon:"people" as const},pages[1],pages[2]]:showAgentFirst?pages:[{id:"member-home",label:"Home",icon:"home" as const,href:"/app"},pages[1],pages[2],pages[0]];
@@ -188,14 +190,14 @@ export default function CreditWorkspace(){
  return <main className="connection-desk credits-workspace flagship-workspace compact-workspace">
   <Ambient/><NetworkNotice/><ReconnectNotice/>
   <header className="credits-masthead"><a href={founderOrigin?originReturn.href:showAgentFirst?"#agent-workspace":"/app"} aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href={originReturn.href}>{originReturn.label}</a><AppHelp homeHref={founderOrigin?originReturn.href:showAgentFirst?"/app/credits#agent-workspace":"/app"}/></header>
-  <div className="desk-hero credits-intro"><p>{agentLanding?"EMORVA AGENTS":"EMORVA WALLET"}</p><h1>{agentLanding?"Agent workspace":"Website credits"}</h1><p>{agentLanding?"Review assigned top-ups, check your credit stock, or share your member onboarding link.":"Check your balance, manage top-ups and find your receipts."}</p></div>
+  {!data&&<div className="desk-hero credits-intro compact-wallet-heading"><h1>Wallet</h1></div>}
   {data&&<CompactDock name="Wallet sections" items={dockPages} active={dockActive} navigate={navigate}/>}
   {!data&&<AccessDock/>}
-  {notice&&<Notice kind="success" centered title={notice}/>}
+  {!busy&&notice&&notice.scope===active&&<CompletionDialog title={notice.title} detail={notice.title==="Top-up requested."?"Your request is awaiting your agent. No credits have been added yet.":undefined} onDismiss={()=>setNotice(null)}/>}
   {error&&<FailureNotice error={error} retryLabel="Refresh workspace" onRetry={()=>void refresh()} disabled={locked}/>}
-  {busy&&<Notice kind="saving" title="Submitting…" detail="Wait for Emorva to confirm the outcome."/>}
+  {busy&&<PendingMoment title="Submitting…"/>}
   {!data&&error instanceof ExperienceError&&error.status===401&&<a className="desk-primary credits-signin" href={onboarding?referralSignin(onboarding):emailSigninHref(location.pathname+location.search+location.hash)}>{onboarding?"Continue to Emorva":"Sign in to member space"}</a>}
-  {loading&&(data?<Notice kind="loading" title="Refreshing website credits…"/>:<BootState title="Loading website credits…"/>)}
+  {loading&&(data?<Notice kind="loading" title="Refreshing wallet…"/>:<BootState title="Loading wallet…"/>)}
   {data&&<>
    {showAgentFirst&&agentWorkspace}
    <section className="desk-panel compact-pane" id="your-wallet" tabIndex={-1} hidden={active!=="your-wallet"}><h2>{isFounder?"Founder wallet":data.currentAgent?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{unlimited?"Unlimited":data.balance.toLocaleString()}</strong><span>{unlimited?"Founder personal credits":"credits available"}</span></p>

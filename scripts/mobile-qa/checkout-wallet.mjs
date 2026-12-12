@@ -33,6 +33,7 @@ try{
     const data=request.postDataJSON();
     writes.push(data);
     requests=[{id:data.requestId,units:data.units,state:"requested",receiptId:null}];
+    return route.fulfill({json:{...wallet(),request:requests[0]}});
    }
    return route.fulfill({json:wallet()});
   }
@@ -50,7 +51,10 @@ try{
  assert.deepEqual(writes,[{action:"quote",connectionId:id}],"Viewing the wallet must not request or charge credits");
  await amount.fill("1300");
  await page.getByRole("button",{name:"Request top-up"}).click();
- await page.getByText("Top-up requested.",{exact:true}).waitFor();
+ await page.getByRole("dialog",{name:"Top-up requested."}).getByRole("button",{name:"Done"}).click();
+ await page.locator("dialog.app-completion").waitFor({state:"detached"});
+ await page.getByRole("navigation",{name:"Wallet sections"}).getByRole("link",{name:"Agent",exact:true}).click();
+ assert.equal(await page.getByText("Top-up requested.",{exact:true}).count(),0);
  assert.equal(writes[1].action,"request");
  assert.equal(writes[1].units,1300);
  assert.deepEqual(Object.keys(writes[1]).sort(),["action","requestId","units"]);

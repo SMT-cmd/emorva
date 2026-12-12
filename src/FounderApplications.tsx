@@ -1,3 +1,4 @@
+import {CompletionDialog,PendingMoment} from "./CompletionDialog";
 import {useEffect,useRef,useState} from "react";
 import {applicationReviewHash,applicationPageSize,confirmedApplicationDecision} from "../shared/founder-review";
 import {FailureNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
@@ -27,6 +28,7 @@ export function FounderApplicationReview({id,onRefresh}:{id:string;onRefresh:()=
  const online=useOnline();
  const [application,setApplication]=useState<ApplicationRecord|null>(null),[loading,setLoading]=useState(true),[probe,setProbe]=useState(0);
  const [failure,setFailure]=useState<unknown>(null),[decision,setDecision]=useState<"approve"|"decline"|null>(null),[busy,setBusy]=useState(false),[confirmed,setConfirmed]=useState<"approve"|"decline"|null>(null),[refreshWarning,setRefreshWarning]=useState(false);
+ const [celebrate,setCelebrate]=useState(false);
  const lock=useRef(false),heading=useRef<HTMLHeadingElement>(null),confirmation=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{const controller=new AbortController();setLoading(true);setFailure(null);setApplication(null);setDecision(null);
   void readAccountJson<{application:ApplicationRecord}>(endpoint+"?application="+encodeURIComponent(id),{cache:"no-store",signal:controller.signal}).then(result=>{if(!controller.signal.aborted){if(result.application?.id!==id||!['pending','approved','declined'].includes(result.application.state))throw new Error("The application could not be confirmed.");setApplication(result.application);}}).catch(e=>{if(!controller.signal.aborted)setFailure(e);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});return ()=>controller.abort();},[id,probe]);
@@ -38,7 +40,7 @@ export function FounderApplicationReview({id,onRefresh}:{id:string;onRefresh:()=
   lock.current=true;setBusy(true);setFailure(null);
   try{const result=await readAccountJson<unknown>(endpoint,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:decision,memberId:id})});
    if(!confirmedApplicationDecision(result))throw new Error("Emorva could not confirm this decision. Check the application before trying again.");
-   setConfirmed(decision);setApplication({...application,state:decision==="approve"?"approved":"declined"});setDecision(null);
+   setConfirmed(decision);setCelebrate(true);setApplication({...application,state:decision==="approve"?"approved":"declined"});setDecision(null);
    // Re-read the saved decision and eligibility; approval alone is not a usable link.
    if(decision==="approve")checkAgain();
    try{await onRefresh();}catch{setRefreshWarning(true);}
@@ -49,11 +51,12 @@ export function FounderApplicationReview({id,onRefresh}:{id:string;onRefresh:()=
   <a className="app-back-link" href="#founder-applications">← Back to applications</a><h2 id="application-title" ref={heading} tabIndex={-1}>Review application</h2>
   {loading&&<Notice kind="loading" title="Opening application…"/>}
   {failure!=null&&<FailureNotice error={failure} retryLabel="Check application status" onRetry={checkAgain} disabled={busy||!online}/>}
+  {!busy&&confirmed&&celebrate&&<CompletionDialog title={confirmed==="approve"?"Application approved":"Application declined"} detail="Emorva confirmed your decision." onDismiss={()=>setCelebrate(false)}/>}
   {!loading&&application&&<>
    <dl className="application-summary"><div><dt>Agent display name</dt><dd>{application.name}</dd></div><div><dt>Application status</dt><dd>{application.state==="pending"?"Awaiting review":application.state==="approved"?"Approved":"Declined"}</dd></div></dl>
-   {confirmed?<><Notice kind="success" centered title={confirmed==="approve"?"Application approved":"Application declined"} detail="Emorva confirmed your decision."/>{refreshWarning&&<Notice kind="info" title="The decision was saved." detail="The overview could not refresh. Open the applications list to check the latest status."/>}<a className="app-back-link" href="#founder-applications">Back to pending applications</a></>:application.state!=="pending"?<Notice kind="info" title="A decision has already been recorded." detail="Return to applications to review another."/>:decision?<div className="application-confirm" aria-busy={busy}>
+   {confirmed?<><p>Decision recorded.</p>{refreshWarning&&<Notice kind="info" title="The decision was saved." detail="The overview could not refresh. Open the applications list to check the latest status."/>}<a className="app-back-link" href="#founder-applications">Back to pending applications</a></>:application.state!=="pending"?<Notice kind="info" title="A decision has already been recorded." detail="Return to applications to review another."/>:decision?<div className="application-confirm" aria-busy={busy}>
     <h3 tabIndex={-1} ref={confirmation}>{decision==="approve"?"Approve":"Decline"} {application.name}?</h3><p>{decision==="approve"?"This approves their agent application. The existing verification requirements still apply, and no credits are allocated.":"This records a declined application. The decision cannot be changed from this screen."}</p>
-    {busy&&<Notice kind="saving" title="Recording your decision…"/>}<div className="application-actions"><button className="desk-primary" type="button" disabled={busy||!online||failure!=null} onClick={()=>void confirm()}>{decision==="approve"?"Confirm approval":"Confirm decline"}</button><button type="button" className="founder-light-action" disabled={busy} onClick={()=>{setDecision(null);heading.current?.focus();}}>Cancel</button></div>
+    {busy&&<PendingMoment title="Recording your decision…"/>}<div className="application-actions"><button className="desk-primary" type="button" disabled={busy||!online||failure!=null} onClick={()=>void confirm()}>{decision==="approve"?"Confirm approval":"Confirm decline"}</button><button type="button" className="founder-light-action" disabled={busy} onClick={()=>{setDecision(null);heading.current?.focus();}}>Cancel</button></div>
    </div>:<div className="application-actions"><button type="button" className="desk-primary" disabled={busy||!online||failure!=null} onClick={()=>setDecision("approve")}>Approve</button><button type="button" className="founder-light-action" disabled={busy||!online||failure!=null} onClick={()=>setDecision("decline")}>Decline</button></div>}
    {application.state==="approved"&&<><h3>Member onboarding</h3><AgentOnboardingShare status={application.onboarding} founderMemberId={id} onRefresh={checkAgain}/><a className="app-back-link" href="#founder-agents">Manage agents</a></>}
   </>}
