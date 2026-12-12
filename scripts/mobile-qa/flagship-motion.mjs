@@ -13,6 +13,21 @@ const output=process.env.EMORVA_QA_ARTIFACTS;
 if(output)await mkdir(output,{recursive:true});
 const screenshot=async(page,name)=>{if(output)await page.screenshot({path:`${output}/${engine}-${name}.png`});};
 const animation=async(page,selector)=>page.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName);
+const welcomeSelectors=[".welcome-heart svg",".app-ambient>span",".app-ambient>i",".welcome-main"];
+async function assertReduced(page,selectors){
+ // Read all nodes in one document snapshot. A missing node is a failure, not
+ // an animation that was silently skipped by the test.
+ await page.waitForFunction(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+ const actual=await page.evaluate(selectors=>selectors.map(selector=>({
+  selector,
+  animations:Array.from(document.querySelectorAll(selector),node=>getComputedStyle(node).animationName),
+ })),selectors);
+ for(const item of actual){
+  assert.ok(item.animations.length>0,"Missing reduced-motion element "+item.selector);
+  assert.ok(item.animations.every(value=>value==="none"),item.selector+" must respect reduced motion: "+JSON.stringify(item.animations));
+ }
+}
+
 try{
  for(const width of [320,375,390,768,1024,1440]){
   const c=await browser.newContext({viewport:{width,height:width===320?540:844},reducedMotion:"no-preference",serviceWorkers:"block",hasTouch:width<1024});
@@ -56,9 +71,40 @@ try{
    assert.equal(await page.getByRole("link",{name:"Create an account",exact:true}).count(),1);
    assert.equal(await page.getByRole("navigation",{name:"App help and navigation"}).getByRole("link").count(),4);
    if(width===390)await screenshot(page,"welcome");
-   await page.emulateMedia({reducedMotion:"reduce"});
-   for(const selector of [".welcome-heart svg",".app-ambient>span",".app-ambient>i",".welcome-main"])assert.equal(await animation(page,selector),"none");
-   console.log(`${engine} ${width}px: held real request, release to welcome, independent motion, focus, reduced motion, no sideways overflow`);
+   // Check live preference changes on the representative mobile viewport.
+   // WebKit has intermittently lost the document during repeated media overrides
+   // across contexts. Also exercise reduced motion from initial page load below.
+   if(width===390){
+    await page.emulateMedia({reducedMotion:"reduce"});
+    await assertReduced(page,welcomeSelectors);
+   }
+   console.log(`${engine} ${width}px: held real request, release to welcome, independent motion, focus, no sideways overflow`);
+  }finally{release();await c.close();}
+ }
+ // Check reduced motion on first paint at every supported width, with real
+ // request-controlled startup and the same production welcome component.
+ for(const width of [320,375,390,768,1024,1440]){
+  const c=await browser.newContext({viewport:{width,height:width===320?540:844},reducedMotion:"reduce",serviceWorkers:"block",hasTouch:width<1024});
+  let release;
+  const hold=new Promise(resolve=>{release=resolve;});
+  try{
+   await c.route("https://**/*",route=>route.abort());
+   await c.route(origin+"/api/**",async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==="/api/email-signin"){await hold;return route.fulfill({json:{enabled:true,signedIn:false,signupEnabled:true}});}
+    if(path==="/api/telegram-web-signin")return route.fulfill({json:{enabled:true,signedIn:false}});
+    return route.fulfill({status:404,json:{error:"Synthetic fixture unavailable"}});
+   });
+   const p=await c.newPage();
+   await p.goto(origin+"/app",{waitUntil:"commit"});
+   await p.locator(".app-boot-state").waitFor();
+   await assertReduced(p,[".app-boot-ring-progress",".app-boot-logo",".app-boot-flare",".app-boot-art i",".app-ambient>span",".app-ambient>i"]);
+   release();
+   await p.locator(".member-welcome").waitFor();
+   await assertReduced(p,welcomeSelectors);
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   assert.equal(await p.locator(".app-boot-state").count(),0);
+   console.log(engine+" "+width+"px: initial reduced-motion startup and welcome, all decoration static");
   }finally{release();await c.close();}
  }
  const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block",reducedMotion:"no-preference"});
