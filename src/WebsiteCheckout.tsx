@@ -1,6 +1,8 @@
 import {ActionSheet,CompletionDialog,PendingMoment} from "./CompletionDialog";
 import {useRef,useState} from "react";
 import {checkoutWalletLink} from "./CheckoutWalletLink";
+import DirectPaymentTestChoice from "./DirectPaymentTestChoice";
+import CashWalletSpendTestChoice from "./CashWalletSpendTestChoice";
 import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceState";
 
 type Quote={quoteId:string;units:number;balance:number;shortfall:number;unlimited?:boolean;checkoutMode?:"two_payer";role?:"finder"|"available_member";confirmed?:boolean;peerConfirmed?:boolean;expiresAt?:string};
@@ -24,6 +26,10 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
  const writeLock=useRef(false);
  const [error,setError]=useState("");
  const [uncertain,setUncertain]=useState(false);
+ const [directActive,setDirectActive]=useState(false);
+ const [directAttempt,setDirectAttempt]=useState(false);
+ const [walletActive,setWalletActive]=useState(false);
+ const [walletAttempt,setWalletAttempt]=useState(false);
  const [waiting,setWaiting]=useState<"awaiting_peer"|"awaiting_funds"|null>(null);
  async function statusCheck(){
   const latest=await readAccountJson<ChargeStatus>("/api/connection-receipt?id="+encodeURIComponent(connectionId),{cache:"no-store"});
@@ -87,8 +93,14 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
   {waiting&&<Notice kind="info" title={waiting==="awaiting_peer"?"Your confirmation is saved.":"The connection is waiting for credits."}
    detail="Neither wallet is charged until both people confirm and both wallets can cover their own fee."/>}
   {(completed||uncertain)&&<button type="button" disabled={locked} onClick={()=>void check()}>{busy?"Checking…":"Check receipt"}</button>}
-  {!completed&&!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
+  {!directActive&&!directAttempt&&!walletActive&&!walletAttempt&&!completed&&!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
    <button type="button" disabled={locked} onClick={()=>void review()}>{busy?"Loading fee…":waiting?"Check connection fee status":"Review connection fee"}</button>}
+  {!completed&&!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
+    <DirectPaymentTestChoice key={connectionId} connectionId={connectionId} disabled={locked||walletActive||walletAttempt}
+     onActive={setDirectActive} onAttemptStarted={()=>setDirectAttempt(true)}/>}
+  {!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
+   <CashWalletSpendTestChoice key={"wallet-"+connectionId} connectionId={connectionId} completed={completed}
+    disabled={locked||directActive||directAttempt} onActive={setWalletActive} onAttemptStarted={()=>setWalletAttempt(true)}/>}
   {busy&&!quote&&<PendingMoment title="Checking connection fee…"/>}
   {quote&&<ActionSheet title="Review connection fee" busy={busy} onDismiss={()=>setQuote(null)}>
    <div className="app-fee-review">
