@@ -10,7 +10,7 @@ const future=new Date(Date.now()+3_600_000).toISOString();
 try{
  const context=await browser.newContext({viewport:{width:390,height:820},hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
  const writes=[];
- let balance=3750,requests=[];
+ let balance=3750,requests=[],scope="same_agent";
  const wallet=()=>({application:null,currentAgent:null,selected:{id:"fixture",name:"Fixture agent",active:1},agents:[],balance,requests,queue:[],canTopUp:true,canFulfil:false});
  await context.route("**/*",async route=>{
   const request=route.request(), url=new URL(request.url()), path=url.pathname;
@@ -23,6 +23,7 @@ try{
   if(path==="/api/introductions")return route.fulfill({json:{checkoutAvailable:true,requests:[{id,intent_id:"fwb",state:"pending_payment",direction:"sent",websiteCheckout:true,checkoutMode:"two_payer",expires_at:future}]}});
   if(path==="/api/website-checkout"){
    const data=request.postDataJSON();
+   if(data.action==="payment_options")return route.fulfill({json:{scope}});
    writes.push(data);
    assert.equal(data.action,"quote");
    return route.fulfill({json:{quoteId:id,units:5000,balance,shortfall:Math.max(0,5000-balance),checkoutMode:"two_payer",role:"finder",expiresAt:future}});
@@ -69,5 +70,12 @@ try{
  await page.keyboard.press("Escape");await fee.waitFor({state:"detached"});
  assert.equal(writes.length,3,"Closing a quote cannot charge credits");
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ scope="cross_agent";
+ await page.reload();
+ await page.getByText("Secure payment is not available yet.",{exact:true}).waitFor();
+ assert.equal(await page.getByRole("button",{name:"Review connection fee"}).count(),0);
+ assert.equal(await page.getByRole("button",{name:/cash wallet/i}).count(),0);
+ assert.equal(writes.length,3,"An unavailable cross-agent connection must not quote or debit tokens");
+ console.log("Cross-agent checkout hides both wallets while secure payment is unavailable.");
  console.log("Mobile wallet retains the editable shortfall, requests credits only on confirmation, and returns to the exact connection without settling it.");
 }finally{await browser.close();}

@@ -23,6 +23,8 @@ CREATE VIEW wallet_spend_test_context AS
  AND m.status='active' AND m.adult_assurance_status='passed' AND n.status='active' AND n.adult_assurance_status='passed'
  AND i.intent_id IN ('friends','activity','casual','serious','marriage')
  AND julianday(i.expires_at)>julianday('now') AND a.merchant=b.merchant
+ -- New wallet attempts are same-agent only; historical receipts remain readable.
+ AND a.agent_id=b.agent_id
  AND NOT EXISTS(SELECT 1 FROM member_block_pairs p WHERE (p.member_a=m.id AND p.member_b=n.id) OR (p.member_b=m.id AND p.member_a=n.id))
  AND NOT EXISTS(SELECT 1 FROM member_block_closed_interactions z WHERE z.introduction_id=i.id)
  AND NOT EXISTS(SELECT 1 FROM staged_website_joint_checkout j WHERE j.connection_id=i.id);
@@ -57,6 +59,7 @@ WHEN NOT EXISTS (
  SELECT 1 FROM wallet_spend_test_quote q JOIN wallet_spend_test_context c ON c.id=q.connection_id
  WHERE q.quote_id=NEW.quote_id AND q.connection_id=NEW.connection_id
  AND q.expires_ms>NEW.spent_ms AND q.member_id=c.payer AND q.peer_id=c.peer
+ AND q.payer_agent=q.peer_agent AND q.gross_kobo=500000
  AND q.merchant_scope=c.merchant AND q.payer_agent=c.payer_agent AND q.peer_agent=c.peer_agent
  AND q.payer_revision=c.payer_revision AND q.peer_revision=c.peer_revision
  AND NOT EXISTS(SELECT 1 FROM emorva_direct_test_locks l WHERE l.connection_id=c.id)

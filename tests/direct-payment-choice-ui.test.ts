@@ -8,7 +8,7 @@ const css=registerHooks({load(url,context,next){
   return {format:"module",source:"export {};",shortCircuit:true};
  return next(url,context);
 }});
-const {default:WebsiteCheckout}=await import("../src/WebsiteCheckout");
+const {default:WebsiteCheckout,readConnectionPaymentScope}=await import("../src/WebsiteCheckout");
 const {DirectQuoteDetails,directTestPreviewRedirect,directTestUiAllowed,parseDirectQuote}=await import("../src/DirectPaymentTestChoice");
 css.deregister();
 
@@ -17,10 +17,14 @@ const reference="EMORVA-TEST-abcdefghijklmnopqrst";
 const referencePath="/api/direct-payment-test?preview="+reference;
 const raw={status:"quoted_test_only",reference,currency:"NGN",scope:"wide",baseKobo:600000,processingFeeKobo:19290,
  totalKobo:619290,expiresAt:9999999999990,subaccount:"ACCT_should_not_appear"};
-test("regular checkout still renders the existing credit review, test mode stays absent",()=>{
+test("no payment choice is rendered before the server confirms the scope",()=>{
  const body=renderToStaticMarkup(React.createElement(WebsiteCheckout,{connectionId:"existing"}));
- assert.match(body,/Review connection fee/);
- assert.doesNotMatch(body,/Pay with Paystack|processing fee/);
+ assert.match(body,/Checking payment options/);
+ assert.doesNotMatch(body,/Review connection fee|Secure payment|Processing fee/);
+});
+test("checkout only accepts server-issued routing options and fails closed",()=>{
+ for(const scope of ["legacy","same_agent","cross_agent"])assert.equal(readConnectionPaymentScope({scope}),scope);
+ for(const value of [null,[],"cross_agent",{scope:"wide"},{amount:6000},{scope:"credits"}])assert.equal(readConnectionPaymentScope(value),"unavailable");
 });
 test("test UI requires exact allowed isolated host and flag",()=>{
  assert.equal(directTestUiAllowed(origin,"true",origin),true);
@@ -34,7 +38,7 @@ test("review labels exact base, fee and total, and never renders an agent destin
  assert.ok(q);assert.equal("subaccount" in q,false);
  const html=renderToStaticMarkup(React.createElement(DirectQuoteDetails,{quote:q!}));
  assert.match(html,/Connection fee.*₦6,000\.00/);
- assert.match(html,/Paystack processing fee.*₦192\.90/);
+ assert.match(html,/Processing fee.*₦192\.90/);
  assert.match(html,/Total.*₦6,192\.90/);
  assert.doesNotMatch(html,/ACCT_/);
  for(const variant of [{totalKobo:618000},{processingFeeKobo:0},{expiresAt:10},{currency:"USD"},{reference:"other"}])

@@ -105,10 +105,12 @@ for(const flow of ["prior test basis","provider fee pass-on","mock transport com
  db.exec(readFileSync(new URL("./fixtures/direct-payment-context.sql",import.meta.url),"utf8"));
  if(composed)db.exec(readFileSync(new URL("./fixtures/paystack-attempt-history.sql",import.meta.url),"utf8"));
  const now=Date.now();
- for(const [id,tg] of [["m1","1101"],["m2","1102"],["agentA","1103"],["agentB","1104"]])
+ for(const [id,tg] of [["m1","1101"],["m2","1102"],["agentA","1103"],["agentB","1104"],["founder","1105"]])
   db.prepare("INSERT INTO members(id,telegram_user_id,status,adult_assurance_status) VALUES(?,?,'active','passed')").run(id,tg);
+ db.prepare("INSERT INTO staged_founder_roles(member_id) VALUES('founder')").run();
  for(const [agent,member,token] of [[first,"m1","abcdefghijklmnopq123"],[second,"m2","abcdefghijklmno2yz89"]]){
-  db.prepare("INSERT INTO referral_credit_agents(agent_id,referral_code) VALUES(?,?)").run(agent.id,token);
+  db.prepare("INSERT INTO staged_agent_applications(member_id,display_name) VALUES(?,?)").run(agent.id,agent.id);
+  db.prepare("UPDATE staged_agent_applications SET state='approved',referral_code=?,decided_at=datetime('now'),decided_by='founder' WHERE member_id=?").run(token,agent.id);
   db.prepare("INSERT INTO referral_credit_members(member_id,agent_id) VALUES(?,?)").run(member,agent.id);
   db.prepare("INSERT INTO emorva_direct_test_agent_destinations VALUES(?,?,?,?,1)").run(agent.id,merchant,agent.subaccountCode,agent.revision);
  }
@@ -131,7 +133,7 @@ for(const flow of ["prior test basis","provider fee pass-on","mock transport com
  const initialized=new Map();
  let refs=0;
  let checked=0;
- const env={EMORVA_DIRECT_TEST_ENABLED:"true",EMORVA_DIRECT_ENV:"isolated",EMORVA_DIRECT_TEST_ORIGIN:origin,
+ const env={EMORVA_DIRECT_TEST_ENABLED:"true",EMORVA_DIRECT_ENV:"isolated",EMORVA_CROSS_AGENT_SECURE_ONLY:"true",EMORVA_DIRECT_TEST_ORIGIN:origin,
   EMORVA_DIRECT_TEST_MERCHANT:merchant,EMORVA_DIRECT_TEST_PRICING:JSON.stringify(withFee?{...input.pricing,fee:bankFee}:input.pricing),
   EMORVA_DIRECT_TEST_WEBHOOK_KEYS:JSON.stringify([k]),EMORVA_DIRECT_TEST_PAYSTACK_INTEGRATION_ID:"412829",DB:adapt,
   EMORVA_DIRECT_TEST_TRANSPORT_KIND:composed?"synthetic-fixture-only":undefined,DIRECT_TEST_TRANSPORT:{async fetch(request){
@@ -154,11 +156,14 @@ for(const flow of ["prior test basis","provider fee pass-on","mock transport com
    return Response.json({...verify,reference,amount:plan.amount+(withFee?expectedFee:0),id:plan.amount===600000?45:46,
     ...(withFee?{requested_amount:plan.amount,fees:expectedFee,channel:"bank_transfer"}:{}),paid_at:new Date(now).toISOString()});
   }}};
- const handler=makeDirectTestHandler({getMember:async req=>req.headers.get("cookie")==="session=fixture"?{id:"m1"}:null,now:()=>now,newId:()=>"ABCDEFGHIJKLMNOP12345"+(++refs)});
+ const handler=makeDirectTestHandler({getMember:async req=>req.headers.get("cookie")==="session=fixture"?{id:"m1"}:req.headers.get("cookie")==="session=recipient"?{id:"m2"}:null,now:()=>now,newId:()=>"ABCDEFGHIJKLMNOP12345"+(++refs)});
  const post=(connectionId,action="quote",reference)=>new Request(origin+"/api/direct-payment-test",{method:"POST",
   headers:{origin,cookie:"session=fixture"},body:JSON.stringify({connectionId,action,reference})});
  assert.equal((await handler(post("direct"),{...env,EMORVA_DIRECT_TEST_ENABLED:"false"})).status,404);
  for(const id of ["excluded","legacy","joint"])assert.equal((await handler(post(id),env)).status,404,id);
+ const deniedPeer=new Request(origin+"/api/direct-payment-test",{method:"POST",headers:{origin,cookie:"session=recipient"},
+   body:JSON.stringify({connectionId:"direct",action:"quote"})});
+ assert.equal((await handler(deniedPeer,env)).status,404);
  const modeOffer=await (await handler(post("direct","capability"),env)).json();
  assert.equal(modeOffer.available,composed);
  assert.equal((await (await handler(post("excluded","capability"),env)).json()).available,false);
@@ -196,13 +201,14 @@ for(const flow of ["prior test basis","provider fee pass-on","mock transport com
  };
  assert.equal((await handler(webhook(payload,false),env)).status,401);
  assert.equal(checked,0);
- assert.deepEqual(await (await handler(webhook(payload),env)).json(),{status:"confirmed_test_only",connectionState:"completed"});
+ assert.deepEqual(await (await handler(webhook(payload),env)).json(),{status:"confirmed_test_only"});
  assert.equal((await (await handler(webhook(payload),env)).json()).status,"replayed");
  const dispute={event:"charge.dispute.create",data:{domain:"test",reference:quote.reference}};
  assert.equal((await (await handler(webhook(dispute),env)).json()).status,"review");
  assert.equal((await (await handler(webhook(payload),env)).json()).status,"review");
  assert.equal(db.prepare("SELECT COUNT(*) n FROM emorva_direct_test_receipts").get().n,1);
- assert.equal(db.prepare("SELECT state FROM introduction_requests WHERE id='direct'").get().state,"completed");
+ assert.equal(db.prepare("SELECT state FROM introduction_requests WHERE id='direct'").get().state,"pending_payment");
+ assert.equal(db.prepare("SELECT completed_at FROM introduction_requests WHERE id='direct'").get().completed_at,null);
  // A second independent, same-agent match exercises the local ₦5,000 receipt path.
  db.prepare("UPDATE referral_credit_members SET agent_id=? WHERE member_id=?").run("agentA","m2");
  const localQuote=await (await handler(post("local"),env)).json();
@@ -211,7 +217,7 @@ for(const flow of ["prior test basis","provider fee pass-on","mock transport com
  const localEvent={event:"charge.success",data:{...payload.data,reference:localQuote.reference,id:46,amount:withFee?517767:500000,
    ...(withFee?{requested_amount:500000,fees:17767,channel:"bank_transfer"}:{}),split:{formula:{type:"flat",subaccounts:[{subaccount_code:first.subaccountCode,share:400000}]},
      shares:{integration:withFee?100000:90000,paystack:withFee?17767:10000,subaccounts:[{subaccount_code:first.subaccountCode,amount:400000}]}}}};
- assert.deepEqual(await (await handler(webhook(localEvent),env)).json(),{status:"confirmed_test_only",connectionState:"completed"});
+ assert.deepEqual(await (await handler(webhook(localEvent),env)).json(),{status:"confirmed_test_only"});
  assert.equal(db.prepare("SELECT COUNT(*) n FROM emorva_direct_test_receipts").get().n,2);
  // Provider documentation has a nullable refund_reference and string amount.
  const refundQuote=await (await handler(post("refund_first"),env)).json();

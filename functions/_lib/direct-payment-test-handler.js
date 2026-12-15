@@ -128,7 +128,7 @@ export function makeDirectTestHandler({getMember,now=Date.now,newId=()=>crypto.r
      }
      throw error;
     }
-    return json({status:"confirmed_test_only",connectionState:"completed"});
+    return json({status:"confirmed_test_only"});
    }
    if(request.headers.has("authorization")||request.headers.get("origin")!==url.origin)
       return json({error:"Sign in on this website."},403);

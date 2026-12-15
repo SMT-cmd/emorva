@@ -4,6 +4,7 @@ import {createAgentStockPurchaseTestRail} from "./agent-stock-purchase-test-rail
 export const stockTestOrigin="https://emorva-stock-fixture.invalid";
 export const stockTestTenant="emorva-stock-fixture-v1";
 const pathname="/agent/stock", eventPath="/internal/stock-test-event";
+const dashboardPath="/app/credits#agent-workspace";
 const mode="isolated-synthetic-stock-v1";
 const id=v=>typeof v==="string"&&/^[A-Za-z0-9_.:-]{1,100}$/.test(v);
 const ref=v=>typeof v==="string"&&/^stk-test-[A-Za-z0-9.=\-]{16,70}$/.test(v);
@@ -16,7 +17,7 @@ const headers={"cache-control":"no-store","vary":"Cookie","referrer-policy":"no-
 const json=(body,status)=>Response.json(body,{status,headers});
 const hidden=(name,value)=>`<input type="hidden" name="${enc(name)}" value="${enc(value)}">`;
 const form=(children)=>`<form method="post" action="${pathname}">${children}</form>`;
-const page=(body,status=200)=>new Response(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent stock test</title><main><h1>Agent credit stock</h1><p>Private test. No real charges.</p>${body}</main></html>`,
+const page=(body,status=200)=>new Response(`<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent stock test</title><main><h1>Agent credit stock</h1><p>Private test. No real charges.</p>${body}<p><a href="${dashboardPath}">Back to the agent dashboard</a></p></main></html>`,
  {status,headers:{...headers,"content-type":"text/html; charset=utf-8"}});
 const bad=(text,status=400)=>page(`<p role="alert">${enc(text)}</p><p><a href="${pathname}">Back to agent stock</a></p>`,status);
 const notFound=()=>new Response("Not found.",{status:404,headers});
@@ -71,7 +72,7 @@ export function createAgentStockPurchaseTestHttp({
   const u=new URL(request.url);
   if(!configOk||u.origin!==origin||u.search||request.headers.has("authorization")||
    (u.pathname!==pathname&&u.pathname!==eventPath)||
-   (u.pathname===eventPath?request.method!=="POST":!["GET","POST"].includes(request.method)))return notFound();
+   (u.pathname===eventPath?request.method!=="POST":!["GET","HEAD","POST"].includes(request.method)))return notFound();
   try {
    if(u.pathname===eventPath) {
     const raw=await readBounded(request,16_384);if(!raw)return json({state:"rejected"},400);
@@ -99,6 +100,14 @@ export function createAgentStockPurchaseTestHttp({
    if(!founderMode&&!c)return bad("An approved test agent account is required.",403);
    const pack=`<label>Number of ₦10,000 packs <input name="packs" type="number" min="1" max="20" value="1" required></label>`;
    const rail=await hw();
+   if(request.method==="HEAD"){
+    // Only an eligible ordinary agent gets the capability. Confirm relevant
+    // fixture storage exists before offering a link, without touching stock.
+    if(founderMode||!c)return new Response(null,{status:404,headers});
+    await stmt("SELECT ref FROM agent_stock_test_attempt LIMIT 0").all();
+    await stmt("SELECT available FROM website_agent_lot_stock LIMIT 0").all();
+    return new Response(null,{status:204,headers:{...headers,"x-emorva-stock-fixture":"agent-stock-synthetic-v1"}});
+   }
    if(request.method==="GET"){
     if(founderMode) {
      const candidates=await stmt(`SELECT a.agent_id,a.display_name FROM website_verified_credit_agents a

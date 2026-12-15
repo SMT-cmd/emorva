@@ -1,5 +1,5 @@
 import {ActionSheet,CompletionDialog,PendingMoment} from "./CompletionDialog";
-import {useRef,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {checkoutWalletLink} from "./CheckoutWalletLink";
 import DirectPaymentTestChoice from "./DirectPaymentTestChoice";
 import CashWalletSpendTestChoice from "./CashWalletSpendTestChoice";
@@ -9,6 +9,12 @@ type Quote={quoteId:string;units:number;balance:number;shortfall:number;unlimite
 type Receipt={id:string;units:number;chargedAt:string;founderSponsored?:boolean;reversalId?:string};
 type ChargeStatus={state:"charged"|"credits_restored"|"needs_review"|"not_charged"|"not_payable";receipt:Receipt|null};
 type Settlement={state:"completed"|"credits_restored";receipt:Receipt}|{state:"awaiting_peer"|"awaiting_funds";receipt?:null};
+export type ConnectionPaymentScope="legacy"|"same_agent"|"cross_agent"|"unavailable";
+export function readConnectionPaymentScope(value:unknown):ConnectionPaymentScope{
+ if(!value||typeof value!=="object"||!("scope" in value))return "unavailable";
+ const scope=value.scope;
+ return scope==="legacy"||scope==="same_agent"||scope==="cross_agent"?scope:"unavailable";
+}
 function action<T>(body:object){
  return readAccountJson<T>("/api/website-checkout",{
   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),
@@ -26,6 +32,20 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
  const writeLock=useRef(false);
  const [error,setError]=useState("");
  const [uncertain,setUncertain]=useState(false);
+ const [scope,setScope]=useState<ConnectionPaymentScope|null>(null);
+ const [scopeFailed,setScopeFailed]=useState(false);
+ const [scopeAttempt,setScopeAttempt]=useState(0);
+ useEffect(()=>{
+  if(completed||!online)return;
+  let current=true;
+  setScope(null);setScopeFailed(false);
+  void action<unknown>({action:"payment_options",connectionId})
+   .then(value=>{if(current)setScope(readConnectionPaymentScope(value));})
+   .catch(()=>{if(current)setScopeFailed(true);});
+  return()=>{current=false;};
+ },[connectionId,completed,online,scopeAttempt]);
+ const creditsAllowed=scope==="legacy"||scope==="same_agent";
+ const directAllowed=scope==="legacy"||scope==="same_agent"||scope==="cross_agent";
  const [directActive,setDirectActive]=useState(false);
  const [directAttempt,setDirectAttempt]=useState(false);
  const [walletActive,setWalletActive]=useState(false);
@@ -45,18 +65,20 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
   finally{setBusy(false);}
  }
  async function review(){
+  if(!creditsAllowed)return;
   setBusy(true);setError("");setQuote(null);
   try{setQuote(await action<Quote>({action:"quote",connectionId}));}
   catch(error){
    setError(error instanceof Error?error.message:"The fee quote is unavailable.");
    if(error instanceof ExperienceError&&error.status===409){
+    setScopeAttempt(x=>x+1);
     try{await statusCheck();}catch{/* The quote error still explains this result. */}
    }
   }
   finally{setBusy(false);}
  }
  async function settle(){
-  if(!quote||quote.shortfall>0||busy||!online||writeLock.current)return;
+  if(!creditsAllowed||!quote||quote.shortfall>0||busy||!online||writeLock.current)return;
   writeLock.current=true;setBusy(true);setError("");setQuote(null);
   try{
    const result=await action<Settlement>({action:"settle",connectionId,quoteId:quote.quoteId,confirmed:true});
@@ -69,6 +91,7 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
    setStatus({state:result.state==="credits_restored"?"credits_restored":"charged",receipt:result.receipt});setCelebrate(true);
    onSettled?.();
   }catch(error){
+   if(error instanceof ExperienceError&&error.status===409)setScopeAttempt(x=>x+1);
    setUncertain(true);
    try{
     const latest=await statusCheck();
@@ -93,16 +116,21 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
   {waiting&&<Notice kind="info" title={waiting==="awaiting_peer"?"Your confirmation is saved.":"The connection is waiting for credits."}
    detail="Neither wallet is charged until both people confirm and both wallets can cover their own fee."/>}
   {(completed||uncertain)&&<button type="button" disabled={locked} onClick={()=>void check()}>{busy?"Checking…":"Check receipt"}</button>}
-  {!directActive&&!directAttempt&&!walletActive&&!walletAttempt&&!completed&&!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
+  {!completed&&!uncertain&&online&&scope===null&&(scopeFailed?
+   <Notice kind="error" title="Payment options couldn’t load" detail="No payment was started."
+    onRetry={()=>setScopeAttempt(x=>x+1)}/>:
+   <p role="status">Checking payment options…</p>)}
+  {!completed&&!uncertain&&scope==="unavailable"&&<Notice kind="locked" title="Payment isn’t available for this connection."/>}
+  {creditsAllowed&&!directActive&&!directAttempt&&!walletActive&&!walletAttempt&&!completed&&!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
    <button type="button" disabled={locked} onClick={()=>void review()}>{busy?"Loading fee…":waiting?"Check connection fee status":"Review connection fee"}</button>}
-  {!completed&&!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
-    <DirectPaymentTestChoice key={connectionId} connectionId={connectionId} disabled={locked||walletActive||walletAttempt}
+  {directAllowed&&!completed&&!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
+    <DirectPaymentTestChoice key={connectionId} connectionId={connectionId} required={scope==="cross_agent"} disabled={locked||walletActive||walletAttempt}
      onActive={setDirectActive} onAttemptStarted={()=>setDirectAttempt(true)}/>}
-  {!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
+  {(scope==="legacy"||completed)&&!uncertain&&!quote&&status?.state!=="needs_review"&&status?.state!=="not_payable"&&
    <CashWalletSpendTestChoice key={"wallet-"+connectionId} connectionId={connectionId} completed={completed}
     disabled={locked||directActive||directAttempt} onActive={setWalletActive} onAttemptStarted={()=>setWalletAttempt(true)}/>}
   {busy&&!quote&&<PendingMoment title="Checking connection fee…"/>}
-  {quote&&<ActionSheet title="Review connection fee" busy={busy} onDismiss={()=>setQuote(null)}>
+  {creditsAllowed&&quote&&<ActionSheet title="Review connection fee" busy={busy} onDismiss={()=>setQuote(null)}>
    <div className="app-fee-review">
    {quote.checkoutMode==="two_payer"&&<p>{quote.role==="available_member"?"Your fee is 80% because you were available when this person found you.":"Your fee is 100% because you found this person."} Neither wallet is charged unless both people confirm and both have enough credits.</p>}
    <dl className="app-review-summary"><div><dt>Connection fee</dt><dd>{quote.units.toLocaleString()} website credits</dd></div><div><dt>Your balance</dt><dd>{quote.unlimited?"Unlimited (Founder)":quote.balance.toLocaleString()+" credits"}</dd></div></dl>

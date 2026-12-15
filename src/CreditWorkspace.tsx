@@ -11,6 +11,7 @@ import "./credits-workspace.css";
 import {checkoutConnectionReturn,checkoutWalletContext} from "./CheckoutWalletLink";
 import {AgentOnboardingShare,referralSignin,referralToken} from "./ReferralLink";
 import AgentContactFields from "./AgentContactFields";
+import AgentStockPurchaseFixtureLink from "./AgentStockPurchaseFixtureLink";
 import {CompactDock,Pager,useWorkspacePage} from "./CompactWorkspace";
 import "./compact-workspace.css";
 
@@ -156,7 +157,9 @@ export default function CreditWorkspace(){
     {data.application?.state==="approved"&&!data.currentAgent&&<AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/>}
     {data.currentAgent&&<>
      <p>{data.currentAgent.directIssue?<><strong>Unlimited issuance</strong> · You do not need to purchase stock to fund your assigned members.</>:<><strong>{credits(data.currentAgent.stock)}</strong> available in your stock</>}</p>
-     <div className="agent-quick-links"><a className="founder-light-action" href="#agent-sharing" onClick={e=>navigate(e,"agent-sharing")}>Member onboarding link</a><a className="founder-light-action" href="#credit-receipts" onClick={e=>navigate(e,"credit-receipts")}>Receipts</a></div><h3>Assigned top-ups{data.canFulfil?" ("+waitingCount+")":""}</h3>
+     <div className="agent-quick-links">{!isFounder&&!directIssue&&<AgentStockPurchaseFixtureLink
+       key={data.currentAgent.referralCode} active={active==="agent-workspace"} online={online} revision={data}/>}
+      <a className="founder-light-action" href="#agent-sharing" onClick={e=>navigate(e,"agent-sharing")}>Member onboarding link</a><a className="founder-light-action" href="#credit-receipts" onClick={e=>navigate(e,"credit-receipts")}>Receipts</a></div><h3>Assigned top-ups{data.canFulfil?" ("+waitingCount+")":""}</h3>
      {focusMissing&&<Notice kind="info" title="This request is not available for review." detail="It may already be resolved or assigned elsewhere."/>}
      {!data.canFulfil&&<Notice kind="locked" title="Top-up fulfilment is unavailable."/>}
      {data.canFulfil&&!waitingCount&&<Notice kind="empty" title="No top-ups waiting." detail="Share your onboarding link. When an assigned member requests credits, you can fund them here."/>}

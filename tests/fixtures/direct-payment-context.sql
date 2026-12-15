@@ -16,8 +16,10 @@ CREATE VIEW emorva_direct_test_context AS
  FROM emorva_direct_test_modes x JOIN introduction_requests i ON i.id=x.connection_id
  JOIN members m ON m.id=i.requester_id JOIN members n ON n.id=i.recipient_id
  JOIN referral_credit_members rm ON rm.member_id=m.id JOIN referral_credit_members rn ON rn.member_id=n.id
- JOIN referral_credit_agents g ON g.agent_id=rm.agent_id AND g.state='active'
- JOIN referral_credit_agents h ON h.agent_id=rn.agent_id AND h.state='active'
+ JOIN website_verified_credit_agents g ON g.agent_id=rm.agent_id
+ JOIN website_verified_credit_agents h ON h.agent_id=rn.agent_id
+ JOIN members ga ON ga.id=g.agent_id AND ga.status='active'
+ JOIN members ha ON ha.id=h.agent_id AND ha.status='active'
  JOIN emorva_direct_test_agent_destinations a ON a.agent_id=g.agent_id AND a.reviewed=1
  JOIN emorva_direct_test_agent_destinations b ON b.agent_id=h.agent_id AND b.reviewed=1
  WHERE i.state='pending_payment' AND i.requester_approved_at IS NOT NULL AND i.recipient_approved_at IS NOT NULL
@@ -87,9 +89,6 @@ WHEN NOT EXISTS(
 )
 BEGIN SELECT RAISE(ABORT,'payment requires review'); END;
 
-CREATE TRIGGER emorva_direct_test_complete_intro AFTER INSERT ON emorva_direct_test_receipts
-BEGIN
- UPDATE introduction_requests SET state='completed',completed_at=datetime('now')
- WHERE id=NEW.connection_id AND state='pending_payment';
- SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'payment requires review') END;
-END;
+-- A synthetic receipt never marks an introduction completed, changes member
+-- credits/cash, or grants contacts. The held test rail protects against a
+-- concurrent settlement, and production requires its own reviewed release.

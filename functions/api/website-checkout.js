@@ -3,6 +3,7 @@ import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
 import {notifyMember} from "../_lib/notifications.js";
 import {createWebsitePaidFlow} from "../_lib/website-paid-flow.js";
+import {AgentPaymentScopeError} from "../_lib/connection-payment-scope.js";
 
 const headers={"cache-control":"private, no-store","vary":"Cookie","referrer-policy":"no-referrer"};
 const validId=value=>typeof value==="string"&&/^[A-Za-z0-9_:-]{1,80}$/.test(value);
@@ -32,6 +33,7 @@ export async function onRequestPost({request,env,waitUntil}){
   if(!validId(connectionId))throw new ApiError(400,"Choose a connection.");
   const principal={channel:"website",memberId:member.id};
   const flow=createWebsitePaidFlow(env);
+  if(action==="payment_options")return Response.json(await flow.paymentOptions(principal,connectionId),{headers});
   if(action==="quote")return Response.json(await flow.quote(principal,connectionId),{headers});
   if(action==="settle"){
    if(confirmed!==true||!validId(quoteId))throw new ApiError(400,"Confirm the quoted fee before spending credits.");
@@ -44,6 +46,7 @@ export async function onRequestPost({request,env,waitUntil}){
   }
   throw new ApiError(400,"Choose a checkout action.");
  }catch(error){
+  if(error instanceof AgentPaymentScopeError)return Response.json({error:error.message,code:error.code},{status:error.status,headers});
   const response=responseError(error);
   for(const [name,value] of Object.entries(headers))response.headers.set(name,value);
   return response;

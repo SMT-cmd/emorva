@@ -28,6 +28,7 @@ type Result={id:string;name:string;age:number;city:string;bio:string;identitySta
 type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;checkoutMode?:"two_payer"|"requester_only"};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void;openLink?:(url:string)=>void}}}}
 type Availability={available:boolean;endsAt:number|null};
+type SearchPool="explore"|"own_agent";
 type MemberTab="home"|"profile"|"discover"|"requests";
 const memberTabs:ReadonlyArray<{id:MemberTab;label:string}>=[
  {id:"home",label:"Home"},{id:"discover",label:"Discover"},{id:"requests",label:"Requests"}
@@ -160,6 +161,7 @@ export default function MemberSpace(){
   return ()=>window.clearTimeout(timer);
  },[tab,requests,requestTime]);
  const [targetIntent,setTargetIntent]=useState<string>(requestedIntent?.id||"casual"),[searchCity,setSearchCity]=useState(""),[searchStateRegion,setSearchStateRegion]=useState(""),[searchLga,setSearchLga]=useState(""),[searchArea,setSearchArea]=useState(""),[minAge,setMinAge]=useState(22),[maxAge,setMaxAge]=useState(40),[busy,setBusy]=useState(false);
+ const [searchPool,setSearchPool]=useState<SearchPool>("explore"),[resultPool,setResultPool]=useState<SearchPool>("explore");
  const [searchState,setSearchState]=useState<"idle"|"loading"|"ready"|"error">("idle");
  const [searchEditing,setSearchEditing]=useState(true),[searchStep,setSearchStep]=useState(0);
  const [searchDraftError,setSearchDraftError]=useState("");
@@ -299,8 +301,8 @@ export default function MemberSpace(){
   if(minAge>maxAge){setSearchDraftError("Choose an ending age that is not below the starting age.");return;}
   if(!searchCity.trim()&&!searchStateRegion.trim()){setSearchDraftError("Choose a state or enter a city to search.");setSearchStep(1);return;}
   searchWrite.current=true;setSearchEditing(false);setSearchDraftError("");setBusy(true);setStatus("");setSearchState("loading");setSearchFailure(null);setResults([]);setResultIndex(0);setResultIntent(null);
-  try{const data=await readAccountJson<{matches?:Result[];creditsUsed?:number;message?:string}>("/api/search",{method:"POST",headers:{...authHeaders(init),"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({intent:targetIntent,city:searchCity,state:searchStateRegion,lga:searchLga,area:searchArea,minAge,maxAge})},20000);
-   if(!Array.isArray(data.matches))throw new Error("Search results could not be confirmed. Check your balance before trying again.");setResults(data.matches);setResultIntent(targetIntent);
+  try{const data=await readAccountJson<{matches?:Result[];creditsUsed?:number;message?:string}>("/api/search",{method:"POST",headers:{...authHeaders(init),"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({intent:targetIntent,pool:searchPool,city:searchCity,state:searchStateRegion,lga:searchLga,area:searchArea,minAge,maxAge})},20000);
+   if(!Array.isArray(data.matches))throw new Error("Search results could not be confirmed. Check your balance before trying again.");setResults(data.matches);setResultIntent(targetIntent);setResultPool(searchPool);
    setSearchState("ready");setStatus(data.message||"Search complete");void load(false).catch(()=>{});}
   catch(e){setSearchFailure(e);setSearchState("error");setStatus("")}finally{searchWrite.current=false;setBusy(false)}
  };
@@ -489,7 +491,7 @@ export default function MemberSpace(){
     <TaskProgress current={searchStep+1} total={3} label="Search preferences progress"/>
     <TaskHeading stage={searchStep} id="discover-search-question">{["What are you looking for?","Where would you like to meet?","Choose an age range"][searchStep]}</TaskHeading>
     <div className="task-fields" key={searchStep}>
-     {searchStep===0&&<label>Connection type<select value={targetIntent} onChange={e=>setTargetIntent(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.label}>{INTENTS.filter(i=>i.group===g.id).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</select></label>}
+     {searchStep===0&&<><label>Connection type<select value={targetIntent} onChange={e=>setTargetIntent(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.label}>{INTENTS.filter(i=>i.group===g.id).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</select></label><label><span id="discover-search-pool-label">Where to search</span><select aria-labelledby="discover-search-pool-label" value={searchPool} onChange={e=>setSearchPool(e.target.value==="own_agent"?"own_agent":"explore")}><option value="explore">Explore · Wider pool</option><option value="own_agent">My agent</option></select></label><p className="member-note">{searchPool==="own_agent"?"Only people with the same agent.":"Search a wider pool in your chosen location."}</p></>}
      {searchStep===1&&<><LocationFields search state={searchStateRegion} lga={searchLga} onState={value=>{setSearchStateRegion(value);setSearchLga("");}} onLga={setSearchLga}/>
    <label>Town or city (optional)<input value={searchCity} onChange={e=>setSearchCity(e.target.value)} maxLength={60}/></label><details className="member-location-options"><summary>Add a neighbourhood or area (optional)</summary><label>Neighborhood or area (optional)<input value={searchArea} onChange={e=>setSearchArea(e.target.value)} maxLength={60}/></label></details></>}
      {searchStep===2&&<><div className="member-two"><label>Age from<input type="number" min={18} max={99} value={minAge} onChange={e=>setMinAge(Number(e.target.value))}/></label><label>Age to<input type="number" min={18} max={99} value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}/></label></div><p className="member-note">Search credits: <strong>{founderUnlimited?"Unlimited":credit}</strong>. {founderUnlimited?"Your Founder entitlement covers searches.":"A search uses 5 free credits only if it finds matches. No payment is due when you search."}</p></>}
@@ -500,7 +502,7 @@ export default function MemberSpace(){
    </form>}
    {canMatch&&!searchEditing&&searchState!=="loading"&&<button className="member-secondary" type="button" onClick={()=>{setSearchEditing(true);setSearchStep(0);setSearchDraftError("");}}>Edit search preferences</button>}
    
-   {canMatch&&!searchEditing&&searchState==="ready"&&!results.length&&<Notice kind="no-results" title="No matching profiles yet" detail="Try a nearby city or a wider age range."/>}
+   {canMatch&&!searchEditing&&searchState==="ready"&&!results.length&&<Notice kind="no-results" title="No matching profiles yet" detail={resultPool==="own_agent"?"Try Explore to search a wider pool.":"Try a nearby city or a wider age range."}/>}
    {canMatch&&!searchEditing&&searchState==="error"&&<><FailureNotice error={searchFailure}/>{!(searchFailure instanceof ExperienceError&&searchFailure.kind==="validation")&&<p className="member-note">No search was repeated automatically. Check your connection and credit balance before trying again.</p>}</>}
    {canMatch&&!searchEditing&&result&&<section className="member-results member-spotlight" aria-label="Search results">
     <article key={result.id} aria-labelledby="discover-result-title">

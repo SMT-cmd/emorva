@@ -6,6 +6,7 @@ import {ApiError} from "./auth.js";
 import {createWebsiteJointCheckout,jointCheckoutEnabled} from "./website-joint-checkout.js";
 import {founderCreditState,founderReceipt} from "./founder-credits.js";
 import {chargeReceiptSql,chargeReceiptView,websiteBalanceSql} from "./web-credit-recovery.js";
+import {currentAgentPaymentScope,requireAgentCreditScope,sameAgentPaymentSql,secureOnlyCrossAgentEnabled} from "./connection-payment-scope.js";
 
 const active = a=>a+".status='active' AND "+a+".adult_assurance_status='passed'";
 const validText=(v,n)=>typeof v==="string"&&v.trim().length>0&&v.length<=n;
@@ -117,7 +118,7 @@ export function createWebsitePaidFlow(env) {
    const result=await db.batch([
     sql(q,id,m,intent,expiry,recipientId,intent,...eligible.args,...peerArgs(m),m),
     sql("INSERT INTO staged_website_connections(id) SELECT id FROM introduction_requests WHERE id=?",id),
-    ...(jointCheckoutEnabled(env)?[sql("INSERT INTO staged_website_joint_checkout(connection_id) SELECT id FROM staged_website_connections WHERE id=?",id)]:[]),
+    ...(jointCheckoutEnabled(env)&&!secureOnlyCrossAgentEnabled(env)?[sql("INSERT INTO staged_website_joint_checkout(connection_id) SELECT id FROM staged_website_connections WHERE id=?",id)]:[]),
     sql("INSERT OR IGNORE INTO staged_website_outbox(connection_id,member_id,kind) SELECT i.id,p.member_id,'request' FROM staged_website_connections w JOIN introduction_requests i ON i.id=w.id JOIN staged_website_notification_optins p ON p.member_id=? WHERE w.id=?"+relationAllowed("i"),recipientId,id)
    ]);
    if(n(result[0])===1)return {id,state:"requested"};
@@ -144,9 +145,15 @@ export function createWebsitePaidFlow(env) {
    }
    return {state:next};
   },
+  async paymentOptions(actor,id){
+   const m=await who(actor), i=await participants(id,m);
+   if(!i)fail(404,"Request not found.");
+   return {scope:(await currentAgentPaymentScope(env,id,m))??"unavailable"};
+  },
   async quote(actor,id){
    const m=await who(actor), i=await participants(id,m);
    if(!i||(!i.jointCheckout&&i.requester_id!==m))fail(404,"Request not found.");
+   await requireAgentCreditScope(env,id,m);
    const intent=getIntent(i.intent_id);
    // Pilot pricing must be supplied server-side in credit units, never inferred from naira.
    let prices=env.WEBSITE_CONNECTION_PRICES;
@@ -158,8 +165,8 @@ export function createWebsitePaidFlow(env) {
    if(!Number.isSafeInteger(units)||units<=0||(i.jointCheckout&&units%5!==0))fail(503,"Website pricing is not configured.");
    if(i.jointCheckout)return joint.quote(i,m,units);
    const q=uuid();
-   const r=await run("INSERT INTO staged_web_connection_quotes(id,connection_id,payer_id,required_units,expires_at) SELECT ?,i.id,i.requester_id,?,datetime('now','+10 minutes') FROM introduction_requests i WHERE i.id=? AND i.requester_id=? AND i.state='pending_payment' AND julianday(i.expires_at)>julianday('now') AND i.requester_approved_at IS NOT NULL AND i.recipient_approved_at IS NOT NULL AND EXISTS (SELECT 1 FROM members WHERE id=i.recipient_id AND "+active("members")+")"+relationAllowed("i"),q,units,id,m);
-   if(n(r)!==1)fail(409,"Both people must agree before a fee can be quoted.");
+   const r=await run("INSERT INTO staged_web_connection_quotes(id,connection_id,payer_id,required_units,expires_at) SELECT ?,i.id,i.requester_id,?,datetime('now','+10 minutes') FROM introduction_requests i WHERE i.id=? AND i.requester_id=? AND i.state='pending_payment' AND julianday(i.expires_at)>julianday('now') AND i.requester_approved_at IS NOT NULL AND i.recipient_approved_at IS NOT NULL AND EXISTS (SELECT 1 FROM members WHERE id=i.recipient_id AND "+active("members")+")"+relationAllowed("i")+" AND "+sameAgentPaymentSql(env,"i"),q,units,id,m);
+   if(n(r)!==1){await requireAgentCreditScope(env,id,m);fail(409,"Both people must agree before a fee can be quoted.");}
    const b=await row(websiteBalanceSql,m);
    const {unlimited}=await founderCreditState(env,m);
    return {quoteId:q,units,balance:Number(b.balance),shortfall:unlimited?0:Math.max(0,units-Number(b.balance)),...(unlimited?{unlimited:true}:{})};
@@ -172,11 +179,12 @@ export function createWebsitePaidFlow(env) {
    const resolved=(entry,replayed)=>({state:entry.reversalId?"credits_restored":"completed",receipt:entry,replayed});
    const previous=await receipt();
    if(previous)return resolved(previous,true);
+   await requireAgentCreditScope(env,connectionId,m);
    const id=uuid();
    let outcome;
    try{
     outcome=await db.batch([
-     sql("INSERT INTO staged_web_connection_spends(id,quote_id,connection_id,payer_id,units) SELECT ?,q.id,q.connection_id,q.payer_id,q.required_units FROM staged_web_connection_quotes q JOIN introduction_requests i ON i.id=q.connection_id JOIN staged_website_connections w ON w.id=i.id WHERE q.id=? AND q.connection_id=? AND q.payer_id=? AND i.state='pending_payment'"+relationAllowed("i"),id,quoteId,connectionId,m),
+     sql("INSERT INTO staged_web_connection_spends(id,quote_id,connection_id,payer_id,units) SELECT ?,q.id,q.connection_id,q.payer_id,q.required_units FROM staged_web_connection_quotes q JOIN introduction_requests i ON i.id=q.connection_id JOIN staged_website_connections w ON w.id=i.id WHERE q.id=? AND q.connection_id=? AND q.payer_id=? AND i.state='pending_payment'"+relationAllowed("i")+" AND "+sameAgentPaymentSql(env,"i"),id,quoteId,connectionId,m),
      sql("INSERT OR IGNORE INTO staged_website_outbox(connection_id,member_id,kind) SELECT s.connection_id,o.member_id,'settled' FROM staged_web_connection_spends s JOIN introduction_requests i ON i.id=s.connection_id JOIN staged_website_notification_optins o ON o.member_id IN (i.requester_id,i.recipient_id) WHERE s.id=? AND i.state='completed'"+relationAllowed("i"),id)
     ]);
    }catch(e){
@@ -189,6 +197,7 @@ export function createWebsitePaidFlow(env) {
    if(n(outcome[0])!==1){
     const replay=await receipt();
     if(replay)return resolved(replay,true);
+    await requireAgentCreditScope(env,connectionId,m);
     fail(409,"The quote or connection is no longer payable.");
    }
    const confirmed=await receipt();

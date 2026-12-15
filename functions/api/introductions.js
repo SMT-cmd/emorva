@@ -1,3 +1,4 @@
+import {secureOnlyCrossAgentEnabled} from "../_lib/connection-payment-scope.js";
 import {interactionOpenSql,memberBlockingGuardEnabled,unblockedPairSql} from "../_lib/member-blocking.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
@@ -70,7 +71,7 @@ export async function onRequestPost({request,env,waitUntil}){
   let result;
   if(website){
    const batch=[insert,env.DB.prepare("INSERT INTO staged_website_connections(id) SELECT id FROM introduction_requests WHERE id=?").bind(id)];
-   if(twoPayerEnabled(env))batch.push(env.DB.prepare("INSERT INTO staged_website_joint_checkout(connection_id) SELECT id FROM staged_website_connections WHERE id=?").bind(id));
+   if(twoPayerEnabled(env)&&!secureOnlyCrossAgentEnabled(env))batch.push(env.DB.prepare("INSERT INTO staged_website_joint_checkout(connection_id) SELECT id FROM staged_website_connections WHERE id=?").bind(id));
    const album=queueTelegramAlbum(env,{connectionId:id,scope:"preview"});
    if(album)batch.push(album);
    [result]=await env.DB.batch(batch);

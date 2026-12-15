@@ -23,8 +23,12 @@ developer credentials, DVA, provider money operations or UI switches.
   blocks later direct and legacy claims. Legacy receipts retain original terms
   and neither historical credits nor sponsored credits become cash-backed.
 - ₦5,000 inside the same agency gives ₦4,000 payable and ₦1,000 platform
-  principal. ₦6,000 across agencies gives ₦2,500 owed each plus ₦1,000 platform
-  principal. All calculations are integer kobo. Funds that have cleared can be
+  principal. Across agencies, new wallet quotes/spends are unavailable:
+  the approved route is direct Secure payment (₦6,000 base with ₦2,500 to
+  each agent and ₦1,000 platform principal). Old wallet test receipt records
+  remain visible and immutable, but a pending cross-agent wallet quote cannot
+  be used. Both the current assignments and exact local principal are rechecked
+  at the SQL write boundary. All calculations are integer kobo. Funds that have cleared can be
   used once; payables are not cash payouts and no transfers occur.
 - An authoritative full reversal moves all affected member/merchant
   payable rows to conservative finance review and prevents more cash spending

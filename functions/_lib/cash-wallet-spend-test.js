@@ -38,9 +38,9 @@ export function makeCashWalletSpendTest({db,mode,merchantScope,verifySettlement,
   },
   async quote(memberId,connectionId){
    if(!token(memberId)||!token(connectionId))throw Error("Invalid test connection");
-   const q=await sql("SELECT * FROM wallet_spend_test_context WHERE id=? AND payer=? AND merchant=?",connectionId,memberId,merchantScope).first();
+   const q=await sql("SELECT * FROM wallet_spend_test_context WHERE id=? AND payer=? AND merchant=? AND payer_agent=peer_agent",connectionId,memberId,merchantScope).first();
    if(!q)throw Error("Wallet quote unavailable");
-   const quoteId="ws-test-"+newId(),totalKobo=q.payer_agent===q.peer_agent?500000:600000,expiresMs=now()+300000;
+   const quoteId="ws-test-"+newId(),totalKobo=500000,expiresMs=now()+300000;
    await sql("INSERT INTO wallet_spend_test_quote VALUES(?,?,?,?,?,?,?,?,?,?,?)",quoteId,connectionId,memberId,q.peer,merchantScope,
     q.payer_agent,q.peer_agent,q.payer_revision,q.peer_revision,totalKobo,expiresMs).run();
    return {quoteId,totalKobo,currency:"NGN",expiresMs};

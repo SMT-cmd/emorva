@@ -37,15 +37,15 @@ function ngn(kobo:number){
 export function DirectQuoteDetails({quote}:{quote:DirectQuote}){
  return <dl className="app-review-summary">
   <div><dt>Connection fee</dt><dd>{ngn(quote.baseKobo)}</dd></div>
-  <div><dt>Paystack processing fee</dt><dd>{ngn(quote.processingFeeKobo)}</dd></div>
+  <div><dt>Processing fee</dt><dd>{ngn(quote.processingFeeKobo)}</dd></div>
   <div><dt>Total</dt><dd>{ngn(quote.totalKobo)}</dd></div>
  </dl>;
 }
 function ask<T>(body:object){
  return readAccountJson<T>(source,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
 }
-export default function DirectPaymentTestChoice({connectionId,disabled,onActive,onAttemptStarted}:{
- connectionId:string;disabled:boolean;onActive:(active:boolean)=>void;onAttemptStarted:()=>void;
+export default function DirectPaymentTestChoice({connectionId,disabled,required=false,onActive,onAttemptStarted}:{
+ connectionId:string;disabled:boolean;required?:boolean;onActive:(active:boolean)=>void;onAttemptStarted:()=>void;
 }){
  const online=useOnline(),[available,setAvailable]=useState(false),[quote,setQuote]=useState<DirectQuote|null>(null);
  const [loading,setLoading]=useState(false),[attemptStarted,setAttemptStarted]=useState(false),[error,setError]=useState("");
@@ -83,13 +83,14 @@ export default function DirectPaymentTestChoice({connectionId,disabled,onActive,
   }catch{setError("Check the test payment status before choosing another option.");}
   finally{inFlight.current=false;setLoading(false);}
  }
- if(!permitted||!available)return null;
+ if(!permitted||!available)return required?<Notice kind="locked" title="Secure payment is not available yet."
+  detail="No credits were charged. You can return to this request later."/>:null;
  return <>
   {!quote&&!attemptStarted&&<button type="button" disabled={disabled||loading||!online} onClick={()=>void review()}>
-   {loading?"Loading Paystack quote…":"Pay with Paystack (test)"}
+   {loading?"Checking total…":"Secure payment"}
   </button>}
-  {!quote&&error&&<Notice kind="error" title="Paystack test" detail={error}/>}
-  {quote&&<ActionSheet title="Review Paystack payment" busy={loading} onDismiss={()=>{
+  {!quote&&error&&<Notice kind="error" title="Secure payment" detail={error}/>}
+  {quote&&<ActionSheet title="Review secure payment" busy={loading} onDismiss={()=>{
    if(!attemptStarted){setQuote(null);onActive(false);}
   }}>
    <DirectQuoteDetails quote={quote}/>

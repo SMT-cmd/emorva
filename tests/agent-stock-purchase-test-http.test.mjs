@@ -128,3 +128,21 @@ test("ambiguous init cannot be retried, and Founder proof checks original refere
  assert.equal(h.available("a"),100000);
  assert.equal(h.sql.prepare("SELECT actor_id FROM agent_stock_test_receipt").get().actor_id,"f");
 });
+
+test("authenticated native dashboard handshake stays hidden for public origins, Founder, unavailable storage and ordinary members",async()=>{
+ const h=harness(), app=create(h.config);
+ const head=(who,host=origin,handler=app)=>handler(new Request(host+path,{method:"HEAD",headers:{cookie:h.cookie(who)}}));
+ const off=create({...h.config,enabled:false});
+ for(const [member,host,handler,status] of [
+  ["a",origin,app,204],["a","https://emorva.pages.dev",app,404],["a",origin,off,404],
+  ["f",origin,app,404],["outsider",origin,app,403],["nobody",origin,app,401]
+ ]) {
+  const r=await head(member,host,handler);
+  assert.equal(r.status,status);assert.equal(r.headers.get("x-emorva-stock-fixture"),status===204?"agent-stock-synthetic-v1":null);
+ }
+ assert.equal(h.available("a"),0);assert.equal(h.attempts.length,0);
+ const page=await h.call()("a");
+ assert.match(await page.text(),/<a href="\/app\/credits#agent-workspace">Back to the agent dashboard<\/a>/);
+ h.sql.exec("DROP TABLE agent_stock_test_attempt");
+ assert.equal((await head("a")).status,503);
+});

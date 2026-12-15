@@ -20,7 +20,7 @@ async function bodyJson(req){
 }
 async function available(db,merchant,payer,connectionId) {
  const q=await query(db,`SELECT c.id FROM wallet_spend_test_context c
- WHERE c.id=? AND c.payer=? AND c.merchant=?
+ WHERE c.id=? AND c.payer=? AND c.merchant=? AND c.payer_agent=c.peer_agent
  AND NOT EXISTS(SELECT 1 FROM emorva_direct_test_locks l WHERE l.connection_id=c.id)
  AND NOT EXISTS(SELECT 1 FROM staged_web_connection_quotes k WHERE k.connection_id=c.id AND julianday(k.expires_at)>julianday('now'))
  AND NOT EXISTS(SELECT 1 FROM staged_web_connection_spends k WHERE k.connection_id=c.id)
@@ -30,7 +30,7 @@ async function available(db,merchant,payer,connectionId) {
  JOIN wallet_cash_test_quote f USING(reference) WHERE f.member_id=c.payer AND s.merchant_scope=c.merchant)
  - (SELECT COALESCE(SUM(b.debit_kobo),0) FROM wallet_spend_test_book b
  WHERE b.member_id=c.payer AND b.merchant_scope=c.merchant)
- >= CASE WHEN c.payer_agent=c.peer_agent THEN 500000 ELSE 600000 END`,connectionId,payer,merchant).first();
+ >= 500000`,connectionId,payer,merchant).first();
  return !!q;
 }
 export async function handleCashWalletSpendHttpTest(req,e) {
