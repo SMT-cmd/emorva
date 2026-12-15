@@ -74,8 +74,8 @@ try{
    await page.waitForURL(origin+"/app");
    await page.locator(".app-boot-state").waitFor();
    assert.equal(await page.locator(".home-hero,.public-header,.public-footer").count(),0);
-   assert.equal(await animation(page,".app-boot-ring-progress"),"brand-ring-spin");
-   assert.equal(await animation(page,".app-boot-logo"),"brand-mark-breathe");
+   assert.equal(await animation(page,".app-brand-opening .app-boot-heart path"),"opening-heart-draw");
+   assert.equal(await page.locator(".app-boot-ring,.app-boot-logo").count(),0,"The old spinner does not render");
    assert.equal(await page.locator(".member-header,.app-access-dock,.member-welcome").count(),0,"Startup must be isolated");
    assert.equal(await animation(page,".app-boot-flare"),"boot-flame");
    assert.equal(await animation(page,".app-boot-art i"),"boot-cinder");
@@ -127,7 +127,7 @@ try{
    });
    await p.goto(origin+"/app",{waitUntil:"commit"});
    await p.locator(".app-boot-state").waitFor();
-   await assertReduced(p,[".app-boot-ring-progress",".app-boot-logo",".app-boot-flare",".app-boot-art i",".app-ambient>span",".app-ambient>i"]);
+   await assertReduced(p,[".app-brand-opening .app-boot-heart path",".app-boot-flare",".app-boot-art i",".app-ambient>span",".app-ambient>i"]);
    await diagnostic.mark("reduced-startup");release();
    await p.locator(".member-welcome").waitFor();
    await diagnostic.mark("reduced-welcome");

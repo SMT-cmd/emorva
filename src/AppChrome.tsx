@@ -14,7 +14,7 @@ export function WelcomeHeart(){
 /** A real account request owns this state; no minimum display time or simulated progress. */
 export function BootState({title,branded=false}:{title:string;branded?:boolean}){
  return <section className={"app-boot-state"+(branded?" app-brand-opening":"")} role="status" aria-live="polite">
-  <div className="app-boot-art" aria-hidden="true"><span className="app-boot-flare"/><i/><i/><i/><i/><i/>{branded?<><svg className="app-boot-ring" viewBox="0 0 120 120" fill="none"><circle className="app-boot-ring-track" cx="60" cy="60" r="54"/><circle className="app-boot-ring-progress" cx="60" cy="60" r="54" pathLength="100"/></svg><img className="app-boot-logo" src="/assets/emorva-mark.png" width="72" height="72" alt=""/></>:<svg viewBox="0 0 150 150" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"><path pathLength="100" d={heartPath}/></svg>}</div>
+  <div className="app-boot-art" aria-hidden="true"><span className="app-boot-flare"/><i/><i/><i/><i/><svg className="app-boot-heart" viewBox="0 0 150 150" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"><path pathLength="100" d={heartPath}/></svg></div>
   {branded&&<div className="app-opening-wordmark" aria-hidden="true">emorva<span>.</span></div>}<strong>{title}</strong>{!branded&&<><p>Connecting securely to Emorva.</p><span className="app-boot-track" aria-hidden="true"/></>}
  </section>;
 }
