@@ -272,3 +272,58 @@ test("Telegram onboarding assigns the active agent at first authenticated access
  raw.exec("UPDATE referral_credit_agents SET state='suspended' WHERE agent_id='agent-b'");
  assert.equal((await use(92,"agent-b-onboarding-code")).status,200);assert.equal(lookup.get("92"),undefined);
 });
+
+test("own-agent search isolates opted-in adults, does not disclose agent IDs, and binds receipts to the pool",async t=>{
+ const {raw,run,as,create,profile}=boot();t.after(()=>raw.close());
+ raw.exec(readFileSync(new URL("../database/staged/agent-credit-ledger.sql",import.meta.url),"utf8"));
+ for(const [id,tg] of [["viewer","10"],["same","11"],["different","12"],["guest","13"],["paused","14"],["underage","15"],["agent-a",null],["agent-b",null]])create(id,tg);
+ for(const id of ["same","different","guest","paused","underage"])profile(id);
+ raw.exec("INSERT INTO referral_credit_agents(agent_id,referral_code) VALUES ('agent-a','test-agent-a-aaaaaaaaaaaa'),('agent-b','test-agent-b-bbbbbbbbbbbb'); INSERT INTO referral_credit_members(member_id,agent_id) VALUES ('viewer','agent-a'),('same','agent-a'),('different','agent-b'),('paused','agent-a'),('underage','agent-a');");
+ for(const tg of [11,12,13,15])assert.equal((await run(toggle,{action:"start"},as(tg))).status,200);
+ raw.exec("UPDATE members SET adult_assurance_status='failed' WHERE id='underage'");
+ const args={intent:"friends",city:"Lagos",minAge:18,maxAge:60};
+ const q={"idempotency-key":randomUUID(),...as(10)};
+ const query=(pool,auth=q,extra={})=>run(discover,{...args,...extra,pool},auth);
+ const own=await (await query("own_agent",q,{agentId:"agent-b"})).json();
+ assert.deepEqual(own.matches.map(x=>x.id),["same"]);
+ assert.equal(own.creditsUsed,5);
+ assert.deepEqual(Object.keys(own.matches[0]).sort(),["age","bio","city","id","identityStatus","name"]);
+ assert.doesNotMatch(JSON.stringify(own),/agent-a|agent-b/);
+ assert.equal((await query("explore")).status,409);
+ assert.equal((await query("bogus")).status,400);
+ const ownReplay=await (await query("own_agent")).json();
+ assert.equal(ownReplay.replayed,true);
+ assert.equal(raw.prepare("SELECT balance FROM wallets WHERE member_id='viewer' AND kind='search'").get().balance,95);
+ const widerKey={...q,"idempotency-key":randomUUID()};
+ const wide=await (await query("explore",widerKey)).json();
+ assert.deepEqual(wide.matches.map(x=>x.id).sort(),["different","guest","same"]);
+ assert.equal(wide.creditsUsed,5);
+ assert.equal((await query("own_agent",widerKey)).status,409);
+ const unmatched=await (await query("own_agent",{"idempotency-key":randomUUID(),...as(13)})).json();
+ assert.deepEqual(unmatched.matches,[]);
+ assert.equal(unmatched.creditsUsed,0);
+ assert.equal(raw.prepare("SELECT balance FROM wallets WHERE member_id='guest' AND kind='search'").get().balance,100);
+ const wrongCity=await (await query("own_agent",{...q,"idempotency-key":randomUUID()},{city:"Abuja"})).json();
+ assert.deepEqual(wrongCity.matches,[]);
+ assert.equal(wrongCity.creditsUsed,0);
+ assert.equal(raw.prepare("SELECT balance FROM wallets WHERE member_id='viewer' AND kind='search'").get().balance,90);
+ assert.equal((await run(toggle,{action:"pause"},as(11))).status,200);
+ assert.deepEqual((await (await query("own_agent")).json()).matches,[]);
+ assert.equal((await run(toggle,{action:"start"},as(11))).status,200);
+ raw.exec("UPDATE referral_credit_agents SET state='suspended' WHERE agent_id='agent-a'");
+ assert.deepEqual((await (await query("own_agent")).json()).matches,[]);
+ assert.equal(raw.prepare("SELECT balance FROM wallets WHERE member_id='viewer' AND kind='search'").get().balance,90);
+ assert.equal((await query("own_agent",{"idempotency-key":randomUUID(),...as(15)})).status,403);
+});
+
+test("own-agent search on installations without referral tables never silently widens",async t=>{
+ const {raw,run,as,create,profile}=boot();t.after(()=>raw.close());
+ create("viewer","10");create("candidate","11");profile("candidate");
+ assert.equal((await run(toggle,{action:"start"},as(11))).status,200);
+ const args={intent:"friends",city:"Lagos",minAge:18,maxAge:60};
+ const q={"idempotency-key":randomUUID(),...as(10)};
+ const own=await (await run(discover,{...args,pool:"own_agent"},q)).json();
+ assert.deepEqual(own.matches,[]);assert.equal(own.creditsUsed,0);
+ const wide=await (await run(discover,args,{...q,"idempotency-key":randomUUID()})).json();
+ assert.deepEqual(wide.matches.map(x=>x.id),["candidate"]);assert.equal(wide.creditsUsed,5);
+});
