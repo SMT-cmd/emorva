@@ -29,6 +29,8 @@ test("Supabase founder access requires the assigned subject and a current Emorva
  grant.run("email:"+other);
  assert.equal((await call(workspace,otherCookie)).status,401);
  grant.run("email:"+owner);
+ assert.deepEqual(await (await call(status,ownerCookie)).json(),{signedIn:true,provider:"supabase"});
+ assert.deepEqual(await (await call(status,otherCookie)).json(),{signedIn:false,provider:"supabase"});
  assert.equal((await call(workspace,ownerCookie)).status,200);
  assert.equal((await call(operations,ownerCookie)).status,200);
  assert.equal((await call(workspace,ownerCookie,{authorization:"tma ignored"})).status,401);

@@ -102,6 +102,41 @@ export default function MemberSpace(){
  const intentParam=new URLSearchParams(window.location.search).get("intent");
  const requestedIntent=INTENTS.find(item=>item.id===intentParam);
  const [member,setMember]=useState<Member|null>(null),[status,setStatus]=useState(""),[accountState,setAccountState]=useState<"loading"|"ready"|"error"|"expired"|"locked">("loading");
+ const [founderEntry,setFounderEntry]=useState<{memberId:string;probe:number}|null>(null);
+ const founderMemberId=member?.id;
+ const canCheckFounder=standalone&&online&&emailWeb.checked&&emailWeb.signedIn&&!emailWeb.error&&accountState==="ready"&&!!founderMemberId;
+ const showFounderEntry=canCheckFounder&&founderEntry?.memberId===founderMemberId&&founderEntry?.probe===probe;
+ useEffect(()=>{
+  setFounderEntry(null);
+  if(!canCheckFounder||!founderMemberId)return;
+  let alive=true,request:AbortController|null=null;
+  const revoke=()=>{request?.abort();request=null;setFounderEntry(null);};
+  const refresh=()=>{
+   if(document.visibilityState!=="visible"){revoke();return;}
+   if(request)return;
+   const check=new AbortController();
+   request=check;setFounderEntry(null);
+   // The current email session and Founder role are checked by the server.
+   void readAccountJson<{signedIn?:boolean;provider?:string}>("/api/founder-signin",{
+    credentials:"same-origin",cache:"no-store",signal:check.signal
+   }).then(result=>{
+    if(alive&&!check.signal.aborted&&result.provider==="supabase"&&result.signedIn===true)
+     setFounderEntry({memberId:founderMemberId,probe});
+   }).catch(()=>{}).finally(()=>{if(request===check)request=null;});
+  };
+  const recheck=()=>{revoke();refresh();};
+  const restore=(event:PageTransitionEvent)=>{if(event.persisted)recheck();};
+  refresh();
+  window.addEventListener("focus",recheck);
+  window.addEventListener("pageshow",restore);
+  document.addEventListener("visibilitychange",recheck);
+  return ()=>{
+   alive=false;request?.abort();
+   window.removeEventListener("focus",recheck);
+   window.removeEventListener("pageshow",restore);
+   document.removeEventListener("visibilitychange",recheck);
+  };
+ },[canCheckFounder,founderMemberId,probe]);
  const [accountFailure,setAccountFailure]=useState<unknown>(null),[requestFailure,setRequestFailure]=useState<unknown>(null);
  const [name,setName]=useState(""),[age,setAge]=useState(""),[city,setCity]=useState(""),[stateRegion,setStateRegion]=useState(""),[localGovernment,setLocalGovernment]=useState(""),[area,setArea]=useState(""),[bio,setBio]=useState("");
  const [setupStep,setSetupStep]=useState(0);
@@ -413,7 +448,7 @@ export default function MemberSpace(){
  const emailChoiceHref=(mode:"login"|"signup")=>{const url=new URL(emailEntryHref,location.origin);url.searchParams.set("mode",mode);return url.pathname+url.search;};
  const opening=entryScreen&&(!signedIn?(!web.checked||!emailWeb.checked):accountState==="loading");
  const welcome=!signedIn&&web.checked&&emailWeb.checked&&!web.error&&!emailWeb.error;
- const header=<header className="member-header"><div className={entryScreen?"member-entry-branding":"member-header-branding"}><a className="member-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span aria-hidden="true">.</span></a>{!signedIn&&<span className="member-age-label" aria-label="Adults 18 and older">18+</span>}</div>{init&&accountState==="ready"&&<a href="/app/desk" className="member-secondary">Connection centre</a>}{!entryScreen&&<AppHelp/>}</header>;
+ const header=<header className="member-header"><div className={entryScreen?"member-entry-branding":"member-header-branding"}><a className="member-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span aria-hidden="true">.</span></a>{!signedIn&&<span className="member-age-label" aria-label="Adults 18 and older">18+</span>}</div>{init&&accountState==="ready"&&<a href="/app/desk" className="member-secondary">Connection centre</a>}{showFounderEntry&&<a className="member-secondary" href="/founder">Founder tools</a>}{!entryScreen&&<AppHelp/>}</header>;
  const content=<>
   {!opening&&!welcome&&header}
   {!opening&&<><NetworkNotice/><ReconnectNotice/></>}
