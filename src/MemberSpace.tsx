@@ -177,7 +177,36 @@ export default function MemberSpace(){
   if(connectionId)setRequests(existing=>existing.filter(r=>r.id!==connectionId));
   setStatus("Account blocked. No notice was sent.");void refreshBlocks();
  };
- const canMatch=member?.status==="active"&&member?.ageAssurance==="passed";
+ const ageVerified=member?.ageAssurance==="passed";
+ const canMatch=member?.status==="active"&&ageVerified;
+ const memberId=member?.id;
+ useEffect(()=>{
+  if(!signedIn||!online||accountState!=="ready"||!memberId||canMatch)return;
+  const controller=new AbortController();
+  let checking=false,lastCheck=-Infinity;
+  const refresh=()=>{
+   const now=Date.now();
+   if(document.visibilityState!=="visible"||checking||now-lastCheck<1500)return;
+   checking=true;lastCheck=now;
+   // Resume the same account only. Never start a provider session or replace edit drafts.
+   void readAccountJson<Member>("/api/me",{headers:authHeaders(init),cache:"no-store",signal:controller.signal})
+    .then(fresh=>{
+     if(!controller.signal.aborted&&fresh.id===memberId&&fresh.ageAssurance==="passed"){
+      setMember(current=>current?.id===memberId?{...current,status:fresh.status,ageAssurance:fresh.ageAssurance}:current);
+     }
+    }).catch(()=>{}).finally(()=>{checking=false;});
+  };
+  const restore=(event:PageTransitionEvent)=>{if(event.persisted)refresh();};
+  window.addEventListener("focus",refresh);
+  window.addEventListener("pageshow",restore);
+  document.addEventListener("visibilitychange",refresh);
+  return ()=>{
+   controller.abort();
+   window.removeEventListener("focus",refresh);
+   window.removeEventListener("pageshow",restore);
+   document.removeEventListener("visibilitychange",refresh);
+  };
+ },[accountState,canMatch,init,memberId,online,signedIn]);
  const [availability,setAvailability]=useState<Availability|null>(null);
  const [availabilityCheck,setAvailabilityCheck]=useState({probe:0,state:"loading" as "loading"|"error"|"ready"});
  useEffect(()=>{
@@ -414,7 +443,7 @@ export default function MemberSpace(){
    {profileSections.map(section=><button type="button" className="member-secondary" key={section.id} aria-current={profileSection===section.id||section.id==="details"&&profileSection==="age"||section.id==="account"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?"page":undefined} onClick={()=>openProfileSection(section.id)}>{section.label}</button>)}
   </nav>}
   {tab==="profile"&&profileSection==="details"&&<section className={"member-panel experience-enter"+(isFirstProfile?" member-setup-screen":"")}><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>{isFirstProfile?"Set up your profile":"Your profile"}</h2>{!isFirstProfile&&<span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</span>}</div>
-  {!isFirstProfile&&<p className="member-note">Your profile stays private until you verify your age and choose to be discoverable.</p>}
+  {!isFirstProfile&&<p className="member-note">{ageVerified?"Your age check is complete. You choose whether your profile is discoverable.":"Your profile stays private until you verify your age and choose to be discoverable."}</p>}
   {!canMatch&&!isFirstProfile&&<button type="button" className="member-secondary" onClick={()=>openProfileSection("age")}>Open age verification</button>}
   {isFirstProfile?<form aria-labelledby="profile-setup-title" className="member-form member-setup-card" noValidate onSubmit={advanceSetup}>
    <TaskProgress current={setupStep+1} total={setupTitles.length} label="Profile setup progress" prefix="Profile setup · "/>
@@ -453,7 +482,7 @@ export default function MemberSpace(){
   </section>}
   {tab==="profile"&&profileSection==="availability"&&<section className="member-panel member-profile-subview" aria-labelledby="profile-section-heading"><h2 id="profile-section-heading" tabIndex={-1}>Availability</h2>
   {availability?<div className="member-availability-body member-availability-focus"><div className="availability-state-mark" aria-hidden="true"><span className={availability.available?"is-available":""}/></div><div><h3>{availability.available?"Available for introductions.":"Not available for introductions."}</h3><p>Availability is free and lasts up to 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button>
-   {!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery")&&<p className="member-note">Verify your age and make your profile visible before turning on availability.</p>}
+   {!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery")&&<p className="member-note">{ageVerified?"Make your profile visible before turning on availability.":"Verify your age and make your profile visible before turning on availability."}</p>}
   </div>:!online?<Notice kind="info" title="You’re offline." detail="Reconnect to check your availability."/>:
    availabilityCheck.state==="loading"?<Notice kind="loading" title="Checking your availability…"/>:
    <Notice kind="error" title="Couldn’t check your availability." onRetry={()=>setAvailabilityCheck(check=>({...check,probe:check.probe+1}))}/>}
