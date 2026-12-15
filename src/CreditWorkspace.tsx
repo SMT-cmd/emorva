@@ -189,7 +189,7 @@ export default function CreditWorkspace(){
  const sharePanel=data?.currentAgent&&<section id="agent-sharing" className="desk-panel compact-pane" tabIndex={-1} hidden={active!=="agent-sharing"}>
      <a className="app-back-link" href="#agent-workspace" onClick={e=>navigate(e,"agent-workspace")}>← Back to agent Home</a><h2>Share your onboarding link</h2>
      {active==="agent-sharing"&&<AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/>}
-     <nav className="task-menu" aria-label="Agent settings"><a href="#agent-contacts" onClick={e=>navigate(e,"agent-contacts")}>Edit contact details <span aria-hidden="true">›</span></a></nav>
+     <nav className="task-menu" aria-label="Agent settings"><a href="#agent-contacts" onClick={e=>navigate(e,"agent-contacts")}>Edit contact details</a></nav>
    </section>;
  const contactPanel=data?.currentAgent&&<section id="agent-contacts" className="desk-panel compact-pane" tabIndex={-1} hidden={active!=="agent-contacts"}>
      <a className="app-back-link" href="#agent-sharing" onClick={e=>navigate(e,"agent-sharing")}>← Back to Share</a><h2>Agent contact details</h2>
@@ -215,7 +215,7 @@ export default function CreditWorkspace(){
    {showAgentFirst&&agentWorkspace}
    <section className="desk-panel compact-pane" id="your-wallet" tabIndex={-1} hidden={active!=="your-wallet"}><h2>{isFounder?"Founder wallet":data.currentAgent?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{unlimited?"Unlimited":data.balance.toLocaleString()}</strong><span>{unlimited?"Founder personal credits":"credits available"}</span></p>
     {isFounder&&<><p>{unlimited?"Your Founder entitlement covers personal connections and searches. No personal top-up is required.":"Founder issuance and your personal wallet are separate. Unlimited personal usage is not active yet."}</p>{unlimited&&data.balance>0&&<p>Purchased balance: {credits(data.balance)} (kept intact).</p>}
-     <nav className="task-menu" aria-label="Founder funding"><a href="#agent-workspace" onClick={e=>navigate(e,"agent-workspace")}>Fund members <span aria-hidden="true">›</span></a><a href="/founder#founder-stock">Fund agents <span aria-hidden="true">›</span></a><a href="/founder#founder-funding">Funding overview <span aria-hidden="true">›</span></a><a href="/app?view=home">My member account <span aria-hidden="true">›</span></a></nav></>}
+     <nav className="task-menu" aria-label="Founder funding"><a href="#agent-workspace" onClick={e=>navigate(e,"agent-workspace")}>Fund members</a><a href="/founder#founder-stock">Fund agents</a><a href="/founder#founder-funding">Funding overview</a><a href="/app?view=home">My member account</a></nav></>}
     {!isFounder&&<>
     {data.selected?<p>{data.selected.active?"Your agent is "+data.selected.name+".":"Your assigned agent is unavailable."}</p>:<>
      {data.agents.length>0?<form onSubmit={event=>{event.preventDefault();void submit({action:"select",agentId:agent},"Agent selected.");}}>
@@ -225,7 +225,7 @@ export default function CreditWorkspace(){
 
     </>}
     </>}
-    <nav className="task-menu" aria-label="Wallet tasks">{(!isFounder||open)&&<a href="#wallet-topup" onClick={e=>navigate(e,"wallet-topup")}>{open?"View current top-up":"Request top-up"}<span aria-hidden="true">›</span></a>}<a href="#wallet-history" onClick={e=>navigate(e,"wallet-history")}>Top-up history <span aria-hidden="true">›</span></a></nav>
+    <nav className="task-menu" aria-label="Wallet tasks">{(!isFounder||open)&&<a href="#wallet-topup" onClick={e=>navigate(e,"wallet-topup")}>{open?"View current top-up":"Request top-up"}</a>}<a href="#wallet-history" onClick={e=>navigate(e,"wallet-history")}>Top-up history</a></nav>
    </section>
    <section className="desk-panel compact-pane" id="wallet-topup" tabIndex={-1} hidden={active!=="wallet-topup"}><a className="app-back-link" href="#your-wallet" onClick={e=>navigate(e,"your-wallet")}>← Back to Wallet</a><h2>{open?"Current top-up":unlimited?"Founder entitlement":"Request a top-up"}</h2>
     {unlimited&&<Notice kind="info" title="No personal top-up is needed." detail="Your Founder entitlement covers personal usage. Existing requests can still be cancelled or reviewed."/>}

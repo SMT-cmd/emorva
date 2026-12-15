@@ -44,9 +44,8 @@ const more=[
  {href:"/creators",label:"Creators"},
  {href:"/early-access",label:"Launch updates"},
 ];
-const arrow=<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>;
 function RowLink({href,children}:{href:string;children:ReactNode}){
- return <a className="app-info-row" href={href}><span>{children}</span>{arrow}</a>;
+ return <a className="app-info-row" href={href}><span>{children}</span></a>;
 }
 function Frame({title,backHref="/app",backLabel="Home",children}:{title:string;backHref?:string;backLabel?:string;children:ReactNode}){
  const [menu,setMenu]=useState(false);

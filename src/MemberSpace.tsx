@@ -458,19 +458,19 @@ export default function MemberSpace(){
   </section>}
   {tab==="profile"&&profileSection==="account"&&<section className="member-panel member-account member-profile-subview task-surface" aria-labelledby="profile-section-heading"><h2 id="profile-section-heading" tabIndex={-1}>Account</h2>
    <nav className="task-menu" aria-label="Account tools">
-    <button type="button" onClick={()=>openProfileSection("age")}>Age verification <span aria-hidden="true">›</span></button>
-    <button type="button" onClick={()=>openProfileSection("notifications")}>Notifications <span aria-hidden="true">›</span></button>
-    <button type="button" onClick={()=>openProfileSection("privacy")}>Privacy and blocked accounts <span aria-hidden="true">›</span></button>
-    {((standalone&&emailWeb.signedIn)||!!init&&web.enabled)&&<button type="button" onClick={()=>openProfileSection("telegram")}>Telegram account <span aria-hidden="true">›</span></button>}
-    {standalone&&agencyEnabled&&<a href="/app/credits?from=profile">Credits and agents <span aria-hidden="true">›</span></a>}
-    <button type="button" onClick={()=>openProfileSection("support")}>Help and support <span aria-hidden="true">›</span></button>
-    {standalone&&<button type="button" onClick={()=>openProfileSection("install")}>Install Emorva <span aria-hidden="true">›</span></button>}
+    <button type="button" onClick={()=>openProfileSection("age")}>Age verification</button>
+    <button type="button" onClick={()=>openProfileSection("notifications")}>Notifications</button>
+    <button type="button" onClick={()=>openProfileSection("privacy")}>Privacy and blocked accounts</button>
+    {((standalone&&emailWeb.signedIn)||!!init&&web.enabled)&&<button type="button" onClick={()=>openProfileSection("telegram")}>Telegram account</button>}
+    {standalone&&agencyEnabled&&<a href="/app/credits?from=profile">Credits and agents</a>}
+    <button type="button" onClick={()=>openProfileSection("support")}>Help and support</button>
+    {standalone&&<button type="button" onClick={()=>openProfileSection("install")}>Install Emorva</button>}
    </nav>
    {!init&&(web.signedIn||emailWeb.signedIn)&&<button type="button" className="member-secondary" onClick={()=>void (web.signedIn?telegramWeb("logout"):emailAction("logout")).then(()=>location.reload()).catch(e=>setStatus(e.message))}>Sign out</button>}
   </section>}
   {tab==="profile"&&profileSection==="notifications"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Notifications</h2><NotificationPreference init={init}/></section>}
-  {tab==="profile"&&profileSection==="privacy"&&<section className="member-panel task-surface" id="private-details"><h2 id="profile-section-heading" tabIndex={-1}>Privacy and blocked accounts</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>} {standalone&&canMatch&&<PrivateContactSettings/>}<nav className="task-menu" aria-label="Privacy and safety"><a href="/privacy">Privacy policy <span aria-hidden="true">›</span></a><a href="/safety">Safety <span aria-hidden="true">›</span></a></nav></section>}
-  {tab==="profile"&&profileSection==="support"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Help and support</h2><MemberSupport init={init}/><nav className="task-menu" aria-label="Help and legal"><a href="/safety">Safety and support <span aria-hidden="true">›</span></a><a href="/privacy">Privacy <span aria-hidden="true">›</span></a><a href="/terms">Terms <span aria-hidden="true">›</span></a></nav></section>}
+  {tab==="profile"&&profileSection==="privacy"&&<section className="member-panel task-surface" id="private-details"><h2 id="profile-section-heading" tabIndex={-1}>Privacy and blocked accounts</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>} {standalone&&canMatch&&<PrivateContactSettings/>}<nav className="task-menu" aria-label="Privacy and safety"><a href="/privacy">Privacy policy</a><a href="/safety">Safety</a></nav></section>}
+  {tab==="profile"&&profileSection==="support"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Help and support</h2><MemberSupport init={init}/><nav className="task-menu" aria-label="Help and legal"><a href="/safety">Safety and support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></section>}
   {tab==="profile"&&profileSection==="telegram"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Telegram account</h2>{standalone&&emailWeb.signedIn&&<TelegramAccountLinkSettings/>}{!!init&&web.enabled&&<><p className="member-note">Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init} onboardingCode={agentOnboardingToken(location.search)}/></>}{!(standalone&&emailWeb.signedIn||!!init&&web.enabled)&&<Notice kind="locked" title="Telegram linking is unavailable for this session."/>}</section>}
   {tab==="profile"&&profileSection==="install"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Install Emorva</h2><p>Open Emorva from your home screen. Installation is optional.</p><InstallEmorva/></section>}
   {tab==="profile"&&profileSection==="media"&&<section className="member-panel member-profile-subview" id="profile-media" aria-labelledby="profile-section-heading">

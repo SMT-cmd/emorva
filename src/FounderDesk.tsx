@@ -273,12 +273,12 @@ export default function FounderDesk(){
     <p className="credits-balance"><strong>{data.canIssue?"Unlimited":"Paused"}</strong><span>Issuance capacity</span></p>
     <p>Issue member credits and agent stock independently of your personal wallet. Existing receipt and eligibility rules apply.</p>
     <nav className="task-menu" aria-label="Funding tasks">
-     <a href="#founder-member-requests"><span>Fund members{data.funding?` · ${counts.format(data.funding.total)} pending`:""}</span><span aria-hidden="true">›</span></a>
-     <a href={data.agencyEnabled&&data.founderDirect?"/app/credits?from=founder#agent-workspace":"#founder-own-agent"}>My assigned requests <span aria-hidden="true">›</span></a>
-     <a href="#founder-stock">Fund agents <span aria-hidden="true">›</span></a>
-     <a href="/app/credits?from=founder#your-wallet">My wallet <span aria-hidden="true">›</span></a>
-     <a href="#founder-issuance">Issuance history <span aria-hidden="true">›</span></a>
-     <a href="/app?view=home">Open my member account <span aria-hidden="true">›</span></a>
+     <a href="#founder-member-requests"><span>Fund members{data.funding?` · ${counts.format(data.funding.total)} pending`:""}</span></a>
+     <a href={data.agencyEnabled&&data.founderDirect?"/app/credits?from=founder#agent-workspace":"#founder-own-agent"}>My assigned requests</a>
+     <a href="#founder-stock">Fund agents</a>
+     <a href="/app/credits?from=founder#your-wallet">My wallet</a>
+     <a href="#founder-issuance">Issuance history</a>
+     <a href="/app?view=home">Open my member account</a>
     </nav>
     {data.funding&&data.funding.total>data.funding.assigned&&<p className="member-note">{counts.format(data.funding.total-data.funding.assigned)} pending requests are assigned to other agents. Fund their agent stock where necessary; each assigned agent confirms their own member requests.</p>}
     {!data.agencyEnabled&&<Notice kind="locked" title="Member funding is unavailable" detail="The existing member funding switch is off."/>}

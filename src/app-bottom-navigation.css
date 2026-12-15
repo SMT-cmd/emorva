@@ -1,0 +1,35 @@
+/* One viewport-aligned mobile dock. The desktop workspace rails are unaffected. */
+@media(max-width:1023px){
+ :root{
+  --app-dock-safe-end:env(safe-area-inset-bottom,0px);
+  --app-dock-content-clearance:calc(80px + var(--app-dock-safe-end));
+ }
+ html:has(:is(.member-app-signed,.app-access-screen,.app-info-screen,.app-task-with-dock,.compact-workspace,.flagship-workspace)>:is(.member-tabs,.app-access-dock,.compact-task-dock,.flagship-founder-dock)){
+  scroll-padding-block-end:var(--app-dock-content-clearance);
+ }
+ :is(.member-app-signed,.compact-workspace,.flagship-workspace,.app-task-with-dock,.app-info-screen,.app-access-screen.app-access-screen):has(>:is(.member-tabs,.app-access-dock,.compact-task-dock,.flagship-founder-dock)){
+  padding-block-end:var(--app-dock-content-clearance);
+ }
+ :is(.member-app-signed,.app-access-screen,.app-info-screen,.app-task-with-dock,.compact-workspace,.flagship-workspace)>:is(.member-tabs,.app-access-dock,.compact-task-dock,.flagship-founder-dock){
+  position:fixed;inset:auto 0 0;z-index:21;display:grid;
+  grid-template-columns:none;grid-auto-columns:minmax(0,104px);grid-auto-flow:column;justify-content:center;gap:4px;
+  box-sizing:border-box;width:auto;max-width:none;margin:0;
+  padding:4px max(8px,env(safe-area-inset-right,0px)) calc(4px + var(--app-dock-safe-end)) max(8px,env(safe-area-inset-left,0px));
+  border:0;border-top:1px solid #ffbed73b;background:#240e25;box-shadow:0 -3px 16px #14061540;
+ }
+ .member-app-signed .member-tabs:not(:has(.member-wallet-tab)){
+  grid-template-columns:none;
+ }
+ :is(.member-app-signed,.app-access-screen,.app-info-screen,.app-task-with-dock,.compact-workspace,.flagship-workspace)>:is(.member-tabs,.app-access-dock,.compact-task-dock,.flagship-founder-dock)>:is(a,button){
+  box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  min-width:0;min-height:54px;gap:3px;padding:4px 2px;border-radius:9px;
+  text-align:center;font-size:clamp(.72rem,3vw,.8rem);line-height:1.12;overflow-wrap:anywhere;
+ }
+ :is(.member-tabs,.app-access-dock,.compact-task-dock,.flagship-founder-dock)>:is(a,button):focus-visible{outline:2px solid #ffd4e6;outline-offset:-3px}
+ :is(.member-app-signed,.flagship-workspace,.compact-workspace):has(>:is(.member-tabs,.flagship-founder-dock,.compact-task-dock)) :is(input,textarea,select,button,a){scroll-margin-block-end:0}
+ .flagship-workspace .flagship-founder-dock~.founder-footer{padding-block-end:16px}
+ html[data-app-keyboard-open]{--app-dock-content-clearance:16px}
+ html[data-app-keyboard-open] :is(.member-app-signed,.app-access-screen,.app-info-screen,.app-task-with-dock,.compact-workspace,.flagship-workspace)>:is(.member-tabs,.app-access-dock,.compact-task-dock,.flagship-founder-dock){
+  display:none;
+ }
+}

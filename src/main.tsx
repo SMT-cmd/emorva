@@ -8,6 +8,7 @@ import {isTelegramMiniApp,rememberTelegramLaunch} from "./InstallEmorva";
 import "./site.css";
 import "./public-navigation.css";
 import "./task-journey.css";
+import "./app-bottom-navigation.css";
 
 function loadTelegram() {
  if (!isTelegramMiniApp()||window.Telegram?.WebApp) return Promise.resolve();
@@ -26,16 +27,17 @@ const root=document.getElementById("root");
 if(!root)throw new Error("Emorva root element missing");
 const entry=rootAppEntry(new URL(location.href),entryDevice());
 const telegram=isTelegramMiniApp();
-// Keep fixed app navigation above an overlay keyboard when the browser exposes
-// the visual viewport. A zoomed viewport is not a keyboard.
+// Keep the mobile bar out of the way of overlay keyboards. Pinch zoom and
+// browser chrome changes must not hide the navigation.
 function bindAppViewport(){
  const v=window.visualViewport;
  if(!v)return;
  const update=()=>{
   const element=document.activeElement;
-  const editing=element instanceof HTMLElement&&element.matches('input:not([type="checkbox"]):not([type="radio"]),textarea,select,[contenteditable="true"]');
+  const editing=element instanceof HTMLElement&&element.matches('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]),textarea,[contenteditable="true"]');
   const inset=editing&&Math.abs(v.scale-1)<.02?Math.max(0,window.innerHeight-v.height-v.offsetTop):0;
   document.documentElement.style.setProperty("--app-keyboard-inset",Math.round(inset)+"px");
+  document.documentElement.toggleAttribute("data-app-keyboard-open",inset>=100);
  };
  v.addEventListener("resize",update);v.addEventListener("scroll",update);
  document.addEventListener("focusin",update);document.addEventListener("focusout",()=>requestAnimationFrame(update));
