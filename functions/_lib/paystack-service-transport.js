@@ -3,6 +3,7 @@
 // No global fetch is captured: deployment must explicitly inject server fetch
 // and a durable attempt store; all tests inject a fake transport.
 import {authenticatePaystackSignedEvent} from "./direct-payment-draft.js";
+import {quotePaystackLocalFee} from "./paystack-ngn-fee.js";
 
 const refPattern=/^[a-zA-Z0-9.=\-]{12,88}$/;
 const validId=v=>typeof v==="string"&&/^[a-zA-Z0-9_.:-]{1,100}$/.test(v);
@@ -98,6 +99,33 @@ export async function createPaystackServiceTransport({config,credential,history,
     amount:v.amount,status:v.status,channel:v.channel,fees:v.fees,requested_amount:v.requested_amount,
     paid_at:v.paid_at??v.paidAt}};
  }
+ // Verify ONLY an approved, previously existing synthetic wallet capture. No
+ // initialize, customer/account mutations, history writes or settlement signal.
+ async function observeWalletTestCapture(attempt){
+  scope(attempt);
+  check(mode==="test"&&attempt.purpose==="wallet_capture_fixture"&&
+    /^wf-test-[a-zA-Z0-9-]{16,48}$/.test(attempt.reference)&&
+    /^CUS_[a-zA-Z0-9]{6,50}$/.test(attempt.customerCode??"")&&
+    /^[a-zA-Z0-9._+-]+@example\.test$/.test(attempt.email??"")&&attempt.email.length<=254,
+    "paystack_wallet_fixture_only");
+  const fee=quotePaystackLocalFee(500000,{currency:"NGN",channel:"bank_transfer",policy:"paystack_ngn_local_v1",
+    collectionMode:attempt.collectionMode,dashboardPassFees:attempt.dashboardPassFees});
+  const reply=await api("/transaction/verify/"+encodeURIComponent(attempt.reference),"GET");
+  if(reply.status==="not_found")return {status:"not_found",mode,settlementProven:false,ledgerChanged:false};
+  const v=reply.data, empty=x=>x===null||(x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===0);
+  check(v.reference===attempt.reference&&v.domain==="test"&&v.currency==="NGN"&&nonzero(v.id)&&
+    v.customer?.customer_code===attempt.customerCode&&v.customer?.email===attempt.email,
+    "paystack_verification_mismatch");
+  if(v.status!=="success")return {status:"capture_unconfirmed",mode,settlementProven:false,ledgerChanged:false};
+  check(v.channel===fee.channel&&v.requested_amount===fee.initializeKobo&&v.amount===fee.totalKobo&&
+    v.fees===fee.processingFeeKobo&&Object.hasOwn(v,"split")&&empty(v.split)&&
+    Object.hasOwn(v,"subaccount")&&empty(v.subaccount)&&(v.split_code==null||v.split_code===""),
+    "paystack_wallet_capture_mismatch");
+  return {status:"wallet_test_capture_observed",mode,reference:attempt.reference,providerId:v.id,
+    currency:"NGN",channel:v.channel,principalKobo:fee.baseKobo,processingFeeKobo:v.fees,
+    grossKobo:v.amount,requestedKobo:v.requested_amount,noSplitObserved:true,
+    settlementProven:false,ledgerChanged:false};
+ }
  async function readOnly(attempt){
   try{return {status:"verification_only",observation:await verify(attempt)}}catch{return {status:"review"}}
  }
@@ -120,6 +148,21 @@ export async function createPaystackServiceTransport({config,credential,history,
   const body={reference:attempt.reference,email:attempt.email,currency:"NGN",
     amount:attempt.pricing.initializeKobo,channels:[attempt.pricing.channel],
     split:{type:"flat",bearer_type:"account",subaccounts}};
+  return dispatch(attempt,body);
+ }
+ async function initializeTestCompanyStock(attempt){
+  scope(attempt);
+  check(mode==="test"&&attempt.purpose==="agent_stock_fixture"&&attempt.pricing?.baseKobo===1000000&&
+    attempt.pricing?.currency==="NGN"&&attempt.pricing.channel==="bank_transfer"&&validId(attempt.operationId)&&
+    nonzero(attempt.pricing.initializeKobo)&&["provider_auto","app_markup"].includes(attempt.pricing.collectionMode)&&
+    attempt.pricing.initializeKobo===(attempt.pricing.collectionMode==="provider_auto"?attempt.pricing.baseKobo:attempt.pricing.totalKobo)&&
+    typeof attempt.email==="string"&&attempt.email.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(attempt.email)&&
+    !attempt.recipients&&!attempt.platformFeeKobo,"paystack_stock_fixture_only");
+  // A company stock purchase is not a direct introduction: no split or subaccount is ever populated.
+  return dispatch(attempt,{reference:attempt.reference,email:attempt.email,currency:"NGN",
+   amount:attempt.pricing.initializeKobo,channels:[attempt.pricing.channel]});
+ }
+ async function dispatch(attempt,body){
   // At most one remote initialize for this immutable attempt. Network ambiguity
   // remains lookup-only (even Paystack 404 can be a race). A durable UNIQUE
   // reference across merchant/mode and logical quote must back history.claim.
@@ -149,5 +192,5 @@ export async function createPaystackServiceTransport({config,credential,history,
   if(!await crypto.subtle.verify("HMAC",hmac,sig,raw))return null;
   try{const event=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(raw));return event?.data?.domain===mode?event:null}catch{return null}
  }
- return Object.freeze({initialize,verify,authenticate});
+ return Object.freeze({initialize,initializeTestCompanyStock,verify,observeWalletTestCapture,authenticate});
 }
