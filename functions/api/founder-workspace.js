@@ -21,14 +21,24 @@ export async function onRequestGet({request,env}){
   const fundingPage=params.get("fundingPage");
   if(fundingPage!==null){
    if(!/^\d{1,7}$/.test(fundingPage))throw new ApiError(400,"Choose a valid funding page.");
-   const eligible=` FROM website_topup_requests r JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id
-    JOIN referral_credit_members l ON l.member_id=r.member_id AND l.agent_id=r.agent_id
-    JOIN members m ON m.id=r.member_id AND m.status='active' LEFT JOIN member_profiles p ON p.member_id=r.member_id
-    WHERE r.cancelled_at IS NULL AND NOT EXISTS(SELECT 1 FROM website_topup_fulfilments f WHERE f.request_id=r.id)`;
-   const count=await env.DB.prepare("SELECT COUNT(*) AS count"+eligible).bind().first();
+   const search=(params.get("fundingQuery")??"").trim(), filter=params.get("fundingStatus")??"pending";
+   if(search.length>100||!["pending","all"].includes(filter))throw new ApiError(400,"Choose a valid funding search.");
+   const rowsSql=`WITH requests AS (
+    SELECT r.id,r.units,r.agent_id AS agentId,COALESCE(a.display_name,'Agent') AS agentName,r.created_at AS createdAt,f.receipt_id AS receiptId,
+    COALESCE(NULLIF(p.public_name,''),'Member') AS memberName,
+    CASE WHEN f.receipt_id IS NOT NULL THEN 'fulfilled' WHEN r.cancelled_at IS NOT NULL THEN 'cancelled'
+     WHEN a.agent_id IS NULL OR l.member_id IS NULL OR coalesce(m.status,'')<>'active' THEN 'unavailable' ELSE 'pending' END AS state
+    FROM website_topup_requests r LEFT JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id
+    LEFT JOIN referral_credit_members l ON l.member_id=r.member_id AND l.agent_id=r.agent_id
+    LEFT JOIN members m ON m.id=r.member_id LEFT JOIN member_profiles p ON p.member_id=r.member_id
+    LEFT JOIN website_topup_fulfilments f ON f.request_id=r.id
+   )`;
+   const where=" WHERE (?1='all' OR state='pending') AND (?2='' OR instr(lower(id),lower(?2))>0 OR instr(lower(memberName),lower(?2))>0 OR instr(lower(agentName),lower(?2))>0 OR instr(lower(coalesce(receiptId,'')),lower(?2))>0)";
+   const count=await env.DB.prepare(rowsSql+" SELECT COUNT(*) AS count FROM requests"+where).bind(filter,search).first();
    const total=Number(count?.count??0),page=Math.min(Number(fundingPage),Math.max(0,Math.ceil(total/5)-1));
-   const rows=await env.DB.prepare(`SELECT r.id,r.units,r.agent_id AS agentId,a.display_name AS agentName,
-    COALESCE(NULLIF(p.public_name,''),'Member') AS memberName,COALESCE((SELECT SUM(s.available) FROM website_agent_lot_stock s WHERE s.agent_id=r.agent_id),0) AS stock,(r.agent_id=?) AS assignedToFounder`+eligible+" ORDER BY r.created_at,r.id LIMIT 5 OFFSET ?").bind(founder,page*5).all();
+   const rows=await env.DB.prepare(rowsSql+` SELECT *,
+     COALESCE((SELECT SUM(s.available) FROM website_agent_lot_stock s WHERE s.agent_id=requests.agentId),0) AS stock,
+     (agentId=?3) AS assignedToFounder FROM requests`+where+" ORDER BY (state='pending') DESC,createdAt DESC,id LIMIT 5 OFFSET ?4").bind(filter,search,founder,page*5).all();
    return reply({total,page,requests:rows.results});
   }
   const pendingPage=params.get("pendingPage"),applicationId=params.get("application");

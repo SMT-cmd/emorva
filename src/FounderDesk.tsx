@@ -18,7 +18,7 @@ type GoogleApi={accounts:{id:{initialize(o:{client_id:string;nonce:string;callba
 type Agent={id:string;name:string;state:string;stock:number;referralCode:string|null;agentState:string|null};
 type Issuance={id:string;agentId:string;agentName:string|null;reference:string;units:number;receivedKobo:number;issuedAt:string;kind?:"founder_fulfilment"|"stock"};
 type Workspace={founderCredits?:{founder:boolean;unlimited:boolean};funding?:{total:number;assigned:number};pendingCount?:number;firstPending?:ApplicationRecord|null;agents:Agent[];allocationAgents?:Agent[];issuance?:Issuance[];founderId:string;agencyEnabled:boolean;canIssue:boolean;issuedRateKobo?:number;founderDirect?:boolean};
-type FundingRequest={id:string;units:number;agentId:string;agentName:string;memberName:string;stock:number;assignedToFounder:number};
+type FundingRequest={id:string;units:number;agentId:string;agentName:string;memberName:string;stock:number;assignedToFounder:number;createdAt:string;receiptId:string|null;state:"pending"|"fulfilled"|"cancelled"|"unavailable"};
 type FundingPage={total:number;page:number;requests:FundingRequest[]};
 type Allocation={agent:Agent;units:number;requestId:string};
 type AllocationReceipt={id:string;reference:string;units:number};
@@ -86,13 +86,14 @@ export default function FounderDesk(){
   window.addEventListener("hashchange",onView);
   return ()=>{cancelAnimationFrame(frame);window.removeEventListener("hashchange",onView);};
  },[]);
+ const [fundingSearch,setFundingSearch]=useState(""),[fundingStatus,setFundingStatus]=useState("pending");
  const [fundingPage,setFundingPage]=useState(0),[fundingData,setFundingData]=useState<FundingPage|null>(null),[fundingError,setFundingError]=useState(""),[fundingRetry,setFundingRetry]=useState(0);
  useEffect(()=>{
   if(view!=="founder-member-requests"||!data)return;
   const controller=new AbortController();setFundingData(null);setFundingError("");
-  void api("/api/founder-workspace?fundingPage="+fundingPage,undefined,controller.signal).then(result=>{if(!controller.signal.aborted)setFundingData(result as unknown as FundingPage);}).catch(error=>{if(!controller.signal.aborted)setFundingError(error instanceof Error?error.message:"Unable to load requests.");});
-  return ()=>controller.abort();
- },[view,data,fundingPage,fundingRetry]);
+  const timer=window.setTimeout(()=>void api("/api/founder-workspace?"+new URLSearchParams({fundingPage:String(fundingPage),fundingQuery:fundingSearch.trim(),fundingStatus}),undefined,controller.signal).then(result=>{if(!controller.signal.aborted)setFundingData(result as unknown as FundingPage);}).catch(error=>{if(!controller.signal.aborted)setFundingError(error instanceof Error?error.message:"Unable to load requests.");}),fundingSearch?250:0);
+  return ()=>{window.clearTimeout(timer);controller.abort();};
+ },[view,data,fundingPage,fundingRetry,fundingSearch,fundingStatus]);
  const [busy,setBusy]=useState(false),[name,setName]=useState("");
  const [query,setQuery]=useState(""),[agent,setAgent]=useState<Agent|null>(null),[units,setUnits]=useState("");
  const [search,setSearch]=useState<{query:string;agents:Agent[];error?:string}|null>(null),[searchAttempt,setSearchAttempt]=useState(0);
@@ -270,7 +271,7 @@ export default function FounderDesk(){
    <div role="status">{note&&<p className="desk-feedback">{note}</p>}</div>
    {view==="founder-funding"&&<section id="founder-funding" className="task-surface" tabIndex={-1} aria-labelledby="founder-funding-title">
     <h2 id="founder-funding-title">Founder credits</h2>
-    <p className="credits-balance"><strong>{data.canIssue?"Unlimited":"Paused"}</strong><span>Issuance capacity</span></p>
+    <p className="credits-balance"><strong>{data.canIssue?"Unlimited":"Paused"}</strong><span>Founder issuance capacity</span></p><p>Personal credits: <strong>{data.founderCredits?.unlimited?"Unlimited":"Not active for this account"}</strong></p>
     <p>Issue member credits and agent stock independently of your personal wallet. Existing receipt and eligibility rules apply.</p>
     <nav className="task-menu" aria-label="Funding tasks">
      <a href="#founder-member-requests"><span>Fund members{data.funding?` · ${counts.format(data.funding.total)} pending`:""}</span></a>
@@ -285,12 +286,14 @@ export default function FounderDesk(){
    </section>}
    {view==="founder-member-requests"&&<section id="founder-member-requests" className="task-surface" tabIndex={-1}>
     <a className="app-back-link" href="#founder-funding">← Back to funding</a>
-    <h2>Pending member top-ups</h2><p>Fund your assigned members directly. For another agent's request, allocate stock to that agent; their verified fulfilment remains required.</p>
-    {fundingError?<Notice kind="error" title="Requests could not be loaded" detail={fundingError} onRetry={()=>setFundingRetry(n=>n+1)}/>:!fundingData?<Notice kind="loading" title="Loading member requests…"/>:!fundingData.requests.length?<Notice kind="empty" title="No member top-ups waiting."/>:<>
-     <p role="status">{counts.format(fundingData.total)} pending requests</p>
-     <div className="founder-records">{fundingData.requests.map(r=><article className="desk-entry founder-record" key={r.id}><div><strong>{r.memberName} · {counts.format(r.units)} credits</strong><small>{r.agentName}</small></div>
-      {r.assignedToFounder?<a className="founder-light-action" href={"/app/credits?from=founder&request="+encodeURIComponent(r.id)+"#agent-workspace"}>Review member</a>:<button type="button" className="founder-light-action" onClick={()=>{if(!pending&&!allocating){selectAgent({id:r.agentId,name:r.agentName,stock:r.stock,agentState:"active",state:"approved",referralCode:null});setUnits("");}location.hash="founder-stock";}}>Fund agent</button>}
-     </article>)}</div><FounderRecordsPager count={fundingData.total} page={fundingData.page} onMove={setFundingPage} label="Pending member requests"/>
+    <h2>Member top-ups</h2><p>Fund your assigned members directly. For another agent's request, allocate stock to that agent; their verified fulfilment remains required.</p>
+    <label>Search requests<input type="search" value={fundingSearch} maxLength={100} placeholder="Member, agent, request code or receipt" onChange={e=>{setFundingData(null);setFundingSearch(e.target.value);setFundingPage(0);}}/></label>
+    <label>Show<select value={fundingStatus} onChange={e=>{setFundingData(null);setFundingStatus(e.target.value);setFundingPage(0);}}><option value="pending">Pending</option><option value="all">All requests</option></select></label>
+    {fundingError?<Notice kind="error" title="Requests could not be loaded" detail={fundingError} onRetry={()=>setFundingRetry(n=>n+1)}/>:!fundingData?<Notice kind="loading" title="Loading member requests…"/>:!fundingData.requests.length?<Notice kind="empty" title={fundingSearch?"No matching top-ups.":"No member top-ups to show."}/>:<>
+     <p role="status">{counts.format(fundingData.total)} {fundingStatus==="pending"?"pending ":""}requests</p>
+     <div className="founder-records">{fundingData.requests.map(r=><article className="desk-entry founder-record" key={r.id}><div><strong>{r.memberName} · {counts.format(r.units)} credits</strong><small>{r.agentName} · {{pending:"Pending",fulfilled:"Fulfilled",cancelled:"Cancelled",unavailable:"Unavailable"}[r.state]} · {dateLabel(r.createdAt)}</small><small>Request code <code style={{overflowWrap:"anywhere"}}>{r.id}</code></small>{r.receiptId&&<small>Receipt <code style={{overflowWrap:"anywhere"}}>{r.receiptId}</code></small>}</div>
+      {r.state!=="pending"?null:r.assignedToFounder?<a className="founder-light-action" href={"/app/credits?from=founder&request="+encodeURIComponent(r.id)+"#agent-workspace"}>Review member</a>:<button type="button" className="founder-light-action" onClick={()=>{if(!pending&&!allocating){selectAgent({id:r.agentId,name:r.agentName,stock:r.stock,agentState:"active",state:"approved",referralCode:null});setUnits("");}location.hash="founder-stock";}}>Fund agent</button>}
+     </article>)}</div><FounderRecordsPager count={fundingData.total} page={fundingData.page} onMove={setFundingPage} label="Member request pages"/>
     </>}
    </section>}
    <section id="founder-stock" hidden={view!=="founder-stock"} className="desk-panel task-surface" tabIndex={-1} aria-labelledby="founder-stock-title">

@@ -339,6 +339,21 @@ test("founder wallet entitlement, paginated funding hub and direct request navig
   assert.ok((await get("founder",workspacePath+"?request="+own).then(r=>r.json())).queue.some(r=>r.id===own));
   assert.ok(!(await get("founder",workspacePath+"?request="+other).then(r=>r.json())).queue.some(r=>r.id===other));
   assert.equal((await post("founder",{action:"fulfil",requestId:other,reference:"UNAUTH-ASSIGNMENT",reviewed:true})).status,404);
+  assert.equal((await post("agent",{action:"fulfil",requestId:other,mode:"founder_issue",reviewed:true})).status,403);
+  assert.equal((await post("founder",{action:"fulfil",requestId:other,mode:"founder_issue",reviewed:true})).status,404);
+  const search=async(member,q)=>get(member,workspacePath+"?q="+encodeURIComponent(q)).then(r=>r.json());
+  assert.equal((await search("agent",own)).queue.length,0);
+  assert.equal((await search("founder",own.slice(0,8))).queue[0].id,own);
+  const free={action:"fulfil",requestId:own,mode:"founder_issue",reviewed:true};
+  const receipts=await Promise.all([post("founder",free),post("founder",free)]);
+  assert.deepEqual(receipts.map(r=>r.status),[200,200]);
+  const [a,b]=await Promise.all(receipts.map(r=>r.json()));
+  assert.equal(a.request.receiptId,b.request.receiptId);
+  assert.equal(raw.prepare(websiteBalanceSql).get("outsider").balance,100);
+  const history=await call(readFounder,ownerPath+"?fundingPage=0&fundingStatus=all&fundingQuery="+a.request.receiptId,"founder",null,opts).then(r=>r.json());
+  assert.equal(history.total,1);assert.equal(history.requests[0].state,"fulfilled");
+  const pending=await call(readFounder,ownerPath+"?fundingPage=0&fundingQuery="+own,"founder",null,opts).then(r=>r.json());
+  assert.equal(pending.total,0);
   assert.equal(raw.prepare(websiteBalanceSql).get("ada").balance,0);
  }finally{raw.close();}
 });

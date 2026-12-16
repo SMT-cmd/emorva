@@ -10,18 +10,22 @@ const out=process.env.EMORVA_QA_ARTIFACTS;if(out)await mkdir(out,{recursive:true
 try{
  for(const width of [320,375,390,768,1024,1440]){
   const c=await browser.newContext({viewport:{width,height:width===320?568:844},hasTouch:width<768,reducedMotion:"reduce",serviceWorkers:"block"});
+  const paid=width>=768;
   const writes=[];let fulfilled=false,restored=false,release;
   let hold=new Promise(resolve=>{release=resolve;});
-  const item={id:"fixture-topup",units:2000,state:"requested",receiptId:null};
+  const item={id:"fixture-topup",units:2000,memberName:"Ada Example",createdAt:"2026-12-12 09:00:00",state:"requested",receiptId:null};
   const charge={connectionId:"fixture-connection",spendId:"fixture-charge",units:12,chargedAt:"2026-12-12 09:00:00"};
   const wallet=()=>({application:{state:"approved",name:"Fixture agent"},currentAgent:{stock:0,directIssue:true},selected:null,agents:[],balance:0,requests:[],queue:fulfilled?[]:[item],canTopUp:false,canFulfil:true});
   await c.route("https://**/*",r=>r.abort());
   await c.route(origin+"/api/**",async r=>{
    const path=new URL(r.request().url()).pathname,write=r.request().method()==="POST",ok=json=>r.fulfill({json});
    if(path==="/api/credits"){
-    if(!write)return ok(wallet());
+    if(!write){
+     const search=new URL(r.request().url()).searchParams.get("q");
+     return ok(search&&search!=="Ada"?{...wallet(),queue:[]}:wallet());
+    }
     const payload=r.request().postDataJSON();writes.push(payload);
-    assert.deepEqual(payload,{action:"fulfil",requestId:item.id,reference:"PAY-123",reviewed:true});
+    assert.deepEqual(payload,{action:"fulfil",requestId:item.id,mode:paid?"paid":"founder_issue",...(paid?{reference:"PAY-123"}:{}),reviewed:true});
     await hold;fulfilled=true;return ok({...wallet(),request:{...item,state:"fulfilled",receiptId:"fixture-receipt"}});
    }
    if(path==="/api/operations-access")return ok({memberId:"fixture-staff",eligible:true,roles:["finance"]});
@@ -39,14 +43,17 @@ try{
    await p.goto(origin+"/app/credits#agent-workspace");
    const open=p.getByRole("button",{name:"Review top-up",exact:true});
    const review=p.getByRole("dialog",{name:"Confirm top-up",exact:true});
+   await p.getByRole("searchbox",{name:"Search top-ups"}).fill("Ada");
+   await p.getByRole("status").filter({hasText:"1 matching requests"}).waitFor();
    await open.click();await review.waitFor();await fits(review);
    assert.equal(await review.getByRole("button",{name:"Confirm fulfilment"}).count(),0);
    await p.keyboard.press("Escape");await review.waitFor({state:"detached"});assert.equal(writes.length,0);
    await open.click();await review.getByRole("button",{name:"Continue to confirmation"}).click();
-   await review.getByLabel("Verified reference").fill("PAY-123");
+   if(paid){await review.getByLabel("This request was paid outside Emorva.").check();await review.getByLabel("Payment or receipt reference").fill("PAY-123");}
+   else assert.equal(await review.getByLabel("Payment or receipt reference").count(),0);
    const confirm=review.getByRole("button",{name:"Confirm fulfilment"});
    assert.equal(await confirm.isEnabled(),false);
-   await review.getByRole("checkbox").check();assert.equal(writes.length,0);await fits(review);
+   await review.getByRole("checkbox",{name:/I confirm the member/}).check();assert.equal(writes.length,0);await fits(review);
    if(out&&width===390)await p.screenshot({path:out+"/"+engine+"-member-funding-review.png",animations:"disabled"});
    await confirm.click();await p.getByRole("dialog",{name:"Submitting…"}).waitFor();assert.equal(await p.getByRole("dialog",{name:"Top-up fulfilled."}).count(),0);
    release();const done=p.getByRole("dialog",{name:"Top-up fulfilled."});await done.waitFor();await done.getByRole("button",{name:"Done"}).click();await done.waitFor({state:"detached"});assert.equal(writes.length,1);

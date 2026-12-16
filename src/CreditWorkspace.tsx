@@ -15,7 +15,7 @@ import {CompactDock,Pager,useWorkspacePage} from "./CompactWorkspace";
 import "./compact-workspace.css";
 
 type Agent={id:string;name:string};
-type TopUp={id:string;units:number;state:"requested"|"fulfilled"|"cancelled";receiptId:string|null};
+type TopUp={id:string;memberName?:string;createdAt?:string;units:number;state:"requested"|"fulfilled"|"cancelled";receiptId:string|null};
 type Charge={state:"charged"|"credits_restored"|"needs_review";receipt:{id:string;units:number;chargedAt:string;founderSponsored?:boolean}};
 import type {OnboardingStatus} from "../shared/onboarding-link-status";
 type Workspace={
@@ -29,10 +29,15 @@ type Workspace={
 const path="/api/credits";
 const requestedTopUp=new URLSearchParams(location.search).get("request");
 const read=()=>readAccountJson<Workspace>(path+(requestedTopUp?"?request="+encodeURIComponent(requestedTopUp):""),{cache:"no-store"});
+function requestDate(value?:string){
+ if(!value)return "";
+ const date=new Date(value.includes("T")?value:value.replace(" ","T")+"Z");
+ return Number.isNaN(date.getTime())?"":new Intl.DateTimeFormat("en-NG",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Lagos"}).format(date)+" WAT";
+}
 const description={requested:"Awaiting fulfilment",fulfilled:"Fulfilled",cancelled:"Cancelled"};
 const credits=(n:number)=>n.toLocaleString()+" credits";
 function TopUpSummary({item}:{item:TopUp}){
- return <div><strong>{credits(item.units)}</strong><small>{description[item.state]}</small>
+ return <div><strong>{item.memberName?item.memberName+" · ":""}{credits(item.units)}</strong><small>{description[item.state]}{item.createdAt?" · "+requestDate(item.createdAt):""}</small><small>Request code <code style={{overflowWrap:"anywhere"}}>{item.id}</code></small>
   {item.receiptId&&<small>Receipt <code style={{overflowWrap:"anywhere"}}>{item.receiptId}</code></small>}
  </div>;
 }
@@ -50,9 +55,23 @@ export default function CreditWorkspace(){
  const [contacts,setContacts]=useState({whatsapp:"",telegram:""});
  const [onboarding]=useState(()=>referralToken(window.location.search));
  const [selected,setSelected]=useState<TopUp|null>(null),[reference,setReference]=useState(""),[reviewed,setReviewed]=useState(false);
- const [reviewStep,setReviewStep]=useState(0);
+ const [reviewStep,setReviewStep]=useState(0),[hasPayment,setHasPayment]=useState(false);
+ const [search,setSearch]=useState(""),[walletSearch,setWalletSearch]=useState(""),[results,setResults]=useState<Workspace|null>(null),[searchError,setSearchError]=useState("");
+ const [searchArea,setSearchArea]=useState<"agent"|"wallet">("agent");
+ const term=(searchArea==="wallet"?walletSearch:search).trim();
+ useEffect(()=>{
+  setResults(null);setSearchError("");
+  if(!term)return;
+  const controller=new AbortController();
+  const timer=window.setTimeout(()=>{
+   void readAccountJson<Workspace>(path+"?q="+encodeURIComponent(term),{cache:"no-store",signal:controller.signal})
+    .then(workspace=>{if(!controller.signal.aborted)setResults(workspace);})
+    .catch(()=>{if(!controller.signal.aborted)setSearchError("Search failed. Change your search to try again.");});
+  },250);
+  return ()=>{window.clearTimeout(timer);controller.abort();};
+ },[term,data]);
  const writeLock=useRef(false);
- const clearReview=()=>{setSelected(null);setReviewStep(0);setReference("");setReviewed(false);};
+ const clearReview=()=>{setSelected(null);setReviewStep(0);setReference("");setReviewed(false);setHasPayment(false);};
  const focusConsumed=useRef(false);
  const [focusMissing,setFocusMissing]=useState(false);
  useEffect(()=>{
@@ -121,7 +140,8 @@ export default function CreditWorkspace(){
  async function fulfil(event:FormEvent){
   event.preventDefault();
   if(reviewStep!==1||!reviewed||!selected)return;
-  if(await submit({action:"fulfil",requestId:selected.id,reference,reviewed},"Top-up fulfilled."))clearReview();
+  const mode=data?.currentAgent?.directIssue&&!hasPayment?"founder_issue":"paid";
+  if(await submit({action:"fulfil",requestId:selected.id,mode,...(mode==="paid"?{reference}:{}),reviewed},"Top-up fulfilled."))clearReview();
  }
  const locked=busy||!online||loading;
  const open=data?.requests.find(item=>item.state==="requested");
@@ -139,6 +159,10 @@ export default function CreditWorkspace(){
  ];
  const taskPages=[...pages,{id:"wallet-topup",label:"Request top-up",icon:"wallet" as const},{id:"wallet-history",label:"Top-up history",icon:"receipt" as const},...(data?.currentAgent?[{id:"agent-contacts",label:"Contact details",icon:"people" as const}]:[])];
  const {active,navigate}=useWorkspacePage(taskPages,showAgentFirst?"agent-workspace":"your-wallet");
+ useEffect(()=>{
+  if(active==="wallet-history"){setSearchArea("wallet");setSearch("");}
+  if(active==="agent-workspace"){setSearchArea("agent");setWalletSearch("");}
+ },[active]);
  const priorActive=useRef(active);
  useEffect(()=>{setNotice(null);if(priorActive.current==="agent-workspace"&&active!=="agent-workspace")clearReview();priorActive.current=active;},[active]);
  const dockActive=active==="wallet-topup"||active==="wallet-history"?"your-wallet":active==="agent-contacts"?"agent-sharing":active;
@@ -147,8 +171,11 @@ export default function CreditWorkspace(){
  const [queuePage,setQueuePage]=useState(0),[walletPage,setWalletPage]=useState(0),[receiptPage,setReceiptPage]=useState(0);
  const previewSize=5;
  const lastIndex=(count:number)=>Math.max(0,Math.ceil(count/previewSize)-1);
- const clippedQueuePage=Math.min(queuePage,lastIndex(data?.queue.length??0));
- const clippedWalletPage=Math.min(walletPage,lastIndex(data?.requests.length??0));
+ const assignedTerm=search.trim(),memberTerm=walletSearch.trim();
+ const displayedQueue=assignedTerm?(results?.queue??[]):(data?.queue??[]);
+ const displayedRequests=memberTerm?(results?.requests??[]):(data?.requests??[]);
+ const clippedQueuePage=Math.min(queuePage,lastIndex(displayedQueue.length));
+ const clippedWalletPage=Math.min(walletPage,lastIndex(displayedRequests.length));
  const clippedReceiptPage=Math.min(receiptPage,lastIndex(charges?.length??0));
  const agentWorkspace=data&&(
    <section className="desk-panel compact-pane" id="agent-workspace" tabIndex={-1} hidden={active!=="agent-workspace"}><h2>{isFounder||directIssue?"Fund members":agentLanding?"Member top-ups":"Agent workspace"}</h2>
@@ -159,21 +186,24 @@ export default function CreditWorkspace(){
      <div className="agent-quick-links"><a className="founder-light-action" href="#agent-sharing" onClick={e=>navigate(e,"agent-sharing")}>Member onboarding link</a><a className="founder-light-action" href="#credit-receipts" onClick={e=>navigate(e,"credit-receipts")}>Receipts</a></div><h3>Assigned top-ups{data.canFulfil?" ("+waitingCount+")":""}</h3>
      {focusMissing&&<Notice kind="info" title="This request is not available for review." detail="It may already be resolved or assigned elsewhere."/>}
      {!data.canFulfil&&<Notice kind="locked" title="Top-up fulfilment is unavailable."/>}
-     {data.canFulfil&&!waitingCount&&<Notice kind="empty" title="No top-ups waiting." detail="Share your onboarding link. When an assigned member requests credits, you can fund them here."/>}
-     {data.queue.slice(clippedQueuePage*previewSize,(clippedQueuePage+1)*previewSize).map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
+     <label>Search top-ups<input type="search" value={search} maxLength={100} placeholder="Member name, request code or receipt" onChange={event=>{setSearchArea("agent");setSearch(event.target.value);setQueuePage(0);}}/></label>
+     {assignedTerm&&<p role="status">{searchError||(!results?"Searching…":results.queue.length?results.queue.length+" matching requests":"No matching requests.")}</p>}
+     {data.canFulfil&&!waitingCount&&!assignedTerm&&<Notice kind="empty" title="No top-ups waiting." detail="Share your onboarding link. When an assigned member requests credits, you can fund them here."/>}
+     {displayedQueue.slice(clippedQueuePage*previewSize,(clippedQueuePage+1)*previewSize).map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
       {item.state==="requested"&&data.canFulfil&&<button type="button" disabled={locked} onClick={()=>{clearReview();setSelected(item);setError(null);}}>Review top-up</button>}
      </article>)}
-     {<Pager index={clippedQueuePage} last={lastIndex(data.queue.length)} update={setQueuePage} name="Assigned top-up pages"/>}
+     {<Pager index={clippedQueuePage} last={lastIndex(displayedQueue.length)} update={setQueuePage} name="Assigned top-up pages"/>}
      {active==="agent-workspace"&&selected&&data.canFulfil&&!busy&&<ActionSheet title="Confirm top-up" onDismiss={clearReview}>
       <form className="member-form task-form" aria-label="Confirm top-up" onSubmit={event=>void fulfil(event)}>
        <TaskProgress current={reviewStep+1} total={2} label="Member top-up review"/>
        <TaskHeading stage={reviewStep} id="funding-question">{reviewStep===0?"Review this top-up":"Ready to confirm?"}</TaskHeading>
        <div className="task-fields" key={reviewStep}>
-        <dl className="app-review-summary"><div><dt>Amount</dt><dd>{credits(selected.units)}</dd></div><div><dt>Request reference</dt><dd>{selected.id}</dd></div></dl>
+        <dl className="app-review-summary"><div><dt>Member</dt><dd>{selected.memberName||"Assigned member"}</dd></div><div><dt>Amount</dt><dd>{credits(selected.units)}</dd></div><div><dt>Requested</dt><dd>{requestDate(selected.createdAt)||"Not recorded"}</dd></div><div><dt>Request code</dt><dd style={{overflowWrap:"anywhere"}}>{selected.id}</dd></div></dl>
         {reviewStep===0?<p>This is an assigned member request. Confirm its details before funding the wallet.</p>:<>
-         <p>The member’s wallet is credited only after Emorva confirms the transaction.</p>
-         <label>Verified reference<input value={reference} onChange={event=>setReference(event.target.value)} required pattern="[A-Za-z0-9_\-]+" minLength={3} maxLength={65} autoComplete="off"/></label>
-         <label><span><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)}/> I checked the request and its reference.</span></label>
+         {directIssue&&<label><span><input type="checkbox" checked={hasPayment} onChange={event=>{setHasPayment(event.target.checked);setReviewed(false);}}/> This request was paid outside Emorva.</span></label>}
+         {directIssue&&!hasPayment&&<p>Issue Founder credits. Emorva records the request and creates its own receipt.</p>}
+         {(!directIssue||hasPayment)&&<label>Payment or receipt reference<input value={reference} onChange={event=>setReference(event.target.value)} required pattern="[A-Za-z0-9_\-]+" minLength={3} maxLength={65} autoComplete="off"/></label>}
+         <label><span><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)}/> {directIssue&&!hasPayment?"I confirm the member and amount.":"I confirm the member, amount and payment received."}</span></label>
         </>}
        </div>
        {error&&<FailureNotice error={error}/>}
@@ -245,11 +275,13 @@ export default function CreditWorkspace(){
     {!data.selected?.active&&data.canTopUp&&<Notice kind="locked" title="Choose an available agent first." detail="Return to Wallet to see your agent options."/>}
    </section>
    <section className="desk-panel compact-pane" id="wallet-history" tabIndex={-1} hidden={active!=="wallet-history"}><a className="app-back-link" href="#your-wallet" onClick={e=>navigate(e,"your-wallet")}>← Back to Wallet</a><h2>Top-up history</h2>
-    {!data.requests.length&&<Notice kind="empty" title="No top-ups yet."/>}
-    {data.requests.slice(clippedWalletPage*previewSize,(clippedWalletPage+1)*previewSize).map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
+    <label>Search your top-ups<input type="search" value={walletSearch} maxLength={100} placeholder="Request code or receipt" onChange={e=>{setSearchArea("wallet");setWalletSearch(e.target.value);setWalletPage(0);}}/></label>
+    {memberTerm&&<p role="status">{searchError||(!results?"Searching…":results.requests.length?results.requests.length+" matching requests":"No matching requests.")}</p>}
+    {!displayedRequests.length&&!memberTerm&&<Notice kind="empty" title="No top-ups yet."/>}
+    {displayedRequests.slice(clippedWalletPage*previewSize,(clippedWalletPage+1)*previewSize).map(item=><article className="desk-entry" key={item.id}><TopUpSummary item={item}/>
      {item.state==="requested"&&<button type="button" disabled={locked} onClick={()=>void submit({action:"cancel",requestId:item.id},"Top-up cancelled.")}>Cancel request</button>}
     </article>)}
-    <Pager index={clippedWalletPage} last={lastIndex(data.requests.length)} update={setWalletPage} name="Your top-up pages"/>
+    <Pager index={clippedWalletPage} last={lastIndex(displayedRequests.length)} update={setWalletPage} name="Your top-up pages"/>
    </section>
    <section className="desk-panel compact-pane" id="credit-receipts" tabIndex={-1} hidden={active!=="credit-receipts"}><h2>Connection receipts</h2>
     <div className="desk-actions"><button type="button" disabled={!online||chargeLoading} onClick={()=>void loadCharges()}>{charges?"Refresh receipts":"Load receipts"}</button></div>

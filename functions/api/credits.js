@@ -35,7 +35,7 @@ async function principal(request,env){
  if(!member||!["active","pending"].includes(member.status))throw new ApiError(401,"Sign in on the standalone website.");
  return member;
 }
-async function readWorkspace(env,member,focusRequest=""){
+async function readWorkspace(env,member,focusRequest="",search=""){
  const id=member.id;
  const [application,currentAgent,selected,available,balance,yours,founderCredits]=await Promise.all([
   query(env,"SELECT display_name AS name,state FROM staged_agent_applications WHERE member_id=?",id).first(),
@@ -43,11 +43,11 @@ async function readWorkspace(env,member,focusRequest=""){
   query(env,"SELECT l.agent_id AS id,a.display_name AS name,a.referral_code IS NOT NULL AS active,c.whatsapp,c.telegram FROM referral_credit_members l LEFT JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id LEFT JOIN website_agent_contact_channels c ON c.member_id=a.agent_id WHERE l.member_id=?",id).first(),
   query(env,"SELECT agent_id AS id,display_name AS name FROM website_verified_credit_agents WHERE agent_id<>? ORDER BY display_name,agent_id LIMIT 100",id).all(),
   query(env,websiteBalanceSql,id).first(),
-  query(env,requestsSql+" WHERE r.member_id=? ORDER BY r.created_at DESC,r.id LIMIT 30",id).all(),
+  query(env,requestsSql+" WHERE r.member_id=?1 AND (?2='' OR instr(lower(r.id),lower(?2))>0 OR instr(lower(coalesce(f.receipt_id,'')),lower(?2))>0) ORDER BY r.created_at DESC,r.id LIMIT 30",id,search).all(),
   founderCreditState(env,id)
  ]);
  const queue=currentAgent
-  ? (await query(env,requestsSql+" JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id WHERE r.agent_id=? ORDER BY (r.id=?) DESC,(f.receipt_id IS NULL AND r.cancelled_at IS NULL) DESC,r.created_at DESC,r.id LIMIT 50",id,focusRequest).all()).results
+  ? (await query(env,requestsSql.replace("SELECT r.id", "SELECT COALESCE(NULLIF(p.public_name, ''), 'Member') AS memberName,r.id")+" JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id LEFT JOIN member_profiles p ON p.member_id=r.member_id WHERE r.agent_id=?1 AND (?3='' OR instr(lower(r.id),lower(?3))>0 OR instr(lower(coalesce(p.public_name,'')),lower(?3))>0 OR instr(lower(coalesce(f.receipt_id,'')),lower(?3))>0) ORDER BY (r.id=?2) DESC,(f.receipt_id IS NULL AND r.cancelled_at IS NULL) DESC,r.created_at DESC,r.id LIMIT 50",id,focusRequest,search).all()).results
   : [];
  const canTopUp=live(env)&&member.status==="active"&&!founderCredits.founder;
  const memberAgent=selected?{id:selected.id,name:selected.name,active:selected.active,
@@ -57,9 +57,11 @@ async function readWorkspace(env,member,focusRequest=""){
 }
 export async function onRequestGet({request,env}){
  try{
-  const focus=new URL(request.url).searchParams.get("request");
+  const params=new URL(request.url).searchParams;
+  const focus=params.get("request"),search=(params.get("q")??"").trim();
+  if(search.length>100)throw new ApiError(400,"Search using 100 characters or fewer.");
   if(focus!==null&&!uuid(focus))throw new ApiError(400,"Choose a valid top-up request.");
-  return reply(await readWorkspace(env,await principal(request,env),focus??""));
+  return reply(await readWorkspace(env,await principal(request,env),focus??"",search));
  }
  catch(error){return replyError(error);}
 }
@@ -122,16 +124,21 @@ export async function onRequestPost({request,env}){
   }
   if(data.action==="fulfil"){
    if(!live(env))throw new ApiError(403,"Top-ups are disabled.");
-   if(data.reviewed!==true||!ref(data.reference))throw new ApiError(400,"Verify this request and enter a support or receipt reference.");
+   if(data.reviewed!==true)throw new ApiError(400,"Confirm you reviewed this request.");
+   const internal=data.mode==="founder_issue";
+   if(internal&&(!founderStockEnabled(env)||!(await founderCreditState(env,member.id)).founder))
+    throw new ApiError(403,"Only the Founder can issue credits without an external payment reference.");
+   const reference=internal?"founder-issue-"+data.requestId:data.reference;
+   if(!ref(reference)||(!internal&&/^founder-issue-/i.test(reference)))throw new ApiError(400,"Enter the receipt or payment reference.");
    const lookup=()=>query(env,"SELECT f.attestation_ref AS reference FROM website_topup_fulfilments f JOIN website_verified_credit_agents a ON a.agent_id=f.agent_id WHERE f.request_id=? AND f.agent_id=?",data.requestId,member.id).first();
    const replay=async saved=>{
-    if(saved.reference.toLowerCase()!==data.reference.toLowerCase())throw new ApiError(409,"This top-up already has a different verified reference.");
+    if(saved.reference.toLowerCase()!==reference.toLowerCase())throw new ApiError(409,"This top-up already has a different verified reference.");
     return reply({request:await byRequest(env,data.requestId,member.id,"agent_id")});
    };
    const previous=await lookup();
    if(previous)return await replay(previous);
    try{
-    const fulfil=query(env,"INSERT INTO website_topup_fulfilments(request_id,receipt_id,agent_id,attestation_ref) SELECT r.id,?,a.agent_id,? FROM website_topup_requests r JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id WHERE r.id=? AND a.agent_id=? AND r.cancelled_at IS NULL",crypto.randomUUID(),data.reference,data.requestId,member.id);
+    const fulfil=query(env,"INSERT INTO website_topup_fulfilments(request_id,receipt_id,agent_id,attestation_ref) SELECT r.id,?,a.agent_id,? FROM website_topup_requests r JOIN website_verified_credit_agents a ON a.agent_id=r.agent_id WHERE r.id=? AND a.agent_id=? AND r.cancelled_at IS NULL",crypto.randomUUID(),reference,data.requestId,member.id);
     if(!founderStockEnabled(env))await fulfil.run();
     else {
      // For a verified founder acting as the member's own agent, issue only the exact
