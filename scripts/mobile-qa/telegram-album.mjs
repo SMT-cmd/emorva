@@ -27,6 +27,10 @@ try {
         url = new URL(req.url()),
         p = url.pathname;
       if (url.origin !== origin) return route.abort();
+      if(p==="/app"){
+        const response=await route.fetch();
+        return route.fulfill({response,headers:{...response.headers(),"content-security-policy":"img-src 'self' data:"}});
+      }
       if (!p.startsWith("/api/")) return route.continue();
       const ok = (json) => route.fulfill({ json });
       if (/checkout|quote|receipt|wallet|credits|crown/.test(p))
@@ -96,6 +100,7 @@ try {
         ),
       );
     await btn("Save privately").waitFor();
+    await page.locator(".tg-album img").evaluate(image=>image.decode());
     await fit();
     await btn("Save privately").click();
     await page.getByText(/Added privately/).waitFor();
