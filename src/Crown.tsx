@@ -1,0 +1,714 @@
+import { amounts, qualifier } from "../shared/crown-rules";
+import CrownShare from "./CrownShare";
+import { useEffect, useState } from "react";
+import "./crown.css";
+
+type Entry = {
+  slug: string;
+  display_name: string;
+  photo_key: string;
+  votes: number;
+  position: number;
+  qualified: boolean;
+  needed: number;
+};
+type Round = {
+  practice?: boolean;
+  memberEntry?: boolean;
+  receipt?: { votes: number; amount: number; status: string };
+  sandbox?: boolean;
+  phase: "open" | "closed" | "upcoming" | "unavailable";
+  entries: Entry[];
+  round?: string;
+  end?: number;
+  admin?: boolean;
+  queue?: Entry[];
+  signedIn?: boolean;
+  mine?: "pending" | "approved" | "withdrawn";
+  slug?: string;
+};
+const manage = new URLSearchParams(location.search).get("manage") === "1";
+const query = new URLSearchParams(location.search);
+const endpoint = "/api/crown" + (manage ? "?manage=1" : "");
+const reference = query.get("reference");
+const selected = query.get("entry");
+const shareSupported = typeof navigator.share === "function";
+const format = (n: number) => n.toLocaleString("en-NG");
+const photo = (key: string) =>
+  endpoint + (manage ? "&" : "?") + "photo=" + encodeURIComponent(key);
+async function call(data?: object) {
+  const response = await fetch(
+    !data && reference && !manage
+      ? endpoint + "?reference=" + encodeURIComponent(reference)
+      : endpoint,
+    {
+      method: data ? "POST" : "GET",
+      cache: "no-store",
+      referrerPolicy: "same-origin",
+      signal: AbortSignal.timeout(14000),
+      headers: { "Content-Type": "application/json" },
+      body: data ? JSON.stringify(data) : undefined,
+    },
+  );
+  const result = (await response.json().catch(() => null)) as
+    (Round & { error?: string }) | null;
+  if (!response.ok || !result)
+    throw new Error(
+      result?.error ||
+        "We couldn’t reach Crown. Check your connection and retry.",
+    );
+  return result;
+}
+async function prepare(file: File) {
+  if (
+    !/^image\/(jpeg|webp|png)$/.test(file.type) ||
+    file.size > 12 * 1024 * 1024
+  )
+    throw Error("Choose a JPG, PNG or WebP under 12 MB.");
+  const image = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  const scale = Math.min(1, 900 / Math.max(image.width, image.height));
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  for (const quality of [0.86, 0.72, 0.55, 0.4]) {
+    const jpeg = canvas.toDataURL("image/jpeg", quality);
+    if (jpeg.length < 260000) return jpeg;
+  }
+  throw Error("Choose a smaller portrait.");
+}
+export default function Crown() {
+  const [round, set] = useState<Round>(),
+    [busy, wait] = useState(false),
+    [error, fail] = useState(""),
+    [notice, tell] = useState("");
+  const [name, rename] = useState(""),
+    [pic, preview] = useState(""),
+    [consent, agree] = useState(false),
+    [search, find] = useState("");
+  const [qty, amount] = useState(query.get("votes") || "100"),
+    [confirm, ask] = useState(false),
+    [now, tick] = useState(Date.now());
+  const [id, setId] = useState(""),
+    [date, setDate] = useState("");
+  const refresh = async (data?: object, message = "") => {
+    wait(true);
+    fail("");
+    tell("");
+    try {
+      if (data) {
+        await call({ ...data, round: round?.round });
+        tell(message);
+        preview("");
+        agree(false);
+        ask(false);
+      }
+      const state = await call();
+      if (!Array.isArray(state.entries))
+        throw Error("Competition data unavailable.");
+      set(state);
+      tick(Date.now());
+    } catch (e) {
+      fail(
+        e instanceof Error && e.name === "Error"
+          ? e.message
+          : "Check your connection and refresh to see the latest status.",
+      );
+    } finally {
+      wait(false);
+    }
+  };
+  useEffect(() => {
+    document.title = "Emorva Crown";
+    void refresh();
+    const t = setInterval(() => tick(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (!round?.round || round.phase !== "open" || busy) return;
+    let current = true;
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const next = await call();
+        if (
+          current &&
+          next.round === round.round &&
+          Array.isArray(next.entries)
+        ) {
+          set(next);
+          tick(Date.now());
+        }
+      } catch {
+        /* Preserve edits and the last successful leaderboard until refresh. */
+      }
+    }, 30000);
+    return () => {
+      current = false;
+      clearInterval(timer);
+    };
+  }, [round?.round, round?.phase, busy]);
+  const [email, mail] = useState("");
+  const contestant = round?.entries.find(
+    (e) => e.slug === selected && round.round === query.get("round"),
+  );
+  async function checkout() {
+    wait(true);
+    fail("");
+    try {
+      const result = (await call({
+        action: "checkout",
+        round: round?.round,
+        slug: selected,
+        email,
+        votes: Number(qty),
+      })) as unknown as { url: string };
+      const target = new URL(result.url);
+      if (target.origin !== "https://checkout.korapay.com")
+        throw Error("Checkout unavailable.");
+      location.assign(target.href);
+    } catch (e) {
+      fail(
+        e instanceof Error && e.name === "Error"
+          ? e.message
+          : "Checkout unavailable. Please retry.",
+      );
+      wait(false);
+    }
+  }
+  const open =
+    round?.phase === "open" && (round.practice || Number(round.end) > now);
+  const remaining = Math.max(0, Math.floor(((round?.end || 0) - now) / 1000));
+  useEffect(() => {
+    if (contestant && location.hash === "#votes")
+      document.getElementById("votes")?.scrollIntoView();
+  }, [contestant?.slug]);
+  const url =
+    round?.mine === "approved"
+      ? location.origin + "/vote/" + round.round + "/" + round.slug
+      : "";
+  const shown = round?.entries.filter((e) =>
+    e.display_name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty);
+  return (
+    <main className="crown">
+      <header>
+        <a href="/" className="cr-logo">
+          <img src="/assets/emorva-mark.png" width="31" height="31" alt="" />
+          emorva.
+        </a>
+        <a href={manage ? "/founder" : "/app"}>
+          {manage ? "Founder desk" : "Member space"}
+        </a>
+      </header>
+      <div className="cr-layout">
+        <aside>
+          <img src="/assets/portrait.jpg" alt="" className="cr-cover" />
+          <div>
+            <span>Face of Emorva</span>
+            <h1>
+              Emorva <i>Crown</i>
+            </h1>
+            <p>
+              {round?.practice
+                ? "Free practice round · No cash prize"
+                : "₦100,000 grand prize"}
+            </p>
+          </div>
+        </aside>
+        <article>
+          <div className="cr-top">
+            <strong>
+              {round?.practice
+                ? "Practice · 18+"
+                : manage
+                  ? "Contest management"
+                  : "Competition preview"}
+            </strong>
+            <button
+              className="cr-text"
+              disabled={busy}
+              onClick={() => refresh()}
+            >
+              Refresh
+            </button>
+          </div>
+          {busy && (
+            <p role="status">{round ? "Updating…" : "Loading competition…"}</p>
+          )}
+          {notice && <p role="status">{notice}</p>}
+          {error && (
+            <div role="alert">
+              {error}{" "}
+              <button
+                className="cr-text"
+                disabled={busy}
+                onClick={() => refresh()}
+              >
+                Check status
+              </button>
+            </div>
+          )}
+          {!round && error && manage && (
+            <a href="/founder">Open founder sign-in</a>
+          )}
+          {round && (
+            <>
+              {round.receipt && (
+                <section role="status">
+                  <h3>Test receipt</h3>
+                  <strong>{round.receipt.status}</strong>
+                  <p>
+                    {format(round.receipt.votes)} votes · ₦
+                    {format(round.receipt.amount)}
+                  </p>
+                  <small>{reference}</small>
+                </section>
+              )}
+              {selected && !contestant && (
+                <p role="alert">
+                  That entry is no longer listed. Choose a contestant below.
+                </p>
+              )}
+              <h2>
+                {open
+                  ? "Entries are open"
+                  : round.end
+                    ? "This round has ended"
+                    : "No active round"}
+              </h2>
+              {round.practice ? (
+                <p>
+                  Try Crown for free. Reach 1,500 votes to qualify. Test votes won’t carry over to the
+                  ₦100,000 competition.{" "}
+                  {round.end
+                    ? "Your entry expires on " +
+                      new Date(round.end).toLocaleDateString("en-GB", {
+                        timeZone: "Africa/Lagos",
+                      }) +
+                      "."
+                    : "Entries stay up for 30 days unless you remove them."}
+                </p>
+              ) : round.end ? (
+                <p>
+                  {open ? "Closes" : "Closed"}{" "}
+                  {new Date(round.end).toLocaleString("en-GB", {
+                    timeZone: "Africa/Lagos",
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}{" "}
+                  WAT
+                  {open && (
+                    <strong className="cr-time">
+                      {Math.floor(remaining / 86400)}d{" "}
+                      {Math.floor(remaining / 3600) % 24}h{" "}
+                      {Math.floor(remaining / 60) % 60}m {remaining % 60}s
+                    </strong>
+                  )}
+                </p>
+              ) : (
+                <p>
+                  We’ll post the opening date and final rules here. Entry is
+                  free for women aged 18 and over.
+                </p>
+              )}
+              {manage && round.phase === "unavailable" && (
+                <p>Preview storage is offline. No entries can be collected.</p>
+              )}
+              {round.admin && !open && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void refresh(
+                      {
+                        action: "schedule",
+                        id,
+                        end: Date.parse(date + ":00+01:00"),
+                      },
+                      "Preview round opened.",
+                    );
+                  }}
+                >
+                  <label>
+                    Round name
+                    <input
+                      required
+                      pattern="[a-z0-9\-]+"
+                      maxLength={48}
+                      value={id}
+                      onChange={(e) => setId(e.target.value)}
+                      placeholder="january-edition"
+                    />
+                  </label>
+                  <label>
+                    Close entries (WAT)
+                    <input
+                      type="datetime-local"
+                      required
+                      value={date}
+                      onChange={(e) => setDate(e.target.value)}
+                    />
+                  </label>
+                  <button disabled={busy}>Open preview entries</button>
+                </form>
+              )}
+              {round.admin && open && (
+                <section>
+                  <h3>{round.practice ? "Manage published entries" : "Review entries"}</h3>
+                  {!round.queue?.length && <p>You’re caught up.</p>}
+                  {round.queue?.map((e) => (
+                    <div key={e.slug} className="cr-review">
+                      <img src={photo(e.photo_key)} alt={e.display_name} />
+                      <strong>{e.display_name}</strong>
+                      {!round.practice && <button
+                        disabled={busy}
+                        onClick={() =>
+                          refresh(
+                            { action: "approve", slug: e.slug },
+                            "Entry published.",
+                          )
+                        }
+                      >
+                        Approve and publish
+                      </button>}
+                      <button
+                        className="cr-text"
+                        disabled={busy}
+                        onClick={() =>
+                          (!round.practice || window.confirm("Remove this practice entry, picture and votes?")) && refresh(
+                            { action: "decline", slug: e.slug },
+                            "Entry removed.",
+                          )
+                        }
+                      >
+                        {round.practice ? "Remove entry" : "Decline"}
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              )}
+              {!manage &&
+                open &&
+                !round.mine &&
+                (round.signedIn ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void refresh(
+                        { action: "enter", name, photo: pic, consent },
+                        round.practice
+                          ? "Your link is ready."
+                          : "Entry sent for review.",
+                      );
+                    }}
+                  >
+                    <h3>
+                      {round.practice
+                        ? "Register for practice"
+                        : "Enter the competition"}
+                    </h3>
+                    <p>
+                      {round.practice
+                        ? round.memberEntry ? "For women aged 18+. Your public entry is separate from your private profile. Sign in to this account to manage it." : "Use this browser to manage or remove your entry. Registration is separate from your matchmaking account."
+                        : "For women aged 18+ with a verified adult account. Your matchmaking profile stays separate."}
+                    </p>
+                    <label>
+                      Public name
+                      <input
+                        value={name}
+                        required
+                        minLength={2}
+                        maxLength={36}
+                        onChange={(e) => rename(e.target.value)}
+                        placeholder="First name or nickname"
+                      />
+                    </label>
+                    <label>
+                      Contest portrait
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        disabled={busy}
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          preview("");
+                          agree(false);
+                          fail("");
+                          if (!f) return;
+                          wait(true);
+                          try {
+                            preview(await prepare(f));
+                          } catch (err) {
+                            fail(
+                              err instanceof Error && err.name === "Error"
+                                ? err.message
+                                : "We couldn’t open that image. Try a JPG.",
+                            );
+                          } finally {
+                            wait(false);
+                          }
+                        }}
+                      />
+                    </label>
+                    {pic && (
+                      <img
+                        className="cr-preview"
+                        src={pic}
+                        alt="Your chosen portrait"
+                      />
+                    )}
+                    <label className="cr-check">
+                      <input
+                        type="checkbox"
+                        required
+                        checked={consent}
+                        onChange={(e) => agree(e.target.checked)}
+                      />
+                      {round.practice
+                        ? "I’m 18 or older. This is my photo and I agree to publish it with my name immediately on the public practice leaderboard and shared links."
+                        : "I own this photo and agree to display my name and photo publicly on the leaderboard and shared links after approval."}{" "}
+                      Copies already shared may remain online.
+                    </label>
+                    {error && <p role="alert">{error}</p>}
+                    <button disabled={busy || !pic || !consent}>
+                      {round.practice
+                        ? "Register and get my link"
+                        : "Send for review"}
+                    </button>
+                  </form>
+                ) : (
+                  <a className="cr-cta" href="/sign-in/email?return=/crown">
+                    Sign in to enter
+                  </a>
+                ))}
+              {round.mine && (
+                <section>
+                  <h3>
+                    {
+                      {
+                        pending: "Awaiting review",
+                        approved: "Your entry is published",
+                        withdrawn: "Your entry is no longer listed",
+                      }[round.mine]
+                    }
+                  </h3>
+                  {url && (
+                    <>
+                      <a className="cr-cta" href={url}>
+                        View my page and vote
+                      </a>
+                      <label>
+                        Your public link
+                        <input
+                          readOnly
+                          value={url}
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                      </label>
+                      {shareSupported && (
+                        <button
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(url);
+                              tell("Link copied.");
+                            } catch {
+                              tell("Select and copy your public link.");
+                            }
+                          }}
+                        >
+                          Copy link
+                        </button>
+                      )}
+                      <button
+                        disabled={busy}
+                        onClick={async () => {
+                          try {
+                            if (typeof navigator.share === "function")
+                              await navigator.share({
+                                title: "Emorva Crown",
+                                text: "See my Emorva Crown entry",
+                                url,
+                              });
+                            else {
+                              await navigator.clipboard.writeText(url);
+                              tell("Link copied.");
+                            }
+                          } catch (e) {
+                            if ((e as Error).name !== "AbortError") tell(url);
+                          }
+                        }}
+                      >
+                        {shareSupported ? "Share entry" : "Copy link"}
+                      </button>
+                      {round.entries
+                        .filter((e) => e.slug === round.slug)
+                        .map((e) => (
+                          <CrownShare
+                            key={e.slug}
+                            name={e.display_name}
+                            url={url}
+                            src={photo(e.photo_key)}
+                          />
+                        ))}
+                    </>
+                  )}
+                  {round.mine !== "withdrawn" &&
+                    (confirm ? (
+                      <>
+                        <p>
+                          {round.practice
+                            ? "Delete your portrait, link and test votes? You can register again."
+                            : "Remove your entry and portrait? You can’t re-enter this round."}
+                        </p>
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            refresh(
+                              { action: "withdraw", slug: round.slug },
+                              "Entry withdrawn.",
+                            )
+                          }
+                        >
+                          Remove entry
+                        </button>
+                        <button className="cr-text" onClick={() => ask(false)}>
+                          Keep entry
+                        </button>
+                      </>
+                    ) : (
+                      <button className="cr-text" onClick={() => ask(true)}>
+                        Withdraw entry
+                      </button>
+                    ))}
+                </section>
+              )}
+              <section>
+                <h3>Leaderboard</h3>
+                <p>{format(round.entries.filter(e=>e.qualified).length)} qualified · {format(qualifier)} votes to qualify</p>
+                {round.practice && round.entries.length > 0 && (
+                  <p>Choose a name to cast free test votes.</p>
+                )}
+                {round.entries.length > 0 && (
+                  <input
+                    aria-label="Find a contestant"
+                    placeholder="Find a contestant"
+                    type="search"
+                    value={search}
+                    onChange={(e) => find(e.target.value)}
+                  />
+                )}
+                {!shown?.length && (
+                  <p>
+                    {round.entries.length
+                      ? "No matching entries."
+                      : "No entries yet."}{" "}
+                    {round.entries.length > 0 && (
+                      <button className="cr-text" onClick={() => find("")}>
+                        Clear search
+                      </button>
+                    )}
+                  </p>
+                )}
+                {shown?.map((e) => (
+                  <a
+                    key={e.slug}
+                    className="cr-rank"
+                    href={"/vote/" + round.round + "/" + e.slug}
+                  >
+                    <b>{e.position}</b>
+                    <img alt="" loading="lazy" src={photo(e.photo_key)} />
+                    <strong>{e.display_name}<small className={e.qualified?"cr-qualified":""}>{e.qualified?"Qualified":format(e.needed)+" to go"}</small></strong>
+                    <span>{format(e.votes)} {e.votes===1?"vote":"votes"}</span>
+                  </a>
+                ))}
+              </section>
+              {!manage && !round.practice && (
+                <section id="votes">
+                  <h3>
+                    {contestant
+                      ? "Support " + contestant.display_name
+                      : "Vote calculator"}
+                  </h3>
+                  <p>
+                    ₦50 per vote.{" "}
+                    {round.sandbox && open
+                      ? "Test mode only. No real payments."
+                      : "Payments are closed."}
+                  </p>
+                  <div className="cr-options">
+                    {amounts.map((n) => (
+                      <button
+                        key={n}
+                        aria-pressed={String(n) === qty}
+                        onClick={() => amount(String(n))}
+                      >
+                        {format(n)}
+                      </button>
+                    ))}
+                  </div>
+                  <label>
+                    Number of votes
+                    <input
+                      inputMode="numeric"
+                      value={qty}
+                      onChange={(e) => amount(e.target.value)}
+                      maxLength={6}
+                    />
+                  </label>
+                  <output aria-live="polite">
+                    {valid
+                      ? "₦" + format(Number(qty) * 50)
+                      : "Enter 1 to 1,000 whole votes."}
+                  </output>
+                  {contestant && round.sandbox && open && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void checkout();
+                      }}
+                    >
+                      <label>
+                        Test receipt email
+                        <input
+                          type="email"
+                          required
+                          maxLength={254}
+                          value={email}
+                          onChange={(e) => mail(e.target.value)}
+                        />
+                      </label>
+                      <button disabled={!valid || busy}>
+                        {busy
+                          ? "Connecting…"
+                          : "Continue to Kora test checkout"}
+                      </button>
+                      {error && <p role="alert">{error}</p>}
+                    </form>
+                  )}
+                </section>
+              )}
+              <details>
+                <summary>How it works</summary>
+                <p>
+                  Reach {format(qualifier)} votes to qualify. Supporters can vote again, up to 1,000 votes each time. Only qualified entries compete for first place. Ties share a rank. Practice votes have no cash value and won’t count in a paid round.
+                </p>
+                <p>
+                  Voting gives no access to a contestant’s contact details.
+                  Supporters receive no prize. Matchmaking is separate and
+                  always requires mutual consent.
+                </p>
+              </details>
+            </>
+          )}
+          <footer>
+            <a href="/safety">Safety &amp; support</a>
+            <a href="/privacy">Privacy</a>
+          </footer>
+        </article>
+      </div>
+    </main>
+  );
+}

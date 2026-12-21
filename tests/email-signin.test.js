@@ -222,3 +222,17 @@ test("a new confirmed email account is automatically linked to its approved onbo
  assert.equal(calls.some(([,data])=>Object.hasOwn(data,"onboardingCode")),false);
  assert.equal(sql.prepare("SELECT adult_assurance_status FROM members WHERE id=?").get("email:"+user.id).adult_assurance_status,"unverified");
 });
+
+test("member invites apply at first signup only and never overwrite the original attribution",async()=>{
+ const {sql,env,write}=setup();
+ sql.exec(readFileSync(new URL("../database/staged/member-invitations.sql",import.meta.url),"utf8"));
+ env.MEMBER_INVITES_PREVIEW="enabled";
+ for(const id of ["a","b"]){
+  sql.prepare("INSERT INTO members(id,status) VALUES(?,'active')").run(id);
+  sql.prepare("INSERT INTO member_invite_codes VALUES(?,?)").run(id,id.repeat(32));
+ }
+ assert.equal((await write("signup",{password,invite:"a".repeat(32)})).status,200);
+ assert.equal((await write("confirm",{code,invite:"a".repeat(32)})).status,200);
+ assert.equal((await write("login",{password,invite:"b".repeat(32)})).status,200);
+ assert.deepEqual(sql.prepare("SELECT inviter_id FROM member_invitations").all().map(x=>x.inviter_id),["a"]);
+});

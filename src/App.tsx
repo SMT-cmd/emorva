@@ -1,3 +1,4 @@
+const Crown=lazy(()=>import("./Crown"));
 import "./flagship-workspace.css";
 // Keep shared layout rules ahead of the responsive bottom dock even when a desk loads later.
 import "./connection-desk.css";
@@ -28,6 +29,7 @@ export default function App(){
 
 function Page(){
  const path=window.location.pathname.replace(/\/$/,"");
+ if(path==="/crown")return isTelegramMiniApp()?<MemberSpace/>:<Crown/>;
  if(path==="/operations")return <OperationsDesk/>;
  if(path==="/sign-in/email")return <EmailSignin/>;
  if(path==="/sign-in/telegram")return <TelegramWebFinish/>;

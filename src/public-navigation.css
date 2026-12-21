@@ -39,3 +39,15 @@
  .emorva-site :is(.hero-cta .underlined-link,.home-bottom-line a,.text-arrow){display:inline-flex;align-items:center;min-height:44px}
  .emorva-site .intent-explainer>button{min-width:44px;min-height:44px;top:4px;right:4px}
 }
+
+@media(min-width:901px){.public-header .navigation a.public-menu-only{display:none}}
+.member-welcome .welcome-crown{display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-weight:600;font-size:15px;text-underline-offset:4px;color:#ffd9e7}
+.emorva-install summary,.crown summary{list-style:none}
+.emorva-install summary::-webkit-details-marker,.crown summary::-webkit-details-marker{display:none}
+.emorva-install summary,.crown summary{text-decoration:underline;text-underline-offset:4px}
+.member-invites{padding:12px 0;overflow-wrap:anywhere}
+.member-invites summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:4px}
+.member-invites input{display:block;width:100%;border-radius:6px;font-size:16px;padding:10px;margin:8px 0}
+.member-invites button{margin:6px 5px 6px 0}
+.member-welcome .welcome-photo .welcome-heart{filter:none;opacity:.48}
+.member-app .app-ambient{opacity:.16}

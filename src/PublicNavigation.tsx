@@ -4,6 +4,7 @@ const primary=[
  {path:"/discover",name:"Discover"},
  {path:"/how-it-works",name:"How it works"},
  {path:"/safety",name:"Safety"},
+ {path:"/crown",name:"Crown"},
  {path:"/creators",name:"For creators"},
  {path:"/about",name:"Our story"},
 ];

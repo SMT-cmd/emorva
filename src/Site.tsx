@@ -12,14 +12,14 @@ function Home(){
  const pathways=[
   {number:"01",title:"Find your people",description:"Discover friendship, dating and the connections that feel right.",href:"/discover",name:"Discover connections"},
   {number:"02",title:"How it works",description:"Understand private introductions, mutual choice and the journey.",href:"/how-it-works",name:"See how matching works"},
-  {number:"03",title:"For creators",description:"A future space for sharing, expression and community.",href:"/creators",name:"Explore the creator space"},
+  {number:"03",title:"Emorva Crown",description:"Explore the competition, meet the contestants and see the leaderboard.",href:"/crown",name:"Explore Emorva Crown"},
   {number:"04",title:"Your safety",description:"Learn about privacy, boundaries and thoughtful introductions.",href:"/safety",name:"Read about trust and safety"}
  ];
  return <><section className="home-hero"><Photo kind="hero" className="hero-image" alt="A stylish adult Black couple sharing an affectionate evening together"/><div className="hero-vignette"/><div className="shell hero-content"><div className="hero-text"><div className="hero-overline">A MORE MEANINGFUL WAY TO MEET</div><h1>Where <em>chemistry</em> begins.</h1><p>Meet people nearby who want the same kind of connection. You both decide when to share contact details.</p><div className="hero-cta"><a className="button button-rose" href="/app">Open member space</a><a className="underlined-link" href="/discover">Explore connections</a></div><div className="hero-small-note">For adults 18+ <span/> Private by design <span/> Mutual by choice</div></div></div></section>
  <section className="home-actions shell" aria-labelledby="home-actions-heading">
   <div className="home-actions-heading">
    <div><p className="micro-label">CHOOSE YOUR OWN BEGINNING</p><h2 id="home-actions-heading">The next step is <em>yours.</em></h2></div>
-   <p>One simple place to begin. Choose where you want to start.</p>
+
   </div>
   <nav className="home-category-links" aria-label="All connection categories">
    {GROUPS.map(g=><a key={g.id} href={`/discover?group=${g.id}`} className="home-category-link"><span>{g.label}</span></a>)}

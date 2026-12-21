@@ -24,7 +24,7 @@ const views:Record<Mode,{title:string;detail:string;action:string;busy:string}>=
 const signupStart={title:"Create your account",detail:"Enter the email address you want to use for Emorva.",action:"Continue",busy:"Continuing…"};
 const resetStart={title:"Enter your reset code",detail:"Use the six-digit code sent to your email.",action:"Continue",busy:"Continuing…"};
 const loginStart={title:"Sign in with email",detail:"Start with the email address you use for Emorva.",action:"Continue",busy:"Continuing…"};
-export async function emailAction(action:Mode|"logout",form?:{email:string;password:string;code:string;onboardingCode?:string}){
+export async function emailAction(action:Mode|"logout",form?:{email:string;password:string;code:string;onboardingCode?:string;invite?:string}){
  return readAccountJson<{signedIn?:boolean;checkEmail?:boolean;passwordUpdated?:boolean}>("/api/email-signin",{
   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,...form})
  },action==="reset"?35000:action==="logout"?9000:20000);
@@ -33,6 +33,7 @@ export default function EmailSignin(){
  const query=new URLSearchParams(location.search),next=query.get("next"),requestedMode=query.get("mode");
  const founder=next==="founder",agent=next==="agent";
  const onboardingCode=founder||agent?"":agentOnboardingToken(location.search);
+ const invite=!founder&&!agent&&!onboardingCode&&/^[a-f0-9]{32}$/.test(query.get("invite")||"")?query.get("invite")!:undefined;
  const [telegramEnabled,setTelegramEnabled]=useState(false);
  const [enabled,setEnabled]=useState<boolean|null>(null),[probe,setProbe]=useState(0),[unavailable,setUnavailable]=useState(false);
  const [mode,setMode]=useState<Mode>("login"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[code,setCode]=useState("");
@@ -49,7 +50,7 @@ export default function EmailSignin(){
  const signInStep=emailJourney(mode,part);
  const stageKey=mode+"-"+part;
  const telegramLink=onboardingCode?telegramOnboardingLink(onboardingCode):telegramSigninLink;
- const destination=emailSigninDestination(new URLSearchParams(location.search).get("return"),founder?"/founder":agent?"/agents/apply":"/app"),view=emailFirst?loginStart:signupFirst?signupStart:resetFirst?resetStart:views[mode];
+ const destination=!agent&&!founder&&!onboardingCode&&query.get("return")==="/crown"?"/crown":emailSigninDestination(new URLSearchParams(location.search).get("return"),founder?"/founder":agent?"/agents/apply":"/app"),view=emailFirst?loginStart:signupFirst?signupStart:resetFirst?resetStart:views[mode];
  const backDestination=(()=>{const url=new URL(destination,location.origin);if(onboardingCode&&url.pathname==="/app")url.searchParams.set("join",onboardingCode);return url.pathname+url.search+url.hash;})();
  const online=useOnline();
  useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;telegramSignedIn?:boolean;signupEnabled?:boolean}>("/api/email-signin")
@@ -79,7 +80,7 @@ export default function EmailSignin(){
   if(localStep){moveFocus.current=true;setMessage(null);setPart(1);return;}
   if(!online)return;
   submitLock.current=true;setBusy(true);setMessage(null);
-  void emailAction(mode,{email,password,code,onboardingCode:onboardingCode||undefined}).then(r=>{
+  void emailAction(mode,{email,password,code,invite,onboardingCode:onboardingCode||undefined}).then(r=>{
    if(r.signedIn===true){if(mode==="confirm"){setJustConfirmed(true);setSignedIn(true);setPassword("");setCode("");setMessage(null);return;}location.replace(destination);return;}
    if(r.checkEmail===true&&(mode==="signup"||mode==="recover")){
     switchTo(mode==="signup"?"confirm":"reset");
@@ -110,11 +111,12 @@ export default function EmailSignin(){
  <p className="email-eyebrow">{founder?"Founder access":agent?"Agent application":"Your Emorva account"}</p>
  <h1 id="email-title" ref={heading} tabIndex={-1}>{signedIn?justConfirmed?"Account confirmed":"You’re signed in":view.title}</h1>
  {enabled===true&&!signedIn&&<p>{view.detail}</p>}
+ {invite&&!signedIn&&signupEnabled&&<p>You’re joining by invitation. Your friend sees totals only, never your matches or contact details.</p>}
  {onboardingCode&&!signedIn&&signupEnabled&&<p>New accounts created through this link are linked to the agent who shared it.</p>}
  </div>
  </header>}
  {enabled===null?<BootState title="Checking email access…"/>:unavailable?<Notice kind="error" title="Couldn’t check email access." detail="Try again, or open Emorva in Telegram." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:signedIn?
- <>{!busy&&justConfirmed&&<CompletionDialog title="Your email is confirmed." detail="Your account is ready." primary={{label:founder?"Continue to founder workspace":agent?"Continue to agent application":"Continue to your account",href:destination}} onDismiss={()=>setJustConfirmed(false)}/>}<a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":agent?"Continue to agent application":"Continue to your account"}</a></>:!enabled?<Notice kind="locked" title="Email sign-in isn’t open yet."/>:<>
+ <>{!busy&&justConfirmed&&<CompletionDialog title="Your email is confirmed." detail="Your account is ready." primary={{label:founder?"Continue to founder workspace":agent?"Continue to agent application":"Continue to your account",href:destination}} onDismiss={()=>setJustConfirmed(false)}/>}{!justConfirmed&&<a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":agent?"Continue to agent application":"Continue to your account"}</a>}</>:!enabled?<Notice kind="locked" title="Email sign-in isn’t open yet."/>:<>
  {!busy&&message?.kind==="success"?<CompletionDialog title="Password updated. Sign in with your new password." onDismiss={()=>setMessage(null)}/>:message&&<Notice kind={message.kind} title={message.text} alert={message.kind!=="info"}/>}
  {busy&&<PendingMoment title={view.busy}/>}
  <form key={stageKey} className="member-form email-form email-fields" onSubmit={submit} aria-busy={busy}>

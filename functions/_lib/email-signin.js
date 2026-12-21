@@ -50,7 +50,7 @@ export async function provider(env,path,data,options={}){
  let out={};try{out=await r.json();}catch{}
  return {ok:r.ok,out};
 }
-export async function emailSession(env,user,{enroll=false,onboardingCode}={}){
+export async function emailSession(env,user,{enroll=false,onboardingCode,invite}={}){
  if(!subjectOk(user?.id)||typeof user.email_confirmed_at!=="string"||!user.email_confirmed_at)throw new ApiError(401,"Confirm your email before signing in.");
  const id="email:"+user.id;
  const t=time(),token=lex(crypto.getRandomValues(new Uint8Array(32))),hash=await digest(token);
@@ -59,6 +59,12 @@ export async function emailSession(env,user,{enroll=false,onboardingCode}={}){
   const agent=newMemberAgentBinding(env,id,onboardingCode);
   registration.push(env.DB.prepare("INSERT OR IGNORE INTO members(id) SELECT ? WHERE NOT EXISTS(SELECT 1 FROM email_member_identities WHERE provider_subject=?)").bind(id,user.id));
   if(agent)registration.push(agent);
+  if(env.MEMBER_INVITES_PREVIEW!=="disabled"&&!onboardingCode&&typeof invite==="string"&&/^[a-f0-9]{32}$/.test(invite)){
+   registration.push(env.DB.prepare(`INSERT OR IGNORE INTO member_invitations(invited_id,inviter_id)
+    SELECT ?,c.member_id FROM member_invite_codes c JOIN members m ON m.id=c.member_id
+    WHERE changes()=1 AND c.code=? AND m.status='active' AND c.member_id<>?
+    AND NOT EXISTS(SELECT 1 FROM email_member_identities WHERE provider_subject=?)`).bind(id,invite,id,user.id));
+  }
   registration.push(env.DB.prepare("INSERT OR IGNORE INTO email_member_identities(provider_subject,member_id) VALUES(?,?)").bind(user.id,id));
  }
  const out=await env.DB.batch([

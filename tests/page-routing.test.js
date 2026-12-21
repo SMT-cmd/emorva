@@ -92,3 +92,9 @@ test("allowed methods, provider setup concealment and pre-existing API errors pa
   assert.equal(await call("/api/credits",upstream),upstream);
  }
 });
+test("Crown, shared entry pages and genuine missing links preserve their status",async()=>{
+ for(const path of ["/crown","/crown?manage=1","/vote/demo/example"]){
+  assert.equal((await call(path,html())).status,200);
+ }
+ assert.equal((await call("/vote/demo/missing",new Response("Missing",{status:404}))).status,404);
+});
