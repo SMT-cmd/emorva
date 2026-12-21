@@ -74,3 +74,16 @@ test("health uses only read-only bot methods, caches results and never exposes c
  await check(root);
  assert.deepEqual(calls,["getMe","getWebhookInfo","getChatMenuButton"]);
 });
+
+test("an unavailable menu preserves the bot and webhook checks without exposing provider error bodies",async t=>{
+ const {onRequestGet}=await import("../functions/api/health.js");
+ const now=Date.now();
+ t.mock.method(Date,"now",()=>now+400000);
+ t.mock.method(globalThis,"fetch",async(url:string,opts:RequestInit)=>{
+  assert.equal(opts.body,"{}");
+  if(url.endsWith("getChatMenuButton"))return new Response(token,{status:401});
+  return Response.json({ok:true,result:url.endsWith("getMe")?{is_bot:true,username:"EmorvaBot"}:{url:root+"/api/telegram/webhook"}});
+ });
+ const result=await (await onRequestGet({env:{TELEGRAM_BOT_TOKEN:token},request:new Request(root+"/api/health?telegram=1")})).json();
+ assert.deepEqual(result.telegram,{identity:true,webhook:true,menu:null,recentDeliveryError:false,issues:[null,null,"unauthorized"]});
+});
