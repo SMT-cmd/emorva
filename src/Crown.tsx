@@ -213,7 +213,7 @@ export default function Crown() {
               Emorva <i>Crown</i>
             </h1>
             <p>
-              {round?.practice
+              {!round ? "Community competition · 18+" : round.practice
                 ? "Free practice round · No cash prize"
                 : "₦100,000 grand prize"}
             </p>
@@ -222,7 +222,7 @@ export default function Crown() {
         <article>
           <div className="cr-top">
             <strong>
-              {round?.practice
+              {!round ? (manage ? "Contest management" : "Emorva Crown") : round.practice
                 ? "Practice · 18+"
                 : manage
                   ? "Contest management"
