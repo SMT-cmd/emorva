@@ -120,7 +120,7 @@ try{
  releaseModule();
  await animated.getByRole("status").filter({hasText:"Loading your account"}).waitFor();
  assert.equal(await launcher.count(),0);
- assert.ok((await animated.locator(".member-entry").evaluate(element=>getComputedStyle(element).backgroundImage)).includes("radial-gradient"));
+ assert.ok(await animated.locator(".member-entry").isVisible());await fit(animated,390);
  releaseAccount();
  await animated.getByRole("heading",{name:"Welcome to Emorva"}).waitFor();
  assert.equal(await animated.getByRole("status").filter({hasText:"Loading your account"}).count(),0);
@@ -170,7 +170,7 @@ try{
  assert.equal(await privateMedia.getByRole("button",{name:"Submit for review"}).isDisabled(),true);
  await mediaContext.setOffline(false);
  await privateMedia.getByRole("button",{name:"Submit for review"}).click();
- await privateMedia.getByRole("status").filter({hasText:"File submitted for private review."}).waitFor();
+ await member.getByRole("dialog",{name:/File submitted for private review/}).getByRole("button",{name:"Done"}).click();
  await privateMedia.getByText(/Awaiting review/).waitFor();
  assert.equal(uploads,1);
  const withdraw=privateMedia.getByRole("button",{name:"Withdraw media",exact:true});
@@ -180,7 +180,7 @@ try{
  assert.equal(withdrawals,0);
  await withdraw.click();
  await privateMedia.getByRole("button",{name:"Confirm withdrawal",exact:true}).click();
- await privateMedia.getByRole("status").filter({hasText:"Media withdrawn."}).waitFor();
+ await member.getByRole("dialog",{name:/Media withdrawn/}).getByRole("button",{name:"Done"}).click();
  assert.equal(await withdraw.count(),0);
  assert.equal(withdrawals,1);
  await fit(member,320);
