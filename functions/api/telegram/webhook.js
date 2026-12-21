@@ -11,7 +11,6 @@ const GROUPS=[
  {id:"fitness",label:"Activities & Fitness",items:["jog","gym","travel","event"]},
  {id:"creators",label:"Creators & Networking",items:["creator"]}
 ];
-const ngn=new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0});
 function keyboard(rows){return {inline_keyboard:rows};}
 function websiteDiscovery(env){
  const base=env.EMORVA_WEB_ORIGIN||"https://emorva.afrinethub.com.ng";
@@ -59,13 +58,13 @@ async function handleCallback(env,callback){
  const data=callback.data||"";
  if(data==="back"){await send(env,chatId,"What kind of connection would you like to explore?",menu(env));return;}
  if(data==="about"){
-  await send(env,chatId,"Emorva — Where chemistry begins.\n\nOur adult-only matching service is being built. Members will search using a free monthly allowance, and both people must agree before an introduction. We are NOT accepting payments or sharing contacts yet.",keyboard([[btn("Explore categories","back")]]));return;
+  await send(env,chatId,"Emorva — Where chemistry begins.\n\nFor adults 18 and over. Discover people, manage your private album and respond to requests. Both people must agree to a connection. This bot does not collect payments.",keyboard([[btn("Explore categories","back")]]));return;
  }
  if(data.startsWith("group:")){
   const group=GROUPS.find(x=>x.id===data.slice(6));
   if(!group)return;
   const options=group.items.map(id=>{
-    const x=infoFor(id);return [btn(x.label+(x.ngn===null?"": " · "+ngn.format(x.ngn)),"intent:"+id)];
+    const x=infoFor(id);return [btn(x.label,"intent:"+id)];
   });
   options.push([btn("‹ Back to categories","back")]);
   await send(env,chatId,group.label+"\n\nChoose an intention to learn more:",keyboard(options));return;
@@ -74,7 +73,7 @@ async function handleCallback(env,callback){
   const intent=infoFor(data.slice(7));
   if(!intent)return;
   const appUrl="https://emorva.pages.dev/app?intent="+encodeURIComponent(intent.id);
-  await send(env,chatId,intent.label+(intent.description?"\n"+intent.description:"")+(intent.ngn===null?"\nConnection fee not set yet.":"\nConnection fee at launch: "+ngn.format(intent.ngn))+"\n\nOpen Emorva to see this category. The fee is for the introduction after mutual interest. No payment is due now.",keyboard([[{text:"View in Emorva",web_app:{url:appUrl}}],[btn("Other connections","back")]]));return;
+  await send(env,chatId,intent.label+(intent.description?"\n"+intent.description:"")+"\n\nOpen Emorva to explore this category. Both people decide whether to connect. No payment is due now.",keyboard([[{text:"View in Emorva",web_app:{url:appUrl}}],[btn("Other connections","back")]]));return;
  }
 }
 const albumHelp="Your Telegram album can hold 5 photos and 5 videos. Send ordinary photos or short videos of yourself, with no private details. Telegram stores the files; Emorva stores file references. They are private until you use /sharealbum.\n\nSending or accepting interest does not send any files. Your selected files can be delivered only after both members agree and the website connection fee is settled. Only eligible, verified members who opted into Telegram updates can receive it. Use /privatealbum to stop future sharing or /clearalbum to remove the album from Emorva. Copies already sent in Telegram cannot be recalled. Open Settings on the website to receive Telegram updates.";
@@ -162,7 +161,7 @@ export async function onRequestPost({request,env}){
    }else if(/^\/(?:start|help)(?:\s|$)/i.test(userText)||!userText){
     await send(env,chatId,"Welcome to Emorva ♡\nWhere chemistry begins.\n\nExplore our connection types below. Adults 18+ only."+ (telegramAlbumEnabled(env)?"\n\nUse /album to add and control your Telegram profile photos and videos.":"")+(searchButton(env)?"\n\nUse /available to be found, or /search to look for someone.":""),menu(env));
    }else{
-    await send(env,chatId,"Thanks for reaching out. Automated matching is not live yet. For now, explore the categories and proposed prices below.",menu(env));
+    await send(env,chatId,"Choose a category or open Emorva to see your profile and requests. Use /album to manage private photos and videos.",menu(env));
    }
   }
   return new Response("OK",{status:200});

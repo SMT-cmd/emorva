@@ -1,0 +1,57 @@
+.tg-album {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.tg-album p {
+  font-size: 0.94rem;
+  line-height: 1.5;
+  margin: 0;
+}
+.tg-counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-block: 1px solid currentColor;
+  padding: 14px 0;
+  text-align: center;
+  font-size: 0.84rem;
+}
+.tg-counts strong {
+  display: block;
+  font-size: 1.25rem;
+}
+.tg-counts small {
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+.tg-album img {
+  display: block;
+  max-height: 34vh;
+  max-width: 100%;
+  margin: auto;
+  border-radius: 14px;
+}
+.tg-album .tg-picker {
+  position: relative;
+  display: grid;
+  min-height: 50px;
+  place-items: center;
+  overflow: hidden;
+  border: 1px dashed currentColor;
+  border-radius: 12px;
+  font-weight: 600;
+}
+.tg-picker:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+.tg-picker input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}

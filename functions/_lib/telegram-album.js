@@ -29,12 +29,25 @@ export function privateBotSender(message){
 export async function saveTelegramAlbumUpload(env,message){
  const sender=privateBotSender(message), file=extractTelegramProfileMedia(message);
  if(!telegramAlbumEnabled(env)||!sender||!file||message.forward_origin||message.forward_date||message.via_bot||message.sender_chat)return "unsupported";
+ return storeAlbumFile(env,sender,message,file);
+}
+
+// The Bot API response is an outgoing message. Verify the destination separately
+// from the incoming, user-signed bot message path.
+export async function saveBotPortrait(env,owner,message){
+ const sender=owner.telegram_user_id;
+ if(!telegramAlbumEnabled(env)||message?.chat?.type!=="private"||String(message.chat.id)!==sender||!owner.id||!Number.isSafeInteger(message.message_id)||message.message_id<=0)return "unsupported";
+ const photo=message.photo?.at(-1);
+ if(!photo?.file_id||!photo.file_unique_id||!Number.isSafeInteger(photo.file_size)||photo.file_size<1||photo.file_size>8*1024*1024)return "unsupported";
+ return storeAlbumFile(env,sender,message,{type:"photo",fileId:photo.file_id,uniqueId:photo.file_unique_id},owner.id);
+}
+async function storeAlbumFile(env,sender,message,file,ownerId=null){
  const db=env.DB;
  const r=await db.prepare("INSERT OR IGNORE INTO telegram_profile_album_files(id,member_id,telegram_user_id,telegram_message_id,file_id,file_unique_id,media_type)"+
   " SELECT ?,m.id,m.telegram_user_id,?,?,?,? FROM members m WHERE m.telegram_user_id=? AND "+active("m")+
-  " AND ? > COALESCE((SELECT clear_through_message_id FROM telegram_profile_album_settings WHERE member_id=m.id),0)"+
+  " AND (? IS NULL OR m.id=?) AND ? > COALESCE((SELECT clear_through_message_id FROM telegram_profile_album_settings WHERE member_id=m.id),0)"+
   " AND (SELECT count(*) FROM telegram_profile_album_files t WHERE t.member_id=m.id AND t.media_type=?)<5")
-  .bind(crypto.randomUUID(),message.message_id,file.fileId,file.uniqueId,file.type,sender,message.message_id,file.type).run();
+  .bind(crypto.randomUUID(),message.message_id,file.fileId,file.uniqueId,file.type,sender,ownerId,ownerId,message.message_id,file.type).run();
  if(change(r)===1)return "saved";
  const member=await db.prepare("SELECT id FROM members m WHERE m.telegram_user_id=? AND "+active("m")).bind(sender).first();
  if(!member)return "unavailable";
@@ -50,14 +63,18 @@ export async function telegramAlbumStatus(env,message){
 }
 
 export async function changeTelegramAlbumPrivacy(env,message,action){
- const sender=privateBotSender(message), db=env.DB;
+ const sender=privateBotSender(message);
+ return applyAlbumPreference(env,sender,message?.message_id,action);
+}
+export async function applyAlbumPreference(env,sender,mid,action,ownerId=null){
+ const db=env.DB;
  if(!telegramAlbumEnabled(env)||!sender||!["share","private","clear"].includes(action))return false;
- const mid=message.message_id, clear=action==="clear"?mid:0, share=action==="share", nonce=crypto.randomUUID();
+ const clear=action==="clear"?mid:0, share=action==="share", nonce=crypto.randomUUID();
  // Only a newer privacy instruction wins, even when Telegram delivers updates out of order.
  const history=db.prepare("INSERT INTO telegram_profile_album_settings(member_id,privacy_nonce,privacy_message_id,clear_through_message_id)"+
-  " SELECT m.id,?,?,? FROM members m WHERE telegram_user_id=? AND "+(share?active("m"):"m.status<>'deleted'")+
+  " SELECT m.id,?,?,? FROM members m WHERE telegram_user_id=? AND (? IS NULL OR m.id=?) AND "+(share?active("m"):"m.status<>'deleted'")+
   " ON CONFLICT(member_id) DO UPDATE SET privacy_nonce=excluded.privacy_nonce,privacy_message_id=excluded.privacy_message_id,clear_through_message_id=max(clear_through_message_id,excluded.clear_through_message_id) WHERE excluded.privacy_message_id>privacy_message_id")
-  .bind(nonce,mid,clear,sender);
+  .bind(nonce,mid,clear,sender,ownerId,ownerId);
  // Changes to a file nonce revoke queued snapshots. New uploads stay private until shared explicitly.
  const files=db.prepare((clear?"DELETE FROM telegram_profile_album_files":"UPDATE telegram_profile_album_files SET share_nonce=?")+
   " WHERE telegram_user_id=? AND telegram_message_id"+(share||clear?"<=?":">0")+

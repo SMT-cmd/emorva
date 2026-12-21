@@ -28,7 +28,7 @@ export default function App(){
  if(path.startsWith("/app/")&&path!=="/app/credits"&&path!=="/app/desk")return <AppMissing/>;
  if(isTelegramMiniApp()&&hasTelegramAccountLink())return <TelegramAccountLinkClaim/>;
  if(path==="/app/credits")return isTelegramMiniApp()?<MemberSpace/>:<CreditWorkspace/>;
- if(path==="/app/desk")return <ConnectionDesk/>;
+ if(path==="/app/desk")return isTelegramMiniApp()?<MemberSpace/>:<ConnectionDesk/>;
  if(path==="/app")return <MemberSpace/>;
  if(usesAppPresentation(entryDevice()))return <MobileInformation path={path||"/"}/>;
  return <Site/>;

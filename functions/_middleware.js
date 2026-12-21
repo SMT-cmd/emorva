@@ -13,6 +13,7 @@ const pageRoutes=new Set([
 // Explicit method policies are restricted to routes whose allowed methods are
 // known. Other API endpoints keep their own handlers, content types and gates.
 const apiMethods=new Map();
+apiMethods.set("/api/telegram/album","GET, HEAD, POST");
 for(const name of ["age-assurance","age-declaration","contact-consent","credits","demographics","email-signin","finance-operations","founder-operations","founder-signin","founder-workspace","free-availability","introductions","me","media-moderation","member-blocking","member-report","member-support","notification-preferences","private-profile","profile-media","report-review","support-review","telegram-account-link","telegram-founder-pairing","telegram-web-signin"])apiMethods.set("/api/"+name,"GET, HEAD, POST");
 for(const name of ["catalog","connection-quote","connection-receipt","health","operations-access","wallet"])apiMethods.set("/api/"+name,"GET, HEAD");
 for(const name of ["agent-onboarding-link","early-access","intro-decision","introduction-decision","search","telegram/webhook","website-checkout"])apiMethods.set("/api/"+name,"POST");

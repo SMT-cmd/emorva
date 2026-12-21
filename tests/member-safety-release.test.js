@@ -108,7 +108,7 @@ test("standalone request is peer-directed, replay-safe, withdrawable and separat
  assert.equal(raw.prepare("SELECT count(*) n FROM staged_website_connections").get().n,1);
  assert.equal(fetch.mock.callCount(),1);
  assert.equal(sends[0].chat_id,"18");
- assert.match(sends[0].text,/website/);
+ assert.match(sends[0].text,/Open Requests in Emorva/);
  const {id}=requested;
  assert.equal((await run(inbox,b)).status,200);
  assert.equal((await (await run(inbox,b)).json()).requests[0].websiteCheckout,true);
@@ -334,4 +334,67 @@ test("only the owner can withdraw website media, even if screening is unavailabl
  assert.ok(raw.prepare("SELECT revoked_at FROM staged_telegram_media_grants WHERE media_id=?").get(mediaId).revoked_at);
  assert.equal(raw.prepare("SELECT status FROM staged_media_moderation_audit WHERE media_id=?").get(mediaId).status,"approved","Preserve prior audit");
  assert.ok(objects.has(owner+"/"+mediaId),"Withdrawal alone does not erase retained evidence");
+});
+
+test("linked Mini App and website share requests but only the website can handle checkout",async t=>{
+ const {raw,env,owner,peer,a,b,mini,run}=await setup(t);
+ Object.assign(env,{TELEGRAM_ACCOUNT_LINK_ENABLED:"true",WEBSITE_CHECKOUT_ENABLED:"true",WEBSITE_CREDIT_RECEIPTS_ENABLED:"true",WEBSITE_TWO_PAYER_CHECKOUT_ENABLED:"true"});
+ const input={recipientId:peer,intent:"fwb"};
+ const {id}=await(await run(invite,mini(17),input)).json();
+ assert.ok(id);
+ assert.equal((await(await run(invite,a,input)).json()).id,id);
+ for(const headers of [b,mini(18)]){
+  const list=await(await run(inbox,headers)).json();
+  assert.equal(list.requests[0].id,id);
+  assert.equal(list.requests[0].checkoutMode,"two_payer");
+  assert.equal(list.checkoutAvailable,headers===b);
+ }
+ assert.equal((await run(decision,mini(19),{id,decision:"accept"})).status,409);
+ assert.equal((await run(decision,mini(18),{id,decision:"accept"})).status,200);
+ assert.equal((await(await run(inbox,a)).json()).requests[0].state,"pending_payment");
+ for(const action of ["quote","settle"]){
+  assert.equal((await run(checkout,mini(17),{action,connectionId:id,confirmed:true})).status,401);
+ }
+ assert.equal(raw.prepare("SELECT COUNT(*) n FROM staged_web_connection_spends").get().n,0);
+ assert.equal((await run(decision,mini(17),{id,decision:"cancel"})).status,200);
+ assert.equal((await(await run(inbox,b)).json()).requests[0].state,"cancelled");
+});
+
+test("Mini App portrait goes only to the signed-in owner's private chat and website sees counts, never file handles",async t=>{
+ const {raw,env,a,b,owner,mini,run}=await setup(t);
+ raw.exec(readFileSync(new URL("../database/staged/telegram-profile-album.sql",import.meta.url),"utf8"));
+ const {onRequestGet:get,onRequestPost:send}=await import("../functions/api/telegram/album.js");
+ env.TELEGRAM_PROFILE_ALBUM_ENABLED="true";
+ const jpeg=readFileSync(new URL("../public/assets/portrait.jpg",import.meta.url));
+ let chat=17,mid=100,calls=0;
+ t.mock.method(globalThis,"fetch",async(url,options)=>{
+  calls++;
+  assert.equal(options.body.get("chat_id"),"17");
+  assert.equal(options.body.get("protect_content"),"true");
+  const photo=url.endsWith("/sendPhoto");
+  if(photo)assert.equal(options.body.get("photo").size,jpeg.length);
+  return Response.json({ok:true,result:{chat:{type:"private",id:chat},message_id:++mid,...(photo?{photo:[{file_id:"private-handle",file_unique_id:"unique",file_size:jpeg.length}]}:{})}});
+ });
+ const upload=(auth,bytes=jpeg)=>send({env,request:new Request(origin+"/api/telegram/album",{method:"POST",headers:{...auth,origin,"content-type":"image/jpeg","content-length":String(bytes.length)},body:bytes})});
+ assert.equal((await upload(a)).status,401);
+ assert.equal((await upload({authorization:"tma false"})).status,401);
+ assert.equal((await upload(mini(20))).status,403);
+ assert.equal((await upload(mini(17),Buffer.alloc(200))).status,400);
+ assert.equal(calls,0);
+ chat=18;
+ assert.equal((await upload(mini(17))).status,502);
+ assert.equal(raw.prepare("SELECT count(*) n FROM telegram_profile_album_files").get().n,0);
+ chat=17;
+ const saved=await(await upload(mini(17))).json();
+ assert.equal(saved.result,"saved");
+ assert.equal(saved.shared,0);
+ assert.equal((await(await upload(mini(17))).json()).result,"duplicate");
+ const read=async auth=>await(await run(get,auth)).json();
+ assert.deepEqual(await read(a),{linked:true,photos:1,videos:0,saved:1,shared:0});
+ assert.equal((await read(b)).saved,0);
+ assert.equal((await run(send,mini(17),{action:"share"})).status,400);
+ assert.equal((await run(send,mini(17),{action:"share",confirmed:true})).status,200);
+ assert.equal((await read(a)).shared,1);
+ assert.equal((await run(send,mini(17),{action:"private",confirmed:true})).status,200);
+ assert.equal((await read(a)).shared,0);
 });

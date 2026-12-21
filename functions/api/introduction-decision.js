@@ -3,7 +3,7 @@ import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
 import {queueTelegramAlbum} from "../_lib/telegram-album.js";
 import {notifyMember} from "../_lib/notifications.js";
-import {isStandalone,requireWebsiteConnectionGuards,requireWebsiteOrigin,websiteConnectionsTracked,websiteRow} from "../_lib/website-connections.js";
+import {linkedRequests,isStandalone,requireWebsiteConnectionGuards,requireWebsiteOrigin,websiteConnectionsTracked,websiteRow} from "../_lib/website-connections.js";
 
 const idPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const expires=" AND julianday(expires_at)>julianday('now')";
@@ -34,7 +34,7 @@ export async function onRequestPost({request,env}){
   const row=await env.DB.prepare("SELECT requester_id,recipient_id,state,"+marker+" AS website_checkout FROM introduction_requests WHERE id=? AND (requester_id=? OR recipient_id=?) AND "+gate)
    .bind(id,member.id,member.id).first();
   const unavailable=()=>new ApiError(409,"This request has expired, changed or is not available to this account.");
-  if(!row||row.website_checkout===1&&!isStandalone(request))throw unavailable();
+  if(!row||row.website_checkout===1&&!isStandalone(request)&&!linkedRequests(request,env,member))throw unavailable();
   const site=row.website_checkout===1;
   const belongs=decision==="cancel"?row.requester_id===member.id:row.recipient_id===member.id;
   if(!belongs)throw unavailable();
@@ -46,7 +46,7 @@ export async function onRequestPost({request,env}){
    const result=album?(await env.DB.batch([update,album]))[0]:await update.run();
    if(result.meta?.changes!==1)throw unavailable();
    const peer=row.requester_id===member.id?row.recipient_id:row.requester_id;
-   const notice=site?"You have an update on an Emorva request. Sign in on the website to view it: "+new URL("/app?view=requests",request.url).href:"You have an update on an Emorva request. Open the Mini App.";
+   const notice=site?"Your connection request has an update. Open Requests in Emorva.":"You have an update on an Emorva request. Open the Mini App.";
    await notifyMember(env,peer,notice,{fromMemberId:member.id,interactionId:id});
   }
   return Response.json({ok:true,state:next,...(site?{websiteCheckout:true}:{}),paymentEnabled:false,contactShared:false},{headers:{"cache-control":"no-store"}});

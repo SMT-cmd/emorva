@@ -1,0 +1,320 @@
+import { useEffect, useRef, useState } from "react";
+import { useOnline } from "./ExperienceState";
+import "./telegram-album.css";
+type Album = {
+  linked: boolean;
+  photos: number;
+  videos: number;
+  saved: number;
+  shared: number;
+  result?: string;
+};
+type Choice = "share" | "private";
+async function portrait(file: File) {
+  if (
+    !/^image\/(jpeg|png|webp)$/.test(file.type) ||
+    file.size > 12 * 1024 * 1024
+  )
+    throw Error("Choose a JPG, PNG or WebP up to 12 MB.");
+  const image = await createImageBitmap(file);
+  const canvas = document.createElement("canvas"),
+    scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  try {
+    if (
+      !canvas.width ||
+      !canvas.height ||
+      Math.max(image.width / image.height, image.height / image.width) > 20
+    )
+      throw Error("Choose a portrait or landscape photo.");
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  } finally {
+    image.close();
+  }
+  const blob = await new Promise<Blob | null>((done) =>
+    canvas.toBlob(done, "image/jpeg", 0.84),
+  );
+  if (!blob || blob.size > 1500000) throw Error("Choose a smaller photo.");
+  return blob;
+}
+export default function TelegramAlbum({
+  init,
+  eligible,
+  onLink,
+  onAge,
+}: {
+  init: string;
+  eligible: boolean;
+  onLink: () => void;
+  onAge: () => void;
+}) {
+  const [album, set] = useState<Album>(),
+    [busy, wait] = useState(false),
+    [note, tell] = useState(""),
+    [error, fail] = useState(""),
+    [image, choose] = useState<Blob>(),
+    [preview, show] = useState(""),
+    [confirm, ask] = useState<Choice>();
+  const online = useOnline(),
+    working = useRef(false);
+  useEffect(() => {
+    if (!image) {
+      show("");
+      return;
+    }
+    const url = URL.createObjectURL(image);
+    show(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
+  async function request(input?: Blob | Choice) {
+    if (working.current) return;
+    working.current = true;
+    wait(true);
+    fail("");
+    tell("");
+    try {
+      const upload = input instanceof Blob;
+      const r = await fetch("/api/telegram/album", {
+        method: input ? "POST" : "GET",
+        cache: "no-store",
+        referrerPolicy: "same-origin",
+        signal: AbortSignal.timeout(25000),
+        headers: {
+          ...(init ? { authorization: "tma " + init } : {}),
+          ...(input
+            ? { "content-type": upload ? "image/jpeg" : "application/json" }
+            : {}),
+        },
+        body: upload
+          ? input
+          : input
+            ? JSON.stringify({ action: input, confirmed: true })
+            : undefined,
+      });
+      const data = (await r.json()) as Album & { error?: string };
+      if (!r.ok || typeof data.linked !== "boolean")
+        throw Error(data.error || "Couldn’t read your album.");
+      set(data);
+      ask(undefined);
+      if (upload) {
+        choose(undefined);
+        tell(
+          data.result === "duplicate"
+            ? "That photo is already in your album."
+            : "Added privately. This photo isn’t shared.",
+        );
+      } else if (input)
+        tell(
+          input === "share"
+            ? "Sharing updated for future connections."
+            : "Future sharing is off.",
+        );
+    } catch (e) {
+      fail(
+        e instanceof Error && e.name === "Error"
+          ? e.message
+          : "Check your connection and refresh the album before trying again.",
+      );
+    } finally {
+      wait(false);
+      working.current = false;
+    }
+  }
+  useEffect(() => {
+    if (eligible && online) void request();
+  }, [init, eligible, online]);
+  const disabled = !online || busy;
+  return (
+    <div className="tg-album">
+      <h3>Telegram album</h3>
+      {!eligible ? (
+        <>
+          <p>Finish your age check to use your private album.</p>
+          <button type="button" className="member-secondary" onClick={onAge}>
+            Check age status
+          </button>
+        </>
+      ) : (
+        <>
+          {!online && <p role="status">Reconnect to manage your album.</p>}
+          {album && !album.linked && (
+            <>
+              <p>Link Telegram to use one album across Emorva.</p>
+              <button type="button" className="member-primary" onClick={onLink}>
+                Link Telegram
+              </button>
+            </>
+          )}
+          {album?.linked && (
+            <>
+              <div className="tg-counts">
+                {[
+                  [album.photos, "Photos"],
+                  [album.videos, "Videos"],
+                  [album.shared, "Selected"],
+                ].map(([v, k]) => (
+                  <div key={k}>
+                    <strong>
+                      {v}
+                      {k !== "Selected" && <small> / 5</small>}
+                    </strong>
+                    {k}
+                  </div>
+                ))}
+              </div>
+              {init && album.photos < 5 && (
+                <>
+                  <label className="tg-picker">
+                    {image ? "Choose another photo" : "Choose a photo"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={disabled}
+                      onChange={async (e) => {
+                        const file = e.currentTarget.files?.[0];
+                        e.currentTarget.value = "";
+                        if (!file) return;
+                        choose(undefined);
+                        fail("");
+                        tell("");
+                        ask(undefined);
+                        wait(true);
+                        try {
+                          choose(await portrait(file));
+                        } catch (e) {
+                          fail(
+                            e instanceof Error && e.name === "Error"
+                              ? e.message
+                              : "Couldn’t open that photo. Try a JPG.",
+                          );
+                        } finally {
+                          wait(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  {image && (
+                    <>
+                      {preview && <img src={preview} alt="Selected photo" />}
+                      <p>
+                        This sends a copy to your private chat with @EmorvaBot.
+                        It won’t appear in Crown or be sent to a match.
+                      </p>
+                      <button
+                        type="button"
+                        className="member-primary"
+                        disabled={disabled}
+                        onClick={() => request(image)}
+                      >
+                        Save privately
+                      </button>
+                      <button
+                        type="button"
+                        className="member-secondary"
+                        disabled={busy}
+                        onClick={() => choose(undefined)}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  )}
+                </>
+              )}
+              <p>
+                {album.shared
+                  ? album.shared + " selected for future connections."
+                  : "Sharing is off."}{" "}
+                Photos and videos are delivered only after mutual agreement and
+                confirmed payment, to a match who opted into Telegram updates.
+              </p>
+              {init &&
+                album.saved > 0 &&
+                !image &&
+                (confirm ? (
+                  <div>
+                    <p>
+                      {confirm === "share"
+                        ? "Select all " +
+                          album.saved +
+                          " current files for future requests? New uploads will stay private."
+                        : "Stop future sends? Telegram cannot recall copies already delivered."}{" "}
+                      The bot will send you a private notice.
+                    </p>
+                    <button
+                      className="member-primary"
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => request(confirm)}
+                    >
+                      {confirm === "share"
+                        ? "Confirm selection"
+                        : "Confirm private mode"}
+                    </button>
+                    <button
+                      className="member-secondary"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => ask(undefined)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    {album.shared < album.saved && (
+                      <button
+                        className="member-secondary"
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => ask("share")}
+                      >
+                        Select all for future matches
+                      </button>
+                    )}
+                    {!!album.shared && (
+                      <button
+                        className="member-secondary"
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => ask("private")}
+                      >
+                        Stop sharing
+                      </button>
+                    )}
+                  </>
+                ))}
+              <p>
+                Send{" "}
+                {init
+                  ? "videos up to 30 seconds"
+                  : "photos or videos up to 30 seconds"}{" "}
+                to the bot. Use /album to check your files, /sharealbum to
+                select them or /privatealbum to stop sharing.
+              </p>
+            </>
+          )}
+          {busy && <p role="status">Updating album…</p>}
+          {note && <p role="status">{note}</p>}
+          {error && <p role="alert">{error}</p>}
+          {(error || album?.linked) && (
+            <button
+              type="button"
+              className="member-secondary"
+              disabled={disabled}
+              onClick={() => request()}
+            >
+              Refresh album
+            </button>
+          )}
+          <a className="member-secondary" href="https://t.me/EmorvaBot">
+            Open @EmorvaBot
+          </a>
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import TelegramAlbum from "./TelegramAlbum";
 import MemberInvites from "./MemberInvites";
 import {CompletionDialog,PendingMoment} from "./CompletionDialog";
 import {SetupProgress,TaskHeading,TaskProgress} from "./TaskJourney";
@@ -69,7 +70,6 @@ function authHeaders(init:string):Record<string,string>{
  const code=init?agentOnboardingToken(location.search):"";
  return {...(init?{"authorization":"tma "+init}:{}),...(code?{"X-Emorva-Onboarding":code}:{}),"content-type":"application/json"};
 }
-const fmt=(x:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(x);
 export default function MemberSpace(){
  const init=window.Telegram?.WebApp?.initData||"";
  const standalone=!isTelegramMiniApp();
@@ -403,17 +403,6 @@ export default function MemberSpace(){
   }catch(e){setStatus(e instanceof Error?e.message:"This request could not be updated.");await loadRequests(false);}
   finally{setBusy(false);}
  };
- const reviewFee=async(id:string)=>{
-  if(!canMatch||busy||!online)return;
-  setBusy(true);
-  try{
-   const r=await fetch("/api/connection-quote?channel=telegram&id="+encodeURIComponent(id),{signal:AbortSignal.timeout(12000),headers:authHeaders(init)});
-   const q=await r.json() as {guidePriceNgn?:number;error?:string;paymentEnabled?:boolean};
-   if(!r.ok||typeof q.guidePriceNgn!=="number")throw new Error(q.error||"Connection fee unavailable.");
-   setStatus("Connection fee at launch: "+fmt(q.guidePriceNgn)+". You both agreed to the introduction. Telegram checkout is not enabled; no payment is due.");
-  }catch(e){setStatus(e instanceof Error?e.message:"Connection fee unavailable.")}
-  finally{setBusy(false);}
- };
  useEffect(()=>{
   if(!signedIn||!online)return;
   let cancelled=false;
@@ -449,13 +438,13 @@ export default function MemberSpace(){
  const emailChoiceHref=(mode:"login"|"signup")=>{const url=new URL(emailEntryHref,location.origin);url.searchParams.set("mode",mode);return url.pathname+url.search;};
  const opening=entryScreen&&(!signedIn?(!web.checked||!emailWeb.checked):accountState==="loading");
  const welcome=!signedIn&&web.checked&&emailWeb.checked&&!web.error&&!emailWeb.error;
- const header=<header className="member-header"><div className={entryScreen?"member-entry-branding":"member-header-branding"}><a className="member-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span aria-hidden="true">.</span></a>{!signedIn&&<span className="member-age-label" aria-label="Adults 18 and older">18+</span>}</div>{init&&accountState==="ready"&&<a href="/app/desk" className="member-secondary">Connection centre</a>}{showFounderEntry&&<a className="member-secondary" href="/founder">Founder tools</a>}{!entryScreen&&<AppHelp/>}</header>;
+ const header=<header className="member-header"><div className={entryScreen?"member-entry-branding":"member-header-branding"}><a className="member-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span aria-hidden="true">.</span></a>{!signedIn&&<span className="member-age-label" aria-label="Adults 18 and older">18+</span>}</div>{showFounderEntry&&<a className="member-secondary" href="/founder">Founder tools</a>}{!entryScreen&&<AppHelp/>}</header>;
  const content=<>
   {!opening&&!welcome&&header}
   {!opening&&<><NetworkNotice/><ReconnectNotice/></>}
   {!signedIn?(!web.checked||!emailWeb.checked?<section className="member-panel member-entry"><BootState branded title="Checking your sign-in…"/></section>:
   web.error||emailWeb.error?<section className="member-panel member-entry"><h1>Sign-in check incomplete</h1><Notice kind="error" title="We couldn’t check your sign-in." detail="Reconnect and try again. You can still open Emorva in Telegram." disabled={!online} onRetry={()=>setProbe(n=>n+1)}/><a className="member-secondary" href={telegramSigninLink}>Open Telegram</a></section>:
-  <section className="member-panel member-entry member-welcome"><div className="welcome-photo" aria-hidden="true"><img src="/assets/hero.jpg" alt="" fetchPriority="high"/><WelcomeHeart/></div>{header}<div className="welcome-main"><h1>Where chemistry <em>begins.</em></h1><p>Meet someone on your terms.</p>{emailWeb.enabled&&<div className="welcome-auth-actions"><a className="member-primary" href={emailChoiceHref("login")}>Sign in with email</a>{emailWeb.signupEnabled&&<a className="member-secondary" href={emailChoiceHref("signup")}>Create an account</a>}</div>}{web.enabled&&<a className={emailWeb.enabled?"member-secondary":"member-primary"} href={telegramEntryHref}>Continue with Telegram</a>}{!emailWeb.enabled&&!web.enabled&&<Notice kind="locked" title="Sign-in is unavailable." detail="Check again later or visit Safety &amp; support."/>}{web.enabled&&<p className="member-note">In Telegram, tap Start to continue.</p>}<a className="welcome-crown" href="/crown">Explore Emorva Crown</a></div></section>):
+  <section className="member-panel member-entry member-welcome"><div className="welcome-photo" aria-hidden="true"><img src="/assets/hero.jpg" alt="" fetchPriority="high"/><WelcomeHeart/></div>{header}<div className="welcome-main"><h1>Where chemistry <em>begins.</em></h1><p>Meet someone on your terms.</p>{emailWeb.enabled&&<div className="welcome-auth-actions"><a className="member-primary" href={emailChoiceHref("login")}>Sign in with email</a>{emailWeb.signupEnabled&&<a className="member-secondary" href={emailChoiceHref("signup")}>Create an account</a>}</div>}{web.enabled&&<a className={emailWeb.enabled?"member-secondary":"member-primary"} href={telegramEntryHref}>Continue with Telegram</a>}{!emailWeb.enabled&&!web.enabled&&<Notice kind="locked" title="Sign-in is unavailable." detail="Check again later or visit Safety &amp; support."/>}{web.enabled&&<p className="member-note">In Telegram, tap Start to continue.</p>}{standalone&&<a className="welcome-crown" href="/crown">Explore Emorva Crown</a>}</div></section>):
   accountState!=="ready"?<section className="member-panel member-entry"><h1>Your Emorva account</h1>
   {accountState==="loading"?<BootState branded title="Loading your account…"/>:accountState==="expired"?<>
    <Notice kind="expired" title="Your session ended." detail="Sign in again to get back to your account."/>
@@ -463,14 +452,14 @@ export default function MemberSpace(){
   </>:accountState==="locked"?<Notice kind="forbidden" title="Account access unavailable" detail="This account can’t be opened right now."/>:
   <FailureNotice error={accountFailure} onRetry={()=>void startAccount()} disabled={!online}/>}</section>:
   <>
-  <nav aria-label="Member space" className="member-tabs">{memberTabs.map(item=><button type="button" key={item.id} aria-current={tab===item.id||tab==="profile"&&item.id==="home"?"page":undefined} className={tab===item.id||tab==="profile"&&item.id==="home"?"active":""} onClick={()=>navigate(item.id)}>{tabIcon(item.id)}<span>{item.label}</span></button>)}{(init||standalone&&agencyEnabled)&&<a className="member-wallet-tab" href={init?"/app/desk#wallet":"/app/credits?from="+tab+"#your-wallet"}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 6h18v14H3zM3 6l13-3v3m1 7h2"/></svg><span>Wallet</span></a>}</nav>
+  <nav aria-label="Member space" className="member-tabs">{memberTabs.map(item=><button type="button" key={item.id} aria-current={tab===item.id||tab==="profile"&&item.id==="home"?"page":undefined} className={tab===item.id||tab==="profile"&&item.id==="home"?"active":""} onClick={()=>navigate(item.id)}>{tabIcon(item.id)}<span>{item.label}</span></button>)}{(standalone&&agencyEnabled)&&<a className="member-wallet-tab" href={"/app/credits?from="+tab+"#your-wallet"}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 6h18v14H3zM3 6l13-3v3m1 7h2"/></svg><span>Wallet</span></a>}</nav>
   <div className="member-content" id="member-content" tabIndex={-1}>
   <p role="status" className="member-status">{busy?"":status}</p>
   {tab==="home"&&<section className="member-panel member-home-panel experience-enter" aria-labelledby="member-home-heading">
    <h1 id="member-home-heading">{member?.profile?.public_name?`Welcome, ${member.profile.public_name}`:"Welcome to Emorva"}</h1>
    {(!canMatch||isFirstProfile)&&<SetupProgress ageConfirmed={!!canMatch} profileSaved={!isFirstProfile}/>}
    <div className="member-next-card member-home-next"><h2>{!canMatch?"Finish your age check first":isFirstProfile?"Finish your profile":"You’re all set"}</h2><p>{!canMatch?"Confirm you’re 18 or older with a trusted provider before discovering people.":isFirstProfile?"Complete your profile one question at a time.":"Discover adults who’ve confirmed they’re 18+. Contact details stay private until you both agree."}</p><button type="button" className="member-primary" onClick={()=>navigate(!canMatch||isFirstProfile?"profile":"discover",!canMatch?"age":"details")}>{!canMatch?"Continue age check":isFirstProfile?"Complete profile":"Start discovering"}</button></div>
-   <nav className="member-home-actions" aria-label="Your account tools"><a href="/crown" className="member-secondary">Emorva Crown</a><button type="button" className="member-secondary" onClick={()=>navigate("profile")}>{tabIcon("profile")}Profile</button><a className="member-secondary" href="/app?view=profile&section=availability">Availability</a><a className="member-secondary" href="/app?view=profile&section=media">Photos &amp; videos</a><a className="member-secondary" href="/app?view=profile&section=account">Account &amp; help</a>{init&&<a className="member-secondary" href="/app/desk#wallet">Wallet</a>}</nav>
+   <nav className="member-home-actions" aria-label="Your account tools">{standalone&&<a href="/crown" className="member-secondary">Emorva Crown</a>}<button type="button" className="member-secondary" onClick={()=>navigate("profile")}>{tabIcon("profile")}Profile</button><a className="member-secondary" href="/app?view=profile&section=availability">Availability</a><a className="member-secondary" href="/app?view=profile&section=media">Photos &amp; videos</a><a className="member-secondary" href="/app?view=profile&section=account">Account &amp; help</a></nav>
    {!init&&<MemberInvites/>}
   </section>}
   {tab!=="home"&&<button className="app-back-link" type="button" onClick={()=>tab==="profile"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?openProfileSection("account"):navigate("home")}>{tab==="profile"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?"← Back to Account":"← Back to Home"}</button>}
@@ -545,10 +534,7 @@ export default function MemberSpace(){
   <h2 id="profile-section-heading" tabIndex={-1}>Photos &amp; videos</h2>
   <p className="member-note">Profile media is private. You control what you share.</p>
   {member?.telegramAlbumEnabled&&<section aria-label="Telegram profile album">
-   <h3>Profile photos and videos</h3>
-   <p className="member-note">Send up to five photos and five videos privately to the bot. Use /album to check them and /sharealbum to select your current files for future connections. Only a completed website payment can release them. Use /privatealbum to stop future sends.</p>
-   <a className="member-secondary" href="https://t.me/EmorvaBot">Open the Emorva bot</a>
-   <p className="member-note">To receive albums, link Telegram and turn on Telegram updates before requesting or accepting a connection.</p>
+   <TelegramAlbum init={init} eligible={member.status==="active"&&member.ageAssurance==="passed"} onLink={()=>openProfileSection("telegram")} onAge={()=>openProfileSection("age")}/>
    <button type="button" className="member-secondary" onClick={()=>openProfileSection("notifications")}>Telegram updates</button>
   </section>}
   {standalone&&!member?.telegramAlbumEnabled&&<PrivateProfileMedia/>}
@@ -577,7 +563,7 @@ export default function MemberSpace(){
      <p className="member-kicker">PROFILE {shownResultIndex+1} OF {results.length}</p>
      <h3 id="discover-result-title" tabIndex={-1}>{result.name}, {result.age}</h3>
      <p>{[result.city,result.identityStatus==="verified"?"Identity verified":"Identity not verified"].filter(Boolean).join(" · ")}</p>{result.bio&&<p>{result.bio}</p>}
-     {standalone&&member?.telegramAlbumEnabled&&!sentInterest.includes(result.id+"|"+resultIntent)&&<p className="member-note">Your selected Telegram album can be shared only after you both agree and payment is complete.</p>}{sentInterest.includes(result.id+"|"+resultIntent)?<p className="member-result-status">Interest sent</p>:<button type="button" className="member-primary" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(result)}>Show interest</button>}
+     {member?.telegramAlbumEnabled&&!sentInterest.includes(result.id+"|"+resultIntent)&&<p className="member-note">Your selected Telegram album can be shared only after you both agree and payment is complete.</p>}{sentInterest.includes(result.id+"|"+resultIntent)?<p className="member-result-status">Interest sent</p>:<button type="button" className="member-primary" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(result)}>Show interest</button>}
      {reportsEnabled&&<ReportProfile memberId={result.id} headers={authHeaders(init)}/>} {blocking.enabled&&<BlockMember target={{memberId:result.id}} headers={authHeaders(init)} onConfirmed={()=>onBlocked(result.id)}/>}
     </article>
     {results.length>1&&<nav className="member-result-pager" aria-label="Search profiles">
@@ -607,12 +593,12 @@ export default function MemberSpace(){
     return <article className="member-request" key={request.id} id={"connection-"+request.id} aria-labelledby={"connection-title-"+request.id} tabIndex={-1}>
      <strong id={"connection-title-"+request.id}>{INTENTS.find(intent=>intent.id===request.intent_id)?.label||request.intent_id}</strong>
      <span>{incoming?"Received":"Sent"} · {expired?"Expired":requestState[request.state]??"In progress"}</span>
-     {(!request.websiteCheckout||standalone)&&!expired&&incoming&&request.state==="requested"&&<div>
+     {!expired&&incoming&&request.state==="requested"&&<div>
       {request.websiteCheckout&&member?.telegramAlbumEnabled&&<p className="member-note">Accepting won’t send any photos or videos. Your selected album can be shared after payment.</p>}<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"accept")}>Accept interest</button>{" "}
       <button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"decline")}>Decline</button>
      </div>}
-     {(!request.websiteCheckout||standalone)&&withdraw&&<button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,incoming?"withdraw":"cancel")}>Withdraw interest</button>}
-     {!standalone&&!request.websiteCheckout&&!incoming&&accepted&&<button type="button" disabled={busy||!online} onClick={()=>void reviewFee(request.id)}>Review connection fee</button>}
+     {withdraw&&<button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,incoming?"withdraw":"cancel")}>Withdraw interest</button>}
+     {!standalone&&accepted&&<p className="member-note">You both agreed. No charge was made. Your album stays private until the connection is settled.</p>}
      {checkout&&<div className="member-request-flow">
       {(!incoming||request.checkoutMode==="two_payer")&&(checkoutAvailable||completed)&&<WebsiteCheckout connectionId={request.id} completed={completed} onSettled={()=>void loadRequests(false)}/>}
       {!checkoutAvailable&&!completed&&<p className="member-note">You both expressed interest. Paid connections aren’t open yet.</p>}
