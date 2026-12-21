@@ -205,7 +205,7 @@ export default function TelegramAlbum({
                       {preview && <img src={preview} alt="Selected photo" />}
                       <p>
                         This sends a copy to your private chat with @EmorvaBot.
-                        It won’t appear in Crown or be sent to a match.
+                        Only you can see it unless you choose to share it.
                       </p>
                       <button
                         type="button"
@@ -290,17 +290,18 @@ export default function TelegramAlbum({
                     )}
                   </>
                 ))}
-              <p>
-                Send{" "}
+              <details>
+                <summary>How to use the bot</summary>
+                <p>Send{" "}
                 {init
                   ? "videos up to 30 seconds"
                   : "photos or videos up to 30 seconds"}{" "}
                 to the bot. Use /album to check your files, /sharealbum to
-                select them or /privatealbum to stop sharing.
-              </p>
+                select them or /privatealbum to stop sharing.</p>
+              </details>
             </>
           )}
-          {busy && <p role="status">Updating album…</p>}
+          {busy && <p role="status">{album ? "Updating album…" : "Opening your album…"}</p>}
           {note && <p role="status">{note}</p>}
           {error && <p role="alert">{error}</p>}
           {(error || album?.linked) && (

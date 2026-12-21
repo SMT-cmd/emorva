@@ -56,8 +56,12 @@ const timedRequestStates=["requested","both_accepted","pending_payment"];
 function requestExpiresAt(value:string){
  return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)?value.replace(" ","T")+"Z":value);
 }
-function tabIcon(tab:MemberTab){
- const paths:Record<MemberTab,string>={home:"M3 11l9-8 9 8v9H15v-6H9v6H3z",discover:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm3.2 5.8-1.8 4.6-4.6 1.8 1.8-4.6 4.6-1.8Z",requests:"M4 5h16v11h-6l-3 3v-3H4V5Zm4 4h8m-8 3h5",profile:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8v-2a7 7 0 0 1 14 0v2"};
+function tabIcon(tab:MemberTab|"availability"|"media"|"account"){
+ const paths={
+  availability:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3 2",
+  media:"M3 4h18v16H3ZM3 16l5-5 5 5 3-3 5 5M16 8a1 1 0 1 0 0 2 1 1 0 1 0 0-2Z",
+  account:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM9 9a3 3 0 1 1 5 2.25c-1 .75-2 1-2 2.75M12 17h.01",
+  home:"M3 11l9-8 9 8v9H15v-6H9v6H3z",discover:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm3.2 5.8-1.8 4.6-4.6 1.8 1.8-4.6 4.6-1.8Z",requests:"M4 5h16v11h-6l-3 3v-3H4V5Zm4 4h8m-8 3h5",profile:"M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8v-2a7 7 0 0 1 14 0v2"};
  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[tab]}/></svg>;
 }
 function parseAvailability(value:unknown):Availability|null{
@@ -101,6 +105,7 @@ export default function MemberSpace(){
  },[probe]);
  const intentParam=new URLSearchParams(window.location.search).get("intent");
  const requestedIntent=INTENTS.find(item=>item.id===intentParam);
+ const [signingOut,setSigningOut]=useState(false);
  const [member,setMember]=useState<Member|null>(null),[status,setStatus]=useState(""),[accountState,setAccountState]=useState<"loading"|"ready"|"error"|"expired"|"locked">("loading");
  const [founderEntry,setFounderEntry]=useState<{memberId:string;probe:number}|null>(null);
  const founderMemberId=member?.id;
@@ -458,9 +463,9 @@ export default function MemberSpace(){
    <h1 id="member-home-heading">{member?.profile?.public_name?`Welcome, ${member.profile.public_name}`:"Welcome to Emorva"}</h1>
    {(!canMatch||isFirstProfile)&&<SetupProgress ageConfirmed={!!canMatch} profileSaved={!isFirstProfile}/>}
    <div className="member-next-card member-home-next"><h2>{!canMatch?"Finish your age check first":isFirstProfile?"Finish your profile":"You’re all set"}</h2><p>{!canMatch?"Confirm you’re 18 or older with a trusted provider before discovering people.":isFirstProfile?"Complete your profile one question at a time.":"Discover adults who’ve confirmed they’re 18+. Contact details stay private until you both agree."}</p><button type="button" className="member-primary" onClick={()=>navigate(!canMatch||isFirstProfile?"profile":"discover",!canMatch?"age":"details")}>{!canMatch?"Continue age check":isFirstProfile?"Complete profile":"Start discovering"}</button></div>
-   <nav className="member-home-actions" aria-label="Your account tools"><button type="button" className="member-secondary" onClick={()=>navigate("profile")}>{tabIcon("profile")}Profile</button><a className="member-secondary" href="/app?view=profile&section=availability">Availability</a><a className="member-secondary" href="/app?view=profile&section=media">Photos &amp; videos</a><a className="member-secondary" href="/app?view=profile&section=account">Account &amp; help</a></nav>
+   <nav className="member-home-actions" aria-label="Your account tools"><button type="button" className="member-secondary" onClick={()=>navigate("profile")}>{tabIcon("profile")}Profile</button><a className="member-secondary" href="/app?view=profile&section=availability" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","availability");}}}>{tabIcon("availability")}Availability</a><a className="member-secondary" href="/app?view=profile&section=media" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","media");}}}>{tabIcon("media")}Photos &amp; videos</a><a className="member-secondary" href="/app?view=profile&section=account" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","account");}}}>{tabIcon("account")}Account &amp; help</a></nav>
   </section>}
-  {tab!=="home"&&<button className="app-back-link" type="button" onClick={()=>tab==="profile"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?openProfileSection("account"):navigate("home")}>{tab==="profile"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?"← Back to Account":"← Back to Home"}</button>}
+  {tab!=="home"&&<button className="app-back-link" type="button" onClick={()=>tab==="profile"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?openProfileSection("account"):navigate("home")}>{tab==="profile"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?"Back to Account":"Back to Home"}</button>}
 
 
   {tab==="profile"&&!(isFirstProfile&&profileSection==="details")&&["details","availability","media","account"].includes(profileSection)&&<nav className="member-profile-sections" aria-label="Profile sections">
@@ -521,7 +526,11 @@ export default function MemberSpace(){
     <button type="button" onClick={()=>openProfileSection("support")}>Help and support</button>
     {standalone&&<button type="button" onClick={()=>openProfileSection("install")}>Install Emorva</button>}
    </nav>
-   {!init&&(web.signedIn||emailWeb.signedIn)&&<button type="button" className="member-secondary" onClick={()=>void (web.signedIn?telegramWeb("logout"):emailAction("logout")).then(()=>location.reload()).catch(e=>setStatus(e.message))}>Sign out</button>}
+   {!init&&(web.signedIn||emailWeb.signedIn)&&<button type="button" className="member-secondary" disabled={signingOut} aria-busy={signingOut} onClick={async()=>{
+    setSigningOut(true);
+    try{await (web.signedIn?telegramWeb("logout"):emailAction("logout"));location.reload();}
+    catch{setSigningOut(false);setStatus("Couldn’t sign out. Check your connection and try again.");}
+   }}>{signingOut?"Signing out…":"Sign out"}</button>}
   </section>}
   {tab==="profile"&&profileSection==="notifications"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Notifications</h2><NotificationPreference init={init}/>{standalone&&emailWeb.signedIn&&<button className="member-secondary" type="button" onClick={()=>openProfileSection("telegram")}>Manage Telegram account</button>}</section>}
   {tab==="profile"&&profileSection==="privacy"&&<section className="member-panel task-surface" id="private-details"><h2 id="profile-section-heading" tabIndex={-1}>Privacy and blocked accounts</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>} {standalone&&canMatch&&<PrivateContactSettings/>}<nav className="task-menu" aria-label="Privacy and safety"><a href="/privacy">Privacy policy</a><a href="/safety">Safety</a></nav></section>}

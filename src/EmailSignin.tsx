@@ -102,7 +102,7 @@ export default function EmailSignin(){
  };
  return <main className="member-app email-access app-access-screen"><Ambient/><div className="email-access-shell app-access-stage">
  <a className="email-brand app-entry-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
- <a className="app-back-link" href={backDestination}>← Back to app</a><NetworkNotice/><ReconnectNotice/>
+ <a className="app-back-link" href={backDestination}>Back to app</a><NetworkNotice/><ReconnectNotice/>
  <section className="member-panel email-card experience-enter" aria-label="Email access">
  {enabled!==null&&<header className="email-header">
  <div key={stageKey} className="email-stage">

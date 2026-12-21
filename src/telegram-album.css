@@ -13,7 +13,7 @@
 .tg-counts {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  border-block: 1px solid currentColor;
+  border-block: 1px solid #ffbed73b;
   padding: 14px 0;
   text-align: center;
   font-size: 0.84rem;
@@ -55,3 +55,7 @@
   height: 100%;
   cursor: pointer;
 }
+.tg-album h3 { margin: 8px 0 0; }
+.tg-album summary { cursor: pointer; min-height: 44px; padding-block: 12px; color: #ffcade; }
+.tg-album details[open] { padding-bottom: 8px; }
+.tg-album [role="alert"] { border-inline-start: 3px solid #ffadc0; padding-inline: 12px; }

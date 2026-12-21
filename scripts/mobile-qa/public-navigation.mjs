@@ -16,6 +16,7 @@ try{
    const quick=page.getByRole("navigation",{name:"Quick navigation",exact:true});
    const footer=page.getByRole("navigation",{name:"Footer navigation",exact:true});
    await footer.waitFor();
+   if(width>900)assert.equal(await page.locator(".public-header").getByRole("link",{name:"Member space",exact:true}).count(),1);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`${path} overflows at ${width}`);
    assert.equal(await menu.isVisible(),width<=900);
    assert.equal(await quick.isVisible(),path!=="/early-access"&&width<=600);
@@ -39,15 +40,15 @@ try{
     await page.keyboard.press("Escape");
     assert.equal(await menu.getAttribute("aria-expanded"),"false");
     assert.equal(await menu.evaluate(el=>el===document.activeElement),true);
-    await menu.tap();
-    await nav.getByRole("link",{name:"How it works",exact:true}).tap();
+    await menu.click();
+    await nav.getByRole("link",{name:"How it works",exact:true}).click();
     await page.waitForURL(url=>/^\/how-it-works\/?$/.test(url.pathname));
     assert.equal(await menu.getAttribute("aria-expanded"),"false");
     await page.goBack({waitUntil:"domcontentloaded"});
    }
    if(width<=600){
     assert.equal(await quick.getByRole("link",{name:"Home",exact:true}).getAttribute("href"),"/");
-    await quick.getByRole("link",{name:"Discover",exact:true}).tap();
+    await quick.getByRole("link",{name:"Discover",exact:true}).click();
     await page.waitForURL(url=>/^\/discover\/?$/.test(url.pathname));
     assert.equal(await quick.getByRole("link",{name:"Discover",exact:true}).getAttribute("aria-current"),"page");
    }

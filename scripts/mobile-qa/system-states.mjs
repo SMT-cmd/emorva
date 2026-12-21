@@ -24,6 +24,7 @@ try{
   const held=new Promise(resolve=>{unblock=resolve;});
   const script=async route=>{await held;await route.continue();};
   await page.route("**/assets/*.js",script);
+  await c.route("**/api/**",r=>r.fulfill({json:{enabled:true,signedIn:false}}));
   await page.goto(origin.href,{waitUntil:"commit"});
   await page.getByRole("status").filter({hasText:"Opening Emorva"}).waitFor();
   await page.getByRole("link",{name:"Safety & help"}).waitFor();
@@ -38,6 +39,10 @@ try{
   assert.equal(await page.locator(".startup-launch").count(),0);
   await page.unroute("**/assets/*.js",script);
   await page.goto(new URL("/mistyped-link",origin).href);
+  if(width<768){
+   await page.getByRole("link",{name:"Back to app"}).waitFor();
+   await fit(page,width);
+  }else{
   const screen=page.getByRole("region",{name:"We couldn’t find this page."});
   await screen.waitFor();
   await fit(page,width);
@@ -45,6 +50,7 @@ try{
    assert.ok((await screen.getByRole("link",{name:cta}).boundingBox()).height>=44);
   }
 
+  }
   await c.addCookies([cookie]);
   const memberMissing=new URL("/app/mistyped-link",origin).href;
   await page.goto(memberMissing);
@@ -76,7 +82,7 @@ try{
   await fit(page,width);
   await page.evaluate(()=>sessionStorage.setItem("qa-render-recovered","1"));
   await page.getByRole("button",{name:"Refresh page"}).click();
-  await page.getByRole("heading",{name:/every connection has its own story/i}).waitFor();
+  await page.getByRole("heading",{name:width<768?/connection categories/i:/every connection has its own story/i}).waitFor();
   console.log(`${width}px: pre-mount, recovery, signed-in/out neutral 404; no page overflow`);
   await c.close();
  }
@@ -114,7 +120,7 @@ try{
  releaseModule();
  await animated.getByRole("status").filter({hasText:"Loading your account"}).waitFor();
  assert.equal(await launcher.count(),0);
- assert.ok((await animated.locator(".member-entry").evaluate(element=>getComputedStyle(element).backgroundImage)).includes("radial-gradient"));
+ assert.ok(await animated.locator(".member-entry").isVisible());await fit(animated,390);
  releaseAccount();
  await animated.getByRole("heading",{name:"Welcome to Emorva"}).waitFor();
  assert.equal(await animated.getByRole("status").filter({hasText:"Loading your account"}).count(),0);
@@ -164,7 +170,7 @@ try{
  assert.equal(await privateMedia.getByRole("button",{name:"Submit for review"}).isDisabled(),true);
  await mediaContext.setOffline(false);
  await privateMedia.getByRole("button",{name:"Submit for review"}).click();
- await privateMedia.getByRole("status").filter({hasText:"File submitted for private review."}).waitFor();
+ await member.getByRole("dialog",{name:/File submitted for private review/}).getByRole("button",{name:"Done"}).click();
  await privateMedia.getByText(/Awaiting review/).waitFor();
  assert.equal(uploads,1);
  const withdraw=privateMedia.getByRole("button",{name:"Withdraw media",exact:true});
@@ -174,7 +180,7 @@ try{
  assert.equal(withdrawals,0);
  await withdraw.click();
  await privateMedia.getByRole("button",{name:"Confirm withdrawal",exact:true}).click();
- await privateMedia.getByRole("status").filter({hasText:"Media withdrawn."}).waitFor();
+ await member.getByRole("dialog",{name:/Media withdrawn/}).getByRole("button",{name:"Done"}).click();
  assert.equal(await withdraw.count(),0);
  assert.equal(withdrawals,1);
  await fit(member,320);

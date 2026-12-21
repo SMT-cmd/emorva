@@ -4,7 +4,7 @@
 .public-header .navigation a,.public-header .public-desktop-entry{display:inline-flex;align-items:center;min-height:44px;font-size:14px}
 .public-header .navigation a[aria-current=page]{color:white;text-decoration:underline;text-decoration-thickness:2px}
 .public-header .public-desktop-entry{border-radius:9px}
-.public-header .nav-toggle,.public-header .public-menu-only,.public-bottom-nav{display:none}
+.public-header .nav-toggle,.public-header .navigation:not(.expanded) .public-menu-only,.public-bottom-nav{display:none}
 .public-header svg,.public-bottom-nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .public-footer .footer-columns a{display:flex;align-items:center;min-height:44px;margin:0;text-decoration:none;font-size:14px}
 .public-footer .footer-columns a:hover{text-decoration:underline}
