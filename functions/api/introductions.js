@@ -5,7 +5,7 @@ import {getIntent} from "../_lib/catalog.js";
 import {matchingAvailability} from "../_lib/free-availability.js";
 import {queueTelegramAlbum} from "../_lib/telegram-album.js";
 import {notifyMember} from "../_lib/notifications.js";
-import {isStandalone,isWebsiteCandidate,requireWebsiteConnectionGuards,requireWebsiteOrigin,websiteConnectionsTracked,websiteRow} from "../_lib/website-connections.js";
+import {linkedRequests,isStandalone,isWebsiteCandidate,requireWebsiteConnectionGuards,requireWebsiteOrigin,websiteConnectionsTracked,websiteRow} from "../_lib/website-connections.js";
 const recipientIdPattern=/^(?:email:)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const twoPayerEnabled=env=>env.WEBSITE_TWO_PAYER_CHECKOUT_ENABLED==="true";
 const reply=x=>Response.json(x,{headers:{"cache-control":"no-store"}});
@@ -18,11 +18,11 @@ export async function onRequestGet({request,env}){
   const blocking=memberBlockingGuardEnabled(env),tracked=websiteConnectionsTracked(env);
   if(tracked)requireWebsiteConnectionGuards(env);
   const checkout=tracked?websiteRow("i"):"0";
-  const channel=tracked&&!isStandalone(request)?" AND NOT "+checkout:"";
+  const channel=tracked&&!isStandalone(request)&&!linkedRequests(request,env,m)?" AND NOT "+checkout:"";
   const gate=interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id");
   const joint=tracked&&twoPayerEnabled(env)?"EXISTS (SELECT 1 FROM staged_website_joint_checkout j WHERE j.connection_id=i.id)":"0";
   const v=await env.DB.prepare("SELECT id,intent_id,state,created_at,expires_at,CASE WHEN requester_id=? THEN 'sent' ELSE 'received' END direction,"+checkout+" website_checkout,"+joint+" joint_checkout FROM introduction_requests i WHERE (requester_id=? OR recipient_id=?) AND "+gate+channel+" ORDER BY created_at DESC LIMIT 50").bind(m.id,m.id,m.id).all();
-  return reply({checkoutAvailable:env.WEBSITE_CHECKOUT_ENABLED==="true"&&env.WEBSITE_CREDIT_RECEIPTS_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",requests:(v.results||[]).map(({website_checkout,joint_checkout,...row})=>({...row,websiteCheckout:website_checkout===1,...(website_checkout===1?{checkoutMode:joint_checkout===1?"two_payer":"requester_only"}:{})}))});
+  return reply({checkoutAvailable:isStandalone(request)&&env.WEBSITE_CHECKOUT_ENABLED==="true"&&env.WEBSITE_CREDIT_RECEIPTS_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",requests:(v.results||[]).map(({website_checkout,joint_checkout,...row})=>({...row,websiteCheckout:website_checkout===1,...(website_checkout===1?{checkoutMode:joint_checkout===1?"two_payer":"requester_only"}:{})}))});
  }catch(error){return responseError(error);}
 }
 
@@ -34,7 +34,7 @@ export async function onRequestPost({request,env}){
   const data=await bodyJson(request),target=data.recipientId,intent=String(data.intent||"");
   if(typeof target!=="string"||!recipientIdPattern.test(target)||!getIntent(intent)||target===m.id)throw new ApiError(400,"Invalid introduction request.");
   const blocking=memberBlockingGuardEnabled(env),tracked=websiteConnectionsTracked(env);
-  const website=isWebsiteCandidate(request,env);
+  const website=isWebsiteCandidate(request,env)||linkedRequests(request,env,m);
   if(tracked)requireWebsiteConnectionGuards(env);
   const sameChannel=alias=>tracked?" AND "+(website?"":"NOT ")+websiteRow(alias):"";
   const matching=(at)=>{
@@ -77,7 +77,7 @@ export async function onRequestPost({request,env}){
    throw new ApiError(404,"Recipient is not accepting invitations.");
   }
   
-  await notifyMember(env,target,website?"You have a new Emorva connection request. Sign in on the website to view it: "+new URL("/app?view=requests",request.url).href:"You have a new Emorva connection request. Open the Mini App to accept or decline.",{fromMemberId:m.id,interactionId:id});
+  await notifyMember(env,target,website?"You have a new connection request. Open Requests in Emorva.":"You have a new Emorva connection request. Open the Mini App to accept or decline.",{fromMemberId:m.id,interactionId:id});
   return reply({ok:true,id,state:"requested",websiteCheckout:website,message:"Interest request saved. No money charged and no private contacts shared."});
  }catch(error){return responseError(error);}
 }
