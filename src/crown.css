@@ -295,3 +295,8 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+.cr-rank small {display:block;font-size:13px;font-weight:500;color:#705461;margin-top:3px}
+.cr-rank .cr-qualified {color:#216341;font-weight:700}
+.crown .cr-options {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.crown .cr-options button {min-width:0;padding:10px 0;font-size:14px}

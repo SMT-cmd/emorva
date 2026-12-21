@@ -1,3 +1,4 @@
+import { maximumVotes, qualification } from "../../shared/crown-rules.ts";
 import { ApiError, bodyJson } from "./auth.js";
 import { sameOrigin } from "./telegram-web-session.js";
 import { validatePortrait } from "./crown-entries.js";
@@ -35,7 +36,7 @@ export async function standings(db, now) {
       )
       .bind(now)
       .all()
-  ).results;
+  ).results.map(qualification);
 }
 export async function trial({ request, env }) {
   const db = env.DB,
@@ -121,11 +122,11 @@ export async function trial({ request, env }) {
       if (
         !Number.isSafeInteger(b.votes) ||
         b.votes < 1 ||
-        b.votes > 100000 ||
+        b.votes > maximumVotes ||
         !valid(b.token) ||
         typeof b.slug !== "string"
       )
-        throw new ApiError(400, "Choose 1 to 100,000 votes.");
+        throw new ApiError(400, "Choose 1 to 1,000 votes.");
       const result = await db
         .prepare(
           `INSERT OR IGNORE INTO crown_practice_votes SELECT ?,slug,?,? FROM crown_practice

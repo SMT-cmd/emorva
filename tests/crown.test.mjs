@@ -38,7 +38,7 @@ function setup() {
 }
 test("whole vote pricing", () => {
   assert.equal(quote(1000).amount, 50000);
-  for (const v of [0, -1, 1.5, "5", 100001, NaN]) assert.throws(() => quote(v));
+  for (const v of [0, -1, 1.5, "5", 1001, 10000, 100001, NaN]) assert.throws(() => quote(v));
 });
 test("closed rounds, pending and withdrawn entries cannot take orders", async () => {
   const { sql, order, list } = setup();

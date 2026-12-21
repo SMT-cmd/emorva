@@ -1,3 +1,4 @@
+import { amounts, qualifier } from "../shared/crown-rules";
 import CrownShare from "./CrownShare";
 import { useEffect, useState } from "react";
 import "./crown.css";
@@ -8,6 +9,8 @@ type Entry = {
   photo_key: string;
   votes: number;
   position: number;
+  qualified: boolean;
+  needed: number;
 };
 type Round = {
   practice?: boolean;
@@ -188,7 +191,7 @@ export default function Crown() {
   const shown = round?.entries.filter((e) =>
     e.display_name.toLowerCase().includes(search.trim().toLowerCase()),
   );
-  const valid = /^(?:[1-9]\d{0,4}|100000)$/.test(qty);
+  const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty);
   return (
     <main className="crown">
       <header>
@@ -278,7 +281,7 @@ export default function Crown() {
               </h2>
               {round.practice ? (
                 <p>
-                  Try Crown for free. Test votes won’t carry over to the
+                  Try Crown for free. Reach 1,500 votes to qualify. Test votes won’t carry over to the
                   ₦100,000 competition.{" "}
                   {round.end
                     ? "Your entry expires on " +
@@ -583,6 +586,7 @@ export default function Crown() {
               )}
               <section>
                 <h3>Leaderboard</h3>
+                <p>{format(round.entries.filter(e=>e.qualified).length)} qualified · {format(qualifier)} votes to qualify</p>
                 {round.practice && round.entries.length > 0 && (
                   <p>Choose a name to cast free test votes.</p>
                 )}
@@ -615,8 +619,8 @@ export default function Crown() {
                   >
                     <b>{e.position}</b>
                     <img alt="" loading="lazy" src={photo(e.photo_key)} />
-                    <strong>{e.display_name}</strong>
-                    <span>{format(e.votes)} votes</span>
+                    <strong>{e.display_name}<small className={e.qualified?"cr-qualified":""}>{e.qualified?"Qualified":format(e.needed)+" to go"}</small></strong>
+                    <span>{format(e.votes)} {e.votes===1?"vote":"votes"}</span>
                   </a>
                 ))}
               </section>
@@ -634,7 +638,7 @@ export default function Crown() {
                       : "Payments are closed."}
                   </p>
                   <div className="cr-options">
-                    {[10, 50, 100, 1000].map((n) => (
+                    {amounts.map((n) => (
                       <button
                         key={n}
                         aria-pressed={String(n) === qty}
@@ -656,7 +660,7 @@ export default function Crown() {
                   <output aria-live="polite">
                     {valid
                       ? "₦" + format(Number(qty) * 50)
-                      : "Enter 1 to 100,000 whole votes."}
+                      : "Enter 1 to 1,000 whole votes."}
                   </output>
                   {contestant && round.sandbox && open && (
                     <form
@@ -688,9 +692,7 @@ export default function Crown() {
               <details>
                 <summary>How it works</summary>
                 <p>
-                  In the proposed competition, the highest valid vote count
-                  wins. Tied entries share a rank. Final dates, tie rules and
-                  prize terms will be published before voting starts.
+                  Reach {format(qualifier)} votes to qualify. Supporters can vote again, up to 1,000 votes each time. Only qualified entries compete for first place. Ties share a rank. Practice votes have no cash value and won’t count in a paid round.
                 </p>
                 <p>
                   Voting gives no access to a contestant’s contact details.

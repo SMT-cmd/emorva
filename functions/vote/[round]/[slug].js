@@ -1,3 +1,4 @@
+import { amounts, qualifier } from "../../../shared/crown-rules.ts";
 import { practice, standings } from "../../_lib/crown-practice.js";
 import { sandbox } from "../../_lib/crown-checkout.js";
 import { leaderboard, quote } from "../../_lib/crown.js";
@@ -51,8 +52,8 @@ export async function onRequestGet({ env, params, request }) {
     new URL("/api/crown?photo=" + entry.photo_key, url).href,
   );
   const raw = url.searchParams.get("votes") ?? "100";
-  if (!/^[1-9][0-9]{0,4}$|^100000$/.test(raw))
-    return new Response("Choose 1 to 100,000 votes.", { status: 400 });
+  if (!/^[1-9][0-9]{0,2}$|^1000$/.test(raw))
+    return new Response("Choose 1 to 1,000 votes.", { status: 400 });
   const { amount, votes } = quote(Number(raw));
   const format = (n) => n.toLocaleString("en-NG");
   const nonce = crypto.randomUUID();
@@ -81,17 +82,26 @@ h1,h2{font:normal 2.6rem Georgia;margin:16px 0 6px}h2{font-size:1.6rem}
 section{background:#412237;padding:18px;border-radius:16px;margin:20px 0}
 input,button{font:inherit;padding:10px;border:0;border-radius:8px;width:100%;min-width:0}button{background:#f5cc88;color:#24101d;font-weight:bold}
 ol{padding:0}li{padding:10px 0;border-bottom:1px solid #654059}small{color:#ecd7df}
+.packs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:16px 0}
+.packs button{font-size:14px;padding:12px 0;border:1px solid #af8a89;background:none;color:#fff}
+.packs button[aria-pressed=true]{background:#f5cc88;color:#24101d}
+progress{width:100%;height:10px;accent-color:#f5cc88}
+small{display:block}button{cursor:pointer}button:disabled{opacity:.55}#cost{font-size:14px}
 </style>
 <header><strong>Emorva Crown</strong><small>${trial ? "Practice" : "Preview"} · 18+</small></header>
 <img alt="Contest portrait of ${name}" src="${photo}"><h1>${name}</h1>
-${receipt ? `<p role="status" style="color:#b9f5cc">Counted ${format(receipt.votes)} test votes. You paid ₦0.</p>` : ""}<b>#${entry.position} · ${format(entry.votes)} votes</b>
+${receipt ? `<p role="status" style="color:#b9f5cc">Counted ${format(receipt.votes)} test votes. You paid ₦0.</p>` : ""}<b>#${entry.position} · ${format(entry.votes)} ${entry.votes===1?"vote":"votes"}</b>
+<progress aria-label="Qualification" max="${qualifier}" value="${Math.min(qualifier,entry.votes)}"></progress>
+<small>${entry.qualified?"Qualified":"Needs "+format(entry.needed)+" more to qualify"} · Target ${format(qualifier)}</small>
 ${
   trial
-    ? `<section><strong>Cast free test votes</strong><p>No money or prize. Test votes stay in this practice round.</p><label for="qty">Number of votes</label><form id="support"><input id="qty" required inputmode="numeric" type="number" min="1" max="100000" value="${votes}"><button>Vote</button></form><p id="cost"></p><strong role="status" id="result"></strong></section>
+    ? `<section><strong>Cast free test votes</strong><p>Up to 1,000 votes at a time. You can vote again. No charge or cash prize.</p><div class="packs" role="group" aria-label="Quick choices">${amounts.map(n=>`<button type="button" data-count="${n}">${format(n)}</button>`).join("")}</div><label for="qty">Number of votes</label><form id="support"><input id="qty" required inputmode="numeric" type="number" min="1" max="1000" value="${votes}"><button>${receipt?"Vote again":"Vote"}</button></form><p id="cost"></p><strong role="status" id="result"></strong></section>
 <script nonce="${nonce}">
 const form=document.querySelector("#support"),qty=document.querySelector("#qty"),result=document.querySelector("#result"),button=form.querySelector("button");
 let token=crypto.randomUUID();
-function cost(){document.querySelector("#cost").textContent=qty.value && qty.validity.valid?"₦"+(Number(qty.value)*50).toLocaleString("en-NG")+" at ₦50 each · You pay ₦0":"Enter 1 to 100,000 whole votes."}
+const packs=[...document.querySelectorAll("[data-count]")];
+for(const pack of packs) pack.onclick=()=>{if(!button.disabled){qty.value=pack.dataset.count;qty.oninput()}};
+function cost(){for(const pack of packs)pack.setAttribute("aria-pressed",String(qty.value===pack.dataset.count));document.querySelector("#cost").textContent=qty.value && qty.validity.valid?"₦"+(Number(qty.value)*50).toLocaleString("en-NG")+" at ₦50 each · You pay ₦0":"Enter 1 to 1,000 whole votes."}
 qty.oninput=()=>{token=crypto.randomUUID();cost();result.textContent=""};cost();
 form.onsubmit=async e=>{
 e.preventDefault();if(button.disabled)return;
@@ -99,13 +109,13 @@ button.disabled=qty.disabled=true;result.textContent="Counting…";
 try{
 const r=await fetch("/api/crown",{method:"POST",referrerPolicy:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"vote",round:"practice",slug:"${slug}",votes:Number(qty.value),token}),signal:AbortSignal.timeout(15000)});
 const data=await r.json();if(!r.ok||!data.ok){result.textContent=data.error||"Please retry.";return}
-const next=new URL(location.href);next.search="?receipt="+token;location.replace(next.href);return;
+const next=new URL(location.href);next.search="?receipt="+token+"&votes="+qty.value;result.textContent="Votes counted. Updating…";location.replace(next.href);return;
 }catch{result.textContent="Couldn’t confirm. Retry to check the same vote."}
 finally{button.disabled=qty.disabled=false}
 };
 </script>`
     : `<section><label for="votes">Calculate support at ₦50 per vote</label>
-<form><input id="votes" type="number" name="votes" required min="1" max="100000" value="${votes}"><button>Calculate</button></form>
+<form><input id="votes" type="number" name="votes" required min="1" max="1000" value="${votes}"><button>Calculate</button></form>
 <p>${format(votes)} votes · <b>₦${format(amount)}</b></p>
 ${test ? '<a style="display:block;color:#f5cc88;padding:12px 0" href="/crown?round=' + round + "&amp;entry=" + slug + "&amp;votes=" + votes + '#votes">Try test checkout</a>' : ""}
 <small>Live voting is closed. No payment will be taken. Votes never grant contact access or a prize for voters.</small></section>`
@@ -114,7 +124,7 @@ ${test ? '<a style="display:block;color:#f5cc88;padding:12px 0" href="/crown?rou
       .slice(0, 10)
       .map(
         (e) =>
-          `<li><span>#${e.position} · ${escape(e.display_name)}</span><b>${format(e.votes)}</b></li>`,
+          `<li><span>#${e.position} · ${escape(e.display_name)}<small>${e.qualified?"Qualified":format(e.needed)+" to go"}</small></span><b>${format(e.votes)}</b></li>`,
       )
       .join("")}</ol>
 <p><a style="color:#f5cc88" href="/crown">${trial ? "Register or view all entries" : "All contestants"}</a></p><p>Emorva is an adult matchmaking platform. Participation in Crown is optional.</p></html>`,

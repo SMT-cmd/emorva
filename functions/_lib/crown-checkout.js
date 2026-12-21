@@ -1,3 +1,4 @@
+import { maximumVotes } from "../../shared/crown-rules.ts";
 import { ApiError } from "./auth.js";
 import { reserve, reconcile } from "./crown.js";
 
@@ -27,7 +28,7 @@ export async function initialize(env, origin, { round, slug, votes, email }, pro
   if (!sandbox(env, origin)) throw new ApiError(404, "Voting is closed.");
   if (typeof email !== "string" || email.length > 254 || !/^\S+@[^\s@]+\.[^\s@]+$/.test(email))
     throw new ApiError(400, "Enter an email for your test receipt.");
-  if (!Number.isSafeInteger(votes) || votes < 1 || votes > 100000)
+  if (!Number.isSafeInteger(votes) || votes < 1 || votes > maximumVotes)
     throw new ApiError(400, "Choose a valid number of votes.");
   const order = await reserve(env.CROWN_PREVIEW_DB, round, slug, votes);
   const response = await provider(env.CROWN_KORA_TEST_SECRET, "initialize", {

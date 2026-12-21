@@ -1,7 +1,8 @@
+import { maximumVotes, qualification } from "../../shared/crown-rules.ts";
 // Internal functions. Keep preview data separate from real member balances.
 export function quote(votes) {
-  if (!Number.isSafeInteger(votes) || votes < 1 || votes > 100000)
-    throw new RangeError("Choose 1 to 100,000 whole votes.");
+  if (!Number.isSafeInteger(votes) || votes < 1 || votes > maximumVotes)
+    throw new RangeError("Choose 1 to 1,000 whole votes.");
   return { votes, amount: votes * 50, currency: "NGN" };
 }
 
@@ -97,5 +98,5 @@ export async function leaderboard(db, round) {
     )
     .bind(round)
     .all();
-  return results;
+  return results.map(qualification);
 }

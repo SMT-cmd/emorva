@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS crown_orders (
  reference TEXT PRIMARY KEY NOT NULL,
  round_id TEXT NOT NULL,
  slug TEXT NOT NULL,
- votes INTEGER NOT NULL CHECK(typeof(votes)='integer' AND votes BETWEEN 1 AND 100000),
+ votes INTEGER NOT NULL CHECK(typeof(votes)='integer' AND votes BETWEEN 1 AND 1000),
  amount_ngn INTEGER NOT NULL CHECK(amount_ngn=votes*50),
  created_ms INTEGER NOT NULL,
  paid_ms INTEGER,

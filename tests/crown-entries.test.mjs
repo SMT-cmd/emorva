@@ -184,13 +184,23 @@ test("Practice is isolated, shared without login, idempotent, and removable by i
     token: crypto.randomUUID(),
     slug,
   };
-  for (const votes of [0, -1, 3.1, 100001])
+  for (const votes of [0, -1, 3.1, 1001, 10000, 100001])
     assert.equal((await send({ ...vote, votes })).status, 400);
   assert.equal((await send(vote)).status, 200);
   assert.equal((await send(vote)).status, 200);
+  assert.throws(()=>sql.prepare("INSERT INTO crown_practice_votes VALUES(?,?,?,?)").run(crypto.randomUUID(),slug,1001,Date.now()),/Maximum 1000/);
   const publicBoard = await (await send()).json();
   assert.equal(publicBoard.entries[0].votes, 1000);
   assert.equal(publicBoard.mine, null);
+  assert.equal(publicBoard.entries[0].needed,500);
+  assert.equal(publicBoard.entries[0].qualified,false);
+  for(const n of [499,1,1000]){
+    assert.equal((await send({...vote,token:crypto.randomUUID(),votes:n})).status,200);
+    const [entry]=(await(await send()).json()).entries;
+    assert.equal(entry.qualified,n!==499);
+    assert.equal(entry.needed,n===499?1:0);
+  }
+  assert.equal((await(await send()).json()).entries[0].votes,2500);
   assert.equal(sql.prepare("SELECT COUNT(*) n FROM crown_orders").get().n, 0);
   const withdraw = { action: "withdraw", slug };
   assert.equal((await send(withdraw)).status, 403);
