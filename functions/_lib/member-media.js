@@ -108,7 +108,8 @@ export async function intakeMemberMedia(request,env,memberId){
  return {ok:true,id,status:"pending"};
 }
 
-const acceptedConnection="i.state IN ('both_accepted','pending_payment','paid','completed') AND i.requester_approved_at IS NOT NULL AND i.recipient_approved_at IS NOT NULL AND julianday(i.expires_at)>julianday('now')";
+import {paidAccess} from "./paid-access.js";
+const acceptedConnection=paidAccess+" AND i.requester_approved_at IS NOT NULL AND i.recipient_approved_at IS NOT NULL AND julianday(i.expires_at)>julianday('now')";
 const safeMember=(alias)=>alias+".status='active' AND "+alias+".adult_assurance_status='passed'";
 const connect=" FROM introduction_requests i JOIN members a ON a.id=i.requester_id JOIN members b ON b.id=i.recipient_id";
 const eligiblePair=acceptedConnection+" AND "+safeMember("a")+" AND "+safeMember("b")+

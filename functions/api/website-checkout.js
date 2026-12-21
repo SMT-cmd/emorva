@@ -1,3 +1,4 @@
+import {deliverTelegramAlbum} from "../_lib/telegram-album.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
@@ -36,8 +37,12 @@ export async function onRequestPost({request,env,waitUntil}){
   if(action==="settle"){
    if(confirmed!==true||!validId(quoteId))throw new ApiError(400,"Confirm the quoted fee before spending credits.");
    const result=await flow.settle(principal,{connectionId,quoteId});
-   if(result.state==="completed"&&result.replayed===false){
-    const delivery=notifySettlement(env,connectionId,member.id);
+   if(result.state==="completed"){
+    // Replays may resume pending work. Each snapshot can be claimed only once.
+    const delivery=Promise.allSettled([
+     ...(result.replayed?[]:[notifySettlement(env,connectionId,member.id)]),
+     ...["preview","mutual"].map(scope=>deliverTelegramAlbum(env,{connectionId,scope}))
+    ]);
     if(waitUntil)waitUntil(delivery);else await delivery;
    }
    return Response.json(result,{headers});

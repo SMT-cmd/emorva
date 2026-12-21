@@ -4,11 +4,12 @@ import {readAccountJson,useOnline} from "./ExperienceState";
 type Preference={enabled:boolean;linked:boolean;optedIn:boolean};
 export default function NotificationPreference({init}:{init:string}){
  const online=useOnline(),[value,setValue]=useState<Preference|null>(null),[busy,setBusy]=useState(false),[note,setNote]=useState("");
+ const [retry,refresh]=useState(0),[failed,setFailed]=useState(false);
  const headers={"content-type":"application/json",...(init?{authorization:"tma "+init}:{})};
- useEffect(()=>{let live=true;void readAccountJson<Preference>("/api/notification-preferences",{headers})
-  .then(p=>{if(live&&p.enabled)setValue(p);}).catch(()=>{});return ()=>{live=false;};},[init]);
- if(!value)return null;
- return <div><h3>Telegram updates</h3><p>Optional, discreet notices from Emorva. No profiles or contact details are included.</p>
+ useEffect(()=>{let live=true;setFailed(false);void readAccountJson<Preference>("/api/notification-preferences",{headers})
+  .then(p=>{if(live){if(p.enabled)setValue(p);else setFailed(true);}}).catch(()=>{if(live)setFailed(true);});return ()=>{live=false;};},[init,retry]);
+ if(!value)return failed?<div><p role="status">Telegram settings are unavailable. Your preferences haven’t changed.</p><button className="member-secondary" type="button" disabled={!online} onClick={()=>refresh(n=>n+1)}>Try again</button></div>:<p role="status">Checking Telegram settings…</p>;
+ return <div><h3>Telegram updates</h3><p>Receive connection updates and any photos or videos your match chooses to share after payment. Your contact details stay private.</p>
  <button type="button" className="member-secondary" disabled={busy||!online||(!value.linked&&!value.optedIn)} onClick={()=>{
   if(busy||!online)return;
   setBusy(true);setNote("");

@@ -1,7 +1,7 @@
 import {interactionOpenSql,memberBlockingGuardEnabled,unblockedPairSql} from "../_lib/member-blocking.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
-import {queueTelegramAlbum,deliverTelegramAlbum} from "../_lib/telegram-album.js";
+import {queueTelegramAlbum} from "../_lib/telegram-album.js";
 import {notifyMember} from "../_lib/notifications.js";
 import {isStandalone,requireWebsiteConnectionGuards,requireWebsiteOrigin,websiteConnectionsTracked,websiteRow} from "../_lib/website-connections.js";
 
@@ -19,7 +19,7 @@ function queries(accepted){
 export const decisionSql=queries("both_accepted");
 const websiteDecisionSql=queries("pending_payment");
 
-export async function onRequestPost({request,env,waitUntil}){
+export async function onRequestPost({request,env}){
  try{
   if(isStandalone(request))requireWebsiteOrigin(request);
   const member=await memberSession(request,env);
@@ -48,10 +48,6 @@ export async function onRequestPost({request,env,waitUntil}){
    const peer=row.requester_id===member.id?row.recipient_id:row.requester_id;
    const notice=site?"You have an update on an Emorva request. Sign in on the website to view it: "+new URL("/app?view=requests",request.url).href:"You have an update on an Emorva request. Open the Mini App.";
    await notifyMember(env,peer,notice,{fromMemberId:member.id,interactionId:id});
-  }
-  if(site&&decision==="accept"&&env.TELEGRAM_PROFILE_ALBUM_ENABLED==="true"){
-   const delivery=Promise.resolve().then(()=>deliverTelegramAlbum(env,{connectionId:id,scope:"mutual"})).catch(()=>{});
-   if(waitUntil)waitUntil(delivery);else await delivery;
   }
   return Response.json({ok:true,state:next,...(site?{websiteCheckout:true}:{}),paymentEnabled:false,contactShared:false},{headers:{"cache-control":"no-store"}});
  }catch(error){return responseError(error);}

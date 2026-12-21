@@ -77,7 +77,7 @@ async function handleCallback(env,callback){
   await send(env,chatId,intent.label+(intent.description?"\n"+intent.description:"")+(intent.ngn===null?"\nConnection fee not set yet.":"\nConnection fee at launch: "+ngn.format(intent.ngn))+"\n\nOpen Emorva to see this category. The fee is for the introduction after mutual interest. No payment is due now.",keyboard([[{text:"View in Emorva",web_app:{url:appUrl}}],[btn("Other connections","back")]]));return;
  }
 }
-const albumHelp="Your Telegram album can hold 5 photos and 5 videos. Send ordinary photos or short videos of yourself, with no private details. Telegram stores the files; Emorva stores file references. They are private until you use /sharealbum.\n\nWhen you send interest on the website, your selected album can be sent to that person; when you accept someone’s interest, it can be sent back to them. Only eligible, verified members who opted into Telegram updates can receive it. Use /privatealbum to stop future sharing or /clearalbum to remove the album from Emorva. Copies already sent in Telegram cannot be recalled. Open Settings on the website to receive Telegram updates.";
+const albumHelp="Your Telegram album can hold 5 photos and 5 videos. Send ordinary photos or short videos of yourself, with no private details. Telegram stores the files; Emorva stores file references. They are private until you use /sharealbum.\n\nSending or accepting interest does not send any files. Your selected files can be delivered only after both members agree and the website connection fee is settled. Only eligible, verified members who opted into Telegram updates can receive it. Use /privatealbum to stop future sharing or /clearalbum to remove the album from Emorva. Copies already sent in Telegram cannot be recalled. Open Settings on the website to receive Telegram updates.";
 const albumReplies={
  saved:"Saved privately to your Telegram album. Use /album to check it, or /sharealbum to allow sharing your current files with connection partners.",
  duplicate:"That file is already in your Telegram album.",
@@ -106,7 +106,7 @@ async function handleAlbum(env,message,text){
  const changed=await changeTelegramAlbumPrivacy(env,message,action);
  const status=await telegramAlbumStatus(env,message);
  await send(env,chatId,!changed?"No change made. Check your current settings with /album."
-  :action==="share"?(status?.shared?"Sharing enabled for "+status.shared+" current file(s) on future interest requests you send or accept. New uploads stay private.":"There are no photos or videos to share yet.")
+  :action==="share"?(status?.shared?"Sharing enabled for "+status.shared+" current file(s) after payment for future website connections you request or accept. New uploads stay private.":"There are no photos or videos to share yet.")
   :action==="clear"?"Removed your album files from Emorva. Messages already delivered through Telegram cannot be recalled."
   :"Sharing is off. Your album stays private; previously delivered Telegram messages cannot be recalled.");
  return true;

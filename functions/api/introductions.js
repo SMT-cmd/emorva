@@ -3,17 +3,11 @@ import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
 import {getIntent} from "../_lib/catalog.js";
 import {matchingAvailability} from "../_lib/free-availability.js";
-import {queueTelegramAlbum,deliverTelegramAlbum} from "../_lib/telegram-album.js";
+import {queueTelegramAlbum} from "../_lib/telegram-album.js";
 import {notifyMember} from "../_lib/notifications.js";
 import {isStandalone,isWebsiteCandidate,requireWebsiteConnectionGuards,requireWebsiteOrigin,websiteConnectionsTracked,websiteRow} from "../_lib/website-connections.js";
 const recipientIdPattern=/^(?:email:)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const twoPayerEnabled=env=>env.WEBSITE_TWO_PAYER_CHECKOUT_ENABLED==="true";
-const albumEnabled=env=>env.TELEGRAM_PROFILE_ALBUM_ENABLED==="true";
-async function deliver(env,waitUntil,id){
- if(!albumEnabled(env))return;
- const pending=Promise.resolve().then(()=>deliverTelegramAlbum(env,{connectionId:id,scope:"preview"})).catch(()=>{});
- if(waitUntil)waitUntil(pending);else await pending;
-}
 const reply=x=>Response.json(x,{headers:{"cache-control":"no-store"}});
 
 export async function onRequestGet({request,env}){
@@ -32,7 +26,7 @@ export async function onRequestGet({request,env}){
  }catch(error){return responseError(error);}
 }
 
-export async function onRequestPost({request,env,waitUntil}){
+export async function onRequestPost({request,env}){
  try{
   if(isStandalone(request))requireWebsiteOrigin(request);
   const m=await memberSession(request,env);
@@ -57,7 +51,7 @@ export async function onRequestPost({request,env,waitUntil}){
   const candidate=await env.DB.prepare(possible.sql).bind(...possible.args).first();
   if(!candidate)throw new ApiError(404,"Recipient is not accepting invitations.");
   const prev=await previous();
-  if(prev){if(website)await deliver(env,waitUntil,prev.id);return reply({ok:true,...prev,replayed:true,websiteCheckout:website});}
+  if(prev){return reply({ok:true,...prev,replayed:true,websiteCheckout:website});}
   const id=crypto.randomUUID(),expiry=new Date(now.getTime()+24*3600*1000).toISOString();
   const current=matching(new Date().toISOString());
   const insert=env.DB.prepare(
@@ -79,10 +73,10 @@ export async function onRequestPost({request,env,waitUntil}){
   }
   if(result.meta?.changes!==1){
    const replay=await previous();
-   if(replay){if(website)await deliver(env,waitUntil,replay.id);return reply({ok:true,...replay,replayed:true,websiteCheckout:website});}
+   if(replay){return reply({ok:true,...replay,replayed:true,websiteCheckout:website});}
    throw new ApiError(404,"Recipient is not accepting invitations.");
   }
-  if(website)await deliver(env,waitUntil,id);
+  
   await notifyMember(env,target,website?"You have a new Emorva connection request. Sign in on the website to view it: "+new URL("/app?view=requests",request.url).href:"You have a new Emorva connection request. Open the Mini App to accept or decline.",{fromMemberId:m.id,interactionId:id});
   return reply({ok:true,id,state:"requested",websiteCheckout:website,message:"Interest request saved. No money charged and no private contacts shared."});
  }catch(error){return responseError(error);}

@@ -209,12 +209,12 @@ test("members find an available profile, exchange Telegram albums privately, and
  const interest={recipientId:available,intent:"fwb"};
  const response=await run(invite,interest,actor);assert.equal(response.status,200);
  const {id}=await response.json();
- assert.deepEqual(delivery,[["sendPhoto",{chat_id:"11",photo:"finder",protect_content:true}]]);
+ assert.deepEqual(delivery,[],"An invitation cannot deliver private media");
  assert.equal((await run(invite,interest,actor)).status,200);
- assert.equal(delivery.length,1);
+ assert.equal(delivery.length,0);
  assert.equal((await run(decide,{id,decision:"accept"},outsider)).status,409);
  assert.equal((await run(decide,{id,decision:"accept"},peer)).status,200);
- assert.deepEqual(delivery[1],["sendPhoto",{chat_id:"10",photo:"available",protect_content:true}]);
+ assert.deepEqual(delivery,[],"Acceptance does not deliver an album");
  assert.equal((await (await run(list,undefined,peer)).json()).requests[0].checkoutMode,"two_payer");
  assert.equal((await run(checkout,{action:"quote",connectionId:id},outsider)).status,404);
  assert.equal((await run(checkout,{action:"quote",connectionId:id},as(10))).status,401);
@@ -228,12 +228,18 @@ test("members find an available profile, exchange Telegram albums privately, and
  const settle=(auth,quoteId)=>run(checkout,{action:"settle",connectionId:id,quoteId,confirmed:true},auth);
  const first=await settle(actor,a.quoteId);assert.equal(first.status,200);assert.equal((await first.json()).state,"awaiting_peer");
  assert.equal(raw.prepare("SELECT state FROM introduction_requests WHERE id=?").get(id).state,"pending_payment");
+ assert.deepEqual(delivery,[],"One confirmation cannot release either album");
  const second=await settle(peer,b.quoteId);assert.equal(second.status,200);
  const settled=await second.json();assert.equal(settled.state,"completed");assert.equal(settled.receipt.units,4000);
+ assert.deepEqual(delivery.sort((a,b)=>a[1].chat_id.localeCompare(b[1].chat_id)),[
+  ["sendPhoto",{chat_id:"10",photo:"available",protect_content:true}],
+  ["sendPhoto",{chat_id:"11",photo:"finder",protect_content:true}]
+ ]);
  const get=auth=>receipt({env,request:new Request(origin+"/api/connection-receipt?id="+id,{headers:auth})});
  const charged=await (await get(actor)).json();
  assert.equal(charged.state,"charged");assert.equal(charged.receipt.units,5000);assert.notEqual(charged.receipt.id,settled.receipt.id);
  assert.equal((await (await settle(peer,b.quoteId)).json()).receipt.id,settled.receipt.id);
+ assert.equal(delivery.length,2,"A payment replay must not resend private files");
  assert.equal(raw.prepare("SELECT state FROM introduction_requests WHERE id=?").get(id).state,"completed");
  assert.equal(raw.prepare("SELECT count(*) AS n FROM introduction_contact_consents").get().n,0);
 });

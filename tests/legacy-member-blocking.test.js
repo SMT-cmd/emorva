@@ -97,7 +97,7 @@ test("blocked legacy requests stay closed after unblock; protect contact, quote,
  const announce=(to,from,id)=>notifyMember(env,to,"An update is available.",{fromMemberId:from,interactionId:id});
  assert.equal((await run(contact,101,{introductionId:mutual,approve:true})).status,200);
  assert.equal((await run(quote,101,undefined,{},"?channel=telegram&id="+mutual)).status,200);
- assert.ok(await file());
+ assert.equal(await file(),null,"Unpaid legacy connections never release files");
  assert.equal(await announce(b,a,pending),true);
  assert.equal(sends.length,1);
  block(b,a);
