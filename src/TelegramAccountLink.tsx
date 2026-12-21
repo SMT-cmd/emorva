@@ -93,7 +93,7 @@ export function TelegramAccountLinkSettings(){
  const pending=state?.pending;
  return <div>
   <h3>Telegram account</h3>
-  {state?.linked?<p role="status">Telegram is linked. Reopen your profile to update Telegram notifications.</p>:state?.enabled?<>
+  {state?.linked?<p role="status">Telegram is linked. Open Telegram updates to choose what you receive.</p>:state?.enabled?<>
    {pending?.telegramAccount?<><p>Telegram account <strong>{pending.telegramAccount}</strong> requested this link. Approve only if this is the account shown in your Mini App.</p>
     <button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void act("confirm",pending)}>Approve link</button></>:null}
    {url&&pending&&!pending.telegramAccount&&<p><a className="member-primary" href={url} target="_blank" rel="noopener noreferrer">Open Telegram to verify</a></p>}

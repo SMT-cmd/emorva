@@ -80,6 +80,14 @@ async function setup(t){
  return {raw,env,flow:createWebsitePaidFlow(env),objects,owner,peer,outsider,a,b,c,r,run,mini,introductions,accepted,storePhone};
 }
 
+async function pay(env,run,a,connectionId){
+ Object.assign(env,{WEBSITE_CHECKOUT_ENABLED:"true",WEBSITE_CREDIT_RECEIPTS_ENABLED:"true"});
+ const quote=await (await run(checkout,a,{action:"quote",connectionId})).json();
+ const input={action:"settle",confirmed:true,connectionId,quoteId:quote.quoteId};
+ assert.equal((await (await run(checkout,a,input)).json()).state,"completed");
+ return input;
+}
+
 function form(bytes=png){
  const data=new FormData();
  data.append("file",new File([bytes],"synthetic.png",{type:mime}));
@@ -197,6 +205,8 @@ test("scanned media stays quarantined until delegated review, then requires an o
  assert.equal((await run(review,r,{id:mediaId,decision:"approve",reviewed:true})).status,200);
  assert.equal(raw.prepare("SELECT audience FROM profile_media WHERE id=?").get(mediaId).audience,"hidden");
  assert.equal((await play(b)).status,404);
+ assert.equal((await grant(a,"share")).status,409,"approved media still requires payment");
+ await pay(env,run,a,id);
  assert.equal((await grant(b,"share")).status,409);
  assert.equal((await grant(a,"share")).status,200);
  assert.equal((await grant(a,"share")).status,200);
@@ -299,6 +309,7 @@ test("the scanner deployment example has no public route",()=>{
 test("only the owner can withdraw website media, even if screening is unavailable",async t=>{
  const {raw,env,objects,owner,a,b,c,r,accepted,run,mini}=await setup(t);
  const connectionId=await accepted(),lookup="?connectionId="+connectionId;
+ await pay(env,run,a,connectionId);
  const {id:mediaId}=await (await run(updateMedia,a,form())).json();
  assert.equal((await run(preview,r,undefined,"?preview="+mediaId)).status,200);
  assert.equal((await run(review,r,{id:mediaId,decision:"approve",reviewed:true})).status,200);

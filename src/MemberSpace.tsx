@@ -536,18 +536,20 @@ export default function MemberSpace(){
    </nav>
    {!init&&(web.signedIn||emailWeb.signedIn)&&<button type="button" className="member-secondary" onClick={()=>void (web.signedIn?telegramWeb("logout"):emailAction("logout")).then(()=>location.reload()).catch(e=>setStatus(e.message))}>Sign out</button>}
   </section>}
-  {tab==="profile"&&profileSection==="notifications"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Notifications</h2><NotificationPreference init={init}/></section>}
+  {tab==="profile"&&profileSection==="notifications"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Notifications</h2><NotificationPreference init={init}/>{standalone&&emailWeb.signedIn&&<button className="member-secondary" type="button" onClick={()=>openProfileSection("telegram")}>Manage Telegram account</button>}</section>}
   {tab==="profile"&&profileSection==="privacy"&&<section className="member-panel task-surface" id="private-details"><h2 id="profile-section-heading" tabIndex={-1}>Privacy and blocked accounts</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>} {standalone&&canMatch&&<PrivateContactSettings/>}<nav className="task-menu" aria-label="Privacy and safety"><a href="/privacy">Privacy policy</a><a href="/safety">Safety</a></nav></section>}
   {tab==="profile"&&profileSection==="support"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Help and support</h2><MemberSupport init={init}/><nav className="task-menu" aria-label="Help and legal"><a href="/safety">Safety and support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></section>}
-  {tab==="profile"&&profileSection==="telegram"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Telegram account</h2>{standalone&&emailWeb.signedIn&&<TelegramAccountLinkSettings/>}{!!init&&web.enabled&&<><p className="member-note">Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init} onboardingCode={agentOnboardingToken(location.search)}/></>}{!(standalone&&emailWeb.signedIn||!!init&&web.enabled)&&<Notice kind="locked" title="Telegram linking is unavailable for this session."/>}</section>}
+  {tab==="profile"&&profileSection==="telegram"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Telegram account</h2>{standalone&&emailWeb.signedIn&&<><TelegramAccountLinkSettings/><button className="member-secondary" type="button" onClick={()=>openProfileSection("notifications")}>Telegram updates</button></>}{!!init&&web.enabled&&<><p className="member-note">Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init} onboardingCode={agentOnboardingToken(location.search)}/></>}{!(standalone&&emailWeb.signedIn||!!init&&web.enabled)&&<Notice kind="locked" title="Telegram linking is unavailable for this session."/>}</section>}
   {tab==="profile"&&profileSection==="install"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Install Emorva</h2><p>Open Emorva from your home screen. Installation is optional.</p><InstallEmorva/></section>}
   {tab==="profile"&&profileSection==="media"&&<section className="member-panel member-profile-subview" id="profile-media" aria-labelledby="profile-section-heading">
   <h2 id="profile-section-heading" tabIndex={-1}>Photos &amp; videos</h2>
   <p className="member-note">Profile media is private. You control what you share.</p>
   {member?.telegramAlbumEnabled&&<section aria-label="Telegram profile album">
    <h3>Profile photos and videos</h3>
-   <p className="member-note">Send them in a private chat with the Emorva bot. Your album starts private. Use the bot to choose whether to share it for connection requests.</p>
+   <p className="member-note">Send up to five photos and five videos privately to the bot. Use /album to check them and /sharealbum to select your current files for future connections. Only a completed website payment can release them. Use /privatealbum to stop future sends.</p>
    <a className="member-secondary" href="https://t.me/EmorvaBot">Open the Emorva bot</a>
+   <p className="member-note">To receive albums, link Telegram and turn on Telegram updates before requesting or accepting a connection.</p>
+   <button type="button" className="member-secondary" onClick={()=>openProfileSection("notifications")}>Telegram updates</button>
   </section>}
   {standalone&&!member?.telegramAlbumEnabled&&<PrivateProfileMedia/>}
   {!standalone&&!member?.telegramAlbumEnabled&&<Notice kind="info" title="Manage private media in your browser." detail="Sign in on the Emorva website to open your private album."/>}
@@ -575,7 +577,7 @@ export default function MemberSpace(){
      <p className="member-kicker">PROFILE {shownResultIndex+1} OF {results.length}</p>
      <h3 id="discover-result-title" tabIndex={-1}>{result.name}, {result.age}</h3>
      <p>{[result.city,result.identityStatus==="verified"?"Identity verified":"Identity not verified"].filter(Boolean).join(" · ")}</p>{result.bio&&<p>{result.bio}</p>}
-     {standalone&&member?.telegramAlbumEnabled&&!sentInterest.includes(result.id+"|"+resultIntent)&&<p className="member-note">Showing interest may share the photos and videos you opted to share through the bot.</p>}{sentInterest.includes(result.id+"|"+resultIntent)?<p className="member-result-status">Interest sent</p>:<button type="button" className="member-primary" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(result)}>Show interest</button>}
+     {standalone&&member?.telegramAlbumEnabled&&!sentInterest.includes(result.id+"|"+resultIntent)&&<p className="member-note">Your selected Telegram album can be shared only after you both agree and payment is complete.</p>}{sentInterest.includes(result.id+"|"+resultIntent)?<p className="member-result-status">Interest sent</p>:<button type="button" className="member-primary" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(result)}>Show interest</button>}
      {reportsEnabled&&<ReportProfile memberId={result.id} headers={authHeaders(init)}/>} {blocking.enabled&&<BlockMember target={{memberId:result.id}} headers={authHeaders(init)} onConfirmed={()=>onBlocked(result.id)}/>}
     </article>
     {results.length>1&&<nav className="member-result-pager" aria-label="Search profiles">
@@ -606,7 +608,7 @@ export default function MemberSpace(){
      <strong id={"connection-title-"+request.id}>{INTENTS.find(intent=>intent.id===request.intent_id)?.label||request.intent_id}</strong>
      <span>{incoming?"Received":"Sent"} · {expired?"Expired":requestState[request.state]??"In progress"}</span>
      {(!request.websiteCheckout||standalone)&&!expired&&incoming&&request.state==="requested"&&<div>
-      {request.websiteCheckout&&member?.telegramAlbumEnabled&&<p className="member-note">Accepting may send this person the photos and videos you opted to share through the bot.</p>}<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"accept")}>Accept interest</button>{" "}
+      {request.websiteCheckout&&member?.telegramAlbumEnabled&&<p className="member-note">Accepting won’t send any photos or videos. Your selected album can be shared after payment.</p>}<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"accept")}>Accept interest</button>{" "}
       <button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"decline")}>Decline</button>
      </div>}
      {(!request.websiteCheckout||standalone)&&withdraw&&<button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,incoming?"withdraw":"cancel")}>Withdraw interest</button>}
@@ -616,7 +618,7 @@ export default function MemberSpace(){
       {!checkoutAvailable&&!completed&&<p className="member-note">You both expressed interest. Paid connections aren’t open yet.</p>}
       <WebsiteContactConsent key={request.state} connectionId={request.id}/>
      </div>}
-     {standalone&&online&&(accepted||completed)&&<IntroductionMedia connectionId={request.id}/>}
+     {standalone&&online&&completed&&request.websiteCheckout&&<IntroductionMedia connectionId={request.id}/>}
      {reportsEnabled&&<ReportProfile connectionId={request.id} headers={authHeaders(init)}/>}
      {blocking.enabled&&<BlockMember target={{connectionId:request.id}} headers={authHeaders(init)} onConfirmed={()=>onBlocked(undefined,request.id)}/>}
     </article>;

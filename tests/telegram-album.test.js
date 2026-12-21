@@ -43,7 +43,13 @@ const setup=async(t)=>{
  const track=()=>raw.prepare("INSERT INTO staged_website_connections VALUES(?)").run(id);
  const accept=()=>raw.exec("UPDATE introduction_requests SET state='pending_payment',recipient_approved_at=datetime('now')");
  const sent=()=>calls.filter(c=>c.method!=="sendMessage");
- return {raw,env,calls,sent,update,message,text,photo,video,queue,drain,request,track,accept,mockSend:fn=>{send=fn;}};
+ const pay=async()=>{
+  raw.exec("INSERT INTO referral_credit_allocations(id,lot_id,agent_id,recipient_id,sale_reference,units) VALUES ('alloc','lot','agent','ada','TEST-SALE-17',6500)");
+  const actor={channel:"website",memberId:"ada"};
+  const {quoteId}=await flow.quote(actor,id);
+  assert.equal((await flow.settle(actor,{connectionId:id,quoteId})).state,"completed");
+ };
+ return {raw,env,pay,calls,sent,update,message,text,photo,video,queue,drain,request,track,accept,mockSend:fn=>{send=fn;}};
 };
 
 test("private upload requires the signed bot, linked owner and retrieved assurance; type cap and replay are enforced",async t=>{
@@ -87,14 +93,18 @@ test("saves only a consent snapshot and sends protected media only in the correc
  assert.equal((await a.queue("mutual")).meta.changes,0,"before accepting no recipient album");
  assert.equal((await a.queue("preview")).meta.changes,1);
  await a.text(10102,6,"/sharealbum"); // duplicate webhook cannot change existing grants
+ assert.equal((await a.drain("preview")).state,"awaiting_payment");
+ a.accept();
+ assert.equal((await a.queue("mutual")).meta.changes,1);
+ assert.equal((await a.drain("mutual")).state,"awaiting_payment");
+ assert.equal(a.sent().length,0);
+ await a.pay();
  const attempts=await Promise.all([a.drain("preview"),a.drain("preview")]);
  assert.ok(attempts.some(x=>x.sent===2));
  assert.ok(attempts.some(x=>x.state==="not_pending"));
  assert.deepEqual(a.sent(),[{method:"sendMediaGroup",payload:{
   chat_id:"10101",protect_content:true,media:[{type:"photo",media:"ada-photo"},{type:"video",media:"ada-video"}]
  }}]);
- a.accept();
- assert.equal((await a.queue("mutual")).meta.changes,1);
  assert.equal((await a.drain("mutual")).sent,1);
  assert.deepEqual(a.sent().at(-1),{method:"sendPhoto",payload:{chat_id:"10102",protect_content:true,photo:"tunde-photo"}});
 });
@@ -105,6 +115,7 @@ test("queued delivery never bypasses block, link replacement, opt-out, rejection
   ["Telegram replaced",a=>a.raw.exec("UPDATE members SET telegram_user_id='999' WHERE id='tunde'"),"not_pending"],
   ["Telegram opt-out",a=>a.raw.exec("DELETE FROM staged_website_notification_optins WHERE member_id='tunde'")],
   ["invite permission withdrawn",a=>a.raw.exec("UPDATE member_profiles SET permits_invites=0 WHERE member_id='tunde'")],
+  ["reversed",a=>a.raw.exec("INSERT INTO staged_web_credit_reversals(id,spend_id,reviewed_by,case_ref,reason) SELECT 'rev',id,'finance','REV-TEST','verified_error' FROM staged_web_connection_spends")],
   ["declined",a=>a.raw.exec("UPDATE introduction_requests SET state='declined'")],
   ["expired",a=>a.raw.exec("UPDATE introduction_requests SET expires_at='2000-01-01'")],
   ["age assurance lost",a=>a.raw.exec("UPDATE members SET adult_assurance_status='failed' WHERE id='tunde'")],
@@ -117,6 +128,7 @@ test("queued delivery never bypasses block, link replacement, opt-out, rejection
    await a.text(10102,5,"/sharealbum");
    a.request(); a.track();
    assert.equal((await a.queue("preview")).meta.changes,1);
+   a.accept();await a.pay();
    await mutate(a);
    assert.deepEqual(await a.drain("preview"),{sent:0,state});
    assert.equal(a.sent().length,0);
@@ -134,6 +146,7 @@ test("missing guards disable the feature and ambiguous Telegram requests are not
  assert.deepEqual(await a.drain("preview"),{sent:0,state:"disabled"});
  a.env.MEMBER_BLOCKING_GUARDS_REQUIRED="true";
  await a.queue("preview");
+ a.accept();await a.pay();
  a.mockSend(()=>{throw Error("connection reset after sending");});
  assert.deepEqual(await a.drain("preview"),{sent:0,state:"unknown"});
  assert.deepEqual(await a.drain("preview"),{sent:0,state:"not_pending"});

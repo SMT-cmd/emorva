@@ -1,3 +1,4 @@
+import {paidAccess} from "./paid-access.js";
 import {extractTelegramProfileMedia,buildProtectedTelegramSend} from "./telegram-profile-media.js";
 import {interactionOpenSql,unblockedPairSql} from "./member-blocking.js";
 
@@ -8,9 +9,9 @@ const validId=id=>typeof id==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a
 const telegramId=id=>typeof id==="string"&&/^[1-9]\d{0,15}$/.test(id);
 const change=r=>Number(r?.meta?.changes||0);
 const unblocked=interactionOpenSql(true,"i.id")+" AND "+unblockedPairSql(true,"i.requester_id","i.recipient_id");
-const scopes="((d.scope='preview' AND owner.id=i.requester_id AND viewer.id=i.recipient_id AND i.state IN ('requested','pending_payment')) OR "+
- "(d.scope='mutual' AND owner.id=i.recipient_id AND viewer.id=i.requester_id AND i.state='pending_payment' AND i.recipient_approved_at IS NOT NULL))";
-const live="i.requester_approved_at IS NOT NULL AND julianday(i.expires_at)>julianday('now') AND "+unblocked+
+const scopes="((d.scope='preview' AND owner.id=i.requester_id AND viewer.id=i.recipient_id) OR "+
+ "(d.scope='mutual' AND owner.id=i.recipient_id AND viewer.id=i.requester_id))";
+const live=paidAccess+" AND i.recipient_approved_at IS NOT NULL AND i.requester_approved_at IS NOT NULL AND julianday(i.expires_at)>julianday('now') AND "+unblocked+
  " AND "+active("owner")+" AND "+active("viewer")+" AND viewer.telegram_user_id=d.recipient_telegram_id"+
  " AND EXISTS(SELECT 1 FROM staged_website_notification_optins opt WHERE opt.member_id=viewer.id)"+
  " AND (d.scope<>'preview' OR EXISTS(SELECT 1 FROM member_profiles vp WHERE vp.member_id=viewer.id AND vp.permits_invites=1))";
@@ -86,6 +87,9 @@ export function queueTelegramAlbum(env,{connectionId,scope}){
 export async function deliverTelegramAlbum(env,{connectionId,scope}){
  if(!telegramAlbumEnabled(env)||!validId(connectionId)||!validScope(scope))return {sent:0,state:"disabled"};
  const db=env.DB, claim=crypto.randomUUID();
+ // Keep a consent snapshot pending while either side still needs to confirm.
+ const unpaid=await db.prepare("SELECT 1 FROM introduction_requests i WHERE i.id=? AND i.state IN ('requested','pending_payment') AND julianday(i.expires_at)>julianday('now')").bind(connectionId).first();
+ if(unpaid)return {sent:0,state:"awaiting_payment"};
  const result=await db.prepare("UPDATE telegram_profile_album_deliveries SET state='sending',claim_id=? WHERE connection_id=? AND scope=? AND state='pending'")
   .bind(claim,connectionId,scope).run();
  if(change(result)!==1)return {sent:0,state:"not_pending"};

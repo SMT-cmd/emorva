@@ -53,3 +53,24 @@ test("Only the expiring operator proof can configure the matching bot; menu and 
  assert.equal((await telegramSetup(req(),env,deps)).status,409);
  assert.deepEqual(calls,["getMe","getWebhookInfo"]);
 });
+
+test("health uses only read-only bot methods, caches results and never exposes credentials",async t=>{
+ const {onRequestGet}=await import("../functions/api/health.js");
+ const env={TELEGRAM_BOT_TOKEN:token,TELEGRAM_WEBHOOK_SECRET:secret};
+ const calls:string[]=[];
+ t.mock.method(globalThis,"fetch",async(url:string)=>{
+  const method=new URL(url).pathname.split("/").pop()!;
+  calls.push(method);
+  return Response.json({ok:true,result:method==="getMe"?{is_bot:true,username:"EmorvaBot"}:
+   method==="getWebhookInfo"?{url:root+"/api/telegram/webhook",allowed_updates:["message","callback_query"]}:
+    {type:"web_app",web_app:{url:root+"/app"}}});
+ });
+ const check=async(host:string)=>await (await onRequestGet({env,request:new Request(host+"/api/health?telegram=1")})).json();
+ assert.equal((await check("https://test.example")).telegram,undefined);
+ const result=await check(root);
+ assert.deepEqual(result.telegram,{identity:true,webhook:true,menu:true,recentDeliveryError:false});
+ assert.equal(result.creditCheckoutEnabled,false);
+ assert.ok(!JSON.stringify(result).includes(token));
+ await check(root);
+ assert.deepEqual(calls,["getMe","getWebhookInfo","getChatMenuButton"]);
+});
