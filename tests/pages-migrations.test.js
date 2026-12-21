@@ -36,6 +36,8 @@ const stagedReview = [
   "staged/member-location.sql",
   "staged/agent-onboarding-aliases.sql",
   "staged/founder-personal-credits.sql",
+  "crown-preview.sql",
+  "staged/member-invitations.sql",
 ];
 
 function apply(db, files) {

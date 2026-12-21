@@ -233,7 +233,7 @@ export default function FounderDesk(){
   <header className="founder-top">
    <a className="founder-brand" href="#founder-today" aria-label="Founder home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva<span aria-hidden="true">.</span></a>
    {data&&<div className="desk-actions"><button type="button" onClick={()=>{void api("/api/founder-signin",{action:"logout"}).then(()=>window.location.reload()).catch(e=>setNote(String(e.message)));}}>Sign out</button></div>}
-   <AppHelp homeHref="/founder#founder-today"/>
+   {data&&<a href="/crown?manage=1">Crown</a>}<AppHelp homeHref="/founder#founder-today"/>
   </header>
   <NetworkNotice/><ReconnectNotice/>
   <div className="desk-hero founder-heading founder-compact-heading">

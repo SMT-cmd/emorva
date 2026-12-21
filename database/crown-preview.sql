@@ -35,3 +35,15 @@ FROM crown_entries e LEFT JOIN crown_orders o
  ON e.round_id=o.round_id AND e.slug=o.slug AND o.paid_ms IS NOT NULL AND o.reversed_ms IS NULL
 WHERE e.approved_ms IS NOT NULL AND e.withdrawn_ms IS NULL
 GROUP BY e.round_id,e.slug,e.display_name,e.photo_key;
+
+-- Private uploads are separate from matchmaking media. Remove on withdrawal.
+CREATE TABLE IF NOT EXISTS crown_photos (
+ photo_key TEXT PRIMARY KEY NOT NULL,
+ jpeg BLOB NOT NULL CHECK(length(jpeg) BETWEEN 4 AND 196608)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS crown_photo_owner ON crown_entries(photo_key);
+CREATE TABLE IF NOT EXISTS crown_reviews (
+ photo_key TEXT PRIMARY KEY NOT NULL,
+ decision TEXT NOT NULL CHECK(decision IN ('approve','decline')),
+ reviewer TEXT NOT NULL, decided_ms INTEGER NOT NULL
+);

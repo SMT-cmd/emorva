@@ -5,7 +5,7 @@ const notice="Emorva prohibits unauthorized automated collection, scraping, AI r
 // Keep these explicit client routes in sync with App.tsx and Site.tsx; the
 // routing tests verify the list against both entry points.
 const pageRoutes=new Set([
- "/","/website","/discover","/how-it-works","/safety","/creators","/about","/privacy","/terms","/early-access",
+ "/","/crown","/website","/discover","/how-it-works","/safety","/creators","/about","/privacy","/terms","/early-access",
  "/app","/app/credits","/app/desk","/operations","/sign-in/email","/sign-in/telegram","/founder","/agents/apply",
  // Cloudflare's root and offline asset aliases retain their existing behavior.
  "/index","/index.html","/app-offline","/app-offline/index","/app-offline/index.html",
@@ -16,6 +16,9 @@ const apiMethods=new Map();
 for(const name of ["age-assurance","age-declaration","contact-consent","credits","demographics","email-signin","finance-operations","founder-operations","founder-signin","founder-workspace","free-availability","introductions","me","media-moderation","member-blocking","member-report","member-support","notification-preferences","private-profile","profile-media","report-review","support-review","telegram-account-link","telegram-founder-pairing","telegram-web-signin"])apiMethods.set("/api/"+name,"GET, HEAD, POST");
 for(const name of ["catalog","connection-quote","connection-receipt","health","operations-access","wallet"])apiMethods.set("/api/"+name,"GET, HEAD");
 for(const name of ["agent-onboarding-link","early-access","intro-decision","introduction-decision","search","telegram/webhook","website-checkout"])apiMethods.set("/api/"+name,"POST");
+apiMethods.set("/api/member-invitations","POST");
+apiMethods.set("/api/crown-notify","POST");
+apiMethods.set("/api/crown","GET, HEAD, POST");
 apiMethods.set("/api/availability","GET, HEAD, POST, DELETE");
 const documentPaths=new Set([...pageRoutes].filter(path=>!path.startsWith("/index")&&!path.startsWith("/app-offline")));
 function pageMethodNotAllowed(path){
@@ -42,7 +45,7 @@ export async function onRequest(context){
  // Pages' default SPA fallback may return the app shell with 200. The shell
  // already renders the branded missing-page UI, so correct only its status
  // and prevent caching without changing the body, CSP, or other metadata.
- if(!read||next.status!==200||pageRoutes.has(pathname.replace(/\/$/,"")||"/")||
+ if(!read||next.status!==200||/^\/vote\/[a-z0-9-]{1,48}\/[a-z0-9-]{1,48}$/.test(canonical)||pageRoutes.has(pathname.replace(/\/$/,"")||"/")||
   /^\/(?:api|a)(?:\/|$)/.test(pathname)||!/^text\/html(?:\s*;|$)/i.test(next.headers.get("content-type")||""))return next;
  const headers=new Headers(next.headers);
  headers.set("cache-control","private, no-store");

@@ -1,0 +1,163 @@
+import { ApiError, bodyJson, responseError } from "../_lib/auth.js";
+import { getWebsiteMember } from "../_lib/website-member.js";
+import { sameOrigin } from "../_lib/telegram-web-session.js";
+import { founderAccess } from "../_lib/founder-access.js";
+import { initialize, sandbox } from "../_lib/crown-checkout.js";
+import { leaderboard } from "../_lib/crown.js";
+import { slugOK, entryState, submitEntry, moderate } from "../_lib/crown-entries.js";
+
+const headers = {
+  "cache-control": "private, no-store",
+  vary: "Cookie",
+  "x-content-type-options": "nosniff",
+};
+const reply = (data) => Response.json(data, { headers });
+async function handle({ request, env }) {
+  const post = request.method === "POST",
+    url = new URL(request.url),
+    db = env.CROWN_PREVIEW_DB;
+  if (post) sameOrigin(request);
+  if (!db || env.CROWN_PREVIEW !== "enabled") {
+    if (post || url.searchParams.has("photo")) throw new ApiError(404, "Competition unavailable.");
+    return reply({ phase: "unavailable", entries: [] });
+  }
+  const body = post ? await bodyJson(request, 269000) : {},
+    now = Date.now();
+  const admin = url.searchParams.get("manage") === "1";
+  const founder =
+    admin && !request.headers.has("authorization") ? await founderAccess(request, env) : null;
+  if (admin && !founder?.memberId) throw new ApiError(403, "Sign in to the founder desk first.");
+  if (admin && body.action === "schedule") {
+    if (
+      !slugOK(body.id) ||
+      !Number.isSafeInteger(body.end) ||
+      body.end <= now ||
+      body.end - now > 366 * 86400000
+    )
+      throw new ApiError(400, "Choose a round name and future closing time.");
+    const result = await db
+      .prepare(
+        `INSERT OR IGNORE INTO crown_rounds SELECT ?,?,?,1
+     WHERE NOT EXISTS(SELECT 1 FROM crown_rounds WHERE enabled=1 AND closes_ms>?)`,
+      )
+      .bind(body.id, now, body.end, now)
+      .run();
+    if (!result.meta.changes) throw new ApiError(409, "Round name used or another round is still open.");
+    return reply({ ok: true });
+  }
+  const round = await db
+    .prepare("SELECT * FROM crown_rounds WHERE enabled=1 AND opens_ms<=? ORDER BY opens_ms DESC LIMIT 1")
+    .bind(now)
+    .first();
+  if (!round) {
+    if (post || url.searchParams.has("photo")) throw new ApiError(404, "No active competition.");
+    return reply({ phase: "upcoming", entries: [], admin });
+  }
+  const id = round.id,
+    open = now < round.closes_ms;
+  if (url.searchParams.has("photo") && !post) {
+    const key = url.searchParams.get("photo");
+    const image = await db
+      .prepare(
+        `SELECT p.jpeg FROM crown_entries e JOIN crown_photos p ON p.photo_key=e.photo_key
+     WHERE e.round_id=? AND e.photo_key=? AND e.withdrawn_ms IS NULL AND (e.approved_ms IS NOT NULL OR ?=1)`,
+      )
+      .bind(id, key, admin ? 1 : 0)
+      .first();
+    if (!image) throw new ApiError(404, "Photo unavailable.");
+    return new Response(image.jpeg, {
+      headers: {
+        ...headers,
+        "content-type": "image/jpeg",
+        "content-security-policy": "default-src 'none'",
+      },
+    });
+  }
+  if (post && body.round !== id) throw new ApiError(409, "The round changed. Refresh the page.");
+  if (post && body.action === "checkout") {
+    if (!open || !slugOK(body.slug) || !sandbox(env, url.origin))
+      throw new ApiError(403, "Voting is closed.");
+    return reply({ url: await initialize(env, url.origin, body) });
+  }
+  const member = admin ? null : await getWebsiteMember(request, env);
+  if (post) {
+    if (admin && ["approve", "decline"].includes(body.action)) {
+      if (!open) throw new ApiError(409, "The round has ended.");
+      await moderate(db, id, body.slug, body.action, founder.memberId, now);
+    } else if (member && body.action === "withdraw") {
+      await moderate(db, id, body.slug, "withdraw", member.id, now);
+    } else if (member && open && body.action === "enter") {
+      const profile = await env.DB.prepare(
+        "SELECT gender,age_years FROM member_profiles WHERE member_id=?",
+      )
+        .bind(member.id)
+        .first();
+      if (
+        member.status !== "active" ||
+        member.adult_assurance_status !== "passed" ||
+        profile?.gender !== "female" ||
+        !(profile.age_years >= 18)
+      )
+        throw new ApiError(
+          403,
+          "This round is for women aged 18 or over. Check your profile and age verification in Member space.",
+        );
+      await submitEntry(db, id, member, body, now);
+    } else
+      throw new ApiError(403, "This action is unavailable. Check your sign-in and the closing time.");
+    return reply({ ok: true });
+  }
+  const mine = member
+    ? await db
+        .prepare(
+          "SELECT slug,approved_ms,withdrawn_ms FROM crown_entries WHERE round_id=? AND member_id=?",
+        )
+        .bind(id, member.id)
+        .first()
+    : null;
+  const queue = admin
+    ? (
+        await db
+          .prepare(
+            "SELECT slug,display_name,photo_key FROM crown_entries WHERE round_id=? AND approved_ms IS NULL AND withdrawn_ms IS NULL ORDER BY consent_ms LIMIT 30",
+          )
+          .bind(id)
+          .all()
+      ).results
+    : undefined;
+  const reference = url.searchParams.get("reference");
+  let receipt;
+  if (reference && sandbox(env, url.origin) && /^crown-[a-f0-9-]{36}$/.test(reference)) {
+    const order = await db
+      .prepare("SELECT votes,amount_ngn,paid_ms,reversed_ms FROM crown_orders WHERE reference=?")
+      .bind(reference)
+      .first();
+    if (order)
+      receipt = {
+        votes: order.votes,
+        amount: order.amount_ngn,
+        status: order.reversed_ms ? "Reversed" : order.paid_ms ? "Confirmed" : "Awaiting confirmation",
+      };
+  }
+  return reply({
+    receipt,
+    sandbox: sandbox(env, url.origin),
+    phase: open ? "open" : "closed",
+    round: id,
+    end: round.closes_ms,
+    admin,
+    queue,
+    signedIn: !!member,
+    mine: entryState(mine),
+    slug: mine?.slug,
+    entries: await leaderboard(db, id),
+  });
+}
+export async function onRequestGet(context) {
+  try {
+    return await handle(context);
+  } catch (e) {
+    return responseError(e);
+  }
+}
+export const onRequestPost = onRequestGet;

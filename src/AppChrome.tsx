@@ -20,7 +20,7 @@ export function BootState({title,branded=false}:{title:string;branded?:boolean})
 }
 /** Public legal documents remain public; private screens use contextual help. */
 export function AppHelp({homeHref="/app"}:{homeHref?:string}={}){
- return <details className="app-help"><summary>Help &amp; more</summary><nav aria-label="Help and legal"><a href={homeHref}>Home</a><a href="/safety">Safety &amp; support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/how-it-works">How it works</a><a href="/about">About Emorva</a><a href="/creators">Creators</a></nav></details>;
+ return <details className="app-help"><summary>Help &amp; more</summary><nav aria-label="Help and legal"><a href={homeHref}>Home</a><a href="/crown">Emorva Crown</a><a href="/safety">Safety &amp; support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/how-it-works">How it works</a><a href="/about">About Emorva</a><a href="/creators">Creators</a></nav></details>;
 }
 export function AppMissing(){
  const heading=useRef<HTMLHeadingElement>(null);

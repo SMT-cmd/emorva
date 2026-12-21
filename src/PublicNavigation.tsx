@@ -4,7 +4,7 @@ const primary=[
  {path:"/discover",name:"Discover"},
  {path:"/how-it-works",name:"How it works"},
  {path:"/safety",name:"Safety"},
- {path:"/creators",name:"For creators"},
+ {path:"/crown",name:"Crown"},
  {path:"/about",name:"Our story"},
 ];
 const mobile=[
