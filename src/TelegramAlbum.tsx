@@ -66,9 +66,12 @@ export default function TelegramAlbum({
       show("");
       return;
     }
-    const url = URL.createObjectURL(image);
-    show(url);
-    return () => URL.revokeObjectURL(url);
+    show("");
+    const reader = new FileReader();
+    reader.onload = () => show(String(reader.result));
+    reader.onerror = () => { choose(undefined); fail("Select the photo again to preview it."); };
+    reader.readAsDataURL(image);
+    return () => reader.abort();
   }, [image]);
   async function request(input?: Blob | Choice) {
     if (working.current) return;
