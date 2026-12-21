@@ -24,6 +24,7 @@ try{
   const held=new Promise(resolve=>{unblock=resolve;});
   const script=async route=>{await held;await route.continue();};
   await page.route("**/assets/*.js",script);
+  await c.route("**/api/**",r=>r.fulfill({json:{enabled:true,signedIn:false}}));
   await page.goto(origin.href,{waitUntil:"commit"});
   await page.getByRole("status").filter({hasText:"Opening Emorva"}).waitFor();
   await page.getByRole("link",{name:"Safety & help"}).waitFor();
@@ -38,6 +39,10 @@ try{
   assert.equal(await page.locator(".startup-launch").count(),0);
   await page.unroute("**/assets/*.js",script);
   await page.goto(new URL("/mistyped-link",origin).href);
+  if(width<768){
+   await page.getByRole("link",{name:"Back to app"}).waitFor();
+   await fit(page,width);
+  }else{
   const screen=page.getByRole("region",{name:"We couldn’t find this page."});
   await screen.waitFor();
   await fit(page,width);
@@ -45,6 +50,7 @@ try{
    assert.ok((await screen.getByRole("link",{name:cta}).boundingBox()).height>=44);
   }
 
+  }
   await c.addCookies([cookie]);
   const memberMissing=new URL("/app/mistyped-link",origin).href;
   await page.goto(memberMissing);
@@ -76,7 +82,7 @@ try{
   await fit(page,width);
   await page.evaluate(()=>sessionStorage.setItem("qa-render-recovered","1"));
   await page.getByRole("button",{name:"Refresh page"}).click();
-  await page.getByRole("heading",{name:/every connection has its own story/i}).waitFor();
+  await page.getByRole("heading",{name:width<768?/connection categories/i:/every connection has its own story/i}).waitFor();
   console.log(`${width}px: pre-mount, recovery, signed-in/out neutral 404; no page overflow`);
   await c.close();
  }

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 export default function MemberInvites() {
   const [summary, set] = useState<{ code: string; joined: number; estimate: number }>();
+  const [closed, setClosed] = useState(false);
   const [message, tell] = useState(""),
     [busy, wait] = useState(false);
   async function load() {
@@ -18,6 +19,7 @@ export default function MemberInvites() {
         joined: number;
         estimate: number;
       };
+      if (response.status === 404) { setClosed(true); return; }
       if (!response.ok || !/^[a-f0-9]{32}$/.test(data.code))
         throw new Error(data.error || "Unable to load invitations.");
       set(data);
@@ -69,7 +71,8 @@ export default function MemberInvites() {
         </>
       )}
       {message && <p role="status">{message}</p>}
-      {!busy && (
+      {closed && <p>Invitations aren’t open yet.</p>}
+      {!busy && !closed && (
         <button type="button" className="member-secondary" onClick={load}>
           {summary ? "Refresh" : "Try again"}
         </button>
