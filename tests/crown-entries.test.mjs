@@ -9,7 +9,12 @@ import { onRequestGet } from "../functions/api/crown.js";
 function setup(t) {
   const sql = new DatabaseSync(":memory:");
   t.after(() => sql.close());
-  sql.exec(readFileSync(new URL("../database/crown-preview.sql", import.meta.url), "utf8"));
+  sql.exec(
+    readFileSync(
+      new URL("../database/crown-preview.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   sql.exec("INSERT INTO crown_rounds VALUES('winter',1,4000000000000,1)");
   const db = binding(sql);
   const input = {
@@ -17,7 +22,9 @@ function setup(t) {
     consent: true,
     photo:
       "data:image/jpeg;base64," +
-      readFileSync(new URL("../public/assets/portrait.jpg", import.meta.url)).toString("base64"),
+      readFileSync(
+        new URL("../public/assets/portrait.jpg", import.meta.url),
+      ).toString("base64"),
   };
   const send = (endpoint = "") =>
     onRequestGet({
@@ -29,7 +36,10 @@ function setup(t) {
 test("preview is opt-in, founder access is required and anonymous posts are refused", async (t) => {
   const { db, send } = setup(t);
   const request = new Request("https://example.org/api/crown");
-  assert.equal((await (await onRequestGet({ request, env: {} })).json()).phase, "unavailable");
+  assert.equal(
+    (await (await onRequestGet({ request, env: {} })).json()).phase,
+    "unavailable",
+  );
   assert.notEqual((await send("?manage=1")).status, 200);
   const r = await onRequestGet({
     request: new Request(request, { method: "POST", body: "{}" }),
@@ -45,7 +55,9 @@ test("approval publishes only consented contest media; withdrawal deletes it", a
   await assert.rejects(add({ ...input, photo: "data:image/jpeg;base64,AAA=" }));
   const slug = await add(input);
   await assert.rejects(add(input));
-  const url = "?photo=" + sql.prepare("select photo_key from crown_entries").get().photo_key;
+  const url =
+    "?photo=" +
+    sql.prepare("select photo_key from crown_entries").get().photo_key;
   assert.equal((await send(url)).status, 404);
   assert.equal((await leaderboard(db, "winter")).length, 0);
   await moderate(db, "winter", slug, "approve", "owner", 12);
@@ -60,7 +72,11 @@ test("approval publishes only consented contest media; withdrawal deletes it", a
   assert.equal((await leaderboard(db, "winter")).length, 0);
 });
 
-import { initialize, notify, sandbox } from "../functions/_lib/crown-checkout.js";
+import {
+  initialize,
+  notify,
+  sandbox,
+} from "../functions/_lib/crown-checkout.js";
 import { createHmac } from "node:crypto";
 test("test checkout quotes on server and only a signed, independently confirmed order counts", async (t) => {
   const { db, input } = setup(t);
@@ -74,7 +90,10 @@ test("test checkout quotes on server and only a signed, independently confirmed 
     CROWN_KORA_TEST_SECRET: secret,
     CROWN_SANDBOX_ORIGIN: origin,
   };
-  assert.equal(sandbox({ ...env, CROWN_KORA_TEST_SECRET: "sk_live_example" }, origin), false);
+  assert.equal(
+    sandbox({ ...env, CROWN_KORA_TEST_SECRET: "sk_live_example" }, origin),
+    false,
+  );
   assert.equal(sandbox(env, "https://wrong.example.org"), false);
   let ref;
   const url = await initialize(
@@ -85,15 +104,32 @@ test("test checkout quotes on server and only a signed, independently confirmed 
       assert.equal(path, "initialize");
       assert.equal(body.amount, 500);
       ref = body.reference;
-      return { reference: ref, checkout_url: "https://checkout.korapay.com/example/pay" };
+      return {
+        reference: ref,
+        checkout_url: "https://checkout.korapay.com/example/pay",
+      };
     },
   );
   assert.match(url, /korapay.com/);
-  const data = { reference: ref, currency: "NGN", amount: 500, status: "success" };
-  const signature = createHmac("sha256", secret).update(JSON.stringify(data)).digest("hex");
-  const send = (provider) => notify(env, origin, { event: "charge.success", data }, signature, provider);
-  assert.equal(await send(async () => ({ ...data, amount: "50.00" })), "review");
-  assert.equal(await send(async () => ({ ...data, amount: "500.00" })), "counted");
+  const data = {
+    reference: ref,
+    currency: "NGN",
+    amount: 500,
+    status: "success",
+  };
+  const signature = createHmac("sha256", secret)
+    .update(JSON.stringify(data))
+    .digest("hex");
+  const send = (provider) =>
+    notify(env, origin, { event: "charge.success", data }, signature, provider);
+  assert.equal(
+    await send(async () => ({ ...data, amount: "50.00" })),
+    "review",
+  );
+  assert.equal(
+    await send(async () => ({ ...data, amount: "500.00" })),
+    "counted",
+  );
   assert.equal(await send(async () => data), "duplicate");
   assert.equal((await leaderboard(db, "winter"))[0].votes, 10);
 });
@@ -102,8 +138,72 @@ test("declining an entry removes the private image without publishing it", async
   const { sql, db, input } = setup(t);
   const slug = await submitEntry(db, "winter", { id: "member-B" }, input, 10);
   await moderate(db, "winter", slug, "decline", "founder", 20);
-  assert.equal(sql.prepare("SELECT decision FROM crown_reviews").get().decision, "decline");
+  assert.equal(
+    sql.prepare("SELECT decision FROM crown_reviews").get().decision,
+    "decline",
+  );
   assert.equal(sql.prepare("SELECT COUNT(*) n FROM crown_photos").get().n, 0);
   await assert.rejects(moderate(db, "winter", slug, "approve", "founder", 30));
   assert.equal((await leaderboard(db, "winter")).length, 0);
+});
+
+test("Practice is isolated, shared without login, idempotent, and removable by its owner", async (t) => {
+  const { sql, db, input } = setup(t);
+  sql.exec("PRAGMA foreign_keys=ON;");
+  sql.exec(
+    readFileSync(
+      new URL("../database/crown-practice.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  const origin = "https://work-crown-voting-preview-20.emorva.pages.dev";
+  const send = (body, cookie = "", suffix = "") =>
+    onRequestGet({
+      env: { DB: db },
+      request: new Request(origin + "/api/crown" + suffix, {
+        method: body ? "POST" : "GET",
+        headers: { origin, cookie, "content-type": "application/json" },
+        body: body ? JSON.stringify({ round: "practice", ...body }) : undefined,
+      }),
+    });
+  const initial = await send();
+  const cookie = initial.headers.get("set-cookie").split(";")[0];
+  assert.equal(
+    (await send({ ...input, action: "enter", consent: false }, cookie)).status,
+    400,
+  );
+  assert.equal((await send({ ...input, action: "enter" }, cookie)).status, 200);
+  const mine = await (await send(null, cookie)).json();
+  const slug = mine.slug;
+  assert.ok(slug);
+  const photo = "?photo=" + mine.entries[0].photo_key;
+  assert.equal((await send(null, "", photo)).status, 200);
+  const vote = {
+    action: "vote",
+    votes: 1000,
+    token: crypto.randomUUID(),
+    slug,
+  };
+  for (const votes of [0, -1, 3.1, 100001])
+    assert.equal((await send({ ...vote, votes })).status, 400);
+  assert.equal((await send(vote)).status, 200);
+  assert.equal((await send(vote)).status, 200);
+  const publicBoard = await (await send()).json();
+  assert.equal(publicBoard.entries[0].votes, 1000);
+  assert.equal(publicBoard.mine, null);
+  assert.equal(sql.prepare("SELECT COUNT(*) n FROM crown_orders").get().n, 0);
+  const withdraw = { action: "withdraw", slug };
+  assert.equal((await send(withdraw)).status, 403);
+  assert.equal((await send(withdraw, cookie)).status, 200);
+  assert.equal((await send(null, "", photo)).status, 404);
+  assert.equal((await send(vote)).status, 409);
+  assert.equal(
+    sql.prepare("SELECT COUNT(*) n FROM crown_practice_votes").get().n,
+    0,
+  );
+  const production = await onRequestGet({
+    env: { DB: db },
+    request: new Request("https://emorva.pages.dev/api/crown"),
+  });
+  assert.equal((await production.json()).phase, "unavailable");
 });

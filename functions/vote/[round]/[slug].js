@@ -1,3 +1,4 @@
+import { practice, standings } from "../../_lib/crown-practice.js";
 import { sandbox } from "../../_lib/crown-checkout.js";
 import { leaderboard, quote } from "../../_lib/crown.js";
 
@@ -15,54 +16,100 @@ export async function onRequestGet({ env, params, request }) {
       '<!doctype html><meta name="viewport" content="width=device-width"><title>Emorva Crown</title><h1>Entry unavailable</h1><p>This entry may have been withdrawn or the round has ended.</p><a href="/crown">See current entries</a>',
       {
         status: 404,
-        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        },
       },
     );
-  if (env.CROWN_PREVIEW !== "enabled" || !env.CROWN_PREVIEW_DB) return unavailable();
+  const trial = practice(new URL(request.url)) && params.round === "practice";
+  if (!trial && (env.CROWN_PREVIEW !== "enabled" || !env.CROWN_PREVIEW_DB))
+    return unavailable();
   const { round, slug } = params;
-  if (![round, slug].every((v) => /^[a-z0-9-]{1,48}$/.test(v))) return unavailable();
-  const liveRound = await env.CROWN_PREVIEW_DB.prepare(
-    "SELECT id,closes_ms FROM crown_rounds WHERE enabled=1 AND opens_ms<=? ORDER BY opens_ms DESC LIMIT 1",
-  )
-    .bind(Date.now())
-    .first();
+  if (![round, slug].every((v) => /^[a-z0-9-]{1,48}$/.test(v)))
+    return unavailable();
+  const liveRound = trial
+    ? { id: round }
+    : await env.CROWN_PREVIEW_DB.prepare(
+        "SELECT id,closes_ms FROM crown_rounds WHERE enabled=1 AND opens_ms<=? ORDER BY opens_ms DESC LIMIT 1",
+      )
+        .bind(Date.now())
+        .first();
   if (liveRound?.id !== round) return unavailable();
-  const test = sandbox(env, new URL(request.url).origin) && liveRound.closes_ms > Date.now();
-  const entries = await leaderboard(env.CROWN_PREVIEW_DB, round);
+  const test =
+    sandbox(env, new URL(request.url).origin) &&
+    liveRound.closes_ms > Date.now();
+  const entries = trial
+    ? await standings(env.DB, Date.now())
+    : await leaderboard(env.CROWN_PREVIEW_DB, round);
   const entry = entries.find((e) => e.slug === slug);
-  if (!entry || !/^[a-z0-9_-]+\.(jpg|webp|png)$/i.test(entry.photo_key)) return unavailable();
+  if (!entry || !/^[a-z0-9_-]+\.(jpg|webp|png)$/i.test(entry.photo_key))
+    return unavailable();
   const name = escape(entry.display_name);
   const url = new URL(request.url);
-  const photo = escape(new URL("/api/crown?photo=" + entry.photo_key, url).href);
+  const photo = escape(
+    new URL("/api/crown?photo=" + entry.photo_key, url).href,
+  );
   const raw = url.searchParams.get("votes") ?? "100";
   if (!/^[1-9][0-9]{0,4}$|^100000$/.test(raw))
     return new Response("Choose 1 to 100,000 votes.", { status: 400 });
   const { amount, votes } = quote(Number(raw));
   const format = (n) => n.toLocaleString("en-NG");
-  const title = "Help " + name + " win ₦100,000 • Emorva Crown";
+  const nonce = crypto.randomUUID();
+  const title = trial
+    ? "Vote for " + name + " · Emorva Crown practice"
+    : "Help " + name + " win ₦100,000 • Emorva Crown";
+  const receipt =
+    trial && url.searchParams.has("receipt")
+      ? await env.DB.prepare(
+          "SELECT votes FROM crown_practice_votes WHERE token=? AND slug=?",
+        )
+          .bind(url.searchParams.get("receipt"), slug)
+          .first()
+      : null;
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>${title}</title>
 <meta property="og:title" content="${title}"><meta property="og:image" content="${photo}">
-<meta property="og:description" content="Contest preview • ₦50 per vote. Voting has not opened.">
+<meta property="og:description" content="${trial ? "Free test votes · No payments or prize" : "Contest preview • ₦50 per vote."}">
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:540px;background:#24101d;color:#fff4ec;font:16px/1.5 system-ui;padding:24px}
 body{overflow-wrap:anywhere}header,form,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
-header,b{color:#f5cc88}header{margin-bottom:24px}img{width:100%;height:36vh;object-fit:cover;object-position:50% 25%;border-radius:18px}
+header,b{color:#f5cc88}header{margin-bottom:24px}img{width:100%;height:36vh;object-fit:contain;object-position:50% 25%;border-radius:18px}
 h1,h2{font:normal 2.6rem Georgia;margin:16px 0 6px}h2{font-size:1.6rem}
 section{background:#412237;padding:18px;border-radius:16px;margin:20px 0}
 input,button{font:inherit;padding:10px;border:0;border-radius:8px;width:100%;min-width:0}button{background:#f5cc88;color:#24101d;font-weight:bold}
 ol{padding:0}li{padding:10px 0;border-bottom:1px solid #654059}small{color:#ecd7df}
 </style>
-<header><strong>Emorva Crown</strong><small>Preview · 18+</small></header>
+<header><strong>Emorva Crown</strong><small>${trial ? "Practice" : "Preview"} · 18+</small></header>
 <img alt="Contest portrait of ${name}" src="${photo}"><h1>${name}</h1>
-<b>#${entry.position} · ${format(entry.votes)} votes</b>
-<section><label for="votes">Calculate support at ₦50 per vote</label>
+${receipt ? `<p role="status" style="color:#b9f5cc">Counted ${format(receipt.votes)} test votes. You paid ₦0.</p>` : ""}<b>#${entry.position} · ${format(entry.votes)} votes</b>
+${
+  trial
+    ? `<section><strong>Cast free test votes</strong><p>No money or prize. Test votes stay in this practice round.</p><label for="qty">Number of votes</label><form id="support"><input id="qty" required inputmode="numeric" type="number" min="1" max="100000" value="${votes}"><button>Vote</button></form><p id="cost"></p><strong role="status" id="result"></strong></section>
+<script nonce="${nonce}">
+const form=document.querySelector("#support"),qty=document.querySelector("#qty"),result=document.querySelector("#result"),button=form.querySelector("button");
+let token=crypto.randomUUID();
+function cost(){document.querySelector("#cost").textContent=qty.value && qty.validity.valid?"₦"+(Number(qty.value)*50).toLocaleString("en-NG")+" at ₦50 each · You pay ₦0":"Enter 1 to 100,000 whole votes."}
+qty.oninput=()=>{token=crypto.randomUUID();cost();result.textContent=""};cost();
+form.onsubmit=async e=>{
+e.preventDefault();if(button.disabled)return;
+button.disabled=qty.disabled=true;result.textContent="Counting…";
+try{
+const r=await fetch("/api/crown",{method:"POST",referrerPolicy:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"vote",round:"practice",slug:"${slug}",votes:Number(qty.value),token}),signal:AbortSignal.timeout(15000)});
+const data=await r.json();if(!r.ok||!data.ok){result.textContent=data.error||"Please retry.";return}
+const next=new URL(location.href);next.search="?receipt="+token;location.replace(next.href);return;
+}catch{result.textContent="Couldn’t confirm. Retry to check the same vote."}
+finally{button.disabled=qty.disabled=false}
+};
+</script>`
+    : `<section><label for="votes">Calculate support at ₦50 per vote</label>
 <form><input id="votes" type="number" name="votes" required min="1" max="100000" value="${votes}"><button>Calculate</button></form>
 <p>${format(votes)} votes · <b>₦${format(amount)}</b></p>
 ${test ? '<a style="display:block;color:#f5cc88;padding:12px 0" href="/crown?round=' + round + "&amp;entry=" + slug + "&amp;votes=" + votes + '#votes">Try test checkout</a>' : ""}
-<small>Live voting is closed. No payment will be taken. Votes never grant contact access or a prize for voters.</small></section>
+<small>Live voting is closed. No payment will be taken. Votes never grant contact access or a prize for voters.</small></section>`
+}
 <h2>Leaderboard</h2><ol>${entries
       .slice(0, 10)
       .map(
@@ -70,13 +117,15 @@ ${test ? '<a style="display:block;color:#f5cc88;padding:12px 0" href="/crown?rou
           `<li><span>#${e.position} · ${escape(e.display_name)}</span><b>${format(e.votes)}</b></li>`,
       )
       .join("")}</ol>
-<p><a style="color:#f5cc88" href="/crown">All contestants</a></p><p>Emorva is an adult matchmaking platform. Participation in Crown is optional.</p></html>`,
+<p><a style="color:#f5cc88" href="/crown">${trial ? "Register or view all entries" : "All contestants"}</a></p><p>Emorva is an adult matchmaking platform. Participation in Crown is optional.</p></html>`,
     {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
         "Content-Security-Policy":
-          "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "default-src 'none'; script-src 'nonce-" +
+          nonce +
+          "'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       },
     },
   );

@@ -2,8 +2,15 @@ import CrownShare from "./CrownShare";
 import { useEffect, useState } from "react";
 import "./crown.css";
 
-type Entry = { slug: string; display_name: string; photo_key: string; votes: number; position: number };
+type Entry = {
+  slug: string;
+  display_name: string;
+  photo_key: string;
+  votes: number;
+  position: number;
+};
 type Round = {
+  practice?: boolean;
   receipt?: { votes: number; amount: number; status: string };
   sandbox?: boolean;
   phase: "open" | "closed" | "upcoming" | "unavailable";
@@ -23,25 +30,36 @@ const reference = query.get("reference");
 const selected = query.get("entry");
 const shareSupported = typeof navigator.share === "function";
 const format = (n: number) => n.toLocaleString("en-NG");
-const photo = (key: string) => endpoint + (manage ? "&" : "?") + "photo=" + encodeURIComponent(key);
+const photo = (key: string) =>
+  endpoint + (manage ? "&" : "?") + "photo=" + encodeURIComponent(key);
 async function call(data?: object) {
   const response = await fetch(
-    !data && reference && !manage ? endpoint + "?reference=" + encodeURIComponent(reference) : endpoint,
+    !data && reference && !manage
+      ? endpoint + "?reference=" + encodeURIComponent(reference)
+      : endpoint,
     {
       method: data ? "POST" : "GET",
       cache: "no-store",
+      referrerPolicy: "same-origin",
       signal: AbortSignal.timeout(14000),
       headers: { "Content-Type": "application/json" },
       body: data ? JSON.stringify(data) : undefined,
     },
   );
-  const result = (await response.json().catch(() => null)) as (Round & { error?: string }) | null;
+  const result = (await response.json().catch(() => null)) as
+    (Round & { error?: string }) | null;
   if (!response.ok || !result)
-    throw new Error(result?.error || "We couldn’t reach Crown. Check your connection and retry.");
+    throw new Error(
+      result?.error ||
+        "We couldn’t reach Crown. Check your connection and retry.",
+    );
   return result;
 }
 async function prepare(file: File) {
-  if (!/^image\/(jpeg|webp|png)$/.test(file.type) || file.size > 12 * 1024 * 1024)
+  if (
+    !/^image\/(jpeg|webp|png)$/.test(file.type) ||
+    file.size > 12 * 1024 * 1024
+  )
     throw Error("Choose a JPG, PNG or WebP under 12 MB.");
   const image = await createImageBitmap(file);
   const canvas = document.createElement("canvas");
@@ -84,7 +102,8 @@ export default function Crown() {
         ask(false);
       }
       const state = await call();
-      if (!Array.isArray(state.entries)) throw Error("Competition data unavailable.");
+      if (!Array.isArray(state.entries))
+        throw Error("Competition data unavailable.");
       set(state);
       tick(Date.now());
     } catch (e) {
@@ -110,7 +129,11 @@ export default function Crown() {
       if (document.hidden) return;
       try {
         const next = await call();
-        if (current && next.round === round.round && Array.isArray(next.entries)) {
+        if (
+          current &&
+          next.round === round.round &&
+          Array.isArray(next.entries)
+        ) {
           set(next);
           tick(Date.now());
         }
@@ -139,20 +162,29 @@ export default function Crown() {
         votes: Number(qty),
       })) as unknown as { url: string };
       const target = new URL(result.url);
-      if (target.origin !== "https://checkout.korapay.com") throw Error("Checkout unavailable.");
+      if (target.origin !== "https://checkout.korapay.com")
+        throw Error("Checkout unavailable.");
       location.assign(target.href);
     } catch (e) {
-      fail(e instanceof Error && e.name === "Error" ? e.message : "Checkout unavailable. Please retry.");
+      fail(
+        e instanceof Error && e.name === "Error"
+          ? e.message
+          : "Checkout unavailable. Please retry.",
+      );
       wait(false);
     }
   }
-  const open = round?.phase === "open" && Number(round.end) > now;
+  const open =
+    round?.phase === "open" && (round.practice || Number(round.end) > now);
   const remaining = Math.max(0, Math.floor(((round?.end || 0) - now) / 1000));
   useEffect(() => {
-    if (contestant && location.hash === "#votes") document.getElementById("votes")?.scrollIntoView();
+    if (contestant && location.hash === "#votes")
+      document.getElementById("votes")?.scrollIntoView();
   }, [contestant?.slug]);
   const url =
-    round?.mine === "approved" ? location.origin + "/vote/" + round.round + "/" + round.slug : "";
+    round?.mine === "approved"
+      ? location.origin + "/vote/" + round.round + "/" + round.slug
+      : "";
   const shown = round?.entries.filter((e) =>
     e.display_name.toLowerCase().includes(search.trim().toLowerCase()),
   );
@@ -164,7 +196,9 @@ export default function Crown() {
           <img src="/assets/emorva-mark.png" width="31" height="31" alt="" />
           emorva.
         </a>
-        <a href={manage ? "/founder" : "/app"}>{manage ? "Founder desk" : "Member space"}</a>
+        <a href={manage ? "/founder" : "/app"}>
+          {manage ? "Founder desk" : "Member space"}
+        </a>
       </header>
       <div className="cr-layout">
         <aside>
@@ -175,28 +209,48 @@ export default function Crown() {
               Emorva <i>Crown</i>
             </h1>
             <p>
-              One winner. <strong>₦100,000</strong> grand prize.
+              {round?.practice
+                ? "Free practice round · No cash prize"
+                : "₦100,000 grand prize"}
             </p>
           </div>
         </aside>
         <article>
           <div className="cr-top">
-            <strong>{manage ? "Contest management" : "Competition preview"}</strong>
-            <button className="cr-text" disabled={busy} onClick={() => refresh()}>
+            <strong>
+              {round?.practice
+                ? "Practice · 18+"
+                : manage
+                  ? "Contest management"
+                  : "Competition preview"}
+            </strong>
+            <button
+              className="cr-text"
+              disabled={busy}
+              onClick={() => refresh()}
+            >
               Refresh
             </button>
           </div>
-          {busy && <p role="status">{round ? "Updating…" : "Loading competition…"}</p>}
+          {busy && (
+            <p role="status">{round ? "Updating…" : "Loading competition…"}</p>
+          )}
           {notice && <p role="status">{notice}</p>}
           {error && (
             <div role="alert">
               {error}{" "}
-              <button className="cr-text" disabled={busy} onClick={() => refresh()}>
+              <button
+                className="cr-text"
+                disabled={busy}
+                onClick={() => refresh()}
+              >
                 Check status
               </button>
             </div>
           )}
-          {!round && error && manage && <a href="/founder">Open founder sign-in</a>}
+          {!round && error && manage && (
+            <a href="/founder">Open founder sign-in</a>
+          )}
           {round && (
             <>
               {round.receipt && (
@@ -204,16 +258,37 @@ export default function Crown() {
                   <h3>Test receipt</h3>
                   <strong>{round.receipt.status}</strong>
                   <p>
-                    {format(round.receipt.votes)} votes · ₦{format(round.receipt.amount)}
+                    {format(round.receipt.votes)} votes · ₦
+                    {format(round.receipt.amount)}
                   </p>
                   <small>{reference}</small>
                 </section>
               )}
               {selected && !contestant && (
-                <p role="alert">That entry is no longer listed. Choose a contestant below.</p>
+                <p role="alert">
+                  That entry is no longer listed. Choose a contestant below.
+                </p>
               )}
-              <h2>{open ? "Entries are open" : round.end ? "This round has ended" : "Coming soon"}</h2>
-              {round.end ? (
+              <h2>
+                {open
+                  ? "Entries are open"
+                  : round.end
+                    ? "This round has ended"
+                    : "No active round"}
+              </h2>
+              {round.practice ? (
+                <p>
+                  Try Crown for free. Test votes won’t carry over to the
+                  ₦100,000 competition.{" "}
+                  {round.end
+                    ? "Your entry expires on " +
+                      new Date(round.end).toLocaleDateString("en-GB", {
+                        timeZone: "Africa/Lagos",
+                      }) +
+                      "."
+                    : "Entries stay up for 30 days unless you remove them."}
+                </p>
+              ) : round.end ? (
                 <p>
                   {open ? "Closes" : "Closed"}{" "}
                   {new Date(round.end).toLocaleString("en-GB", {
@@ -224,15 +299,16 @@ export default function Crown() {
                   WAT
                   {open && (
                     <strong className="cr-time">
-                      {Math.floor(remaining / 86400)}d {Math.floor(remaining / 3600) % 24}h{" "}
+                      {Math.floor(remaining / 86400)}d{" "}
+                      {Math.floor(remaining / 3600) % 24}h{" "}
                       {Math.floor(remaining / 60) % 60}m {remaining % 60}s
                     </strong>
                   )}
                 </p>
               ) : (
                 <p>
-                  We’ll post the opening date and final rules here. Entry is free for women aged 18 and
-                  over.
+                  We’ll post the opening date and final rules here. Entry is
+                  free for women aged 18 and over.
                 </p>
               )}
               {manage && round.phase === "unavailable" && (
@@ -243,7 +319,11 @@ export default function Crown() {
                   onSubmit={(e) => {
                     e.preventDefault();
                     void refresh(
-                      { action: "schedule", id, end: Date.parse(date + ":00+01:00") },
+                      {
+                        action: "schedule",
+                        id,
+                        end: Date.parse(date + ":00+01:00"),
+                      },
                       "Preview round opened.",
                     );
                   }}
@@ -281,14 +361,24 @@ export default function Crown() {
                       <strong>{e.display_name}</strong>
                       <button
                         disabled={busy}
-                        onClick={() => refresh({ action: "approve", slug: e.slug }, "Entry published.")}
+                        onClick={() =>
+                          refresh(
+                            { action: "approve", slug: e.slug },
+                            "Entry published.",
+                          )
+                        }
                       >
                         Approve and publish
                       </button>
                       <button
                         className="cr-text"
                         disabled={busy}
-                        onClick={() => refresh({ action: "decline", slug: e.slug }, "Entry removed.")}
+                        onClick={() =>
+                          refresh(
+                            { action: "decline", slug: e.slug },
+                            "Entry removed.",
+                          )
+                        }
                       >
                         Decline
                       </button>
@@ -305,14 +395,21 @@ export default function Crown() {
                       e.preventDefault();
                       void refresh(
                         { action: "enter", name, photo: pic, consent },
-                        "Entry sent for review.",
+                        round.practice
+                          ? "Your link is ready."
+                          : "Entry sent for review.",
                       );
                     }}
                   >
-                    <h3>Enter the competition</h3>
+                    <h3>
+                      {round.practice
+                        ? "Register for practice"
+                        : "Enter the competition"}
+                    </h3>
                     <p>
-                      For women aged 18+ with a verified adult account. Your matchmaking profile stays
-                      separate.
+                      {round.practice
+                        ? "Use this browser to manage or remove your entry. Registration is separate from your matchmaking account."
+                        : "For women aged 18+ with a verified adult account. Your matchmaking profile stays separate."}
                     </p>
                     <label>
                       Public name
@@ -352,7 +449,13 @@ export default function Crown() {
                         }}
                       />
                     </label>
-                    {pic && <img className="cr-preview" src={pic} alt="Your chosen portrait" />}
+                    {pic && (
+                      <img
+                        className="cr-preview"
+                        src={pic}
+                        alt="Your chosen portrait"
+                      />
+                    )}
                     <label className="cr-check">
                       <input
                         type="checkbox"
@@ -360,11 +463,17 @@ export default function Crown() {
                         checked={consent}
                         onChange={(e) => agree(e.target.checked)}
                       />
-                      I own this photo and agree to display my name and photo publicly on the leaderboard
-                      and shared links after approval. Copies already shared may remain online.
+                      {round.practice
+                        ? "I’m 18 or older. This is my photo and I agree to publish it with my name immediately on the public practice leaderboard and shared links."
+                        : "I own this photo and agree to display my name and photo publicly on the leaderboard and shared links after approval."}{" "}
+                      Copies already shared may remain online.
                     </label>
                     {error && <p role="alert">{error}</p>}
-                    <button disabled={busy || !pic || !consent}>Send for review</button>
+                    <button disabled={busy || !pic || !consent}>
+                      {round.practice
+                        ? "Register and get my link"
+                        : "Send for review"}
+                    </button>
                   </form>
                 ) : (
                   <a className="cr-cta" href="/sign-in/email">
@@ -384,7 +493,31 @@ export default function Crown() {
                   </h3>
                   {url && (
                     <>
-                      <a href={url}>View your page</a>
+                      <a className="cr-cta" href={url}>
+                        View my page and vote
+                      </a>
+                      <label>
+                        Your public link
+                        <input
+                          readOnly
+                          value={url}
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                      </label>
+                      {shareSupported && (
+                        <button
+                          onClick={async () => {
+                            try {
+                              await navigator.clipboard.writeText(url);
+                              tell("Link copied.");
+                            } catch {
+                              tell("Select and copy your public link.");
+                            }
+                          }}
+                        >
+                          Copy link
+                        </button>
+                      )}
                       <button
                         disabled={busy}
                         onClick={async () => {
@@ -392,7 +525,7 @@ export default function Crown() {
                             if (typeof navigator.share === "function")
                               await navigator.share({
                                 title: "Emorva Crown",
-                                text: "See my entry for Face of Emorva",
+                                text: "See my Emorva Crown entry",
                                 url,
                               });
                             else {
@@ -421,11 +554,18 @@ export default function Crown() {
                   {round.mine !== "withdrawn" &&
                     (confirm ? (
                       <>
-                        <p>Remove your entry and portrait? You can’t re-enter this round.</p>
+                        <p>
+                          {round.practice
+                            ? "Delete your portrait, link and test votes? You can register again."
+                            : "Remove your entry and portrait? You can’t re-enter this round."}
+                        </p>
                         <button
                           disabled={busy}
                           onClick={() =>
-                            refresh({ action: "withdraw", slug: round.slug }, "Entry withdrawn.")
+                            refresh(
+                              { action: "withdraw", slug: round.slug },
+                              "Entry withdrawn.",
+                            )
                           }
                         >
                           Remove entry
@@ -443,6 +583,9 @@ export default function Crown() {
               )}
               <section>
                 <h3>Leaderboard</h3>
+                {round.practice && round.entries.length > 0 && (
+                  <p>Choose a name to cast free test votes.</p>
+                )}
                 {round.entries.length > 0 && (
                   <input
                     aria-label="Find a contestant"
@@ -456,7 +599,7 @@ export default function Crown() {
                   <p>
                     {round.entries.length
                       ? "No matching entries."
-                      : "Approved entries will appear here."}{" "}
+                      : "No entries yet."}{" "}
                     {round.entries.length > 0 && (
                       <button className="cr-text" onClick={() => find("")}>
                         Clear search
@@ -465,7 +608,11 @@ export default function Crown() {
                   </p>
                 )}
                 {shown?.map((e) => (
-                  <a key={e.slug} className="cr-rank" href={"/vote/" + round.round + "/" + e.slug}>
+                  <a
+                    key={e.slug}
+                    className="cr-rank"
+                    href={"/vote/" + round.round + "/" + e.slug}
+                  >
                     <b>{e.position}</b>
                     <img alt="" loading="lazy" src={photo(e.photo_key)} />
                     <strong>{e.display_name}</strong>
@@ -473,9 +620,13 @@ export default function Crown() {
                   </a>
                 ))}
               </section>
-              {!manage && (
+              {!manage && !round.practice && (
                 <section id="votes">
-                  <h3>{contestant ? "Support " + contestant.display_name : "Vote calculator"}</h3>
+                  <h3>
+                    {contestant
+                      ? "Support " + contestant.display_name
+                      : "Vote calculator"}
+                  </h3>
                   <p>
                     ₦50 per vote.{" "}
                     {round.sandbox && open
@@ -484,7 +635,11 @@ export default function Crown() {
                   </p>
                   <div className="cr-options">
                     {[10, 50, 100, 1000].map((n) => (
-                      <button key={n} aria-pressed={String(n) === qty} onClick={() => amount(String(n))}>
+                      <button
+                        key={n}
+                        aria-pressed={String(n) === qty}
+                        onClick={() => amount(String(n))}
+                      >
                         {format(n)}
                       </button>
                     ))}
@@ -499,7 +654,9 @@ export default function Crown() {
                     />
                   </label>
                   <output aria-live="polite">
-                    {valid ? "₦" + format(Number(qty) * 50) : "Enter 1 to 100,000 whole votes."}
+                    {valid
+                      ? "₦" + format(Number(qty) * 50)
+                      : "Enter 1 to 100,000 whole votes."}
                   </output>
                   {contestant && round.sandbox && open && (
                     <form
@@ -519,7 +676,9 @@ export default function Crown() {
                         />
                       </label>
                       <button disabled={!valid || busy}>
-                        {busy ? "Connecting…" : "Continue to Kora test checkout"}
+                        {busy
+                          ? "Connecting…"
+                          : "Continue to Kora test checkout"}
                       </button>
                       {error && <p role="alert">{error}</p>}
                     </form>
@@ -529,12 +688,14 @@ export default function Crown() {
               <details>
                 <summary>How it works</summary>
                 <p>
-                  In the proposed competition, the highest valid vote count wins. Tied entries share a
-                  rank. Final dates, tie rules and prize terms will be published before voting starts.
+                  In the proposed competition, the highest valid vote count
+                  wins. Tied entries share a rank. Final dates, tie rules and
+                  prize terms will be published before voting starts.
                 </p>
                 <p>
-                  Voting gives no access to a contestant’s contact details. Supporters receive no prize.
-                  Matchmaking is separate and always requires mutual consent.
+                  Voting gives no access to a contestant’s contact details.
+                  Supporters receive no prize. Matchmaking is separate and
+                  always requires mutual consent.
                 </p>
               </details>
             </>

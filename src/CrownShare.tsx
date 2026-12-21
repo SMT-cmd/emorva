@@ -1,7 +1,15 @@
 import { useState } from "react";
 
 // Build the flyer on the member's own device, using only the reviewed public portrait.
-export default function CrownShare({ src, url, name }: { src: string; url: string; name: string }) {
+export default function CrownShare({
+  src,
+  url,
+  name,
+}: {
+  src: string;
+  url: string;
+  name: string;
+}) {
   const [working, set] = useState(false),
     [error, fail] = useState(false);
   async function save() {
@@ -34,9 +42,21 @@ export default function CrownShare({ src, url, name }: { src: string; url: strin
       ctx.font = "italic 88px Georgia,serif";
       ctx.fillText(name, 60, 1055, 954);
       ctx.font = "48px Georgia,serif";
-      ctx.fillText("Help me win ₦100,000", 64, 1140);
+      ctx.fillText(
+        url.includes("/vote/practice/")
+          ? "Vote for me in practice"
+          : "Help me win ₦100,000",
+        64,
+        1140,
+      );
       ctx.font = "32px sans-serif";
-      ctx.fillText("₦50 per vote when voting opens", 64, 1204);
+      ctx.fillText(
+        url.includes("/vote/practice/")
+          ? "Free test votes · No cash prize"
+          : "₦50 per vote when voting opens",
+        64,
+        1204,
+      );
       ctx.fillStyle = "#ffd4b3";
       ctx.fillText(url.split("://").pop()!, 64, 1293, 950);
       const blob = await new Promise<Blob | null>((resolve) =>
@@ -56,10 +76,19 @@ export default function CrownShare({ src, url, name }: { src: string; url: strin
   }
   return (
     <div>
-      <button type="button" className="cr-text" disabled={working} onClick={save}>
+      <button
+        type="button"
+        className="cr-text"
+        disabled={working}
+        onClick={save}
+      >
         {working ? "Preparing flyer…" : "Download campaign flyer"}
       </button>
-      {error && <p role="alert">The flyer couldn’t be saved. Share the link above or retry.</p>}
+      {error && (
+        <p role="alert">
+          The flyer couldn’t be saved. Share the link above or retry.
+        </p>
+      )}
     </div>
   );
 }

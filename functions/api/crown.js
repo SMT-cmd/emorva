@@ -1,10 +1,16 @@
+import { practice, trial } from "../_lib/crown-practice.js";
 import { ApiError, bodyJson, responseError } from "../_lib/auth.js";
 import { getWebsiteMember } from "../_lib/website-member.js";
 import { sameOrigin } from "../_lib/telegram-web-session.js";
 import { founderAccess } from "../_lib/founder-access.js";
 import { initialize, sandbox } from "../_lib/crown-checkout.js";
 import { leaderboard } from "../_lib/crown.js";
-import { slugOK, entryState, submitEntry, moderate } from "../_lib/crown-entries.js";
+import {
+  slugOK,
+  entryState,
+  submitEntry,
+  moderate,
+} from "../_lib/crown-entries.js";
 
 const headers = {
   "cache-control": "private, no-store",
@@ -13,20 +19,25 @@ const headers = {
 };
 const reply = (data) => Response.json(data, { headers });
 async function handle({ request, env }) {
+  if (practice(new URL(request.url))) return trial({ request, env });
   const post = request.method === "POST",
     url = new URL(request.url),
     db = env.CROWN_PREVIEW_DB;
   if (post) sameOrigin(request);
   if (!db || env.CROWN_PREVIEW !== "enabled") {
-    if (post || url.searchParams.has("photo")) throw new ApiError(404, "Competition unavailable.");
+    if (post || url.searchParams.has("photo"))
+      throw new ApiError(404, "Competition unavailable.");
     return reply({ phase: "unavailable", entries: [] });
   }
   const body = post ? await bodyJson(request, 269000) : {},
     now = Date.now();
   const admin = url.searchParams.get("manage") === "1";
   const founder =
-    admin && !request.headers.has("authorization") ? await founderAccess(request, env) : null;
-  if (admin && !founder?.memberId) throw new ApiError(403, "Sign in to the founder desk first.");
+    admin && !request.headers.has("authorization")
+      ? await founderAccess(request, env)
+      : null;
+  if (admin && !founder?.memberId)
+    throw new ApiError(403, "Sign in to the founder desk first.");
   if (admin && body.action === "schedule") {
     if (
       !slugOK(body.id) ||
@@ -42,15 +53,22 @@ async function handle({ request, env }) {
       )
       .bind(body.id, now, body.end, now)
       .run();
-    if (!result.meta.changes) throw new ApiError(409, "Round name used or another round is still open.");
+    if (!result.meta.changes)
+      throw new ApiError(
+        409,
+        "Round name used or another round is still open.",
+      );
     return reply({ ok: true });
   }
   const round = await db
-    .prepare("SELECT * FROM crown_rounds WHERE enabled=1 AND opens_ms<=? ORDER BY opens_ms DESC LIMIT 1")
+    .prepare(
+      "SELECT * FROM crown_rounds WHERE enabled=1 AND opens_ms<=? ORDER BY opens_ms DESC LIMIT 1",
+    )
     .bind(now)
     .first();
   if (!round) {
-    if (post || url.searchParams.has("photo")) throw new ApiError(404, "No active competition.");
+    if (post || url.searchParams.has("photo"))
+      throw new ApiError(404, "No active competition.");
     return reply({ phase: "upcoming", entries: [], admin });
   }
   const id = round.id,
@@ -73,7 +91,8 @@ async function handle({ request, env }) {
       },
     });
   }
-  if (post && body.round !== id) throw new ApiError(409, "The round changed. Refresh the page.");
+  if (post && body.round !== id)
+    throw new ApiError(409, "The round changed. Refresh the page.");
   if (post && body.action === "checkout") {
     if (!open || !slugOK(body.slug) || !sandbox(env, url.origin))
       throw new ApiError(403, "Voting is closed.");
@@ -104,7 +123,10 @@ async function handle({ request, env }) {
         );
       await submitEntry(db, id, member, body, now);
     } else
-      throw new ApiError(403, "This action is unavailable. Check your sign-in and the closing time.");
+      throw new ApiError(
+        403,
+        "This action is unavailable. Check your sign-in and the closing time.",
+      );
     return reply({ ok: true });
   }
   const mine = member
@@ -127,16 +149,26 @@ async function handle({ request, env }) {
     : undefined;
   const reference = url.searchParams.get("reference");
   let receipt;
-  if (reference && sandbox(env, url.origin) && /^crown-[a-f0-9-]{36}$/.test(reference)) {
+  if (
+    reference &&
+    sandbox(env, url.origin) &&
+    /^crown-[a-f0-9-]{36}$/.test(reference)
+  ) {
     const order = await db
-      .prepare("SELECT votes,amount_ngn,paid_ms,reversed_ms FROM crown_orders WHERE reference=?")
+      .prepare(
+        "SELECT votes,amount_ngn,paid_ms,reversed_ms FROM crown_orders WHERE reference=?",
+      )
       .bind(reference)
       .first();
     if (order)
       receipt = {
         votes: order.votes,
         amount: order.amount_ngn,
-        status: order.reversed_ms ? "Reversed" : order.paid_ms ? "Confirmed" : "Awaiting confirmation",
+        status: order.reversed_ms
+          ? "Reversed"
+          : order.paid_ms
+            ? "Confirmed"
+            : "Awaiting confirmation",
       };
   }
   return reply({
