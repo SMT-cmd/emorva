@@ -1,3 +1,4 @@
+import {requireIntroTelegram} from "../_lib/intro-telegram.js";
 import {requireAssured} from "../_lib/member.js";
 import {ApiError,responseError} from "../_lib/auth.js";
 import {isStandalone,requireWebsiteOrigin} from "../_lib/website-connections.js";
@@ -33,6 +34,7 @@ export async function onRequestPost({request,env}){
   guard(request);sameOrigin(request);
   if(!discoveryPhotoEnabled(env))throw new ApiError(404,"Discover photos are unavailable.");
   const member=await websiteMember(request,env);requireAssured(member);
+  requireIntroTelegram(env,member);
   return json(await uploadDiscoveryPhoto(request,env,member.id));
  }catch(error){return responseError(error);}
 }

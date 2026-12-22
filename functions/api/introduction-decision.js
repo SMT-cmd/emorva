@@ -1,6 +1,7 @@
 import {interactionOpenSql,memberBlockingGuardEnabled,unblockedPairSql} from "../_lib/member-blocking.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
+import {introTelegramSql,requireIntroTelegram} from "../_lib/intro-telegram.js";
 import {introExchangeEnabled,markedIntro} from "../_lib/intro-exchange.js";
 import {deliverTelegramAlbum,queueTelegramAlbum} from "../_lib/telegram-album.js";
 import {notifyMember} from "../_lib/notifications.js";
@@ -39,6 +40,7 @@ export async function onRequestPost({request,env,waitUntil}){
   if(!row||row.website_checkout===1&&!isStandalone(request)&&!linkedRequests(request,env,member))throw unavailable();
   const site=row.website_checkout===1;
   const early=row.intro_exchange===1;
+  if(early&&decision==="accept")requireIntroTelegram(env,member);
   if(early&&decision==="accept"&&confirmIntroduction!==true)throw new ApiError(400,"Confirm what you want to share in this introduction.");
   const belongs=decision==="cancel"?row.requester_id===member.id:row.recipient_id===member.id;
   if(!belongs)throw unavailable();
@@ -47,7 +49,7 @@ export async function onRequestPost({request,env,waitUntil}){
    const onlyChannel=tracked?" AND "+(site?"":"NOT ")+marker:"";
    const actions=site&&!early?websiteDecisionSql:decisionSql;
    const decisionStatement=early&&["withdraw","cancel"].includes(decision)?actions[decision].replace(/state='both_accepted'/,"state IN ('both_accepted','pending_payment')").replace("IN ('requested','both_accepted')","IN ('requested','both_accepted','pending_payment')"):actions[decision];
-   const update=env.DB.prepare(decisionStatement+" AND "+gate+onlyChannel).bind(id,member.id);
+   const update=env.DB.prepare(decisionStatement+" AND "+gate+onlyChannel+(early&&decision==="accept"?" AND EXISTS (SELECT 1 FROM members a JOIN members b ON b.id=recipient_id WHERE a.id=requester_id AND "+introTelegramSql("a")+" AND "+introTelegramSql("b")+")":"")).bind(id,member.id);
    const album=site&&decision==="accept"&&(!early||shareIntroMedia===true)?queueTelegramAlbum(env,{connectionId:id,scope:"mutual",early}):null;
    const result=album?(await env.DB.batch([update,album]))[0]:await update.run();
    if(result.meta?.changes!==1)throw unavailable();

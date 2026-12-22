@@ -9,7 +9,7 @@ const id="cc2c9551-00af-4d16-8201-5522854f9200";
 const setup=async(t)=>{
  const {raw,env,flow}=boot();
  t.after(()=>raw.close());
- for(const file of ["telegram-media-consent","member-blocking","telegram-profile-album"]){
+ for(const file of ["telegram-media-consent","member-blocking","telegram-profile-album","telegram-album-upload-consent"]){
   const schema=readFileSync(new URL("../database/staged/"+file+".sql",import.meta.url),"utf8");
   raw.exec(schema);
   raw.exec(schema);
@@ -23,14 +23,15 @@ const setup=async(t)=>{
   assert.equal(new URL(url).origin,"https://api.telegram.org");
   const method=new URL(url).pathname.split("/").at(-1);
   calls.push({method,payload:JSON.parse(options.body)});
-  return send(method);
+  return send(method,calls.at(-1).payload);
  });
- function update(message,secret=env.TELEGRAM_WEBHOOK_SECRET){
+ function update(message,secret=env.TELEGRAM_WEBHOOK_SECRET,callback){
   return webhook({env,request:new Request("https://emorva.example/api/telegram/webhook",{
    method:"POST",headers:{"content-type":"application/json","X-Telegram-Bot-Api-Secret-Token":secret},
-   body:JSON.stringify({message}),
+   body:JSON.stringify(callback?{callback_query:callback}:{message}),
   })});
  }
+ const agree=(chatId,from,data)=>update(undefined,env.TELEGRAM_WEBHOOK_SECRET,{id:"fixture-callback",message:{chat:{type:"private",id:chatId}},from:{id:from},data});
  function message(sender,mid,data){
   return {chat:{type:"private",id:sender},from:{id:sender},message_id:mid,...data};
  }
@@ -49,7 +50,7 @@ const setup=async(t)=>{
   const {quoteId}=await flow.quote(actor,id);
   assert.equal((await flow.settle(actor,{connectionId:id,quoteId})).state,"completed");
  };
- return {raw,env,pay,calls,sent,update,message,text,photo,video,queue,drain,request,track,accept,mockSend:fn=>{send=fn;}};
+ return {raw,env,pay,calls,sent,update,agree,message,text,photo,video,queue,drain,request,track,accept,mockSend:fn=>{send=fn;}};
 };
 
 test("private upload requires the signed bot, linked owner and retrieved assurance; type cap and replay are enforced",async t=>{
@@ -151,4 +152,38 @@ test("missing guards disable the feature and ambiguous Telegram requests are not
  assert.deepEqual(await a.drain("preview"),{sent:0,state:"unknown"});
  assert.deepEqual(await a.drain("preview"),{sent:0,state:"not_pending"});
  assert.equal(a.sent().length,1);
+});
+
+test("upload agreement is required in Telegram and never saves pre-agreement media",async t=>{
+ const a=await setup(t);
+ a.env.TELEGRAM_ALBUM_UPLOAD_CONSENT_REQUIRED="true";
+ let ready=20;
+ a.mockSend((method,payload)=>Response.json(method==="sendMessage"&&payload.text.startsWith("Thanks.")?
+  {ok:true,result:{message_id:ready++,chat:{type:"private",id:Number(payload.chat_id)}}}:{ok:true}));
+ const count=()=>a.raw.prepare("SELECT count(*) AS n FROM telegram_profile_album_files").get().n;
+ await a.photo(10102,4,"photo-before");
+ assert.equal(count(),0);
+ const agree=a.calls.at(-1).payload.reply_markup.inline_keyboard[0][0];
+ assert.equal(agree.text,"Agree");
+ await a.video(10102,18,"video-before");
+ assert.equal(count(),0);
+ assert.equal(a.calls.at(-1).payload.reply_markup.inline_keyboard[0][0].callback_data,agree.callback_data);
+ await a.agree(10102,10101,agree.callback_data);
+ await a.agree(10101,10101,agree.callback_data);
+ assert.equal(a.raw.prepare("SELECT count(*) n FROM staged_telegram_album_upload_consent WHERE accepted_at IS NOT NULL").get().n,0);
+ await a.agree(10102,10102,agree.callback_data);
+ await a.agree(10102,10102,agree.callback_data);
+ assert.equal(a.raw.prepare("SELECT accepted_after_message_id AS id FROM staged_telegram_album_upload_consent").get().id,20);
+ await a.video(10102,18,"video-before");
+ assert.equal(count(),0);
+ assert.match(a.calls.at(-1).payload.text,/send it again/);
+ await a.photo(10102,21,"photo-after");
+ await a.video(10102,22,"video-after");
+ assert.equal(count(),2);
+ assert.equal(a.raw.prepare("SELECT count(*) AS n FROM telegram_profile_album_files WHERE share_nonce IS NOT NULL").get().n,0);
+ a.raw.exec("UPDATE members SET telegram_user_id='333' WHERE id='ada'");
+ assert.equal(a.raw.prepare("SELECT count(*) n FROM staged_telegram_album_upload_consent").get().n,0);
+ await a.agree(333,333,agree.callback_data);
+ await a.photo(333,30,"new-link-unapproved");
+ assert.equal(count(),0);
 });

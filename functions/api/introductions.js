@@ -3,6 +3,7 @@ import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
 import {getIntent} from "../_lib/catalog.js";
 import {matchingAvailability} from "../_lib/free-availability.js";
+import {introTelegramRequired,introTelegramSql,requireIntroTelegram} from "../_lib/intro-telegram.js";
 import {introExchangeEnabled,markedIntro} from "../_lib/intro-exchange.js";
 import {deliverTelegramAlbum,queueTelegramAlbum} from "../_lib/telegram-album.js";
 import {notifyMember} from "../_lib/notifications.js";
@@ -33,6 +34,7 @@ export async function onRequestPost({request,env,waitUntil}){
   if(isStandalone(request))requireWebsiteOrigin(request);
   const m=await memberSession(request,env);
   requireAssured(m);
+  requireIntroTelegram(env,m);
   const data=await bodyJson(request),target=data.recipientId,intent=String(data.intent||"");
   if(typeof target!=="string"||!recipientIdPattern.test(target)||!getIntent(intent)||target===m.id)throw new ApiError(400,"Invalid introduction request.");
   const blocking=memberBlockingGuardEnabled(env),tracked=websiteConnectionsTracked(env);
@@ -40,11 +42,12 @@ export async function onRequestPost({request,env,waitUntil}){
   if(tracked)requireWebsiteConnectionGuards(env);
   const early=website&&introExchangeEnabled(env);
   if(early&&data.confirmIntroduction!==true)throw new ApiError(400,"Confirm what you want to share in this introduction.");
+  const telegramRequired=introTelegramRequired(env);
   const sameChannel=alias=>tracked?" AND "+(website?"":"NOT ")+websiteRow(alias):"";
   const matching=(at)=>{
    const availability=matchingAvailability(env.FREE_AVAILABILITY_ENABLED==="true",intent,at);
    return {
-    sql:"SELECT m.id FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents i ON i.member_id=m.id AND i.intent_id=? AND i.enabled=1 WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed' AND p.visibility='discovery' AND p.permits_invites=1 AND "+availability.sql+(blocking?" AND "+unblockedPairSql(true,"?","m.id"):""),
+    sql:"SELECT m.id FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents i ON i.member_id=m.id AND i.intent_id=? AND i.enabled=1 WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed' AND p.visibility='discovery' AND p.permits_invites=1 AND "+availability.sql+(telegramRequired?" AND "+introTelegramSql("m"):"")+(blocking?" AND "+unblockedPairSql(true,"?","m.id"):""),
     args:[intent,target,...availability.args,...(blocking?[m.id]:[])]
    };
   };
@@ -61,7 +64,7 @@ export async function onRequestPost({request,env,waitUntil}){
   const insert=env.DB.prepare(
    "INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,expires_at)"+
    " SELECT ?,?,candidate.id,?,'requested',datetime('now'),? FROM ("+current.sql+") candidate"+
-   " WHERE EXISTS (SELECT 1 FROM members WHERE id=? AND status='active' AND adult_assurance_status='passed')"+
+   " WHERE EXISTS (SELECT 1 FROM members WHERE id=? AND status='active' AND adult_assurance_status='passed'"+(telegramRequired?" AND "+introTelegramSql("members"):"")+")"+
    " AND NOT EXISTS (SELECT 1 FROM introduction_requests existing WHERE requester_id=? AND recipient_id=candidate.id"+
    " AND intent_id=? AND "+open+" AND "+interactionOpenSql(blocking,"existing.id")+sameChannel("existing")+")"
   ).bind(id,m.id,intent,expiry,...current.args,m.id,m.id,intent);

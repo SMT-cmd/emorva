@@ -1,3 +1,4 @@
+import {albumUploadGate,requiresTelegramUploadConsent,uploadConsentStatus} from "./telegram-upload-consent.js";
 import {markedIntro,introExchangeEnabled,safeIntroDetails} from "./intro-exchange.js";
 import {paidAccess} from "./paid-access.js";
 import {extractTelegramProfileMedia,buildProtectedTelegramSend} from "./telegram-profile-media.js";
@@ -43,12 +44,13 @@ export async function saveBotPortrait(env,owner,message){
  return storeAlbumFile(env,sender,message,{type:"photo",fileId:photo.file_id,uniqueId:photo.file_unique_id},owner.id);
 }
 async function storeAlbumFile(env,sender,message,file,ownerId=null){
- const db=env.DB;
+ const db=env.DB,consent=requiresTelegramUploadConsent(env);
+ if(consent){const status=await uploadConsentStatus(env,sender,ownerId,message.message_id);if(status!=="accepted")return status==="required"?"needs_agreement":status;}
  const r=await db.prepare("INSERT OR IGNORE INTO telegram_profile_album_files(id,member_id,telegram_user_id,telegram_message_id,file_id,file_unique_id,media_type)"+
   " SELECT ?,m.id,m.telegram_user_id,?,?,?,? FROM members m WHERE m.telegram_user_id=? AND "+active("m")+
   " AND (? IS NULL OR m.id=?) AND ? > COALESCE((SELECT clear_through_message_id FROM telegram_profile_album_settings WHERE member_id=m.id),0)"+
-  " AND (SELECT count(*) FROM telegram_profile_album_files t WHERE t.member_id=m.id AND t.media_type=?)<5")
-  .bind(crypto.randomUUID(),message.message_id,file.fileId,file.uniqueId,file.type,sender,ownerId,ownerId,message.message_id,file.type).run();
+  " AND (SELECT count(*) FROM telegram_profile_album_files t WHERE t.member_id=m.id AND t.media_type=?)<5"+(consent?" AND "+albumUploadGate("m","?"):""))
+  .bind(crypto.randomUUID(),message.message_id,file.fileId,file.uniqueId,file.type,sender,ownerId,ownerId,message.message_id,file.type,...(consent?[message.message_id]:[])).run();
  if(change(r)===1)return "saved";
  const member=await db.prepare("SELECT id FROM members m WHERE m.telegram_user_id=? AND "+active("m")).bind(sender).first();
  if(!member)return "unavailable";

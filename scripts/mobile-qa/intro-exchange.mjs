@@ -9,7 +9,7 @@ try{
   const c=await browser.newContext({viewport:{width,height:830},serviceWorkers:"block"});
   const id="c58db59a-cbf0-4731-a1e6-20e898e55356",work=[];
   const candidate="f58db59a-cbf0-4731-a1e6-20e898e55357",nextCandidate="a58db59a-cbf0-4731-a1e6-20e898e55358";
-  let state="requested",confirmed=false;
+  let state="requested",confirmed=false,linked=true,uploadConsent=false;
   await c.route("**/*",async route=>{
    const req=route.request(),url=new URL(req.url());
    if(url.origin!==base.origin)return route.abort();
@@ -17,7 +17,9 @@ try{
    const send=json=>route.fulfill({json});
    const read=()=>({state,confirmed,details:{name:"Test match",age:28,city:"Lagos"}});
    if(url.pathname==="/api/email-signin")return send({signedIn:true,enabled:true});
-   if(url.pathname==="/api/me")return send({id:"test-member",status:"active",ageAssurance:"passed",profile:{public_name:"Sample user",visibility:"hidden"},intents:[],wallets:[],introExchangeAvailable:true,telegramAlbumEnabled:true});
+   if(url.pathname==="/api/me")return send({id:"test-member",status:"active",ageAssurance:"passed",profile:{public_name:"Sample user",visibility:"hidden"},intents:[],wallets:[],introExchangeAvailable:true,telegramAlbumEnabled:true,telegramOnboarding:{linked}});
+   if(url.pathname==="/api/telegram-account-link")return send({enabled:true,linked});
+   if(url.pathname==="/api/telegram/album")return send({linked,saved:0,photos:0,videos:0,shared:0,uploadConsent});
    if(url.pathname==="/api/search")return send({matches:[{id:candidate,name:"First match",age:28,city:"Lagos"},{id:nextCandidate,name:"Next match",age:29,city:"Lagos"}]});
    if(url.pathname==="/api/introduction-decision"){assert.deepEqual(req.postDataJSON(),{id,decision:"accept",confirmIntroduction:true,shareIntroMedia:true});work.push("reciprocity");state="both_accepted";return send({ok:true});}
    if(url.pathname==="/api/introductions"&&req.method()==="POST"){assert.deepEqual(req.postDataJSON(),{recipientId:nextCandidate,intent:"casual",confirmIntroduction:true,shareIntroMedia:true});work.push("initial-interest");return send({ok:true,id});}
@@ -71,7 +73,21 @@ try{
   await initial.click();
   await page.getByRole("heading",{name:"Interest sent",exact:true}).waitFor();
   assert.deepEqual(work,["reciprocity","confirmation","initial-interest"]);
+  linked=false;
+  await page.goto(new URL("/app?view=profile&section=media",base).href);
+  await page.getByText("Link Telegram before adding media.",{exact:true}).waitFor();
+  assert.equal(await page.getByRole("heading",{name:"Telegram album",exact:true}).count(),0);
+  linked=true;
+  await page.getByRole("button",{name:"Link Telegram",exact:true}).click();
+  await page.getByRole("button",{name:"Continue to photos & videos",exact:true}).click();
+  await page.getByRole("link",{name:"open @EmorvaBot and tap Agree",exact:true}).waitFor();
+  assert.equal(await page.getByLabel("Choose a photo",{exact:true}).count(),0);
+  uploadConsent=true;
+  await page.reload();
+  await page.getByRole("heading",{name:"Telegram album",exact:true}).waitFor();
+  await page.getByText("Nothing in your album yet.",{exact:false}).waitFor();
+  assert.equal(await page.getByRole("link",{name:"open @EmorvaBot and tap Agree",exact:true}).count(),0);
   await c.close();
-  console.log(width+"px: required consent for initial and returned interest; final consent and contact-before-payment states");
+  console.log(width+"px: required consent for initial and returned interest; final consent, contact gate and one-time upload checklist");
  }
 }finally{await browser.close();}

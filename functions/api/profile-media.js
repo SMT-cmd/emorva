@@ -1,3 +1,4 @@
+import {requireIntroTelegram} from "../_lib/intro-telegram.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {isStandalone,requireWebsiteOrigin} from "../_lib/website-connections.js";
@@ -38,7 +39,7 @@ export async function onRequestPost({request,env}){
   }
   if(!memberMediaEnabled(env))throw new ApiError(404,"Private media is not available.");
   requireAssured(member);
-  if(isUpload)return reply(await intakeMemberMedia(request,env,member.id));
+  if(isUpload){requireIntroTelegram(env,member);return reply(await intakeMemberMedia(request,env,member.id));}
   if(!isStandalone(request))throw new ApiError(404,"Private sharing is available on the Emorva website.");
   return reply(await setMediaGrant(env,member.id,data));
  }catch(error){return responseError(error);}

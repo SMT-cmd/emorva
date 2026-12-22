@@ -1,5 +1,6 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
+import {requireIntroTelegram} from "../_lib/intro-telegram.js";
 import {isStandalone,linkedRequests,requireWebsiteOrigin} from "../_lib/website-connections.js";
 import {confirmIntroExchange,introExchangeEnabled,readIntroExchange,validIntroId} from "../_lib/intro-exchange.js";
 const headers={"cache-control":"private, no-store","vary":"Cookie, Authorization","referrer-policy":"no-referrer"};
@@ -24,6 +25,7 @@ export async function onRequestPost({request,env}){
  try{
   const m=await actor(request,env),{id,confirm}=await bodyJson(request,600);
   if(!validIntroId(id)||confirm!==true)throw new ApiError(400,"Confirm that you want to connect.");
+  requireIntroTelegram(env,m);
   return reply(await confirmIntroExchange(env.DB,id,m.id));
  }catch(error){return responseError(error);}
 }

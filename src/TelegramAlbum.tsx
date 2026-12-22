@@ -8,6 +8,7 @@ type Album = {
   saved: number;
   shared: number;
   result?: string;
+  uploadConsent?: boolean;
 };
 type Choice = "share" | "private";
 async function portrait(file: File) {
@@ -173,7 +174,8 @@ export default function TelegramAlbum({
               </div>
               {!album.saved && <p className="tg-album-empty">Nothing in your album yet. Start with a clear photo.</p>}
               {init && album.photos >= 5 && <p className="tg-album-empty">You have reached the five-photo limit.</p>}
-              {init && album.photos < 5 && (
+              {album.uploadConsent===false&&<p className="tg-album-empty">Before uploading, <a href="https://t.me/EmorvaBot?start=album" target="_blank" rel="noreferrer">open @EmorvaBot and tap Agree</a>. You can send photos or videos there, or refresh this album to add a photo here.</p>}
+              {album.uploadConsent!==false && init && album.photos < 5 && (
                 <>
                   <label className="tg-picker">
                     <strong>{image ? "Choose another photo" : "Choose a photo"}</strong>
