@@ -5,6 +5,8 @@ import "./introduction-media.css";
 
 const endpoint="/api/profile-media";
 const maxUploadBytes=15*1024*1024;
+const uploadTypes=new Set(["image/jpeg","image/png","image/webp","video/mp4","video/webm"]);
+const fileSize=(size:number)=>size>=1024*1024?(size/(1024*1024)).toFixed(1)+" MB":Math.max(1,Math.ceil(size/1024))+" KB";
 const auth=(init?:string):Record<string,string>=>init?{authorization:"tma "+init}:{};
 const kind=(type:string)=>type==="video"?"Video":"Photo";
 const label=(item:{type:string;createdAt:string})=>kind(item.type)+" · "+new Date(item.createdAt.replace(" ","T").replace(/Z?$/,"Z")).toLocaleDateString();
@@ -58,6 +60,15 @@ type ProfileMediaState={enabled:boolean;canUpload:boolean;canWithdraw?:boolean;m
 export function PrivateProfileMedia({init}:{init?:string}){
  const [state,setState]=useState<ProfileMediaState>();
  const [file,setFile]=useState<File>();
+ const [preview,setPreview]=useState<{file:File;url:string}>();
+ useEffect(()=>{
+  if(!file||!file.type.startsWith("image/"))return;
+  const reader=new FileReader();
+  reader.onload=()=>{if(typeof reader.result==="string")setPreview({file,url:reader.result});};
+  reader.readAsDataURL(file);
+  return ()=>{reader.abort();setPreview(current=>current?.file===file?undefined:current);};
+ },[file]);
+ function clearFile(){setFile(undefined);setFileError("");if(input.current)input.current.value="";}
  const [withdrawId,setWithdrawId]=useState("");
  const [fileError,setFileError]=useState("");
  const online=useOnline();
@@ -98,8 +109,7 @@ export function PrivateProfileMedia({init}:{init?:string}){
   try{
    await uploadPrivateMedia(file,init,setUploadProgress,controller.signal);
    if(controller.signal.aborted)return;
-   setFile(undefined);
-   if(input.current)input.current.value="";
+   clearFile();
    setNotice("File submitted for private review.");
    await refresh();
   }catch(cause){
@@ -128,25 +138,29 @@ export function PrivateProfileMedia({init}:{init?:string}){
   {loading&&<Notice kind="loading" title="Loading private media…"/>}
   {error&&<Notice kind="error" title="Private media is temporarily unavailable." detail={error} onRetry={()=>void refresh()} retryLabel="Refresh media" disabled={loading||busy||!online}/>}
   {!busy&&notice&&<CompletionDialog title={notice} onDismiss={()=>setNotice("")}/>}
-  {state?.canUpload&&<form onSubmit={submit} aria-busy={busy}>
-   <p>JPEG, PNG, WebP, MP4 or WebM up to 15 MB. Approved files stay private until you choose to share one with a connection.</p>
-   <label>Choose a photo or video
-    <input ref={input} type="file" disabled={busy} aria-describedby={fileError?"private-media-file-error":undefined} aria-invalid={fileError?true:undefined} accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={event=>{
-     const next=event.target.files?.[0];
-     const invalid=next&&(next.size===0||next.size>maxUploadBytes);
-     setNotice("");
-     setFileError(invalid?(next.size===0?"This file is empty. Choose another photo or video.":"This file is larger than 15 MB. Choose a smaller file."):"");
-     setFile(invalid?undefined:next);
-     if(invalid)event.target.value="";
+  {state?.canUpload&&<form onSubmit={submit} aria-busy={busy} className="private-upload-card">
+   <div className="private-upload-heading"><span className="private-upload-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg></span><div><h4>Add private media</h4><p>Review first. Share only when you choose.</p></div></div>
+   <label className="private-upload-picker" data-disabled={busy||!online}>
+    <strong>Choose a photo or video</strong><span id="private-media-format">JPG, PNG, WebP, MP4 or WebM · Up to 15 MB</span>
+    <input ref={input} type="file" aria-label="Choose a photo or video" disabled={busy||!online} aria-describedby={fileError?"private-media-format private-media-file-error":"private-media-format"} aria-invalid={fileError?true:undefined} accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onChange={event=>{
+     const next=event.target.files?.[0];if(!next)return;
+     const problem=next.size===0?"This file is empty. Choose another photo or video.":next.size>maxUploadBytes?"This file is larger than 15 MB. Choose a smaller file.":!uploadTypes.has(next.type)?"Choose a JPG, PNG, WebP, MP4 or WebM file.":"";
+     setNotice("");setFileError(problem);setFile(problem?undefined:next);
+     if(problem)event.target.value="";
     }}/>
    </label>
-   {fileError&&<p id="private-media-file-error" role="alert">{fileError}</p>}
-   {uploadProgress!==undefined&&<div className="media-upload-progress" role="status"><Notice kind="upload" title={uploadProgress===1?"Waiting for Emorva to confirm receipt…":"Uploading private media…"}/><progress aria-label="Upload progress" max={1} value={uploadProgress??undefined}/>{uploadProgress!==null&&<span>{Math.floor(uploadProgress*100)}% transferred</span>}</div>}
-   <button type="submit" disabled={!file||busy||loading||!online||!!error}>{busy?"Submitting…":"Submit for review"}</button>
+   {fileError&&<p id="private-media-file-error" className="private-upload-error" role="alert">{fileError}</p>}
+   {file&&<div className="private-upload-selection">
+    {preview?.file===file?<img src={preview.url} alt="Selected photo preview"/>:<div className="private-upload-file-icon" aria-hidden="true">{file.type.startsWith("video/")?"▶":"▧"}</div>}
+    <div><strong>{file.name}</strong><p>{file.type.startsWith("video/")?"Video":"Photo"} · {fileSize(file.size)} · {busy?"Submitting for review":"Not uploaded yet"}</p></div>
+    <button className="member-secondary" type="button" disabled={busy} onClick={clearFile}>Remove file</button>
+   </div>}
+   {uploadProgress!==undefined&&<div className="media-upload-progress" role="status"><Notice kind="upload" title={uploadProgress===1?"Waiting for Emorva to confirm receipt.":"Uploading private media."}/><progress aria-label="Upload progress" max={1} value={uploadProgress??undefined}/>{uploadProgress!==null&&<span>{Math.floor(uploadProgress*100)}% transferred</span>}</div>}
+   <button className="member-primary private-upload-submit" type="submit" disabled={!file||busy||loading||!online||!!error}>{busy?"Submitting…":"Submit for review"}</button>
   </form>}
   {state?.enabled&&!state.canUpload&&!loading&&!error&&<Notice kind="locked" title="Uploads are unavailable for this account." detail="An active account and completed age verification are required."/>}
-  {state&&state.media.length>0&&<ul>{state.media.map(item=><li key={item.id}>
-   {label({type:item.media_type,createdAt:item.created_at})} · {item.moderation_status==="approved"?"Approved":item.moderation_status==="rejected"?"Rejected":"Awaiting review"}
+  {state&&state.media.length>0&&<ul className="private-upload-list">{state.media.map(item=><li key={item.id}>
+   <div className="private-upload-list-heading"><strong>{label({type:item.media_type,createdAt:item.created_at})}</strong><span data-status={item.moderation_status}>{item.moderation_status==="approved"?"Approved":item.moderation_status==="rejected"?"Rejected":"Awaiting review"}</span></div>
    {state.canWithdraw&&item.can_withdraw===1&&(withdrawId===item.id?<div className="introduction-media-item">
     <p>This stops sharing the file with all connections. It does not erase retained copies.</p>
     <button type="button" disabled={busy||loading||!online||!!error} onClick={()=>void withdraw(item.id)}>Confirm withdrawal</button>

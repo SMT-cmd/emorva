@@ -133,7 +133,7 @@ export default function TelegramAlbum({
   const disabled = !online || busy;
   return (
     <div className="tg-album">
-      <h3>Telegram album</h3>
+      <div className="tg-album-heading"><span className="tg-album-badge">PRIVATE ALBUM</span><h3>Telegram album</h3><p>Save privately now. Choose what to share later.</p></div>
       {!eligible ? (
         <>
           <p>Finish your age check to use your private album.</p>
@@ -169,12 +169,17 @@ export default function TelegramAlbum({
                   </div>
                 ))}
               </div>
+              {!album.saved && <p className="tg-album-empty">Nothing in your album yet. Start with a clear photo.</p>}
+              {init && album.photos >= 5 && <p className="tg-album-empty">You have reached the five-photo limit.</p>}
               {init && album.photos < 5 && (
                 <>
                   <label className="tg-picker">
-                    {image ? "Choose another photo" : "Choose a photo"}
+                    <strong>{image ? "Choose another photo" : "Choose a photo"}</strong>
+                    <small id="tg-photo-formats">JPG, PNG or WebP · Up to 12 MB</small>
                     <input
                       type="file"
+                      aria-label={image ? "Choose another photo" : "Choose a photo"}
+                      aria-describedby="tg-photo-formats"
                       accept="image/jpeg,image/png,image/webp"
                       disabled={disabled}
                       onChange={async (e) => {
@@ -202,7 +207,7 @@ export default function TelegramAlbum({
                   </label>
                   {image && (
                     <>
-                      {preview && <img src={preview} alt="Selected photo" />}
+                      {preview && <figure className="tg-photo-preview"><img src={preview} alt="Selected photo" /><figcaption>Preview · Not uploaded yet</figcaption></figure>}
                       <p>
                         This sends a copy to your private chat with @EmorvaBot.
                         Only you can see it unless you choose to share it.
@@ -210,7 +215,7 @@ export default function TelegramAlbum({
                       <button
                         type="button"
                         className="member-primary"
-                        disabled={disabled}
+                        disabled={disabled || !preview}
                         onClick={() => request(image)}
                       >
                         Save privately
@@ -301,7 +306,7 @@ export default function TelegramAlbum({
               </details>
             </>
           )}
-          {busy && <p role="status">{album ? "Updating album…" : "Opening your album…"}</p>}
+          {busy && <p className="tg-album-status" role="status">{album ? "Updating album…" : "Opening your album…"}</p>}
           {note && <p role="status">{note}</p>}
           {error && <p role="alert">{error}</p>}
           {(error || album?.linked) && (

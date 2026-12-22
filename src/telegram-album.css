@@ -59,3 +59,19 @@
 .tg-album summary { cursor: pointer; min-height: 44px; padding-block: 12px; color: #ffcade; }
 .tg-album details[open] { padding-bottom: 8px; }
 .tg-album [role="alert"] { border-inline-start: 3px solid #ffadc0; padding-inline: 12px; }
+.tg-album-heading {
+  display:grid; gap:.35rem; padding:clamp(.85rem,3vw,1.2rem);
+  border:1px solid #fad1e237; border-radius:17px; background:#f6b7d20a;
+}
+.tg-album .tg-album-heading h3 {margin:0;color:#fff1f6}
+.tg-album-heading p,.tg-album .tg-picker small {color:#dec2d3}
+.tg-album-badge {font-size:.69rem;font-weight:700;letter-spacing:.12em;color:#ffd1e3}
+.tg-album .tg-picker {
+  min-height:4.7rem; align-content:center; gap:.25rem; text-align:center;
+  padding:.65rem; border-color:#f3b4d295; background:#f8bfd20a;
+}
+.tg-album .tg-picker:has(input:disabled) {opacity:.65}
+.tg-album .tg-picker input:disabled {cursor:not-allowed}
+.tg-album-empty,.tg-album-status {padding:.7rem .85rem;border-radius:11px;background:#f8bfd213}
+.tg-photo-preview {margin:0;display:grid;gap:.45rem;padding:.7rem;border:1px solid #fad1e237;border-radius:14px;text-align:center}
+.tg-photo-preview figcaption {font-size:.8rem;color:#dec2d3}
