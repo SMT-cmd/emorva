@@ -1,4 +1,4 @@
-import {markedIntro,introExchangeEnabled} from "./intro-exchange.js";
+import {markedIntro,introExchangeEnabled,safeIntroDetails} from "./intro-exchange.js";
 import {paidAccess} from "./paid-access.js";
 import {extractTelegramProfileMedia,buildProtectedTelegramSend} from "./telegram-profile-media.js";
 import {interactionOpenSql,unblockedPairSql} from "./member-blocking.js";
@@ -119,8 +119,8 @@ export async function deliverTelegramAlbum(env,{connectionId,scope,early=false})
   return {sent,state};
  };
  // Re-check permissions, linking, current scope/state, expiry, assurance and both directions of blocking immediately before sending.
- const {results:files}=await db.prepare("SELECT d.recipient_telegram_id AS chat_id,f.file_id AS telegram_file_id,f.media_type FROM telegram_profile_album_deliveries d"+
-  deliveryRelations+filesRelations+" WHERE d.connection_id=? AND d.scope=? AND d.state='sending' AND d.claim_id=? AND "+scopes+" AND "+live+" AND "+permitted+
+ const {results:files}=await db.prepare("SELECT d.recipient_telegram_id AS chat_id,f.file_id AS telegram_file_id,f.media_type"+(early?",p.public_name AS name,p.age_years AS age,p.city,p.state_region AS region":"")+" FROM telegram_profile_album_deliveries d"+
+  deliveryRelations+filesRelations+(early?" LEFT JOIN member_profiles p ON p.member_id=owner.id":"")+" WHERE d.connection_id=? AND d.scope=? AND d.state='sending' AND d.claim_id=? AND "+scopes+" AND "+live+" AND "+permitted+
   " ORDER BY f.telegram_message_id,f.id LIMIT 10").bind(connectionId,scope,claim).all();
  if(!files?.length||!telegramId(files[0].chat_id))return finish("revoked");
  const chat=files[0].chat_id;
@@ -128,6 +128,15 @@ export async function deliverTelegramAlbum(env,{connectionId,scope,early=false})
  const payload=files.length===1?single:{method:"sendMediaGroup",payload:{chat_id:chat,protect_content:true,
   media:files.map(f=>({type:f.media_type,media:f.telegram_file_id}))}};
  if(!payload)return finish("rejected");
+ if(early){
+  const {name,age,city,region}=safeIntroDetails(files[0]);
+  const identity=[name,age].filter(Boolean).join(", ");
+  const location=[city,region].filter(Boolean).join(", ");
+  const caption=["Emorva introduction",identity,location,"Open Requests in Emorva to respond. Contact details are still private."].filter(Boolean).join("\n");
+  // Plain text only. For albums caption the first attachment once.
+  if(payload.method==="sendMediaGroup")payload.payload.media[0].caption=caption;
+  else payload.payload.caption=caption;
+ }
  let response, body;
  try{
   response=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/"+payload.method,{

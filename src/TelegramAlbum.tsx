@@ -238,7 +238,7 @@ export default function TelegramAlbum({
                 {album.shared
                   ? album.shared + " selected for future connections."
                   : "Sharing is off."}{" "}
-                {introExchange?"Your selected photos and videos can be sent when you express interest. Only members who opted into Telegram delivery can receive them; contacts stay private.":"Photos and videos are delivered only after mutual agreement and confirmed payment, to a match who opted into Telegram updates."}
+                {introExchange?"Your selected photos and videos can be sent when you express interest. They go with your display name, age and broad location, only to members who opted into Telegram delivery. Your contacts stay private.":"Photos and videos are delivered only after mutual agreement and confirmed payment, to a match who opted into Telegram updates."}
               </p>
               {init &&
                 album.saved > 0 &&

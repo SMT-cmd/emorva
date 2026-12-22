@@ -14,6 +14,9 @@ function safeText(value,max){
  const trimmed=value.trim().normalize("NFC");
  return trimmed.length<=max&&/^[\p{L}\p{M}][\p{L}\p{M} '’-]*$/u.test(trimmed)?trimmed:null;
 }
+export function safeIntroDetails(details){
+ return details?{name:safeText(details.name,40),age:Number.isInteger(details.age)&&details.age>=18&&details.age<=99?details.age:null,city:safeText(details.city,60),region:safeText(details.region,60)}:null;
+}
 export async function readIntroExchange(db,id,memberId){
  const pair=await db.prepare("SELECT i.state,i.requester_id,i.recipient_id,"+
   "EXISTS(SELECT 1 FROM staged_intro_final_consents c WHERE c.connection_id=i.id AND c.member_id=?) AS confirmed "+
@@ -28,7 +31,7 @@ export async function readIntroExchange(db,id,memberId){
   "FROM member_profiles p JOIN introduction_requests i ON i.id=? WHERE p.member_id=? AND "+current+
   " AND ((i.requester_id=p.member_id AND i.recipient_id=?) OR (i.recipient_id=p.member_id AND i.requester_id=? AND i.state<>'requested'))"+
   " AND i.state IN ('requested','both_accepted','pending_payment','completed')").bind(id,peer,memberId,memberId).first():null;
- return {state:pair.state,confirmed:pair.confirmed===1,details:details?{name:safeText(details.name,40),age:Number.isInteger(details.age)&&details.age>=18&&details.age<=99?details.age:null,city:safeText(details.city,60),region:safeText(details.region,60)}:null};
+ return {state:pair.state,confirmed:pair.confirmed===1,details:safeIntroDetails(details)};
 }
 export async function confirmIntroExchange(db,id,memberId){
  const insert=db.prepare("INSERT OR IGNORE INTO staged_intro_final_consents(connection_id,member_id) "+
