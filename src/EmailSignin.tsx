@@ -98,12 +98,15 @@ export default function EmailSignin(){
     setMessage({kind:"expired",text:mode==="reset"?"This reset code is invalid or expired. Check the latest email or request a new code.":"This confirmation code is invalid or expired. Check the latest email or return to account setup."});
     return;
    }
+   if(mode==="login"&&error instanceof ExperienceError&&error.status>=500&&error.kind!=="offline"){
+    setMessage({kind:"server",text:"Email sign-in is temporarily unavailable. Wait a moment and try again."});return;
+   }
    setMessage({kind:error instanceof ExperienceError&&error.status!==401?error.kind:"error",text:error instanceof Error?error.message:"Couldn’t complete that request. Try again."});
   }).finally(()=>{submitLock.current=false;setBusy(false);});
  };
  return <main className="member-app email-access app-access-screen"><Ambient/><div className="email-access-shell app-access-stage">
  <a className="email-brand app-entry-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
- <a className="app-back-link" href={backDestination}>Back to app</a><NetworkNotice/><ReconnectNotice/>
+ <a className="app-back-link email-back-link" href={backDestination}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg><span>Back to app</span></a><NetworkNotice/><ReconnectNotice/>
  <section className="member-panel email-card experience-enter" aria-label="Email access">
  {enabled!==null&&<header className="email-header">
  <div key={stageKey} className="email-stage">
@@ -123,7 +126,7 @@ export default function EmailSignin(){
  {hasPassword?<div className="email-identity">
  <div><small>{mode==="login"?"Signing in as":"Email address"}</small><span>{email}</span></div>
  <input type="hidden" autoComplete="username" name="username" value={email}/>
- <button className="email-link email-edit" type="button" disabled={busy} onClick={backPart}>Back</button>
+ <button className="email-link email-edit" type="button" disabled={busy} onClick={backPart}>{mode==="reset"?"Change code":"Change email"}</button>
  </div>:<label>Email address<input required type="email" value={email} autoComplete={emailFirst?"username":"email"} maxLength={254} autoCapitalize="none" spellCheck={false} onChange={e=>setEmail(e.target.value)} readOnly={busy}/></label>}
  {hasCode&&<label>Six-digit code<input ref={codeInput} required value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,"").slice(0,6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} readOnly={busy}/></label>}
  {hasPassword&&<div className="email-password">

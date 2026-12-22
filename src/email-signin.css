@@ -75,3 +75,17 @@
  .email-fields{animation:email-stage-in 170ms ease-out both}
  @keyframes email-background-appear{from{opacity:.28}to{opacity:1}}
 }
+
+/* Sign-in content and its footer share one edge-to-edge viewport. The
+   footer occupies real space so it cannot cover sign-in or recovery. */
+.member-app.email-access.app-access-screen:has(>.app-access-dock){padding:0;min-height:100svh;min-height:100dvh}
+.email-access.app-access-screen .app-access-stage{width:min(100%,490px);padding-inline:max(20px,env(safe-area-inset-left,0px)) max(20px,env(safe-area-inset-right,0px))}
+.email-access.app-access-screen>.app-access-dock{position:static;inset:auto;width:100%;margin:0;align-self:stretch;grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(4,minmax(0,105px));justify-content:center;padding:4px max(8px,env(safe-area-inset-right,0px)) calc(4px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));box-shadow:none}
+.email-access.app-access-screen .email-back-link{gap:8px;color:#f7b6cd}
+.email-back-link svg{flex:0 0 18px}
+.email-identity .email-edit{color:#ffd5e6;text-decoration:underline;text-underline-offset:4px}
+.email-card input:autofill{color:#fff5f8;caret-color:#fff5f8}
+.email-card input:-webkit-autofill{-webkit-text-fill-color:#fff5f8;caret-color:#fff5f8;box-shadow:0 0 0 1000px #291128 inset}
+.email-card .email-reveal{background:#3b1a36;color:#fff1f7}
+.email-card .email-reveal:hover{background:#542445}
+@media(max-height:740px){.email-access.app-access-screen .app-access-stage{justify-content:flex-start}}

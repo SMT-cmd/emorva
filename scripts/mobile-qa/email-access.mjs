@@ -8,11 +8,11 @@ const widths=[320,375,390,768,1024,1440];
 try{
  const context=await browser.newContext({viewport:{width:320,height:760},hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
  await context.route("https://**/*",r=>r.abort());
- let fail=true,wrongResetCode=true,submits=[],loginPayload;
+ let fail=true,wrongResetCode=true,submits=[],loginPayload,firstLogin=true;
  await context.route(origin+"/api/email-signin",route=>{
   if(route.request().method()==="GET")return route.fulfill({json:{enabled:true,signedIn:false,signupEnabled:true}});
   const {action}=route.request().postDataJSON();submits.push(action);
-  if(action==="login"){loginPayload=route.request().postDataJSON();return route.fulfill({status:401,json:{error:"Check your email and password."}});}
+  if(action==="login"){loginPayload=route.request().postDataJSON();if(firstLogin){firstLogin=false;return route.fulfill({status:503,json:{error:"Email sign-in is temporarily unavailable. Please try again shortly."}});}return route.fulfill({status:401,json:{error:"Check your email and password."}});}
   if(action==="signup"&&fail)return route.fulfill({status:503,json:{error:"We couldn’t send a code. Try again."}});
   if(action==="signup"||action==="recover")return route.fulfill({json:{checkEmail:true}});
   if(action==="reset"&&wrongResetCode){
@@ -50,11 +50,18 @@ try{
  assert.equal(await page.getByLabel("Email address",{exact:true}).count(),0);
  assert.equal(await page.getByText("fixture@example.invalid",{exact:true}).count(),1);
  assert.deepEqual(submits,[]);
- for(const width of widths){
-  await page.setViewportSize({width,height:760});
-  const layout=await signIn.evaluate(el=>({width:document.documentElement.scrollWidth,viewport:innerWidth,height:el.clientHeight}));
+ for(const width of [...widths,1836]){
+  await page.setViewportSize({width,height:width===1836?1027:width===320?540:760});
+  const layout=await signIn.evaluate(el=>{
+   const dock=document.querySelector(".app-access-dock"),bounds=dock.getBoundingClientRect(),button=el.getBoundingClientRect();
+   const links=[...dock.querySelectorAll("a")].map(a=>a.getBoundingClientRect());
+   return {width:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,height:el.clientHeight,left:bounds.left,right:bounds.right,footerEnd:bounds.bottom+scrollY,documentEnd:document.scrollingElement.scrollHeight,uncovered:button.bottom<=bounds.top,links:links.map(a=>({width:a.width,height:a.height,top:a.top}))};
+  });
   assert.ok(layout.width<=layout.viewport&&layout.height>=44,"password step fits at "+width);
+  assert.ok(layout.left===0&&Math.abs(layout.right-layout.viewport)<=1&&Math.abs(layout.footerEnd-layout.documentEnd)<=1&&layout.uncovered,"dock flush to page edges without covering actions at "+width);
+  assert.ok(layout.links.length===4&&layout.links.every(a=>a.width>=44&&a.height>=44&&a.top===layout.links[0].top),"four aligned footer destinations at "+width);
  }
+ assert.equal(await page.getByRole("link",{name:"Back to app",exact:true}).locator("svg path").count(),1);
  assert.equal(await page.locator(".email-fields").evaluate(el=>getComputedStyle(el).animationName),"none");
  assert.equal(await page.locator(".member-app.email-access").evaluate(el=>getComputedStyle(el,"::before").animationName),"none");
  await page.setViewportSize({width:390,height:760});
@@ -64,14 +71,18 @@ try{
  await page.getByRole("button",{name:"Hide password",exact:true}).click();
  assert.equal(await page.locator("#email-password").getAttribute("type"),"password");
  await signIn.click();
+ await page.getByRole("alert").getByText("Email sign-in is temporarily unavailable. Wait a moment and try again.",{exact:true}).waitFor();
+ assert.equal(await page.getByLabel("Password",{exact:true}).inputValue(),"synthetic-only-password");
+ assert.deepEqual(submits,["login"],"provider error does not retry a password on its own");
+ await signIn.click();
  await page.getByRole("alert").getByText("Check your email and password.",{exact:true}).waitFor();
  assert.deepEqual(loginPayload,{action:"login",email:"fixture@example.invalid",password:"synthetic-only-password",code:""});
- await page.getByRole("button",{name:"Back",exact:true}).click();
+ await page.getByRole("button",{name:"Change email",exact:true}).click();
  assert.equal(await email.inputValue(),"fixture@example.invalid");
  assert.equal(await page.getByLabel("Password",{exact:true}).count(),0);
  await begin.click();
  assert.equal(await page.getByLabel("Password",{exact:true}).inputValue(),"");
- await page.getByRole("button",{name:"Back",exact:true}).click();
+ await page.getByRole("button",{name:"Change email",exact:true}).click();
  await page.getByRole("button",{name:"Create an account",exact:true}).press("Enter");
  await page.getByRole("heading",{name:"Create your account",exact:true}).waitFor();
  await page.getByText("Step 1 of 3",{exact:true}).waitFor();
@@ -81,7 +92,7 @@ try{
  await begin.click();
  await page.getByText("Step 2 of 3",{exact:true}).waitFor();
  assert.equal(await page.locator("#email-password").inputValue(),"");
- assert.deepEqual(submits,["login"]);
+ assert.deepEqual(submits,["login","login"]);
  const create=page.getByRole("button",{name:"Create an account",exact:true});
  await page.getByLabel("New password",{exact:true}).fill("synthetic-only-password");
  await create.click();
@@ -110,7 +121,7 @@ try{
  await page.getByLabel("New password",{exact:true}).fill("another-synthetic-password");
  await page.getByRole("button",{name:"Update password",exact:true}).click();
  await page.getByRole("dialog",{name:"Password updated. Sign in with your new password."}).getByRole("button",{name:"Done"}).click();
- assert.deepEqual(submits,["login","signup","signup","recover","reset","reset"]);
+ assert.deepEqual(submits,["login","login","signup","signup","recover","reset","reset"]);
  await page.goto(origin+"/sign-in/telegram");
  await page.getByText("Open a fresh sign-in link from the Emorva Mini App.",{exact:true}).waitFor();
  assert.equal(await page.getByRole("link",{name:"Restart Telegram sign-in"}).getAttribute("href"),"https://t.me/EmorvaBot?start=signin");
