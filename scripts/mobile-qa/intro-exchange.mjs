@@ -8,7 +8,8 @@ try{
  for(const width of [320,390,768]){
   const c=await browser.newContext({viewport:{width,height:830},serviceWorkers:"block"});
   const id="c58db59a-cbf0-4731-a1e6-20e898e55356",work=[];
-  let state="both_accepted",confirmed=false;
+  const candidate="f58db59a-cbf0-4731-a1e6-20e898e55357",nextCandidate="a58db59a-cbf0-4731-a1e6-20e898e55358";
+  let state="requested",confirmed=false;
   await c.route("**/*",async route=>{
    const req=route.request(),url=new URL(req.url());
    if(url.origin!==base.origin)return route.abort();
@@ -16,8 +17,11 @@ try{
    const send=json=>route.fulfill({json});
    const read=()=>({state,confirmed,details:{name:"Test match",age:28,city:"Lagos"}});
    if(url.pathname==="/api/email-signin")return send({signedIn:true,enabled:true});
-   if(url.pathname==="/api/me")return send({id:"test-member",status:"active",ageAssurance:"passed",profile:{public_name:"Sample user",visibility:"hidden"},intents:[],wallets:[],introExchangeAvailable:true});
-   if(url.pathname==="/api/introductions")return send({checkoutAvailable:false,requests:[{id,intent_id:"friends",state,direction:"sent",expires_at:new Date(Date.now()+3600000).toISOString(),websiteCheckout:true,introExchange:true}]});
+   if(url.pathname==="/api/me")return send({id:"test-member",status:"active",ageAssurance:"passed",profile:{public_name:"Sample user",visibility:"hidden"},intents:[],wallets:[],introExchangeAvailable:true,telegramAlbumEnabled:true});
+   if(url.pathname==="/api/search")return send({matches:[{id:candidate,name:"First match",age:28,city:"Lagos"},{id:nextCandidate,name:"Next match",age:29,city:"Lagos"}]});
+   if(url.pathname==="/api/introduction-decision"){assert.deepEqual(req.postDataJSON(),{id,decision:"accept",confirmIntroduction:true,shareIntroMedia:true});work.push("reciprocity");state="both_accepted";return send({ok:true});}
+   if(url.pathname==="/api/introductions"&&req.method()==="POST"){assert.deepEqual(req.postDataJSON(),{recipientId:nextCandidate,intent:"casual",confirmIntroduction:true,shareIntroMedia:true});work.push("initial-interest");return send({ok:true,id});}
+   if(url.pathname==="/api/introductions")return send({checkoutAvailable:false,requests:[{id,intent_id:"friends",state,direction:"received",expires_at:new Date(Date.now()+3600000).toISOString(),websiteCheckout:true,introExchange:true}]});
    if(url.pathname==="/api/intro-exchange"){
     if(req.method()==="POST"){assert.deepEqual(req.postDataJSON(),{id,confirm:true});work.push("confirmation");confirmed=true;}
     return send(read());
@@ -29,17 +33,45 @@ try{
   const page=await c.newPage();page.setDefaultTimeout(10000);
   await page.goto(new URL("/app?view=requests",base).href);
   await page.getByRole("heading",{name:/Test match/}).waitFor();
+  const accept=page.getByRole("button",{name:"I’m interested too",exact:true});
+  const consent=page.getByRole("checkbox",{name:/I agree to share my display name/});
+  assert.equal(await consent.isChecked(),false);
+  assert.equal(await accept.isEnabled(),false);
+  assert.deepEqual(work,[]);
+  await consent.check();
+  await consent.uncheck();
+  assert.equal(await accept.isEnabled(),false);
+  await consent.check();
+  await accept.click();
+  const done=page.getByRole("button",{name:"Done",exact:true});
+  await done.click();
   await page.getByRole("button",{name:"Yes, I want to connect",exact:true}).click();
   await page.getByText(/Waiting for the other person to confirm/).waitFor();
-  assert.deepEqual(work,["confirmation"]);
+  assert.deepEqual(work,["reciprocity","confirmation"]);
   assert.equal(await page.getByLabel("Telegram username").count(),0);
   await page.getByRole("button",{name:"Refresh requests",exact:true}).waitFor();
   state="pending_payment";
   await page.getByRole("button",{name:"Refresh requests",exact:true}).click();
   await page.getByText("Both people must save the contact details they want to share before payment.").waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-  assert.deepEqual(work,["confirmation"]);
+  assert.deepEqual(work,["reciprocity","confirmation"]);
+  await page.goto(new URL("/app?view=discover",base).href);
+  await page.getByRole("button",{name:"Continue",exact:true}).click();
+  await page.getByRole("textbox",{name:"Town or city (optional)"}).fill("Lagos");
+  await page.getByRole("button",{name:"Continue",exact:true}).click();
+  await page.getByRole("button",{name:"Find compatible people",exact:true}).click();
+  const initial=page.getByRole("button",{name:"Show interest",exact:true});
+  await initial.waitFor();
+  assert.equal(await initial.isEnabled(),false);
+  await consent.check();
+  await page.getByRole("button",{name:"Next profile",exact:true}).click();
+  assert.equal(await consent.isChecked(),false);
+  assert.equal(await initial.isEnabled(),false);
+  await consent.check();
+  await initial.click();
+  await page.getByRole("heading",{name:"Interest sent",exact:true}).waitFor();
+  assert.deepEqual(work,["reciprocity","confirmation","initial-interest"]);
   await c.close();
-  console.log(width+"px: private introduction, final consent and contact-before-payment states");
+  console.log(width+"px: required consent for initial and returned interest; final consent and contact-before-payment states");
  }
 }finally{await browser.close();}

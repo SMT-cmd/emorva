@@ -423,6 +423,8 @@ test("two-stage introductions send only the consenting side and lock checkout un
  raw.prepare("UPDATE member_profiles SET public_name=?,city=?,state_region=?,age_years=? WHERE member_id=?").run("Bisi Test","09012345678","Ogun",28,peer);
  const input={recipientId:peer,intent:"fwb"};
  assert.equal((await run(invite,a,input)).status,400);
+ assert.equal((await run(invite,a,{...input,confirmIntroduction:false,shareIntroMedia:true})).status,400);
+ assert.equal(sent.length,0);
  const start=await run(invite,a,{...input,confirmIntroduction:true,shareIntroMedia:true});
  assert.equal(start.status,200);const {id}=await start.json();
  assert.deepEqual(sent.filter(x=>x.photo||x.video).map(x=>[x.chat_id,x.photo||x.video,x.protect_content]),[["18","photo-A",true]]);
@@ -437,6 +439,8 @@ test("two-stage introductions send only the consenting side and lock checkout un
  assert.equal((await seen(c)).status,404);
  assert.equal((await run(introConfirm,a,{id,confirm:true})).status,409);
  assert.equal((await run(decision,b,{id,decision:"accept"})).status,400);
+ assert.equal((await run(decision,b,{id,decision:"accept",confirmIntroduction:false,shareIntroMedia:true})).status,400);
+ assert.equal(sent.filter(x=>x.photo||x.video||x.media).length,1);
  const yes=await run(decision,mini(18),{id,decision:"accept",confirmIntroduction:true,shareIntroMedia:true});
  assert.equal(yes.status,200);
  assert.equal((await yes.json()).state,"both_accepted");

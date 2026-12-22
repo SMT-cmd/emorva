@@ -1,3 +1,4 @@
+import {IntroSharingConsent,type IntroPermission} from "./IntroSharingConsent";
 import {DiscoveryPhoto} from "./DiscoveryPhoto";
 import {WebsiteIntroductionContacts} from "./WebsiteIntroductionContacts";
 import {IntroExchange} from "./IntroExchange";
@@ -379,8 +380,8 @@ export default function MemberSpace(){
    setSearchState("ready");setStatus(data.message||"Search complete");void load(false).catch(()=>{});}
   catch(e){setSearchFailure(e);setSearchState("error");setStatus("")}finally{searchWrite.current=false;setBusy(false)}
  };
- const requestIntro=async(candidate:Result)=>{if(!canMatch||busy||!online||!resultIntent||sentInterest.includes(candidate.id+"|"+resultIntent))return;setBusy(true);
-  try{const r=await fetch("/api/introductions",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({recipientId:candidate.id,intent:resultIntent,...(member?.introExchangeAvailable?{confirmIntroduction:true,shareIntroMedia:member.telegramAlbumEnabled===true}:{})})});
+ const requestIntro=async(candidate:Result,permission?:IntroPermission)=>{if(member?.introExchangeAvailable&&permission?.confirmIntroduction!==true)return;if(!canMatch||busy||!online||!resultIntent||sentInterest.includes(candidate.id+"|"+resultIntent))return;setBusy(true);
+  try{const r=await fetch("/api/introductions",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({recipientId:candidate.id,intent:resultIntent,...(member?.introExchangeAvailable?permission:{})})});
    const data=await r.json() as {ok?:boolean;id?:string;error?:string};if(!r.ok||data.ok!==true||!data.id)throw new Error(data.error||"Interest request could not be confirmed. Check Requests before trying again.");
    setSentInterest(items=>[...items,candidate.id+"|"+resultIntent]);
    setStatus("");if(currentTab()==="discover")setMemberCompletion({title:"Interest sent",detail:"No one was charged. Contact details stay private until both agree and any required payment clears.",view:"discover"});}
@@ -399,11 +400,13 @@ export default function MemberSpace(){
   }catch(error){setRequestFailure(error);setRequestStateStatus("error");}
  };
  useEffect(()=>{if(tab==="requests"&&canMatch&&online)void loadRequests();},[tab,canMatch,init,online]);
- const decideIntro=async(id:string,decision:"accept"|"decline"|"cancel"|"withdraw")=>{
+ const decideIntro=async(id:string,decision:"accept"|"decline"|"cancel"|"withdraw",permission?:IntroPermission)=>{
+  const staged=decision==="accept"&&requests.some(q=>q.id===id&&q.introExchange);
+  if(staged&&permission?.confirmIntroduction!==true)return;
   if(!canMatch||busy||!online)return;
   setBusy(true);
   try{
-   const r=await fetch("/api/introduction-decision",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({id,decision,...(decision==="accept"&&requests.some(q=>q.id===id&&q.introExchange)?{confirmIntroduction:true,shareIntroMedia:member?.telegramAlbumEnabled===true}:{})})});
+   const r=await fetch("/api/introduction-decision",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({id,decision,...(staged?permission:{})})});
    const d=await r.json() as {ok?:boolean;error?:string};
    if(!r.ok||d.ok!==true)throw new Error(d.error||"This request could not be confirmed. Check its status.");
    await loadRequests(false);
@@ -577,7 +580,9 @@ export default function MemberSpace(){
      {result.photoUrl&&result.photoUrl.startsWith("/api/discovery-photo?")&&<img className="member-discovery-photo" src={result.photoUrl} alt={result.name+"’s Discover photo"} referrerPolicy="no-referrer" decoding="async"/>}
      <h3 id="discover-result-title" tabIndex={-1}>{result.name}, {result.age}</h3>
      <p>{[result.city,result.identityStatus==="verified"?"Identity verified":"Identity not verified"].filter(Boolean).join(" · ")}</p>{result.bio&&<p>{result.bio}</p>}
-     {!sentInterest.includes(result.id+"|"+resultIntent)&&(member?.introExchangeAvailable?<p className="member-note">Showing interest shares these introduction details in Emorva: your display name, age and broad location.{member.telegramAlbumEnabled?" If they opted into Telegram delivery, those details go with your selected photos or videos.":""} Your contact details stay private.</p>:member?.telegramAlbumEnabled&&<p className="member-note">Your selected Telegram album can be shared only after you both agree and payment is complete.</p>)}{sentInterest.includes(result.id+"|"+resultIntent)?<p className="member-result-status">Interest sent</p>:<button type="button" className="member-primary" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(result)}>Show interest</button>}
+     {sentInterest.includes(result.id+"|"+resultIntent)?<p className="member-result-status">Interest sent</p>:member?.introExchangeAvailable?
+      <IntroSharingConsent key={member.id+"|"+result.id+"|"+resultIntent} reply={false} allowMedia={member.telegramAlbumEnabled===true} disabled={!canMatch||busy||!online} onShare={permission=>requestIntro(result,permission)}/>:
+      <>{member?.telegramAlbumEnabled&&<p className="member-note">Your selected Telegram album can be shared only after you both agree and payment is complete.</p>}<button type="button" className="member-primary" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(result)}>Show interest</button></>}
      {reportsEnabled&&<ReportProfile memberId={result.id} headers={authHeaders(init)}/>} {blocking.enabled&&<BlockMember target={{memberId:result.id}} headers={authHeaders(init)} onConfirmed={()=>onBlocked(result.id)}/>}
     </article>
     {results.length>1&&<nav className="member-result-pager" aria-label="Search profiles">
@@ -609,7 +614,8 @@ export default function MemberSpace(){
      <span>{incoming?"Received":"Sent"} · {expired?"Expired":requestState[request.state]??"In progress"}</span>
      {!expired&&request.introExchange&&["requested","both_accepted","pending_payment"].includes(request.state)&&<IntroExchange id={request.id} init={init} state={request.state} online={online} onConfirmed={()=>loadRequests(false)}/>}
      {!expired&&incoming&&request.state==="requested"&&<div>
-      {request.introExchange?<p className="member-note">Showing interest too shares your display name, age and broad location.{member?.telegramAlbumEnabled?" If they opted into Telegram delivery, those details go with your selected photos or videos.":""} Your contact details stay private.</p>:request.websiteCheckout&&member?.telegramAlbumEnabled&&<p className="member-note">Accepting won’t send any photos or videos. Your selected album can be shared after payment.</p>}<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"accept")}>{request.introExchange?"I’m interested too":"Accept interest"}</button>{" "}
+      {request.introExchange?<IntroSharingConsent key={(member?.id||"")+"|"+request.id} reply allowMedia={member?.telegramAlbumEnabled===true} disabled={busy||!online} onShare={permission=>decideIntro(request.id,"accept",permission)}/>:
+       <>{request.websiteCheckout&&member?.telegramAlbumEnabled&&<p className="member-note">Accepting won't send any photos or videos. Your selected album can be shared after payment.</p>}<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"accept")}>Accept interest</button></>}{" "}
       <button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"decline")}>Decline</button>
      </div>}
      {withdraw&&<button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,incoming?"withdraw":"cancel")}>Withdraw interest</button>}
