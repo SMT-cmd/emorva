@@ -3,6 +3,8 @@ export function binding(raw) {
   prepare(text) {
    return {bind(...args) {
     const st=raw.prepare(text);
+    // D1 accepts ArrayBuffer blobs; node:sqlite binds them as byte views.
+    args=args.map(value=>value instanceof ArrayBuffer?new Uint8Array(value):value);
     // D1 accepts ordered arguments for explicitly numbered SQLite placeholders.
     // Node SQLite exposes those placeholders as named parameters instead.
     const numbered=[...new Set(Array.from(text.matchAll(/\?([1-9]\d*)\b/g),match=>Number(match[1])))];
