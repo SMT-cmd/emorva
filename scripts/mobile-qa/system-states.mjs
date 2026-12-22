@@ -165,6 +165,15 @@ try{
  await privateMedia.getByRole("alert").filter({hasText:"This file is empty."}).waitFor();
  assert.equal(await privateMedia.getByRole("button",{name:"Submit for review"}).isDisabled(),true);
  await file.setInputFiles({name:"fixture.png",mimeType:"image/png",buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jpHEAAAAASUVORK5CYII=","base64")});
+ const image=privateMedia.getByRole("img",{name:"Selected photo preview"});
+ await image.waitFor();
+ await image.evaluate(node=>node.decode());
+ assert.equal(uploads,0,"A preview must not upload the file");
+ const sample=await file.evaluate(el=>({name:el.files[0].name,mimeType:el.files[0].type}));
+ await privateMedia.getByRole("button",{name:"Remove file"}).click();
+ assert.equal(await image.count(),0);
+ assert.equal(await privateMedia.getByRole("button",{name:"Submit for review"}).isDisabled(),true);
+ await file.setInputFiles({...sample,buffer:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jpHEAAAAASUVORK5CYII=","base64")});
  await mediaContext.setOffline(true);
  await privateMedia.getByRole("status").filter({hasText:"You’re offline."}).waitFor();
  assert.equal(await privateMedia.getByRole("button",{name:"Submit for review"}).isDisabled(),true);

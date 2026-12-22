@@ -101,6 +101,8 @@ try {
       );
     await btn("Save privately").waitFor();
     await page.locator(".tg-album img").evaluate(image=>image.decode());
+    await page.getByText(/Preview.*Not uploaded yet/).waitFor();
+    assert.deepEqual(writes, []);
     await fit();
     await btn("Save privately").click();
     await page.getByText(/Added privately/).waitFor();
