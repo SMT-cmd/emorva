@@ -1,3 +1,5 @@
+import {onRequestPost as bundle} from "../functions/api/introduction-contacts.js";
+import {onRequestGet as introView,onRequestPost as introConfirm} from "../functions/api/intro-exchange.js";
 import assert from "node:assert/strict";
 import {createHmac,randomUUID} from "node:crypto";
 import {readFileSync} from "node:fs";
@@ -397,4 +399,58 @@ test("Mini App portrait goes only to the signed-in owner's private chat and webs
  assert.equal((await read(a)).shared,1);
  assert.equal((await run(send,mini(17),{action:"private",confirmed:true})).status,200);
  assert.equal((await read(a)).shared,0);
+});
+
+test("two-stage introductions send only the consenting side and lock checkout until both confirm",async t=>{
+ const {raw,env,a,b,c,owner,peer,mini,run}=await setup(t);
+ for(const file of ["telegram-profile-album","website-intro-exchange","website-introduction-contacts"]){
+  const schema=readFileSync(new URL("../database/staged/"+file+".sql",import.meta.url),"utf8");
+  raw.exec(schema);raw.exec(schema);
+ }
+ Object.assign(env,{WEBSITE_INTRO_EXCHANGE_ENABLED:"true",WEBSITE_INTRODUCTION_CONTACTS_V1_ENABLED:"true",TELEGRAM_PROFILE_ALBUM_ENABLED:"true",WEBSITE_CHECKOUT_ENABLED:"true",WEBSITE_CREDIT_RECEIPTS_ENABLED:"true",TELEGRAM_ACCOUNT_LINK_ENABLED:"true"});
+ const sent=[];
+ t.mock.method(globalThis,"fetch",async(url,options)=>{
+  const dest=new URL(url);assert.equal(dest.origin,"https://api.telegram.org");
+  sent.push(JSON.parse(options.body));return Response.json({ok:true});
+ });
+ raw.prepare("INSERT INTO staged_website_notification_optins(member_id) VALUES(?),(?)").run(owner,peer);
+ const media=raw.prepare("INSERT INTO telegram_profile_album_files(id,member_id,telegram_user_id,telegram_message_id,file_id,file_unique_id,media_type,share_nonce) VALUES(?,?,?,?,?,?,?,?)");
+ media.run("a-photo",owner,"17",1,"photo-A","a-unique","photo","nonce-A");
+ media.run("a-private",owner,"17",2,"private-A","a-private-unique","photo",null);
+ media.run("b-video",peer,"18",1,"video-B","b-unique","video","nonce-B");
+ const input={recipientId:peer,intent:"fwb"};
+ assert.equal((await run(invite,a,input)).status,400);
+ const start=await run(invite,a,{...input,confirmIntroduction:true,shareIntroMedia:true});
+ assert.equal(start.status,200);const {id}=await start.json();
+ assert.deepEqual(sent.filter(x=>x.photo||x.video).map(x=>[x.chat_id,x.photo||x.video,x.protect_content]),[["18","photo-A",true]]);
+ assert.equal((await run(invite,a,{...input,confirmIntroduction:true,shareIntroMedia:true})).status,200);
+ assert.equal(sent.filter(x=>x.photo||x.video).length,1);
+ const seen=async auth=>(await run(introView,auth,undefined,"?id="+id));
+ assert.equal((await (await seen(a)).json()).details,null);
+ assert.deepEqual(Object.keys((await (await seen(b)).json()).details).sort(),["age","city","name","region"]);
+ assert.equal((await seen(c)).status,404);
+ assert.equal((await run(introConfirm,a,{id,confirm:true})).status,409);
+ assert.equal((await run(decision,b,{id,decision:"accept"})).status,400);
+ const yes=await run(decision,mini(18),{id,decision:"accept",confirmIntroduction:true,shareIntroMedia:true});
+ assert.equal(yes.status,200);
+ assert.equal((await yes.json()).state,"both_accepted");
+ assert.deepEqual(sent.filter(x=>x.photo||x.video).map(x=>[x.chat_id,x.photo||x.video,x.protect_content]),[["18","photo-A",true],["17","video-B",true]]);
+ assert.ok((await (await seen(a)).json()).details);
+ assert.equal((await run(checkout,a,{connectionId:id,action:"quote"})).status,409);
+ assert.throws(()=>raw.prepare("UPDATE introduction_requests SET state='pending_payment' WHERE id=?").run(id),/Both participants/);
+ assert.equal((await (await run(introConfirm,a,{id,confirm:true})).json()).state,"both_accepted");
+ assert.equal((await run(checkout,a,{connectionId:id,action:"quote"})).status,409);
+ assert.equal((await run(introConfirm,c,{id,confirm:true})).status,409);
+ assert.equal((await (await run(introConfirm,b,{id,confirm:true})).json()).state,"pending_payment");
+ assert.equal((await run(checkout,a,{connectionId:id,action:"quote"})).status,409);
+ assert.equal((await run(bundle,a,{introductionId:id,share:true,contacts:{telegram:"ada_fixture"}})).status,200);
+ assert.equal((await run(checkout,a,{connectionId:id,action:"quote"})).status,409);
+ assert.equal((await run(bundle,b,{introductionId:id,share:true,contacts:{snapchat:"tunde.fixture"}})).status,200);
+ assert.equal((await run(checkout,a,{connectionId:id,action:"quote"})).status,200);
+ assert.equal((await (await run(introConfirm,a,{id,confirm:true})).json()).state,"pending_payment");
+ assert.equal(raw.prepare("SELECT count(*) n FROM staged_intro_final_consents").get().n,2);
+ assert.equal(raw.prepare("SELECT count(*) n FROM staged_web_connection_spends").get().n,0);
+ assert.equal((await run(decision,b,{id,decision:"withdraw"})).status,200);
+ assert.equal((await seen(a)).status,404);
+ assert.equal((await run(checkout,a,{connectionId:id,action:"quote"})).status,409);
 });

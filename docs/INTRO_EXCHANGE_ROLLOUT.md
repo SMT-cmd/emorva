@@ -1,0 +1,11 @@
+# Emorva: two-stage introduction rollout
+
+This builds on the existing Emorva Pages project. It does not change the price, payer allocation, payment provider, Crown, or existing requests.
+
+1. In an isolated D1 copy, apply existing blocking, website payments, joint checkout and Telegram album migrations first. Then apply `database/staged/website-intro-exchange.sql` and `database/staged/website-introduction-contacts.sql`. Run the migration inventory and the introduction/Telegram/contacts tests.
+2. Turn on `WEBSITE_INTRO_EXCHANGE_ENABLED=true` and `WEBSITE_INTRODUCTION_CONTACTS_V1_ENABLED=true` together only in that isolated environment. Keep payment provider activation off. Use two verified consenting test accounts with Telegram bot delivery explicitly enabled. Confirm the sender receives no recipient media until they reciprocate. Confirm a decline, block, link change, expired request, or revoked album selection prevents any pending delivery.
+3. Ensure final agreement from only one side cannot generate a payment quote. Once both agree, check that contact permissions can be saved privately. Both must save a bundle before quoting or settlement; revoking one after a quote must stop the debit. Then use an isolated ledger settlement fixture to test both parties' contact release. A quote, reversed debit, or only one leg of a joint checkout must not release any contact detail.
+4. Enable `DISCOVERY_PHOTO_ENABLED` separately only after verifying a private sanitizer, scanner, private storage and moderation bindings. Discovery photos are a separate upload with separate consent. Test a single approved image in Discover, and verify replacement/removal, consent and block behavior.
+5. Leave production flags untouched until the real-phone test succeeds on controlled accounts, media prerequisites are verified, and the owner approves activating the new disclosure timing. Do not run live payments to test. When rolling back, disable the new flags first; do not delete migrations while a marked request exists. The database trigger still prevents a marked request bypassing the two final confirmations.
+
+Telegram protected content discourages forwarding; it cannot remove copies already saved or guarantee that a recipient cannot capture media. No raw private media, phone numbers, tokens or Telegram file handles should enter support or test logs.

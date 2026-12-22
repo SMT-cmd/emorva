@@ -33,6 +33,8 @@ const stagedReview = [
   "staged/member-support-outcomes.sql",
   "staged/telegram-profile-album.sql",
   "staged/website-two-payer-checkout.sql",
+  "staged/website-intro-exchange.sql",
+  "staged/website-introduction-contacts.sql",
   "staged/member-location.sql",
   "staged/agent-onboarding-aliases.sql",
   "staged/founder-personal-credits.sql",

@@ -139,3 +139,13 @@
  .member-profile-sections{grid-template-columns:repeat(2,minmax(0,1fr))}
  .member-request-picker select{font-size:16px}
 }
+.member-discovery-photo {
+ display:block;
+ width:min(100%,23rem);
+ max-height:23rem;
+ aspect-ratio:4/5;
+ object-fit:cover;
+ border-radius:16px;
+ border:1px solid #ffbdd63b;
+ background:#33202d;
+}

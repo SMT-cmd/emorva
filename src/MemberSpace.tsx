@@ -1,3 +1,6 @@
+import {DiscoveryPhoto} from "./DiscoveryPhoto";
+import {WebsiteIntroductionContacts} from "./WebsiteIntroductionContacts";
+import {IntroExchange} from "./IntroExchange";
 import TelegramAlbum from "./TelegramAlbum";
 import MemberInvites from "./MemberInvites";
 import {CompletionDialog,PendingMoment} from "./CompletionDialog";
@@ -25,9 +28,9 @@ import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactCons
 import WebsiteCheckout from "./WebsiteCheckout";
 import {checkoutConnectionTarget} from "./CheckoutWalletLink";
 import AgeAssurance,{AgeDeclaration,isAgeCheckReturn} from "./AgeAssurance";
-type Member={id:string;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
-type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string};
-type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;checkoutMode?:"two_payer"|"requester_only"};
+type Member={id:string;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;introExchangeAvailable?:boolean;profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
+type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string;photoUrl?:string};
+type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;introExchange?:boolean;checkoutMode?:"two_payer"|"requester_only"};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void;openLink?:(url:string)=>void}}}}
 type Availability={available:boolean;endsAt:number|null};
 type SearchPool="explore"|"own_agent";
@@ -377,10 +380,10 @@ export default function MemberSpace(){
   catch(e){setSearchFailure(e);setSearchState("error");setStatus("")}finally{searchWrite.current=false;setBusy(false)}
  };
  const requestIntro=async(candidate:Result)=>{if(!canMatch||busy||!online||!resultIntent||sentInterest.includes(candidate.id+"|"+resultIntent))return;setBusy(true);
-  try{const r=await fetch("/api/introductions",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({recipientId:candidate.id,intent:resultIntent})});
+  try{const r=await fetch("/api/introductions",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({recipientId:candidate.id,intent:resultIntent,...(member?.introExchangeAvailable?{confirmIntroduction:true,shareIntroMedia:member.telegramAlbumEnabled===true}:{})})});
    const data=await r.json() as {ok?:boolean;id?:string;error?:string};if(!r.ok||data.ok!==true||!data.id)throw new Error(data.error||"Interest request could not be confirmed. Check Requests before trying again.");
    setSentInterest(items=>[...items,candidate.id+"|"+resultIntent]);
-   setStatus("");if(currentTab()==="discover")setMemberCompletion({title:"Interest sent",detail:"No one was charged. Contact details stay private until both agree.",view:"discover"});}
+   setStatus("");if(currentTab()==="discover")setMemberCompletion({title:"Interest sent",detail:"No one was charged. Contact details stay private until both agree and any required payment clears.",view:"discover"});}
   catch(e){setStatus(e instanceof Error?e.message:"Request failed")}finally{setBusy(false)}
  };
  const loadRequests=async(showLoading=true)=>{
@@ -400,7 +403,7 @@ export default function MemberSpace(){
   if(!canMatch||busy||!online)return;
   setBusy(true);
   try{
-   const r=await fetch("/api/introduction-decision",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({id,decision})});
+   const r=await fetch("/api/introduction-decision",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({id,decision,...(decision==="accept"&&requests.some(q=>q.id===id&&q.introExchange)?{confirmIntroduction:true,shareIntroMedia:member?.telegramAlbumEnabled===true}:{})})});
    const d=await r.json() as {ok?:boolean;error?:string};
    if(!r.ok||d.ok!==true)throw new Error(d.error||"This request could not be confirmed. Check its status.");
    await loadRequests(false);
@@ -541,9 +544,10 @@ export default function MemberSpace(){
   {tab==="profile"&&profileSection==="install"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Install Emorva</h2><p>Open Emorva from your home screen. Installation is optional.</p><InstallEmorva/></section>}
   {tab==="profile"&&profileSection==="media"&&<section className="member-panel member-profile-subview" id="profile-media" aria-labelledby="profile-section-heading">
   <h2 id="profile-section-heading" tabIndex={-1}>Photos &amp; videos</h2>
-  <p className="member-note">Profile media is private. You control what you share.</p>
+  <p className="member-note">Introduction media is private until you choose to share it.</p>
+  {standalone&&<DiscoveryPhoto/>}
   {member?.telegramAlbumEnabled&&<section aria-label="Telegram profile album">
-   <TelegramAlbum init={init} eligible={member.status==="active"&&member.ageAssurance==="passed"} onLink={()=>openProfileSection("telegram")} onAge={()=>openProfileSection("age")}/>
+   <TelegramAlbum init={init} introExchange={member.introExchangeAvailable} eligible={member.status==="active"&&member.ageAssurance==="passed"} onLink={()=>openProfileSection("telegram")} onAge={()=>openProfileSection("age")}/>
    <button type="button" className="member-secondary" onClick={()=>openProfileSection("notifications")}>Telegram updates</button>
   </section>}
   {standalone&&!member?.telegramAlbumEnabled&&<PrivateProfileMedia/>}
@@ -564,15 +568,16 @@ export default function MemberSpace(){
     {results.length>0&&<button type="button" className="member-secondary" onClick={()=>{setSearchEditing(false);setSearchDraftError("");}}>Return to search results</button>}
    </form>}
    {canMatch&&!searchEditing&&searchState!=="loading"&&<button className="member-secondary" type="button" onClick={()=>{setSearchEditing(true);setSearchStep(0);setSearchDraftError("");}}>Edit search preferences</button>}
-   
+
    {canMatch&&!searchEditing&&searchState==="ready"&&!results.length&&<Notice kind="no-results" title="No matching profiles yet" detail={resultPool==="own_agent"?"Try Explore to search a wider pool.":"Try a nearby city or a wider age range."}/>}
    {canMatch&&!searchEditing&&searchState==="error"&&<><FailureNotice error={searchFailure}/>{!(searchFailure instanceof ExperienceError&&searchFailure.kind==="validation")&&<p className="member-note">No search was repeated automatically. Check your connection and credit balance before trying again.</p>}</>}
    {canMatch&&!searchEditing&&result&&<section className="member-results member-spotlight" aria-label="Search results">
     <article key={result.id} aria-labelledby="discover-result-title">
      <p className="member-kicker">PROFILE {shownResultIndex+1} OF {results.length}</p>
+     {result.photoUrl&&result.photoUrl.startsWith("/api/discovery-photo?")&&<img className="member-discovery-photo" src={result.photoUrl} alt={result.name+"’s Discover photo"} referrerPolicy="no-referrer" decoding="async"/>}
      <h3 id="discover-result-title" tabIndex={-1}>{result.name}, {result.age}</h3>
      <p>{[result.city,result.identityStatus==="verified"?"Identity verified":"Identity not verified"].filter(Boolean).join(" · ")}</p>{result.bio&&<p>{result.bio}</p>}
-     {member?.telegramAlbumEnabled&&!sentInterest.includes(result.id+"|"+resultIntent)&&<p className="member-note">Your selected Telegram album can be shared only after you both agree and payment is complete.</p>}{sentInterest.includes(result.id+"|"+resultIntent)?<p className="member-result-status">Interest sent</p>:<button type="button" className="member-primary" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(result)}>Show interest</button>}
+     {!sentInterest.includes(result.id+"|"+resultIntent)&&(member?.introExchangeAvailable?<p className="member-note">Showing interest shares your introduction profile{member.telegramAlbumEnabled?" and selected intro media (if they receive Telegram updates)":""}. Your contact details stay private.</p>:member?.telegramAlbumEnabled&&<p className="member-note">Your selected Telegram album can be shared only after you both agree and payment is complete.</p>)}{sentInterest.includes(result.id+"|"+resultIntent)?<p className="member-result-status">Interest sent</p>:<button type="button" className="member-primary" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(result)}>Show interest</button>}
      {reportsEnabled&&<ReportProfile memberId={result.id} headers={authHeaders(init)}/>} {blocking.enabled&&<BlockMember target={{memberId:result.id}} headers={authHeaders(init)} onConfirmed={()=>onBlocked(result.id)}/>}
     </article>
     {results.length>1&&<nav className="member-result-pager" aria-label="Search profiles">
@@ -602,16 +607,18 @@ export default function MemberSpace(){
     return <article className="member-request" key={request.id} id={"connection-"+request.id} aria-labelledby={"connection-title-"+request.id} tabIndex={-1}>
      <strong id={"connection-title-"+request.id}>{INTENTS.find(intent=>intent.id===request.intent_id)?.label||request.intent_id}</strong>
      <span>{incoming?"Received":"Sent"} · {expired?"Expired":requestState[request.state]??"In progress"}</span>
+     {!expired&&request.introExchange&&["requested","both_accepted","pending_payment"].includes(request.state)&&<IntroExchange id={request.id} init={init} state={request.state} online={online} onConfirmed={()=>loadRequests(false)}/>}
      {!expired&&incoming&&request.state==="requested"&&<div>
-      {request.websiteCheckout&&member?.telegramAlbumEnabled&&<p className="member-note">Accepting won’t send any photos or videos. Your selected album can be shared after payment.</p>}<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"accept")}>Accept interest</button>{" "}
+      {request.introExchange?<p className="member-note">Choosing interest too shares your introduction profile{member?.telegramAlbumEnabled?" and selected intro media (if they receive Telegram updates)":""}, not your contact details.</p>:request.websiteCheckout&&member?.telegramAlbumEnabled&&<p className="member-note">Accepting won’t send any photos or videos. Your selected album can be shared after payment.</p>}<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"accept")}>{request.introExchange?"I’m interested too":"Accept interest"}</button>{" "}
       <button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"decline")}>Decline</button>
      </div>}
      {withdraw&&<button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,incoming?"withdraw":"cancel")}>Withdraw interest</button>}
-     {!standalone&&accepted&&<p className="member-note">You both agreed. No charge was made. Your album stays private until the connection is settled.</p>}
+     {!standalone&&accepted&&<p className="member-note">{request.introExchange?"Any payment and contact sharing happens on the Emorva website.":"You both agreed. No charge was made. Your album stays private until the connection is settled."}</p>}
      {checkout&&<div className="member-request-flow">
+      {request.introExchange&&<><WebsiteIntroductionContacts key={request.state} connectionId={request.id} completed={completed}/>{!completed&&<p className="member-note">Both people must save the contact details they want to share before payment.</p>}</>}
       {(!incoming||request.checkoutMode==="two_payer")&&(checkoutAvailable||completed)&&<WebsiteCheckout connectionId={request.id} completed={completed} onSettled={()=>void loadRequests(false)}/>}
       {!checkoutAvailable&&!completed&&<p className="member-note">You both expressed interest. Paid connections aren’t open yet.</p>}
-      <WebsiteContactConsent key={request.state} connectionId={request.id}/>
+      {!request.introExchange&&<WebsiteContactConsent key={request.state} connectionId={request.id}/>}
      </div>}
      {standalone&&online&&completed&&request.websiteCheckout&&<IntroductionMedia connectionId={request.id}/>}
      {reportsEnabled&&<ReportProfile connectionId={request.id} headers={authHeaders(init)}/>}

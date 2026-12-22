@@ -5,6 +5,8 @@ import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
 import {getIntent} from "../_lib/catalog.js";
 import {canonicalLga,canonicalState,locationKey} from "../../shared/nigeria-locations.ts";
 import {eligibleDiscovery,receiptMemberIds,discoveryReceiptPool,discoveryReceiptJson} from "../_lib/discovery-consent.js";
+import {withDiscoveryPhotos} from "../_lib/discovery-photo.js";
+import {isStandalone} from "../_lib/website-connections.js";
 const reply=x=>Response.json(x,{headers:{"cache-control":"no-store"}});
 export async function onRequestPost({request,env}){
  try{
@@ -24,10 +26,11 @@ export async function onRequestPost({request,env}){
   if(!/^[a-zA-Z0-9-]{16,80}$/.test(key))throw new ApiError(400,"Search request ID required.");
   const filters={intent,viewer:m.id,now:new Date().toISOString(),city,state,lga,area,minAge,maxAge,pool,freeAvailability:env.FREE_AVAILABILITY_ENABLED==="true",blocking:memberBlockingGuardEnabled(env)};
   const findReceipt=()=>env.DB.prepare("SELECT intent_id,results_json,units FROM search_requests WHERE id=? AND member_id=?").bind(key,m.id).first();
+  const showPhotos=matches=>isStandalone(request)?withDiscoveryPhotos(env,matches,key):matches;
   const replay=async(receipt)=>{
    if(receipt.intent_id!==intent||discoveryReceiptPool(receipt.results_json)!==pool)throw new ApiError(409,"Use a new search request when changing the connection type or search pool.");
    const matches=await eligibleDiscovery(env.DB,{...filters,now:new Date().toISOString()},receiptMemberIds(receipt.results_json));
-   return reply({matches,creditsUsed:receipt.units,replayed:true});
+   return reply({matches:await showPhotos(matches),creditsUsed:receipt.units,replayed:true});
   };
   const cached=await findReceipt();
   if(cached)return await replay(cached);
@@ -62,6 +65,6 @@ export async function onRequestPost({request,env}){
   // A block may have committed during the receipt write. Re-check current
   // availability and reciprocal permission before showing any captured row.
   const safe=(filters.blocking||pool==="own_agent")?await eligibleDiscovery(env.DB,{...filters,now:new Date().toISOString()},matches.map(m=>m.id)):matches;
-  return reply({matches:safe,creditsUsed:cost,message:safe.length?"Only opted-in adults appear in matching.":cost?"Some matches are no longer available.":"No compatible profiles found; no credits charged."});
+  return reply({matches:await showPhotos(safe),creditsUsed:cost,message:safe.length?"Only opted-in adults appear in matching.":cost?"Some matches are no longer available.":"No compatible profiles found; no credits charged."});
  }catch(e){return responseError(e)}
 }

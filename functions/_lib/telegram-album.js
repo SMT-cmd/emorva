@@ -1,3 +1,4 @@
+import {markedIntro,introExchangeEnabled} from "./intro-exchange.js";
 import {paidAccess} from "./paid-access.js";
 import {extractTelegramProfileMedia,buildProtectedTelegramSend} from "./telegram-profile-media.js";
 import {interactionOpenSql,unblockedPairSql} from "./member-blocking.js";
@@ -11,7 +12,7 @@ const change=r=>Number(r?.meta?.changes||0);
 const unblocked=interactionOpenSql(true,"i.id")+" AND "+unblockedPairSql(true,"i.requester_id","i.recipient_id");
 const scopes="((d.scope='preview' AND owner.id=i.requester_id AND viewer.id=i.recipient_id) OR "+
  "(d.scope='mutual' AND owner.id=i.recipient_id AND viewer.id=i.requester_id))";
-const live=paidAccess+" AND i.recipient_approved_at IS NOT NULL AND i.requester_approved_at IS NOT NULL AND julianday(i.expires_at)>julianday('now') AND "+unblocked+
+const live="i.requester_approved_at IS NOT NULL AND julianday(i.expires_at)>julianday('now') AND "+unblocked+
  " AND "+active("owner")+" AND "+active("viewer")+" AND viewer.telegram_user_id=d.recipient_telegram_id"+
  " AND EXISTS(SELECT 1 FROM staged_website_notification_optins opt WHERE opt.member_id=viewer.id)"+
  " AND (d.scope<>'preview' OR EXISTS(SELECT 1 FROM member_profiles vp WHERE vp.member_id=viewer.id AND vp.permits_invites=1))";
@@ -86,27 +87,30 @@ export async function applyAlbumPreference(env,sender,mid,action,ownerId=null){
 
 // Append the statement to the same database batch that creates the website request/acceptance.
 // Scope determines both participants. The public request cannot supply chat or file IDs.
-export function queueTelegramAlbum(env,{connectionId,scope}){
+export function queueTelegramAlbum(env,{connectionId,scope,early=false}){
  if(!telegramAlbumEnabled(env)||!validId(connectionId)||!validScope(scope))return null;
+ if(early&&!introExchangeEnabled(env))return null;
  const preview=scope==="preview";
  const owner=preview?"i.requester_id":"i.recipient_id",viewer=preview?"i.recipient_id":"i.requester_id";
  return env.DB.prepare("INSERT OR IGNORE INTO telegram_profile_album_deliveries(connection_id,scope,owner_id,recipient_id,recipient_telegram_id)"+
   " SELECT i.id,?,owner.id,viewer.id,viewer.telegram_user_id FROM introduction_requests i JOIN staged_website_connections w ON w.id=i.id"+
   " JOIN members owner ON owner.id="+owner+" JOIN members viewer ON viewer.id="+viewer+
-  " WHERE i.id=? AND i.state=? AND i.requester_approved_at IS NOT NULL"+(preview?"":" AND i.recipient_approved_at IS NOT NULL")+
+  " WHERE i.id=? AND i.state=? AND i.requester_approved_at IS NOT NULL"+(preview?"":" AND i.recipient_approved_at IS NOT NULL")+(early?" AND "+markedIntro("i"):"")+
   " AND julianday(i.expires_at)>julianday('now') AND "+unblocked+" AND "+active("owner")+" AND "+active("viewer")+
   " AND EXISTS(SELECT 1 FROM staged_website_notification_optins opt WHERE opt.member_id=viewer.id)"+
   " AND viewer.telegram_user_id IS NOT NULL AND EXISTS(SELECT 1 FROM telegram_profile_album_files f WHERE f.member_id=owner.id"+
   " AND f.telegram_user_id=owner.telegram_user_id AND f.share_nonce IS NOT NULL)")
-  .bind(scope,connectionId,preview?"requested":"pending_payment");
+  .bind(scope,connectionId,preview?"requested":early?"both_accepted":"pending_payment");
 }
 
-export async function deliverTelegramAlbum(env,{connectionId,scope}){
+export async function deliverTelegramAlbum(env,{connectionId,scope,early=false}){
  if(!telegramAlbumEnabled(env)||!validId(connectionId)||!validScope(scope))return {sent:0,state:"disabled"};
+ if(early&&!introExchangeEnabled(env))return {sent:0,state:"disabled"};
  const db=env.DB, claim=crypto.randomUUID();
+ const permitted=early?markedIntro("i")+" AND ((d.scope='preview' AND i.state IN ('requested','both_accepted','pending_payment')) OR (d.scope='mutual' AND i.state IN ('both_accepted','pending_payment') AND i.recipient_approved_at IS NOT NULL))":paidAccess+" AND i.recipient_approved_at IS NOT NULL"+(introExchangeEnabled(env)?" AND NOT "+markedIntro("i"):"");
  // Keep a consent snapshot pending while either side still needs to confirm.
  const unpaid=await db.prepare("SELECT 1 FROM introduction_requests i WHERE i.id=? AND i.state IN ('requested','pending_payment') AND julianday(i.expires_at)>julianday('now')").bind(connectionId).first();
- if(unpaid)return {sent:0,state:"awaiting_payment"};
+ if(!early&&unpaid)return {sent:0,state:"awaiting_payment"};
  const result=await db.prepare("UPDATE telegram_profile_album_deliveries SET state='sending',claim_id=? WHERE connection_id=? AND scope=? AND state='pending'")
   .bind(claim,connectionId,scope).run();
  if(change(result)!==1)return {sent:0,state:"not_pending"};
@@ -116,7 +120,7 @@ export async function deliverTelegramAlbum(env,{connectionId,scope}){
  };
  // Re-check permissions, linking, current scope/state, expiry, assurance and both directions of blocking immediately before sending.
  const {results:files}=await db.prepare("SELECT d.recipient_telegram_id AS chat_id,f.file_id AS telegram_file_id,f.media_type FROM telegram_profile_album_deliveries d"+
-  deliveryRelations+filesRelations+" WHERE d.connection_id=? AND d.scope=? AND d.state='sending' AND d.claim_id=? AND "+scopes+" AND "+live+
+  deliveryRelations+filesRelations+" WHERE d.connection_id=? AND d.scope=? AND d.state='sending' AND d.claim_id=? AND "+scopes+" AND "+live+" AND "+permitted+
   " ORDER BY f.telegram_message_id,f.id LIMIT 10").bind(connectionId,scope,claim).all();
  if(!files?.length||!telegramId(files[0].chat_id))return finish("revoked");
  const chat=files[0].chat_id;

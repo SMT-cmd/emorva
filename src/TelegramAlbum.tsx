@@ -44,11 +44,13 @@ async function portrait(file: File) {
 export default function TelegramAlbum({
   init,
   eligible,
+  introExchange,
   onLink,
   onAge,
 }: {
   init: string;
   eligible: boolean;
+  introExchange?: boolean;
   onLink: () => void;
   onAge: () => void;
 }) {
@@ -236,8 +238,7 @@ export default function TelegramAlbum({
                 {album.shared
                   ? album.shared + " selected for future connections."
                   : "Sharing is off."}{" "}
-                Photos and videos are delivered only after mutual agreement and
-                confirmed payment, to a match who opted into Telegram updates.
+                {introExchange?"Your selected photos and videos can be sent when you express interest. Only members who opted into Telegram delivery can receive them; contacts stay private.":"Photos and videos are delivered only after mutual agreement and confirmed payment, to a match who opted into Telegram updates."}
               </p>
               {init &&
                 album.saved > 0 &&

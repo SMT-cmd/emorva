@@ -9,7 +9,8 @@ const dayPattern=/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
 const rejectReasons=new Set(["policy_violation","identity_not_eligible","unavailable"]);
 const select="SELECT p.id,p.member_id,p.media_type,p.created_at,p.storage_key,p.mime_type,p.size_bytes,p.moderation_status,m.status,m.adult_assurance_status FROM profile_media p JOIN members m ON m.id=p.member_id";
 const eligible=r=>r.status==="active"&&r.adult_assurance_status==="passed";
-const objectScoped=r=>r.storage_key===r.member_id+"/"+r.id&&MIME.get(r.mime_type)===r.media_type&&Number.isInteger(r.size_bytes)&&r.size_bytes>0&&r.size_bytes<=maxBytes;
+const discoveryItem=r=>r.media_type==="photo"&&r.mime_type==="image/webp"&&r.storage_key===r.member_id+"/discover/"+r.id;
+const objectScoped=r=>(r.storage_key===r.member_id+"/"+r.id||discoveryItem(r))&&MIME.get(r.mime_type)===r.media_type&&Number.isInteger(r.size_bytes)&&r.size_bytes>0&&r.size_bytes<=maxBytes;
 // Re-check the active grant in SQL immediately before exposing a queue or
 // recording a playback proof/decision; a role revoked mid-request cannot act.
 const reviewerGrant="EXISTS (SELECT 1 FROM staged_operations_roles o JOIN members r ON r.id=o.member_id WHERE o.member_id=? AND o.role='trust_safety' AND o.revoked_at IS NULL AND r.status='active')";
@@ -29,7 +30,7 @@ export async function mediaReviewQueue(env,reviewer,after){
  const [day="",id="",...extra]=(after||"|").split("|");
  if(extra.length||after&&(!dayPattern.test(day)||!idOk(id)))throw new ApiError(400,"Use the next page from the reviewer queue.");
  const {results}=await env.DB.prepare((scanProofRequired(env)?select.replace(" FROM profile_media",",(SELECT s.storage_etag FROM staged_member_media_scans s WHERE s.media_id=p.id) AS scan_etag FROM profile_media"):select)+" WHERE p.moderation_status='pending' AND p.member_id<>? AND (p.created_at>? OR (p.created_at=? AND p.id>?)) AND "+reviewerGrant+" ORDER BY p.created_at,p.id LIMIT 26").bind(reviewer,day,day,id,reviewer).all();
- const rows=results||[],items=rows.slice(0,25).map(r=>({id:r.id,type:r.media_type,createdAt:r.created_at,readyForReview:eligible(r)&&objectScoped(r)&&(!scanProofRequired(env)||!!r.scan_etag),ownerEligible:eligible(r)}));
+ const rows=results||[],items=rows.slice(0,25).map(r=>({id:r.id,type:r.media_type,createdAt:r.created_at,readyForReview:eligible(r)&&objectScoped(r)&&(!scanProofRequired(env)||!!r.scan_etag),ownerEligible:eligible(r),...(discoveryItem(r)?{scope:"discover"}:{})}));
  const last=items.at(-1);
  return {items,playbackEnabled:mediaPlaybackEnabled(env),nextCursor:rows.length>25?last.createdAt+"|"+last.id:null};
 }
@@ -78,6 +79,7 @@ export async function decideMedia(env,reviewer,input){
  if(approving&&input.reviewed!==true)throw new ApiError(400,"Confirm that you reviewed this file.");
  if(!approving&&!rejectReasons.has(reason))throw new ApiError(400,"Choose a rejection reason.");
  const object=approving?await pendingObject(env,reviewer,id):null;
+ if(object&&discoveryItem(object.r)&&input.discover!==true)throw new ApiError(400,"Confirm the photo meets the Discover rules.");
  const now=Math.floor(Date.now()/1000);
  const gate=approving?" AND m.status='active' AND m.adult_assurance_status='passed' AND p.storage_key=? AND p.mime_type=? AND p.size_bytes=? AND EXISTS (SELECT 1 FROM staged_media_review_proofs WHERE media_id=p.id AND reviewer_id=? AND reviewed_etag=? AND expires_at>?)":"";
  const data=[reviewer,approving?"approved":"rejected",reason,object?.head.etag??null,id,reviewer,reviewer];

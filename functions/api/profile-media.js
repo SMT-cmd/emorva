@@ -18,7 +18,7 @@ export async function onRequestGet({request,env}){
   }
   const canWithdraw=mediaWithdrawalEnabled(env)&&isStandalone(request)&&["active","pending"].includes(member.status);
   const fields=canWithdraw?",CASE WHEN storage_key=member_id||'/'||id AND telegram_file_id IS NULL THEN 1 ELSE 0 END AS can_withdraw":"";
-  const visible=canWithdraw?" AND withdrawn_at IS NULL":"";
+  const visible=" AND COALESCE(storage_key,'')<>member_id||'/discover/'||id"+(canWithdraw?" AND withdrawn_at IS NULL":"");
   const {results}=await env.DB.prepare("SELECT id,media_type,moderation_status,created_at"+fields+" FROM profile_media WHERE member_id=?"+visible+" ORDER BY created_at DESC,id LIMIT 20").bind(member.id).all();
   return reply({media:results||[],enabled,canWithdraw,canUpload:enabled&&member.status==="active"&&member.adult_assurance_status==="passed"});
  }catch(error){return responseError(error);}
