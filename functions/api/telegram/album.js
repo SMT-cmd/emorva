@@ -1,3 +1,4 @@
+import {requiresTelegramUploadConsent,uploadConsentStatus} from "../../_lib/telegram-upload-consent.js";
 import {
   ApiError,
   authenticate,
@@ -32,7 +33,7 @@ async function read(env, member) {
   )
     .bind(member.id, member.telegram_user_id)
     .first();
-  return { linked: true, ...counts };
+  return { linked: true, ...counts, ...(requiresTelegramUploadConsent(env)?{uploadConsent:(await uploadConsentStatus(env,member.telegram_user_id,member.id))==="accepted"}:{}) };
 }
 async function ownChat(env, member, photo, action) {
   const id = member.telegram_user_id;
@@ -130,6 +131,8 @@ async function handle({ env, request }) {
   sameOrigin(request);
   let photo, action;
   if (request.headers.get("content-type") === "image/jpeg") {
+    if(requiresTelegramUploadConsent(env)&&(await uploadConsentStatus(env,member.telegram_user_id,member.id))!=="accepted")
+      throw new ApiError(403,"Open @EmorvaBot and tap Agree before uploading.");
     const size = Number(request.headers.get("content-length"));
     if (!Number.isSafeInteger(size) || size < 128 || size > 1500000)
       throw new ApiError(413, "Choose a smaller portrait.");

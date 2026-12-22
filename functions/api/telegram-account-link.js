@@ -3,6 +3,7 @@ import {emailEnabled,emailMember} from "../_lib/email-signin.js";
 import {expectedFounderId} from "../_lib/telegram-founder-pairing.js";
 import {botLinkDestination,hashTelegramLinkToken,makeTelegramLinkToken,telegramLinkSql,telegramBotLinkSql} from "../_lib/telegram-account-link.js";
 import {sameOrigin,webSigninEnabled} from "../_lib/telegram-web-session.js";
+import {getWebsiteMember} from "../_lib/website-member.js";
 
 const reply=body=>Response.json(body,{headers:{"cache-control":"no-store","referrer-policy":"no-referrer"}});
 export function telegramLinkTransport(env){
@@ -23,7 +24,10 @@ const requireEmail=async(request,env)=>{
 export async function onRequestGet({request,env}){
  try{
   if(!telegramLinkTransport(env))return reply({enabled:false});
-  const member=await requireEmail(request,env);
+  // Status is useful after either successful website sign-in. Linking writes
+  // still require the original verified email owner's browser session.
+  const member=await getWebsiteMember(request,env);
+  if(!member)throw new ApiError(401,"Sign in on the website to manage linking.");
   if(member.telegram_user_id)return reply({enabled:true,linked:true});
   const pending=await env.DB.prepare(`SELECT id,CASE WHEN claimed_at IS NOT NULL THEN claimed_telegram_id END AS telegramAccount,expires_at AS expiresAt
    FROM staged_telegram_account_links WHERE web_member_id=? AND approved_at IS NULL

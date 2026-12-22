@@ -55,7 +55,7 @@ export function TelegramAccountLinkClaim(){
  </section></main>;
 }
 
-export function TelegramAccountLinkSettings(){
+export function TelegramAccountLinkSettings({onLinked}:{onLinked?:()=>Promise<void>}={}){
  const online=useOnline();
  const [state,setState]=useState<LinkState|null>(null),[url,setUrl]=useState("");
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -78,7 +78,7 @@ export function TelegramAccountLinkSettings(){
   document.addEventListener("visibilitychange",refresh);
   return ()=>document.removeEventListener("visibilitychange",refresh);
  },[waitingForTelegram,busy]);
- if(state?.enabled===false)return null;
+ if(state?.enabled===false)return onLinked?<Notice kind="locked" title="Telegram linking isn't available right now." detail="Check again later or contact Emorva support." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:null;
  async function act(action:"issue"|"confirm",pending?:Pending){
   setBusy(true);
   setError("");
@@ -87,13 +87,14 @@ export function TelegramAccountLinkSettings(){
    if(result.url)setUrl(result.url);
    if(result.linked)setUrl("");
    setState(await readAccountJson<LinkState>(endpoint,{cache:"no-store"}));
+   if(result.linked&&onLinked)await onLinked();
   }catch(error){setError(error instanceof Error?error.message:"Telegram linking could not finish.");}
   finally{setBusy(false);}
  }
  const pending=state?.pending;
  return <div>
   <h3>Telegram account</h3>
-  {state?.linked?<p role="status">Telegram is linked. Open Telegram updates to choose what you receive.</p>:state?.enabled?<>
+  {state?.linked?<><p role="status">Telegram is linked.{!onLinked&&" Open Telegram updates to choose what you receive."}</p>{onLinked&&<button className="member-primary" type="button" disabled={busy||!online} onClick={()=>void onLinked().catch(error=>setError(error instanceof Error?error.message:"Could not open the next step."))}>Continue to photos &amp; videos</button>}</>:state?.enabled?<>
    {pending?.telegramAccount?<><p>Telegram account <strong>{pending.telegramAccount}</strong> requested this link. Approve only if this is the account shown in your Mini App.</p>
     <button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void act("confirm",pending)}>Approve link</button></>:null}
    {url&&pending&&!pending.telegramAccount&&<p><a className="member-primary" href={url} target="_blank" rel="noopener noreferrer">Open Telegram to verify</a></p>}

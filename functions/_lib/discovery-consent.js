@@ -1,3 +1,4 @@
+import {introTelegramSql} from "./intro-telegram.js";
 import {unblockedPairSql} from "./member-blocking.js";
 import {locationKey} from "../../shared/nigeria-locations.ts";
 import {matchingAvailability} from "./free-availability.js";
@@ -22,7 +23,7 @@ function areaFilter(column,key){
  if(key.length<4)return {q:text+"=?",args:[key]};
  return {q:"("+text+"=? OR instr(' '||"+text+"||' ',' '||?||' ')>0 OR (length("+text+")>=4 AND instr(' '||?||' ',' '||"+text+"||' ')>0))",args:[key,key,key]};
 }
-export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",lga="",area="",minAge,maxAge,freeAvailability=false,blocking=false,pool="explore"},receiptIds){
+export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",lga="",area="",minAge,maxAge,freeAvailability=false,blocking=false,pool="explore",telegramRequired=false},receiptIds){
  if(receiptIds&&receiptIds.length===0)return [];
  // Old installs may not yet have the referral ledger. An own-agent search
  // must fail closed, never fall back to the wider pool.
@@ -50,7 +51,7 @@ export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",lga=
  const args=[intent,viewer,minAge,maxAge,...(city?[locationKey(city)]:[]),...legacyNames,...(lgaKey?[lgaKey,lgaKey,lgaKey]:[]),
   ...areaFields.flatMap(x=>x.args),...availability.args,...(blocking?[viewer]:[]),...(agency?[viewer]:[])];
  const where=receiptIds?" AND p.member_id IN ("+receiptIds.map(()=>"?").join(",")+")":"";
- const found=(await db.prepare(visibleSql+location+" AND "+availability.sql+pair+agency+where+" ORDER BY p.updated_at DESC LIMIT 5").bind(...args,...(receiptIds||[])).all()).results||[];
+ const found=(await db.prepare(visibleSql+location+" AND "+availability.sql+pair+agency+(telegramRequired?" AND "+introTelegramSql("m"):"")+where+" ORDER BY p.updated_at DESC LIMIT 5").bind(...args,...(receiptIds||[])).all()).results||[];
  if(!receiptIds)return found.map(fields);
  const byId=new Map(found.map(v=>[v.id,fields(v)]));
  return receiptIds.map(id=>byId.get(id)).filter(Boolean);

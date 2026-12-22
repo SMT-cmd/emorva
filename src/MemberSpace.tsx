@@ -1,3 +1,7 @@
+import {IntroSharingConsent,type IntroPermission} from "./IntroSharingConsent";
+import {DiscoveryPhoto} from "./DiscoveryPhoto";
+import {WebsiteIntroductionContacts} from "./WebsiteIntroductionContacts";
+import {IntroExchange} from "./IntroExchange";
 import TelegramAlbum from "./TelegramAlbum";
 import MemberInvites from "./MemberInvites";
 import {CompletionDialog,PendingMoment} from "./CompletionDialog";
@@ -25,9 +29,9 @@ import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactCons
 import WebsiteCheckout from "./WebsiteCheckout";
 import {checkoutConnectionTarget} from "./CheckoutWalletLink";
 import AgeAssurance,{AgeDeclaration,isAgeCheckReturn} from "./AgeAssurance";
-type Member={id:string;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
-type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string};
-type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;checkoutMode?:"two_payer"|"requester_only"};
+type Member={id:string;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;introExchangeAvailable?:boolean;telegramOnboarding?:{linked:boolean};profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
+type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string;photoUrl?:string};
+type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;introExchange?:boolean;checkoutMode?:"two_payer"|"requester_only"};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void;openLink?:(url:string)=>void}}}}
 type Availability={available:boolean;endsAt:number|null};
 type SearchPool="explore"|"own_agent";
@@ -220,6 +224,8 @@ export default function MemberSpace(){
  };
  const ageVerified=member?.ageAssurance==="passed";
  const canMatch=member?.status==="active"&&ageVerified;
+ const needsTelegram=member?.telegramOnboarding?.linked===false;
+ const canDiscover=canMatch&&!needsTelegram;
  const memberId=member?.id;
  useEffect(()=>{
   if(!signedIn||!online||accountState!=="ready"||!memberId||canMatch)return;
@@ -292,6 +298,11 @@ export default function MemberSpace(){
   }
   return body;
  };
+ const finishTelegram=async()=>{
+  const updated=await load(false);
+  if(updated.telegramOnboarding?.linked!==true)throw new Error("Could not confirm Telegram linking. Try checking its status again.");
+  openProfileSection("media");
+ };
  const refreshAfterAgeCheck=async()=>{
   const updated=await load(false);
   const confirmed=updated.ageAssurance==="passed";
@@ -306,12 +317,12 @@ export default function MemberSpace(){
  const submit=async(e:FormEvent)=>{e.preventDefault();if(!signedIn||busy||editWrite.current)return;
   if(editStep<3){setEditStep(editStep+1);return;}
   if(!online)return;editWrite.current=true;setBusy(true);setProfileSaved(false);setStatus("Saving your profile…");
-  try{const r=await fetch("/api/me",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({name,age:Number(age),city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable})});
+  try{const r=await fetch("/api/me",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({name,age:Number(age),city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable:!needsTelegram&&discoverable})});
     const body=await r.json() as {ok?:boolean;error?:string};if(!r.ok||body.ok!==true)throw new Error(body.error||"Could not confirm the save. Refresh your profile before retrying.");
     await load();setEditStep(0);setProfileSaved(true);setStatus("");}
   catch(e){setStatus(e instanceof Error?e.message:"Unable to save")}finally{editWrite.current=false;setBusy(false)}
  };
- const setupInput=()=>({name:name.trim(),age:Number(age),city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable:!!canMatch&&discoverable});
+ const setupInput=()=>({name:name.trim(),age:Number(age),city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable:!!canDiscover&&discoverable});
  const readSavedSetup=async()=>{
   const fresh=await readAccountJson<Member>("/api/me",{headers:authHeaders(init)});
   if(!fresh.profile?.public_name?.trim())return false;
@@ -365,7 +376,7 @@ export default function MemberSpace(){
    else {setSetupUnknown(true);setSetupIssue("We couldn’t confirm the save. Check your saved profile before you try again.");}
   }finally{setupWrite.current=false;setBusy(false);}
  }
- const search=async(e:FormEvent)=>{e.preventDefault();if(!canMatch||busy||searchWrite.current)return;
+ const search=async(e:FormEvent)=>{e.preventDefault();if(!canDiscover||busy||searchWrite.current)return;
   if(searchStep<2){if(searchStep===1&&!searchCity.trim()&&!searchStateRegion.trim()){setSearchDraftError("Choose a state or enter a city to search.");return;}setSearchDraftError("");setSearchStep(searchStep+1);return;}
   if(!online)return;
   if(minAge>maxAge){setSearchDraftError("Choose an ending age that is not below the starting age.");return;}
@@ -376,11 +387,11 @@ export default function MemberSpace(){
    setSearchState("ready");setStatus(data.message||"Search complete");void load(false).catch(()=>{});}
   catch(e){setSearchFailure(e);setSearchState("error");setStatus("")}finally{searchWrite.current=false;setBusy(false)}
  };
- const requestIntro=async(candidate:Result)=>{if(!canMatch||busy||!online||!resultIntent||sentInterest.includes(candidate.id+"|"+resultIntent))return;setBusy(true);
-  try{const r=await fetch("/api/introductions",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({recipientId:candidate.id,intent:resultIntent})});
+ const requestIntro=async(candidate:Result,permission?:IntroPermission)=>{if(member?.introExchangeAvailable&&permission?.confirmIntroduction!==true)return;if(!canDiscover||busy||!online||!resultIntent||sentInterest.includes(candidate.id+"|"+resultIntent))return;setBusy(true);
+  try{const r=await fetch("/api/introductions",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({recipientId:candidate.id,intent:resultIntent,...(member?.introExchangeAvailable?permission:{})})});
    const data=await r.json() as {ok?:boolean;id?:string;error?:string};if(!r.ok||data.ok!==true||!data.id)throw new Error(data.error||"Interest request could not be confirmed. Check Requests before trying again.");
    setSentInterest(items=>[...items,candidate.id+"|"+resultIntent]);
-   setStatus("");if(currentTab()==="discover")setMemberCompletion({title:"Interest sent",detail:"No one was charged. Contact details stay private until both agree.",view:"discover"});}
+   setStatus("");if(currentTab()==="discover")setMemberCompletion({title:"Interest sent",detail:"No one was charged. Contact details stay private until both agree and any required payment clears.",view:"discover"});}
   catch(e){setStatus(e instanceof Error?e.message:"Request failed")}finally{setBusy(false)}
  };
  const loadRequests=async(showLoading=true)=>{
@@ -396,11 +407,14 @@ export default function MemberSpace(){
   }catch(error){setRequestFailure(error);setRequestStateStatus("error");}
  };
  useEffect(()=>{if(tab==="requests"&&canMatch&&online)void loadRequests();},[tab,canMatch,init,online]);
- const decideIntro=async(id:string,decision:"accept"|"decline"|"cancel"|"withdraw")=>{
+ const decideIntro=async(id:string,decision:"accept"|"decline"|"cancel"|"withdraw",permission?:IntroPermission)=>{
+  const staged=decision==="accept"&&requests.some(q=>q.id===id&&q.introExchange);
+  if(staged&&needsTelegram){navigate("profile","telegram");return;}
+  if(staged&&permission?.confirmIntroduction!==true)return;
   if(!canMatch||busy||!online)return;
   setBusy(true);
   try{
-   const r=await fetch("/api/introduction-decision",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({id,decision})});
+   const r=await fetch("/api/introduction-decision",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({id,decision,...(staged?permission:{})})});
    const d=await r.json() as {ok?:boolean;error?:string};
    if(!r.ok||d.ok!==true)throw new Error(d.error||"This request could not be confirmed. Check its status.");
    await loadRequests(false);
@@ -463,7 +477,7 @@ export default function MemberSpace(){
   {tab==="home"&&<section className="member-panel member-home-panel experience-enter" aria-labelledby="member-home-heading">
    <h1 id="member-home-heading">{member?.profile?.public_name?`Welcome, ${member.profile.public_name}`:"Welcome to Emorva"}</h1>
    {(!canMatch||isFirstProfile)&&<SetupProgress ageConfirmed={!!canMatch} profileSaved={!isFirstProfile}/>}
-   <div className="member-next-card member-home-next"><h2>{!canMatch?"Finish your age check first":isFirstProfile?"Finish your profile":"You’re all set"}</h2><p>{!canMatch?"Confirm you’re 18 or older with a trusted provider before discovering people.":isFirstProfile?"Complete your profile one question at a time.":"Discover adults who’ve confirmed they’re 18+. Contact details stay private until you both agree."}</p><button type="button" className="member-primary" onClick={()=>navigate(!canMatch||isFirstProfile?"profile":"discover",!canMatch?"age":"details")}>{!canMatch?"Continue age check":isFirstProfile?"Complete profile":"Start discovering"}</button></div>
+   {needsTelegram?<div className="member-next-card member-home-next"><h2>Link Telegram to get started</h2><p>Connect your account once, then add the photos you want to share. Videos are optional.</p><button type="button" className="member-primary" onClick={()=>navigate("profile","telegram")}>Link Telegram</button></div>:<div className="member-next-card member-home-next"><h2>{!canMatch?"Finish your age check first":isFirstProfile?"Finish your profile":"You’re all set"}</h2><p>{!canMatch?"Confirm you’re 18 or older with a trusted provider before discovering people.":isFirstProfile?"Complete your profile one question at a time.":"Discover adults who’ve confirmed they’re 18+. Contact details stay private until you both agree."}</p><button type="button" className="member-primary" onClick={()=>navigate(!canMatch||isFirstProfile?"profile":"discover",!canMatch?"age":"details")}>{!canMatch?"Continue age check":isFirstProfile?"Complete profile":"Start discovering"}</button></div>}
    <nav className="member-home-actions" aria-label="Your account tools">{standalone&&<a href="/crown" className="member-secondary"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 6l5 5 4-7 4 7 5-5-2 11H5zM6 20h12"/></svg>Emorva Crown</a>}<button type="button" className="member-secondary" onClick={()=>navigate("profile")}>{tabIcon("profile")}Profile</button><a className="member-secondary" href="/app?view=profile&section=availability" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","availability");}}}>{tabIcon("availability")}Availability</a><a className="member-secondary" href="/app?view=profile&section=media" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","media");}}}>{tabIcon("media")}Photos &amp; videos</a><a className="member-secondary" href="/app?view=profile&section=account" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","account");}}}>{tabIcon("account")}Account &amp; help</a></nav>
    {standalone&&<MemberInvites/>}
   </section>}
@@ -485,7 +499,7 @@ export default function MemberSpace(){
     <label>Town or city<input id="profile-setup-city" value={city} maxLength={60} aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setCity(e.target.value);setSetupIssue("");}} placeholder="e.g. Lagos"/></label></>}
    {setupStep===3&&<>
     <p className="member-note">Review: {name.trim()}, {age} · {city.trim()||stateRegion}.</p>
-    {canMatch?<label className="member-discovery"><input type="checkbox" checked={discoverable} disabled={busy||setupUnknown} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults find my profile.</span></label>:
+    {needsTelegram?<p className="member-note">Your profile stays private until you link Telegram and choose to be discoverable.</p>:canMatch?<label className="member-discovery"><input type="checkbox" checked={discoverable} disabled={busy||setupUnknown} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults find my profile.</span></label>:
      <p className="member-note">Your profile will stay hidden. After age verification, you can choose to make it discoverable.</p>}
     <p className="member-note">Nothing is saved until you choose Save profile. You can edit these details later.</p>
    </>}
@@ -504,7 +518,7 @@ export default function MemberSpace(){
     {editStep===0&&<><label>Display name<input required minLength={2} maxLength={40} value={name} onChange={e=>setName(e.target.value)} autoComplete="nickname"/></label><label>Age<input required type="number" min={18} max={99} value={age} onChange={e=>setAge(e.target.value)}/></label><label>About you (optional)<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={400}/></label></>}
     {editStep===1&&<><LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");}} onLga={setLocalGovernment}/><label>Town or city (optional)<input value={city} maxLength={60} onChange={e=>setCity(e.target.value)}/></label><details className="member-location-options" open={area?true:undefined}><summary>Add a neighbourhood or area (optional)</summary><label>Neighborhood or area (optional)<input value={area} maxLength={60} onChange={e=>setArea(e.target.value)} placeholder="e.g. Ikeja, not a street address"/></label></details></>}
     {editStep===2&&<><div className="member-group-tabs" aria-label="Connection preference categories">{GROUPS.map(g=><button type="button" aria-pressed={group===g.id} className={group===g.id?"active":""} onClick={()=>setGroup(g.id)} key={g.id}>{g.label}</button>)}</div><div className="member-options">{INTENTS.filter(i=>i.group===group).map(i=><label key={i.id}><input type="checkbox" checked={intentIds.includes(i.id)} onChange={e=>setIntentIds(old=>e.target.checked?[...old,i.id]:old.filter(x=>x!==i.id))}/><span>{i.label}</span></label>)}</div></>}
-    {editStep===3&&<><p className="member-note">Review: {name}, {age} · {city||stateRegion}</p><label className="member-discovery"><input type="checkbox" checked={discoverable} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults discover my profile after age assurance.</span></label><p className="member-note">Changes are saved together. Verification is still required for matching.</p></>}
+    {editStep===3&&<><p className="member-note">Review: {name}, {age} · {city||stateRegion}</p><label className="member-discovery"><input type="checkbox" checked={discoverable&&!needsTelegram} disabled={needsTelegram} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults discover my profile after age assurance.</span></label><p className="member-note">Changes are saved together. Verification is still required for matching.</p></>}
    </div>
    <div className="task-actions">{editStep>0&&<button type="button" className="member-secondary" disabled={busy} onClick={()=>setEditStep(n=>n-1)}>Back</button>}<button className="member-primary" disabled={busy||editStep===3&&!online} type="submit">{editStep<3?"Continue":busy?"Saving…":"Save profile"}</button></div></form>}
   </section>}
@@ -512,8 +526,8 @@ export default function MemberSpace(){
    {canMatch?<div className="app-centered-task member-verified-state"><div className="member-static-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m5 12 4 4L19 6"/></svg></div><h3>{ageConfirmedHere?"Verification result":"Age verification complete"}</h3><p>You can discover other verified adults.</p><button type="button" className="member-primary" onClick={()=>navigate("discover")}>Open Discover</button><button type="button" className="member-secondary" onClick={()=>openProfileSection("details")}>Continue profile</button></div>:<><p className="member-note">Matching stays locked until an approved provider confirms you’re 18 or older. Paying a fee can’t replace this check.</p>{standalone?<AgeAssurance onVerified={refreshAfterAgeCheck} returned={returnedFromAgeCheck}/>:<AgeDeclaration init={init}/>}<button type="button" className="member-secondary" onClick={()=>openProfileSection("details")}>Continue with private profile</button></>}
   </section>}
   {tab==="profile"&&profileSection==="availability"&&<section className="member-panel member-profile-subview" aria-labelledby="profile-section-heading"><h2 id="profile-section-heading" tabIndex={-1}>Availability</h2>
-  {availability?<div className="member-availability-body member-availability-focus"><div className="availability-state-mark" aria-hidden="true"><span className={availability.available?"is-available":""}/></div><div><h3>{availability.available?"Available for introductions.":"Not available for introductions."}</h3><p>Availability is free and lasts up to 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button>
-   {!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery")&&<p className="member-note">{ageVerified?"Make your profile visible before turning on availability.":"Verify your age and make your profile visible before turning on availability."}</p>}
+  {availability?<div className="member-availability-body member-availability-focus"><div className="availability-state-mark" aria-hidden="true"><span className={availability.available?"is-available":""}/></div><div><h3>{availability.available?"Available for introductions.":"Not available for introductions."}</h3><p>Availability is free and lasts up to 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canDiscover||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button>
+   {!availability.available&&needsTelegram?<p className="member-note">Link Telegram before turning on availability. <button type="button" onClick={()=>openProfileSection("telegram")}>Link Telegram</button></p>:!availability.available&&(!canMatch||member?.profile?.visibility!=="discovery")&&<p className="member-note">{ageVerified?"Make your profile visible before turning on availability.":"Verify your age and make your profile visible before turning on availability."}</p>}
   </div>:!online?<Notice kind="info" title="You’re offline." detail="Reconnect to check your availability."/>:
    availabilityCheck.state==="loading"?<Notice kind="loading" title="Checking your availability…"/>:
    <Notice kind="error" title="Couldn’t check your availability." onRetry={()=>setAvailabilityCheck(check=>({...check,probe:check.probe+1}))}/>}
@@ -523,7 +537,7 @@ export default function MemberSpace(){
     <button type="button" onClick={()=>openProfileSection("age")}>Age verification</button>
     <button type="button" onClick={()=>openProfileSection("notifications")}>Notifications</button>
     <button type="button" onClick={()=>openProfileSection("privacy")}>Privacy and blocked accounts</button>
-    {((standalone&&emailWeb.signedIn)||!!init&&web.enabled)&&<button type="button" onClick={()=>openProfileSection("telegram")}>Telegram account</button>}
+    {(member?.telegramOnboarding||(standalone&&emailWeb.signedIn)||!!init&&web.enabled)&&<button type="button" onClick={()=>openProfileSection("telegram")}>Telegram account</button>}
     {standalone&&agencyEnabled&&<a href="/app/credits?from=profile">Credits and agents</a>}
     <button type="button" onClick={()=>openProfileSection("support")}>Help and support</button>
     {standalone&&<button type="button" onClick={()=>openProfileSection("install")}>Install Emorva</button>}
@@ -537,20 +551,31 @@ export default function MemberSpace(){
   {tab==="profile"&&profileSection==="notifications"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Notifications</h2><NotificationPreference init={init}/>{standalone&&emailWeb.signedIn&&<button className="member-secondary" type="button" onClick={()=>openProfileSection("telegram")}>Manage Telegram account</button>}</section>}
   {tab==="profile"&&profileSection==="privacy"&&<section className="member-panel task-surface" id="private-details"><h2 id="profile-section-heading" tabIndex={-1}>Privacy and blocked accounts</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>} {standalone&&canMatch&&<PrivateContactSettings/>}<nav className="task-menu" aria-label="Privacy and safety"><a href="/privacy">Privacy policy</a><a href="/safety">Safety</a></nav></section>}
   {tab==="profile"&&profileSection==="support"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Help and support</h2><MemberSupport init={init}/><nav className="task-menu" aria-label="Help and legal"><a href="/safety">Safety and support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></section>}
-  {tab==="profile"&&profileSection==="telegram"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Telegram account</h2>{standalone&&emailWeb.signedIn&&<><TelegramAccountLinkSettings/><button className="member-secondary" type="button" onClick={()=>openProfileSection("notifications")}>Telegram updates</button></>}{!!init&&web.enabled&&<><p className="member-note">Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init} onboardingCode={agentOnboardingToken(location.search)}/></>}{!(standalone&&emailWeb.signedIn||!!init&&web.enabled)&&<Notice kind="locked" title="Telegram linking is unavailable for this session."/>}</section>}
+  {tab==="profile"&&profileSection==="telegram"&&<section className="member-panel task-surface">
+   <h2 id="profile-section-heading" tabIndex={-1}>{member?.telegramOnboarding?"Telegram setup":"Telegram account"}</h2>
+   {member?.telegramOnboarding&&<ol aria-label="Telegram setup progress">
+    <li aria-current={needsTelegram?"step":undefined}>{needsTelegram?"Link your Telegram account (one time)":"Telegram linked"}</li>
+    <li aria-current={!needsTelegram?"step":undefined}>Add the photos you want to share. Videos are optional.</li>
+   </ol>}
+   {member?.telegramOnboarding&&!needsTelegram?<><p role="status">Your Telegram account is already linked. You don’t need to link it again.</p><button className="member-primary" type="button" onClick={()=>openProfileSection("media")}>Continue to photos &amp; videos</button><button className="member-secondary" type="button" onClick={()=>openProfileSection("notifications")}>Telegram updates</button></>:
+    <>{standalone&&emailWeb.signedIn&&<><TelegramAccountLinkSettings onLinked={needsTelegram?finishTelegram:undefined}/>{!needsTelegram&&<button className="member-secondary" type="button" onClick={()=>openProfileSection("notifications")}>Telegram updates</button>}</>}{!!init&&web.enabled&&<><p className="member-note">Open a secure website sign-in link to continue in your browser.</p><OpenWebsite init={init} onboardingCode={agentOnboardingToken(location.search)}/></>}{!(standalone&&emailWeb.signedIn||!!init&&web.enabled)&&<Notice kind="locked" title="Telegram linking is unavailable for this session."/>}</>}
+  </section>}
   {tab==="profile"&&profileSection==="install"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Install Emorva</h2><p>Open Emorva from your home screen. Installation is optional.</p><InstallEmorva/></section>}
   {tab==="profile"&&profileSection==="media"&&<section className="member-panel member-profile-subview" id="profile-media" aria-labelledby="profile-section-heading">
   <h2 id="profile-section-heading" tabIndex={-1}>Photos &amp; videos</h2>
-  <p className="member-note">Profile media is private. You control what you share.</p>
+  <p className="member-note">Introduction media is private until you choose to share it.</p>
+  {needsTelegram?<Notice kind="locked" title="Link Telegram before adding media." detail="This is a one-time setup." onRetry={()=>openProfileSection("telegram")} retryLabel="Link Telegram"/>:<>
+  {standalone&&<DiscoveryPhoto/>}
   {member?.telegramAlbumEnabled&&<section aria-label="Telegram profile album">
-   <TelegramAlbum init={init} eligible={member.status==="active"&&member.ageAssurance==="passed"} onLink={()=>openProfileSection("telegram")} onAge={()=>openProfileSection("age")}/>
+   <TelegramAlbum init={init} introExchange={member.introExchangeAvailable} eligible={member.status==="active"&&member.ageAssurance==="passed"} onLink={()=>openProfileSection("telegram")} onAge={()=>openProfileSection("age")}/>
    <button type="button" className="member-secondary" onClick={()=>openProfileSection("notifications")}>Telegram updates</button>
   </section>}
   {standalone&&!member?.telegramAlbumEnabled&&<PrivateProfileMedia/>}
   {!standalone&&!member?.telegramAlbumEnabled&&<Notice kind="info" title="Manage private media in your browser." detail="Sign in on the Emorva website to open your private album."/>}
+  </>}
   </section>}
-  {tab==="discover"&&<section className="member-panel experience-enter"><h2 className="member-screen-title">Discover</h2>{!canMatch&&<div className="app-centered-task"><div className="app-system-art"><StateGlyph kind="locked"/></div><h3>Finish your age check first</h3><p>A verification provider confirms you’re 18 or older. A checkbox or profile photo can’t unlock search.</p><button type="button" className="member-primary" onClick={()=>navigate("profile","age")}>Go to profile</button></div>}
-   {canMatch&&searchEditing&&<form className="member-form task-form" onSubmit={search} aria-busy={busy}>
+  {tab==="discover"&&<section className="member-panel experience-enter"><h2 className="member-screen-title">Discover</h2>{needsTelegram?<div className="app-centered-task"><div className="app-system-art"><StateGlyph kind="locked"/></div><h3>Link Telegram before discovering people</h3><p>You only need to do this once.</p><button type="button" className="member-primary" onClick={()=>navigate("profile","telegram")}>Link Telegram</button></div>:!canMatch&&<div className="app-centered-task"><div className="app-system-art"><StateGlyph kind="locked"/></div><h3>Finish your age check first</h3><p>A verification provider confirms you’re 18 or older. A checkbox or profile photo can’t unlock search.</p><button type="button" className="member-primary" onClick={()=>navigate("profile","age")}>Go to profile</button></div>}
+   {canDiscover&&searchEditing&&<form className="member-form task-form" onSubmit={search} aria-busy={busy}>
     <TaskProgress current={searchStep+1} total={3} label="Search preferences progress"/>
     <TaskHeading stage={searchStep} id="discover-search-question">{["What are you looking for?","Where would you like to meet?","Choose an age range"][searchStep]}</TaskHeading>
     <div className="task-fields" key={searchStep}>
@@ -563,16 +588,19 @@ export default function MemberSpace(){
     <div className="task-actions">{searchStep>0&&<button type="button" className="member-secondary" onClick={()=>{setSearchStep(searchStep-1);setSearchDraftError("");}}>Back</button>}<button className="member-primary" disabled={busy||searchStep===2&&!online}>{searchStep<2?"Continue":"Find compatible people"}</button></div>
     {results.length>0&&<button type="button" className="member-secondary" onClick={()=>{setSearchEditing(false);setSearchDraftError("");}}>Return to search results</button>}
    </form>}
-   {canMatch&&!searchEditing&&searchState!=="loading"&&<button className="member-secondary" type="button" onClick={()=>{setSearchEditing(true);setSearchStep(0);setSearchDraftError("");}}>Edit search preferences</button>}
-   
-   {canMatch&&!searchEditing&&searchState==="ready"&&!results.length&&<Notice kind="no-results" title="No matching profiles yet" detail={resultPool==="own_agent"?"Try Explore to search a wider pool.":"Try a nearby city or a wider age range."}/>}
-   {canMatch&&!searchEditing&&searchState==="error"&&<><FailureNotice error={searchFailure}/>{!(searchFailure instanceof ExperienceError&&searchFailure.kind==="validation")&&<p className="member-note">No search was repeated automatically. Check your connection and credit balance before trying again.</p>}</>}
-   {canMatch&&!searchEditing&&result&&<section className="member-results member-spotlight" aria-label="Search results">
+   {canDiscover&&!searchEditing&&searchState!=="loading"&&<button className="member-secondary" type="button" onClick={()=>{setSearchEditing(true);setSearchStep(0);setSearchDraftError("");}}>Edit search preferences</button>}
+
+   {canDiscover&&!searchEditing&&searchState==="ready"&&!results.length&&<Notice kind="no-results" title="No matching profiles yet" detail={resultPool==="own_agent"?"Try Explore to search a wider pool.":"Try a nearby city or a wider age range."}/>}
+   {canDiscover&&!searchEditing&&searchState==="error"&&<><FailureNotice error={searchFailure}/>{!(searchFailure instanceof ExperienceError&&searchFailure.kind==="validation")&&<p className="member-note">No search was repeated automatically. Check your connection and credit balance before trying again.</p>}</>}
+   {canDiscover&&!searchEditing&&result&&<section className="member-results member-spotlight" aria-label="Search results">
     <article key={result.id} aria-labelledby="discover-result-title">
      <p className="member-kicker">PROFILE {shownResultIndex+1} OF {results.length}</p>
+     {result.photoUrl&&result.photoUrl.startsWith("/api/discovery-photo?")&&<img className="member-discovery-photo" src={result.photoUrl} alt={result.name+"’s Discover photo"} referrerPolicy="no-referrer" decoding="async"/>}
      <h3 id="discover-result-title" tabIndex={-1}>{result.name}, {result.age}</h3>
      <p>{[result.city,result.identityStatus==="verified"?"Identity verified":"Identity not verified"].filter(Boolean).join(" · ")}</p>{result.bio&&<p>{result.bio}</p>}
-     {member?.telegramAlbumEnabled&&!sentInterest.includes(result.id+"|"+resultIntent)&&<p className="member-note">Your selected Telegram album can be shared only after you both agree and payment is complete.</p>}{sentInterest.includes(result.id+"|"+resultIntent)?<p className="member-result-status">Interest sent</p>:<button type="button" className="member-primary" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(result)}>Show interest</button>}
+     {sentInterest.includes(result.id+"|"+resultIntent)?<p className="member-result-status">Interest sent</p>:member?.introExchangeAvailable?
+      <IntroSharingConsent key={member.id+"|"+result.id+"|"+resultIntent} reply={false} allowMedia={member.telegramAlbumEnabled===true} disabled={!canMatch||busy||!online} onShare={permission=>requestIntro(result,permission)}/>:
+      <>{member?.telegramAlbumEnabled&&<p className="member-note">Your selected Telegram album can be shared only after you both agree and payment is complete.</p>}<button type="button" className="member-primary" disabled={!canMatch||busy||!online} onClick={()=>void requestIntro(result)}>Show interest</button></>}
      {reportsEnabled&&<ReportProfile memberId={result.id} headers={authHeaders(init)}/>} {blocking.enabled&&<BlockMember target={{memberId:result.id}} headers={authHeaders(init)} onConfirmed={()=>onBlocked(result.id)}/>}
     </article>
     {results.length>1&&<nav className="member-result-pager" aria-label="Search profiles">
@@ -602,16 +630,19 @@ export default function MemberSpace(){
     return <article className="member-request" key={request.id} id={"connection-"+request.id} aria-labelledby={"connection-title-"+request.id} tabIndex={-1}>
      <strong id={"connection-title-"+request.id}>{INTENTS.find(intent=>intent.id===request.intent_id)?.label||request.intent_id}</strong>
      <span>{incoming?"Received":"Sent"} · {expired?"Expired":requestState[request.state]??"In progress"}</span>
+     {!expired&&request.introExchange&&["requested","both_accepted","pending_payment"].includes(request.state)&&<IntroExchange id={request.id} init={init} state={request.state} online={online} onConfirmed={()=>loadRequests(false)}/>}
      {!expired&&incoming&&request.state==="requested"&&<div>
-      {request.websiteCheckout&&member?.telegramAlbumEnabled&&<p className="member-note">Accepting won’t send any photos or videos. Your selected album can be shared after payment.</p>}<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"accept")}>Accept interest</button>{" "}
+      {request.introExchange&&needsTelegram?<button type="button" className="member-primary" onClick={()=>navigate("profile","telegram")}>Link Telegram to accept</button>:request.introExchange?<IntroSharingConsent key={(member?.id||"")+"|"+request.id} reply allowMedia={member?.telegramAlbumEnabled===true} disabled={busy||!online} onShare={permission=>decideIntro(request.id,"accept",permission)}/>:
+       <>{request.websiteCheckout&&member?.telegramAlbumEnabled&&<p className="member-note">Accepting won't send any photos or videos. Your selected album can be shared after payment.</p>}<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"accept")}>Accept interest</button></>}{" "}
       <button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,"decline")}>Decline</button>
      </div>}
      {withdraw&&<button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,incoming?"withdraw":"cancel")}>Withdraw interest</button>}
-     {!standalone&&accepted&&<p className="member-note">You both agreed. No charge was made. Your album stays private until the connection is settled.</p>}
+     {!standalone&&accepted&&<p className="member-note">{request.introExchange?"Any payment and contact sharing happens on the Emorva website.":"You both agreed. No charge was made. Your album stays private until the connection is settled."}</p>}
      {checkout&&<div className="member-request-flow">
+      {request.introExchange&&<><WebsiteIntroductionContacts key={request.state} connectionId={request.id} completed={completed}/>{!completed&&<p className="member-note">Both people must save the contact details they want to share before payment.</p>}</>}
       {(!incoming||request.checkoutMode==="two_payer")&&(checkoutAvailable||completed)&&<WebsiteCheckout connectionId={request.id} completed={completed} onSettled={()=>void loadRequests(false)}/>}
       {!checkoutAvailable&&!completed&&<p className="member-note">You both expressed interest. Paid connections aren’t open yet.</p>}
-      <WebsiteContactConsent key={request.state} connectionId={request.id}/>
+      {!request.introExchange&&<WebsiteContactConsent key={request.state} connectionId={request.id}/>}
      </div>}
      {standalone&&online&&completed&&request.websiteCheckout&&<IntroductionMedia connectionId={request.id}/>}
      {reportsEnabled&&<ReportProfile connectionId={request.id} headers={authHeaders(init)}/>}

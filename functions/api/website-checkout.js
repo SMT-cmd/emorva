@@ -1,3 +1,5 @@
+import {introExchangeEnabled} from "../_lib/intro-exchange.js";
+import {introductionContactsEnabled} from "../_lib/introduction-contacts.js";
 import {deliverTelegramAlbum} from "../_lib/telegram-album.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
@@ -31,6 +33,16 @@ export async function onRequestPost({request,env,waitUntil}){
   if(!member)throw new ApiError(401,"Sign in on the standalone website.");
   const {action,connectionId,quoteId,confirmed}=await bodyJson(request,600);
   if(!validId(connectionId))throw new ApiError(400,"Choose a connection.");
+  if(introExchangeEnabled(env)&&["quote","settle"].includes(action)){
+   const marked=await env.DB.prepare("SELECT i.requester_id,i.recipient_id FROM introduction_requests i "+
+    "JOIN staged_intro_exchanges x ON x.connection_id=i.id WHERE i.id=? AND ? IN(i.requester_id,i.recipient_id) AND i.state='pending_payment'").bind(connectionId,member.id).first();
+   if(marked){
+    if(!introductionContactsEnabled(env))throw new ApiError(409,"Private contact exchange is not available yet.");
+    const count=await env.DB.prepare("SELECT count(*) AS n FROM staged_intro_contact_bundles WHERE connection_id=? AND member_id IN (?,?)")
+     .bind(connectionId,marked.requester_id,marked.recipient_id).first();
+    if(Number(count?.n)!==2)throw new ApiError(409,"Both people must save the contact details they want to share before payment.");
+   }
+  }
   const principal={channel:"website",memberId:member.id};
   const flow=createWebsitePaidFlow(env);
   if(action==="quote")return Response.json(await flow.quote(principal,connectionId),{headers});

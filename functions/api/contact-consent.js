@@ -1,3 +1,4 @@
+import {introExchangeEnabled,markedIntro} from "../_lib/intro-exchange.js";
 import {interactionOpenSql,memberBlockingGuardEnabled,unblockedPairSql} from "../_lib/member-blocking.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
@@ -12,7 +13,7 @@ const phoneCurrent=(permission,details)=>details+".member_id="+permission+".memb
 const unreversed="NOT EXISTS (SELECT 1 FROM staged_web_connection_spends s JOIN staged_web_credit_reversals r ON r.spend_id=s.id WHERE s.connection_id=i.id)";
 const gate=env=>{
  const blocking=memberBlockingGuardEnabled(env);
- return "i.id=? AND (i.requester_id=? OR i.recipient_id=?) AND "+interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id");
+ return "i.id=? AND (i.requester_id=? OR i.recipient_id=?) AND "+interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id")+(introExchangeEnabled(env)?" AND NOT "+markedIntro("i"):"");
 };
 function releaseEnabled(env){
  return env.WEBSITE_CONTACT_RELEASE_ENABLED==="true"&&websiteConnectionsTracked(env)&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true";

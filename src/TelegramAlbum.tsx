@@ -8,6 +8,7 @@ type Album = {
   saved: number;
   shared: number;
   result?: string;
+  uploadConsent?: boolean;
 };
 type Choice = "share" | "private";
 async function portrait(file: File) {
@@ -44,11 +45,13 @@ async function portrait(file: File) {
 export default function TelegramAlbum({
   init,
   eligible,
+  introExchange,
   onLink,
   onAge,
 }: {
   init: string;
   eligible: boolean;
+  introExchange?: boolean;
   onLink: () => void;
   onAge: () => void;
 }) {
@@ -171,7 +174,8 @@ export default function TelegramAlbum({
               </div>
               {!album.saved && <p className="tg-album-empty">Nothing in your album yet. Start with a clear photo.</p>}
               {init && album.photos >= 5 && <p className="tg-album-empty">You have reached the five-photo limit.</p>}
-              {init && album.photos < 5 && (
+              {album.uploadConsent===false&&<p className="tg-album-empty">Before uploading, <a href="https://t.me/EmorvaBot?start=album" target="_blank" rel="noreferrer">open @EmorvaBot and tap Agree</a>. You can send photos or videos there, or refresh this album to add a photo here.</p>}
+              {album.uploadConsent!==false && init && album.photos < 5 && (
                 <>
                   <label className="tg-picker">
                     <strong>{image ? "Choose another photo" : "Choose a photo"}</strong>
@@ -236,8 +240,7 @@ export default function TelegramAlbum({
                 {album.shared
                   ? album.shared + " selected for future connections."
                   : "Sharing is off."}{" "}
-                Photos and videos are delivered only after mutual agreement and
-                confirmed payment, to a match who opted into Telegram updates.
+                {introExchange?"Your selected photos and videos can be sent when you express interest. They go with your display name, age and broad location, only to members who opted into Telegram delivery. Your contacts stay private.":"Photos and videos are delivered only after mutual agreement and confirmed payment, to a match who opted into Telegram updates."}
               </p>
               {init &&
                 album.saved > 0 &&

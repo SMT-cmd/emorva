@@ -3,7 +3,9 @@ import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
 import {getIntent} from "../_lib/catalog.js";
 import {matchingAvailability} from "../_lib/free-availability.js";
-import {queueTelegramAlbum} from "../_lib/telegram-album.js";
+import {introTelegramRequired,introTelegramSql,requireIntroTelegram} from "../_lib/intro-telegram.js";
+import {introExchangeEnabled,markedIntro} from "../_lib/intro-exchange.js";
+import {deliverTelegramAlbum,queueTelegramAlbum} from "../_lib/telegram-album.js";
 import {notifyMember} from "../_lib/notifications.js";
 import {linkedRequests,isStandalone,isWebsiteCandidate,requireWebsiteConnectionGuards,requireWebsiteOrigin,websiteConnectionsTracked,websiteRow} from "../_lib/website-connections.js";
 const recipientIdPattern=/^(?:email:)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -21,26 +23,31 @@ export async function onRequestGet({request,env}){
   const channel=tracked&&!isStandalone(request)&&!linkedRequests(request,env,m)?" AND NOT "+checkout:"";
   const gate=interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id");
   const joint=tracked&&twoPayerEnabled(env)?"EXISTS (SELECT 1 FROM staged_website_joint_checkout j WHERE j.connection_id=i.id)":"0";
-  const v=await env.DB.prepare("SELECT id,intent_id,state,created_at,expires_at,CASE WHEN requester_id=? THEN 'sent' ELSE 'received' END direction,"+checkout+" website_checkout,"+joint+" joint_checkout FROM introduction_requests i WHERE (requester_id=? OR recipient_id=?) AND "+gate+channel+" ORDER BY created_at DESC LIMIT 50").bind(m.id,m.id,m.id).all();
-  return reply({checkoutAvailable:isStandalone(request)&&env.WEBSITE_CHECKOUT_ENABLED==="true"&&env.WEBSITE_CREDIT_RECEIPTS_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",requests:(v.results||[]).map(({website_checkout,joint_checkout,...row})=>({...row,websiteCheckout:website_checkout===1,...(website_checkout===1?{checkoutMode:joint_checkout===1?"two_payer":"requester_only"}:{})}))});
+  const exchange=tracked&&introExchangeEnabled(env)?markedIntro("i"):"0";
+  const v=await env.DB.prepare("SELECT id,intent_id,state,created_at,expires_at,CASE WHEN requester_id=? THEN 'sent' ELSE 'received' END direction,"+checkout+" website_checkout,"+joint+" joint_checkout,"+exchange+" intro_exchange FROM introduction_requests i WHERE (requester_id=? OR recipient_id=?) AND "+gate+channel+" ORDER BY created_at DESC LIMIT 50").bind(m.id,m.id,m.id).all();
+  return reply({checkoutAvailable:isStandalone(request)&&env.WEBSITE_CHECKOUT_ENABLED==="true"&&env.WEBSITE_CREDIT_RECEIPTS_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",requests:(v.results||[]).map(({website_checkout,joint_checkout,intro_exchange,...row})=>({...row,...(intro_exchange===1?{introExchange:true}:{}),websiteCheckout:website_checkout===1,...(website_checkout===1?{checkoutMode:joint_checkout===1?"two_payer":"requester_only"}:{})}))});
  }catch(error){return responseError(error);}
 }
 
-export async function onRequestPost({request,env}){
+export async function onRequestPost({request,env,waitUntil}){
  try{
   if(isStandalone(request))requireWebsiteOrigin(request);
   const m=await memberSession(request,env);
   requireAssured(m);
+  requireIntroTelegram(env,m);
   const data=await bodyJson(request),target=data.recipientId,intent=String(data.intent||"");
   if(typeof target!=="string"||!recipientIdPattern.test(target)||!getIntent(intent)||target===m.id)throw new ApiError(400,"Invalid introduction request.");
   const blocking=memberBlockingGuardEnabled(env),tracked=websiteConnectionsTracked(env);
   const website=isWebsiteCandidate(request,env)||linkedRequests(request,env,m);
   if(tracked)requireWebsiteConnectionGuards(env);
+  const early=website&&introExchangeEnabled(env);
+  if(early&&data.confirmIntroduction!==true)throw new ApiError(400,"Confirm what you want to share in this introduction.");
+  const telegramRequired=introTelegramRequired(env);
   const sameChannel=alias=>tracked?" AND "+(website?"":"NOT ")+websiteRow(alias):"";
   const matching=(at)=>{
    const availability=matchingAvailability(env.FREE_AVAILABILITY_ENABLED==="true",intent,at);
    return {
-    sql:"SELECT m.id FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents i ON i.member_id=m.id AND i.intent_id=? AND i.enabled=1 WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed' AND p.visibility='discovery' AND p.permits_invites=1 AND "+availability.sql+(blocking?" AND "+unblockedPairSql(true,"?","m.id"):""),
+    sql:"SELECT m.id FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents i ON i.member_id=m.id AND i.intent_id=? AND i.enabled=1 WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed' AND p.visibility='discovery' AND p.permits_invites=1 AND "+availability.sql+(telegramRequired?" AND "+introTelegramSql("m"):"")+(blocking?" AND "+unblockedPairSql(true,"?","m.id"):""),
     args:[intent,target,...availability.args,...(blocking?[m.id]:[])]
    };
   };
@@ -57,7 +64,7 @@ export async function onRequestPost({request,env}){
   const insert=env.DB.prepare(
    "INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,expires_at)"+
    " SELECT ?,?,candidate.id,?,'requested',datetime('now'),? FROM ("+current.sql+") candidate"+
-   " WHERE EXISTS (SELECT 1 FROM members WHERE id=? AND status='active' AND adult_assurance_status='passed')"+
+   " WHERE EXISTS (SELECT 1 FROM members WHERE id=? AND status='active' AND adult_assurance_status='passed'"+(telegramRequired?" AND "+introTelegramSql("members"):"")+")"+
    " AND NOT EXISTS (SELECT 1 FROM introduction_requests existing WHERE requester_id=? AND recipient_id=candidate.id"+
    " AND intent_id=? AND "+open+" AND "+interactionOpenSql(blocking,"existing.id")+sameChannel("existing")+")"
   ).bind(id,m.id,intent,expiry,...current.args,m.id,m.id,intent);
@@ -65,7 +72,8 @@ export async function onRequestPost({request,env}){
   if(website){
    const batch=[insert,env.DB.prepare("INSERT INTO staged_website_connections(id) SELECT id FROM introduction_requests WHERE id=?").bind(id)];
    if(twoPayerEnabled(env))batch.push(env.DB.prepare("INSERT INTO staged_website_joint_checkout(connection_id) SELECT id FROM staged_website_connections WHERE id=?").bind(id));
-   const album=queueTelegramAlbum(env,{connectionId:id,scope:"preview"});
+   if(early)batch.push(env.DB.prepare("INSERT INTO staged_intro_exchanges(connection_id) SELECT id FROM staged_website_connections WHERE id=?").bind(id));
+   const album=!early||data.shareIntroMedia===true?queueTelegramAlbum(env,{connectionId:id,scope:"preview",early}):null;
    if(album)batch.push(album);
    [result]=await env.DB.batch(batch);
   }else{
@@ -76,7 +84,11 @@ export async function onRequestPost({request,env}){
    if(replay){return reply({ok:true,...replay,replayed:true,websiteCheckout:website});}
    throw new ApiError(404,"Recipient is not accepting invitations.");
   }
-  
+
+  if(early&&data.shareIntroMedia===true){
+   const send=deliverTelegramAlbum(env,{connectionId:id,scope:"preview",early:true}).catch(()=>{});
+   if(waitUntil)waitUntil(send);else await send;
+  }
   await notifyMember(env,target,website?"You have a new connection request. Open Requests in Emorva.":"You have a new Emorva connection request. Open the Mini App to accept or decline.",{fromMemberId:m.id,interactionId:id});
   return reply({ok:true,id,state:"requested",websiteCheckout:website,message:"Interest request saved. No money charged and no private contacts shared."});
  }catch(error){return responseError(error);}

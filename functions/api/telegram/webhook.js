@@ -1,3 +1,4 @@
+import {requiresTelegramUploadConsent,uploadConsentStatus,openUploadConsent,pendingUploadConsent,acceptUploadConsent} from "../../_lib/telegram-upload-consent.js";
 import {telegramLinkTransport} from "../telegram-account-link.js";
 import {expectedFounderId} from "../../_lib/telegram-founder-pairing.js";
 import {hashTelegramLinkToken,telegramBotLinkSql} from "../../_lib/telegram-account-link.js";
@@ -56,6 +57,16 @@ async function handleCallback(env,callback){
  if(!chatId||callback.message?.chat?.type!=="private"||callback.from?.id!==chatId||callback.from?.is_bot)return;
  await telegram(env,"answerCallbackQuery",{callback_query_id:callback.id});
  const data=callback.data||"";
+ const agree=/^album-agree:([a-f0-9-]{36})$/.exec(data);
+ if(agree&&telegramAlbumEnabled(env)&&requiresTelegramUploadConsent(env)){
+  const sender=String(chatId);
+  if(!(await pendingUploadConsent(env,sender,agree[1])))return;
+  const result=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:chatId,text:"Thanks. Send your photos or videos now. Anything you sent before tapping Agree was not added. Your files stay private until you choose to share them."}),signal:AbortSignal.timeout(8000)});
+  const ready=(await result.json().catch(()=>null));
+  if(!result.ok||ready?.ok!==true||ready.result?.chat?.type!=="private"||ready.result.chat.id!==chatId||!Number.isSafeInteger(ready.result?.message_id))throw Error("Album agreement receipt could not be confirmed.");
+  await acceptUploadConsent(env,sender,agree[1],ready.result.message_id);
+  return;
+ }
  if(data==="back"){await send(env,chatId,"What kind of connection would you like to explore?",menu(env));return;}
  if(data==="about"){
   await send(env,chatId,"Emorva — Where chemistry begins.\n\nFor adults 18 and over. Discover people, manage your private album and respond to requests. Both people must agree to a connection. This bot does not collect payments.",keyboard([[btn("Explore categories","back")]]));return;
@@ -85,19 +96,27 @@ const albumReplies={
  not_saved:"This file wasn't added. The album holds up to 5 photos and 5 videos. Use /album to check or /clearalbum to start over."
 };
 
+async function askAlbumAgreement(env,chatId){
+ const nonce=await openUploadConsent(env,String(chatId));
+ if(!nonce)return send(env,chatId,"Link Telegram and complete your Emorva age check before uploading.");
+ return send(env,chatId,"Before you upload: Emorva will save a reference to each photo or video in your private album. Nothing is shared unless you agree to share it with someone you show interest in. Tap Agree, then send your media.",keyboard([[btn("Agree","album-agree:"+nonce)]]));
+}
+
 async function handleAlbum(env,message,text){
  if(!telegramAlbumEnabled(env)||!privateBotSender(message))return false;
  const chatId=message.chat.id;
  if(message.photo||message.video||message.document||message.animation||message.video_note){
   const status=await saveTelegramAlbumUpload(env,message);
-  await send(env,chatId,albumReplies[status]);
+  if(status==="needs_agreement"){await askAlbumAgreement(env,chatId);return true;}
+  await send(env,chatId,status==="resend"?"That file was sent before you agreed. Please send it again now.":albumReplies[status]);
   return true;
  }
- const command=/^\/(album|sharealbum|privatealbum|clearalbum)(?:@EmorvaBot)?$/i.exec(text)?.[1]?.toLowerCase();
+ const command=/^\/(album|sharealbum|privatealbum|clearalbum)(?:@EmorvaBot)?$/i.exec(text)?.[1]?.toLowerCase()||(/^\/start(?:@EmorvaBot)?\s+album$/i.test(text)?"album":"");
  if(command==="album"){
+  if(requiresTelegramUploadConsent(env)&&(await uploadConsentStatus(env,String(chatId)))!=="accepted"){await askAlbumAgreement(env,chatId);return true;}
   const status=await telegramAlbumStatus(env,message);
   const counts=status?"Saved: "+status.saved+" · Enabled for sharing: "+status.shared+".\n\n":"Link your Emorva account to manage your album.\n\n";
-  await send(env,chatId,counts+albumHelp);
+  await send(env,chatId,counts+(requiresTelegramUploadConsent(env)?albumHelp.replace("Sending or accepting interest does not send any files. Your selected files can be delivered only after both members agree and the website connection fee is settled.","When you show interest or return interest, Emorva asks for your permission before sharing your selected intro files. Contact details require a separate agreement and confirmed payment."):albumHelp));
   return true;
  }
  const action={sharealbum:"share",privatealbum:"private",clearalbum:"clear"}[command];
@@ -105,7 +124,7 @@ async function handleAlbum(env,message,text){
  const changed=await changeTelegramAlbumPrivacy(env,message,action);
  const status=await telegramAlbumStatus(env,message);
  await send(env,chatId,!changed?"No change made. Check your current settings with /album."
-  :action==="share"?(status?.shared?"Sharing enabled for "+status.shared+" current file(s) after payment for future website connections you request or accept. New uploads stay private.":"There are no photos or videos to share yet.")
+  :action==="share"?(status?.shared?"Sharing enabled for "+status.shared+(requiresTelegramUploadConsent(env)?" current file(s) for future introductions you explicitly agree to share. New uploads stay private.":" current file(s) after payment for future website connections you request or accept. New uploads stay private."):"There are no photos or videos to share yet.")
   :action==="clear"?"Removed your album files from Emorva. Messages already delivered through Telegram cannot be recalled."
   :"Sharing is off. Your album stays private; previously delivered Telegram messages cannot be recalled.");
  return true;

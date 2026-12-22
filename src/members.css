@@ -139,3 +139,14 @@
  .member-profile-sections{grid-template-columns:repeat(2,minmax(0,1fr))}
  .member-request-picker select{font-size:16px}
 }
+.member-discovery-photo {
+ display:block;
+ width:min(100%,23rem);
+ max-height:23rem;
+ aspect-ratio:4/5;
+ object-fit:cover;
+ border-radius:16px;
+ border:1px solid #ffbdd63b;
+ background:#33202d;
+}
+.member-intro-consent{display:grid;min-inline-size:0;margin:12px 0;padding:12px 14px;gap:10px;border:1px solid #84506c;border-radius:12px}.member-intro-consent legend{padding:0 5px;font-weight:700}.member-intro-consent label{align-items:flex-start;min-height:34px;padding:4px 0;line-height:1.5;cursor:pointer}.member-intro-consent input{flex:0 0 17px;margin:3px 0 0}.member-intro-consent .member-note{margin:0}.member-request .member-intro-consent + button{margin-top:2px}

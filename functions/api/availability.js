@@ -1,5 +1,6 @@
 import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
+import {requireIntroTelegram} from "../_lib/intro-telegram.js";
 import {getIntent} from "../_lib/catalog.js";
 const reply=x=>Response.json(x,{headers:{"cache-control":"no-store"}});
 export async function onRequestGet({request,env}){
@@ -11,7 +12,7 @@ export async function onRequestGet({request,env}){
 }
 export async function onRequestPost({request,env}){
  try{
-  const m=await memberSession(request,env);requireAssured(m);
+  const m=await memberSession(request,env);requireAssured(m);requireIntroTelegram(env,m);
   const data=await bodyJson(request),intent=String(data.intent||"");
   if(!getIntent(intent))throw new ApiError(400,"Choose a valid availability category.");
   const allowed=await env.DB.prepare("SELECT p.visibility,p.permits_invites FROM member_profiles p JOIN member_intents i ON i.member_id=p.member_id AND i.intent_id=? AND i.enabled=1 WHERE p.member_id=?").bind(intent,m.id).first();

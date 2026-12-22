@@ -1,3 +1,6 @@
+import {hasLinkedTelegram,introTelegramRequired,requireIntroTelegram} from "../_lib/intro-telegram.js";
+import {introExchangeEnabled} from "../_lib/intro-exchange.js";
+import {isWebsiteCandidate,linkedRequests} from "../_lib/website-connections.js";
 import {founderCreditState} from "../_lib/founder-credits.js";
 import {memberSession} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
@@ -14,7 +17,7 @@ export async function onRequestGet({request,env}){
    env.DB.prepare("SELECT kind,currency,balance,reserved FROM wallets WHERE member_id=?").bind(m.id).all(),
    founderCreditState(env,m.id)
   ]);
-  return reply({id:m.id,founderCredits,status:m.status,ageAssurance:m.adult_assurance_status,identityVerification:m.identity_status,telegramAlbumEnabled:env.TELEGRAM_PROFILE_ALBUM_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",profile:profile||null,intents:(intents.results||[]).map(x=>x.intent_id),wallets:wallets.results||[]});
+  return reply({id:m.id,founderCredits,status:m.status,ageAssurance:m.adult_assurance_status,identityVerification:m.identity_status,...(introTelegramRequired(env)?{telegramOnboarding:{linked:hasLinkedTelegram(m)}}:{}),introExchangeAvailable:introExchangeEnabled(env)&&(isWebsiteCandidate(request,env)||linkedRequests(request,env,m)),telegramAlbumEnabled:env.TELEGRAM_PROFILE_ALBUM_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",profile:profile||null,intents:(intents.results||[]).map(x=>x.intent_id),wallets:wallets.results||[]});
  }catch(e){return responseError(e)}
 }
 export async function onRequestPost({request,env}){
@@ -31,6 +34,7 @@ export async function onRequestPost({request,env}){
   if(!Array.isArray(data.intents)||data.intents.length>8||data.intents.some(x=>typeof x!=="string"||!valid.has(x)))throw new ApiError(400,"Choose valid connection intentions.");
   // Self-declared ages and purchased credits never count as verification.
   const publish=m.status==="active"&&m.adult_assurance_status==="passed"&&data.discoverable===true;
+  if(publish)requireIntroTelegram(env,m);
   await env.DB.batch([
    env.DB.prepare("INSERT INTO member_profiles (member_id,public_name,age_years,city,state_region,local_government,area,bio,visibility,permits_invites) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(member_id) DO UPDATE SET public_name=excluded.public_name,age_years=excluded.age_years,city=excluded.city,state_region=COALESCE(excluded.state_region,member_profiles.state_region),local_government=COALESCE(excluded.local_government,member_profiles.local_government),area=excluded.area,bio=excluded.bio,visibility=excluded.visibility,permits_invites=excluded.permits_invites,updated_at=datetime('now')").bind(m.id,name,age,city,stateRegion,lga,area,bio,publish?"discovery":"hidden",publish?1:0),
    env.DB.prepare("DELETE FROM member_intents WHERE member_id=?").bind(m.id),

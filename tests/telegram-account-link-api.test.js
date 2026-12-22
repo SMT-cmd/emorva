@@ -8,7 +8,12 @@ import {emailCookie,emailSession} from "../functions/_lib/email-signin.js";
 import {onRequestGet as get,onRequestPost as post} from "../functions/api/telegram-account-link.js";
 import {onRequestPost as webhook} from "../functions/api/telegram/webhook.js";
 import {onRequestPost as telegram} from "../functions/api/telegram-web-signin.js";
-import {onRequestGet as me} from "../functions/api/me.js";
+import {onRequestGet as me,onRequestPost as saveProfile} from "../functions/api/me.js";
+import {onRequestPost as search} from "../functions/api/search.js";
+import {onRequestPost as introduce} from "../functions/api/introductions.js";
+import {onRequestPost as decide} from "../functions/api/introduction-decision.js";
+import {onRequestPost as postAvailability} from "../functions/api/availability.js";
+import {onRequestPost as postFreeAvailability} from "../functions/api/free-availability.js";
 
 const origin="https://emorva.example";
 const bot="fixture-key";
@@ -91,7 +96,11 @@ test("signed claim and explicit browser confirmation keep a single canonical mem
   assert.equal((await write("redeem",{headers:{cookie},fields:proof},telegram)).status,409);
   const browserSession=await write("redeem",{fields:proof},telegram);
   assert.equal(browserSession.status,200);
-  const both=cookie+"; "+readCookie(browserSession);
+  const telegramOnly=readCookie(browserSession);
+  assert.deepEqual(await read(telegramOnly),{enabled:true,linked:true});
+  assert.equal((await write("issue",{headers:{cookie:telegramOnly}})).status,401);
+  assert.equal((await get({env,request:getReq({cookie:other+"; "+telegramOnly})})).status,409);
+  const both=cookie+"; "+telegramOnly;
   const signout=await write("logout",{headers:{cookie:both}},telegram);
   assert.equal(signout.status,200);
   assert.equal(signout.headers.getSetCookie().length,2);
@@ -206,4 +215,69 @@ test("bot fallback validates private webhook sender, signed Telegram consent, an
  assert.equal((await delivered(otherToken,504)).status,200);
  assert.equal(sends.at(-1).reply_markup,undefined);
  assert.equal((await signedClaim(504)).status,409);
+});
+
+test("staged onboarding keeps an unlinked profile private and unlocks discovery after one approved link",async t=>{
+ const {db,env,getReq,session,read,issue,claim,confirm}=fixture();
+ t.after(()=>db.close());
+ env.WEBSITE_CONNECTIONS_ENABLED="true";
+ env.MEMBER_BLOCKING_GUARDS_REQUIRED="true";
+ env.FREE_AVAILABILITY_ENABLED="true";
+ for(const file of ["agent-credit-ledger","web-credit-spending","website-paid-workflow","website-credit-recovery",
+  "operations-roles","telegram-media-consent","member-blocking","free-availability","website-two-payer-checkout","website-intro-exchange"]){
+  db.exec(readFileSync(new URL("../database/staged/"+file+".sql",import.meta.url),"utf8"));
+ }
+ const a=await session(),b=await session({...signup,id:"df71e73e-8803-4a4b-a22b-8870bb676cbb"});
+ db.exec("UPDATE members SET status='active',adult_assurance_status='passed'");
+ const viewer="email:"+signup.id,peer="email:df71e73e-8803-4a4b-a22b-8870bb676cbb";
+ const profile={name:"Fixture Adult",age:28,city:"Lagos",stateRegion:"Lagos",intents:["fwb"],discoverable:true};
+ const call=(handler,cookie,body)=>handler({env,request:new Request(origin+"/api/fixture",{
+  method:"POST",headers:{cookie,origin,"content-type":"application/json","idempotency-key":crypto.randomUUID()},
+  body:JSON.stringify(body),
+ })});
+ const searchBody={state:"Lagos",intent:"fwb",minAge:18,maxAge:80};
+ assert.equal((await call(saveProfile,a,profile)).status,200,"legacy state has no Telegram requirement");
+ assert.equal((await call(saveProfile,b,profile)).status,200);
+ assert.equal((await call(postAvailability,b,{intent:"fwb"})).status,200);
+ assert.equal((await call(postFreeAvailability,b,{action:"start"})).status,200);
+ const legacy=await call(search,a,searchBody);
+ assert.equal(legacy.status,200);
+ assert.equal((await legacy.json()).matches.length,1,"legacy search still includes an available unlinked member");
+ const before=await (await me({env,request:getReq({cookie:a})})).json();
+ assert.equal(before.telegramOnboarding,undefined);
+ env.WEBSITE_INTRO_EXCHANGE_ENABLED="true";
+ const staged=await (await me({env,request:getReq({cookie:a})})).json();
+ assert.deepEqual(staged.telegramOnboarding,{linked:false});
+ assert.equal(staged.telegram_user_id,undefined);
+ assert.equal((await call(saveProfile,a,{...profile,discoverable:false})).status,200,"private profile remains editable");
+ for(const [handler,body] of [[saveProfile,profile],[search,searchBody],[postAvailability,{intent:"fwb"}],
+  [postFreeAvailability,{action:"start"}],[introduce,{recipientId:peer,intent:"fwb",confirmIntroduction:true}]]){
+  const denied=await call(handler,a,body);
+  assert.equal(denied.status,403);
+  assert.match((await denied.json()).error,/Link Telegram/);
+ }
+ assert.equal(db.prepare("SELECT count(*) n FROM search_requests WHERE member_id=?").get(viewer).n,1);
+ const token=await issue(a);
+ assert.equal((await claim(551,token)).status,200);
+ assert.equal((await confirm(a,(await read(a)).pending)).status,200);
+ assert.deepEqual((await (await me({env,request:getReq({cookie:a})})).json()).telegramOnboarding,{linked:true});
+ assert.equal((await call(saveProfile,a,profile)).status,200,"existing linked member never has to repeat setup");
+ const matches=await call(search,a,searchBody);
+ assert.equal(matches.status,200);
+ assert.deepEqual((await matches.json()).matches,[]);
+ assert.equal((await call(introduce,a,{recipientId:peer,intent:"fwb",confirmIntroduction:true})).status,404);
+ assert.equal((await call(postFreeAvailability,b,{action:"pause"})).status,200,"safety and withdrawal remain available");
+ const targetToken=await issue(b);
+ assert.equal((await claim(552,targetToken)).status,200);
+ assert.equal((await confirm(b,(await read(b)).pending)).status,200);
+ assert.equal((await call(postFreeAvailability,b,{action:"start"})).status,200);
+ const linkedSearch=await call(search,a,searchBody);
+ assert.equal(linkedSearch.status,200);
+ assert.deepEqual((await linkedSearch.json()).matches.map(x=>x.id),[peer]);
+ const created=await call(introduce,a,{recipientId:peer,intent:"fwb",confirmIntroduction:true});
+ assert.equal(created.status,200);
+ const {id}=await created.json();
+ const accepted=await call(decide,b,{id,decision:"accept",confirmIntroduction:true});
+ assert.equal(accepted.status,200);
+ assert.equal((await accepted.json()).state,"both_accepted");
 });
