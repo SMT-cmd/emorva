@@ -1,3 +1,4 @@
+import { crownProductionHost } from "../../_lib/crown-environment.js";
 import { amounts, qualifier } from "../../../shared/crown-rules.ts";
 import { practice, standings } from "../../_lib/crown-practice.js";
 import { sandbox } from "../../_lib/crown-checkout.js";
@@ -23,7 +24,9 @@ export async function onRequestGet({ env, params, request }) {
         },
       },
     );
-  const trial = practice(new URL(request.url)) && params.round === "practice";
+  const url = new URL(request.url);
+  if (crownProductionHost(url.hostname)) return unavailable();
+  const trial = practice(url) && params.round === "practice";
   if (!trial && (env.CROWN_PREVIEW !== "enabled" || !env.CROWN_PREVIEW_DB))
     return unavailable();
   const { round, slug } = params;
@@ -47,7 +50,6 @@ export async function onRequestGet({ env, params, request }) {
   if (!entry || !/^[a-z0-9_-]+\.(jpg|webp|png)$/i.test(entry.photo_key))
     return unavailable();
   const name = escape(entry.display_name);
-  const url = new URL(request.url);
   const photo = escape(
     new URL("/api/crown?photo=" + entry.photo_key, url).href,
   );

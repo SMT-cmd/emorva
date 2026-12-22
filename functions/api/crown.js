@@ -1,4 +1,5 @@
-import { practice, trial } from "../_lib/crown-practice.js";
+import { crownProductionHost } from "../_lib/crown-environment.js";
+import { practice, trial, withdrawRetiredPractice } from "../_lib/crown-practice.js";
 import { ApiError, bodyJson, responseError } from "../_lib/auth.js";
 import { getWebsiteMember } from "../_lib/website-member.js";
 import { sameOrigin } from "../_lib/telegram-web-session.js";
@@ -24,7 +25,12 @@ async function handle({ request, env }) {
     url = new URL(request.url),
     db = env.CROWN_PREVIEW_DB;
   if (post) sameOrigin(request);
-  if (!db || env.CROWN_PREVIEW !== "enabled") {
+  if(post && crownProductionHost(url.hostname) && url.searchParams.get("retiredPractice")==="1"){
+    const b=await bodyJson(request,300);
+    if(b.action!=="withdraw")throw new ApiError(404,"Competition unavailable.");
+    return reply(await withdrawRetiredPractice(env,request,b.slug));
+  }
+  if (crownProductionHost(url.hostname) || !db || env.CROWN_PREVIEW !== "enabled") {
     if (post || url.searchParams.has("photo"))
       throw new ApiError(404, "Competition unavailable.");
     return reply({ phase: "unavailable", entries: [] });

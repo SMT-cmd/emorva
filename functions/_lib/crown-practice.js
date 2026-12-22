@@ -1,3 +1,4 @@
+import { crownPracticeHost } from "./crown-environment.js";
 import { maximumVotes, qualification } from "../../shared/crown-rules.ts";
 import { ApiError, bodyJson } from "./auth.js";
 import { sameOrigin } from "./telegram-web-session.js";
@@ -5,11 +6,16 @@ import { validatePortrait } from "./crown-entries.js";
 import { getWebsiteMember } from "./website-member.js";
 import { founderAccess } from "./founder-access.js";
 const publicSite = url => ["emorva.afrinethub.com.ng","emorva.pages.dev"].includes(url.hostname);
+export async function withdrawRetiredPractice(env,request,slug){
+ const member=await getWebsiteMember(request,env);
+ if(!member?.id)throw new ApiError(401,"Sign in to remove your practice entry.");
+ if(typeof slug!=="string"||!/^[a-f0-9]{20}$/.test(slug))throw new ApiError(400,"Choose a valid entry.");
+ const result=await env.DB.prepare("DELETE FROM crown_practice WHERE owner=? AND slug=?").bind(await digest("member:"+member.id),slug).run();
+ if(!result.meta?.changes)throw new ApiError(404,"Practice entry not found.");
+ return {ok:true};
+}
 const lifetime = 30 * 86400000;
-export const practice = (url) => publicSite(url) ||
-  /^(?:work-crown-voting-preview-20|[a-f0-9]{8})\.emorva\.pages\.dev$/.test(
-    url.hostname,
-  );
+export const practice = url => crownPracticeHost(url.hostname);
 const headers = {
   "cache-control": "private, no-store",
   "x-content-type-options": "nosniff",

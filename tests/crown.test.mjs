@@ -116,3 +116,20 @@ test("isolated preview requires opt-in and only displays approved public fields"
   args.params.slug = "c";
   assert.equal((await onRequestGet(args)).status, 404);
 });
+
+import { onRequestGet as getCrown } from "../functions/api/crown.js";
+import { practice } from "../functions/_lib/crown-practice.js";
+import { sandbox } from "../functions/_lib/crown-checkout.js";
+test("production never shows practice entries or accepts sandbox payment credentials", async()=>{
+ for(const origin of ["https://emorva.afrinethub.com.ng","https://emorva.pages.dev"]){
+  assert.equal(practice(new URL(origin)),false);
+  const db={prepare(){throw Error("Production must not query the practice database");}};
+  const response=await getCrown({env:{DB:db},request:new Request(origin+"/api/crown")});
+  assert.deepEqual(await response.json(),{phase:"unavailable",entries:[]});
+  const mistaken={CROWN_PREVIEW:"enabled",CROWN_PREVIEW_DB:db,CROWN_SANDBOX_ORIGIN:origin,CROWN_KORA_TEST_SECRET:"sk_test_syntheticFixture"};
+  assert.equal(sandbox(mistaken,origin),false);
+  assert.deepEqual(await (await getCrown({env:mistaken,request:new Request(origin+"/api/crown")})).json(),{phase:"unavailable",entries:[]});
+  assert.equal((await onRequestGet({env:mistaken,request:new Request(origin+"/vote/demo/test"),params:{round:"demo",slug:"test"}})).status,404);
+ }
+ assert.equal(practice(new URL("https://work-crown-voting-preview-20.emorva.pages.dev")),true);
+});

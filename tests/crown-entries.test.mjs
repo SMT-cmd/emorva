@@ -216,13 +216,10 @@ test("Practice is isolated, shared without login, idempotent, and removable by i
     request: new Request("https://emorva.pages.dev/api/crown"),
   });
   const state=await production.json();
-  assert.equal(state.practice,true);
-  assert.equal(state.signedIn,false);
-  assert.equal(state.memberEntry,true);
-  assert.equal(state.phase,"open");
+  assert.deepEqual(state,{phase:"unavailable",entries:[]});
 });
 
-test("Production practice ties entries to members and separates anonymous test votes from money",async t=>{
+test("Retired production practice cannot publish entries or votes and only the owner can withdraw",async t=>{
  const {db,sql,input}=setup(t);
  sql.exec(readFileSync(new URL("../database/crown-practice.sql",import.meta.url),"utf8"));
  sql.exec("CREATE TABLE members(id TEXT PRIMARY KEY,status TEXT); INSERT INTO members VALUES ('first','active'),('other','active'); CREATE TABLE email_web_sessions(member_id TEXT, token_hash TEXT, expires_at INTEGER)");
@@ -236,23 +233,16 @@ test("Production practice ties entries to members and separates anonymous test v
  };
  const send=(cookie="",data,path="")=>onRequestGet({env,request:new Request(origin+"/api/crown"+path,{method:data?"POST":"GET",headers:{cookie,origin,"content-type":"application/json"},body:data?JSON.stringify({round:"practice",...data}):undefined})});
  const owner=await session("first"), second=await session("other"), enter={action:"enter",...input};
- assert.equal((await send("",enter)).status,401);
- assert.equal((await send(owner,enter)).status,200);
- const mine=await (await send(await session("first"))).json();
- assert.equal(mine.mine,"approved");
- assert.equal((await send(owner,enter)).status,409);
- const slug=mine.slug;
- assert.equal((await send(second,{action:"withdraw",slug})).status,403);
- assert.notEqual((await send(second,{action:"decline",slug},"?manage=1")).status,200);
- const {onRequestGet:page}=await import("../functions/vote/[round]/[slug].js");
- const view=()=>page({env,params:{slug,round:"practice"},request:new Request(origin+"/vote/practice/"+slug)});
- const html=await (await view()).text();
- assert.match(html,/og:image/);assert.match(html,/Cast free test votes/);
- for(const votes of [1000,500])assert.equal((await send("",{action:"vote",votes,slug,token:crypto.randomUUID()})).status,200);
- const board=await (await send()).json();
- assert.equal(board.entries[0].qualified,true);
- assert.equal(board.entries[0].votes,1500);
- assert.equal(sql.prepare("SELECT COUNT(*) n FROM crown_orders").get().n,0);
- assert.equal((await send(owner,{action:"withdraw",slug})).status,200);
- assert.equal((await view()).status,404);
+ assert.equal((await send("",enter)).status,404);
+ assert.equal((await send(owner,enter)).status,404);
+ assert.deepEqual(await (await send(owner)).json(),{phase:"unavailable",entries:[]});
+ const slug="0123456789abcdefabcd";
+ const hash=Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("member:first"))).toString("hex");
+ sql.prepare("INSERT INTO crown_practice VALUES (?,?,?,?,?,?,?)").run(slug,hash,"Former practice member","old-photo",Buffer.alloc(128),Date.now(),Date.now()+60000);
+ assert.equal((await send("",null,"?photo=old-photo")).status,404);
+ assert.equal((await send("",{action:"vote",votes:2,slug,token:crypto.randomUUID()})).status,404);
+ assert.equal((await send(second,{action:"withdraw",slug},"?retiredPractice=1")).status,404);
+ assert.equal((await send(owner,{action:"withdraw",slug},"?retiredPractice=1")).status,200);
+ assert.equal(sql.prepare("SELECT count(*) n FROM crown_practice").get().n,0);
+ assert.equal(sql.prepare("SELECT count(*) n FROM crown_orders").get().n,0);
 });

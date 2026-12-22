@@ -1,9 +1,13 @@
+import { crownProductionHost } from "./crown-environment.js";
 import { maximumVotes } from "../../shared/crown-rules.ts";
 import { ApiError } from "./auth.js";
 import { reserve, reconcile } from "./crown.js";
 
 export function sandbox(env, origin) {
+  let hostname;
+  try { hostname = new URL(origin).hostname; } catch { return false; }
   return (
+    !crownProductionHost(hostname) &&
     env.CROWN_PREVIEW === "enabled" &&
     !!env.CROWN_PREVIEW_DB &&
     env.CROWN_SANDBOX_ORIGIN === origin &&
