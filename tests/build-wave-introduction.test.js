@@ -12,21 +12,22 @@ import {onRequestPost as event} from "../functions/api/intro-build-wave-events.j
 
 const id="e9809079-2bf3-40db-98d5-7876a245244f", remoteId="5ab1028f-5559-4d0e-a43e-1ff2a398f213";
 const amount=200000, app="https://emorva.test", gateway="https://buildwave.slttradehub.trade";
-const route={requesterAgent:"agent-a",recipientAgent:"agent-b",intent:"friends",amountMinor:amount,requesterAgentAmountMinor:25000,recipientAgentAmountMinor:25000,splitRoute:"fixture-a-b-friends",splitReference:"fixture-rule-2026"};
-const split={splitRoute:route.splitRoute,splitReference:route.splitReference,requesterAgentAmountMinor:25000,recipientAgentAmountMinor:25000};
+const pricingVersion="a8cdb93c-bddb-4e83-aa6e-a3fe79efbd66";
+const route={pricingVersion,splitKind:"cross_agent",platformAmountMinor:150000,requesterAgent:"agent-a",recipientAgent:"agent-b",intent:"friends",amountMinor:amount,requesterAgentAmountMinor:25000,recipientAgentAmountMinor:25000,splitRoute:"fixture-a-b-friends",splitReference:"fixture-rule-2026"};
+const split={pricingVersion,splitKind:route.splitKind,platformAmountMinor:route.platformAmountMinor,splitRoute:route.splitRoute,splitReference:route.splitReference,requesterAgentAmountMinor:25000,recipientAgentAmountMinor:25000};
 const apiKey="local fixture API secret - never a deployment key";
 const callbackKey="local fixture event secret - never a deployment key";
 const sig=(secret,text)=>createHmac("sha256",secret).update(text).digest("hex");
 
-async function setup(t,{both=true,bundles=true,intent="friends",joint=false}={}){
+async function setup(t,{both=true,bundles=true,intent="friends",joint=false,same=false}={}){
  const {raw,env}=boot();t.after(()=>raw.close());
- for(const file of ["telegram-web-session","website-intro-exchange","website-introduction-contacts","website-build-wave-introductions"])
+ for(const file of ["telegram-web-session","website-intro-exchange","website-introduction-contacts","website-cash-pricing","website-build-wave-introductions"])
   raw.exec(readFileSync(new URL("../database/staged/"+file+".sql",import.meta.url),"utf8"));
  Object.assign(env,{MEMBER_BLOCKING_GUARDS_REQUIRED:"true",WEBSITE_CONNECTIONS_ENABLED:"true",WEBSITE_INTRO_EXCHANGE_ENABLED:"true",
   WEBSITE_INTRODUCTION_CONTACTS_V1_ENABLED:"true",FINANCE_OPERATIONS_ENABLED:"true",OPERATIONS_ROLES_ENABLED:"true",EMORVA_BW_INTRO_FINANCE_REVIEW:"enabled",TELEGRAM_WEB_SIGNIN_ENABLED:"true",TELEGRAM_BOT_TOKEN:"synthetic",
   EMORVA_BW_INTRO_CHECKOUT:"enabled",EMORVA_BW_INTRO_SPLIT:"enabled",EMORVA_BW_INTRO_SPLIT_ROUTES:JSON.stringify([route]),EMORVA_BW_INTRO_READS:"enabled",EMORVA_BW_INTRO_DRAIN:"enabled",EMORVA_BW_PROJECT:"emorva",
   EMORVA_BW_API:apiKey,EMORVA_BW_CALLBACK:callbackKey,EMORVA_BW_SELLER:"Fixture Seller",EMORVA_BW_PROVIDER:"kora",EMORVA_BW_ACCOUNT:"fixture-only",
-  EMORVA_BW_INTRO_APPROVED_PRICES:JSON.stringify({friends:amount,fwb:amount})});
+  EMORVA_BW_INTRO_APPROVED_PRICE_VERSION:pricingVersion});
  raw.exec(`INSERT INTO members(id,telegram_user_id,status,adult_assurance_status)
   VALUES('finder','10101','active','passed'),('peer','10102','active','passed'),('outsider','10103','active','passed'),('finance','10104','active','passed'),('staff-founder','10105','active','passed'),('agent-a','10106','active','passed'),('agent-b','10107','active','passed');
   INSERT INTO member_profiles(member_id,public_name) VALUES('finder','Fixture Finder'),('peer','Fixture Peer');
@@ -36,6 +37,10 @@ async function setup(t,{both=true,bundles=true,intent="friends",joint=false}={})
   UPDATE staged_agent_applications SET state='approved',decided_by='staff-founder',decided_at=datetime('now'),referral_code='fixture-referral-agent-a' WHERE member_id='agent-a';
   UPDATE staged_agent_applications SET state='approved',decided_by='staff-founder',decided_at=datetime('now'),referral_code='fixture-referral-agent-b' WHERE member_id='agent-b';
   INSERT INTO referral_credit_members(member_id,agent_id) VALUES('finder','agent-a'),('peer','agent-b');`);
+ raw.prepare("INSERT INTO staged_intro_cash_pricing_versions(id,created_by,intents_json,same_total_minor,same_agent_minor,cross_total_minor,cross_requester_minor,cross_recipient_minor) VALUES(?,'staff-founder','[\"friends\"]',150000,100000,200000,25000,25000)").run(pricingVersion);
+ const expected=same?{...split,splitKind:"same_agent",platformAmountMinor:50000,requesterAgentAmountMinor:100000,recipientAgentAmountMinor:0,splitRoute:"fixture-same",splitReference:"fixture-same-rule"}:split;
+ if(same){raw.exec("UPDATE referral_credit_members SET agent_id='agent-a' WHERE member_id='peer'");env.EMORVA_BW_INTRO_SPLIT_ROUTES=JSON.stringify([{...route,...expected,recipientAgent:"agent-a",amountMinor:150000}]);}
+
  raw.prepare(`INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,recipient_approved_at,expires_at)
   VALUES(?,'finder','peer',?,'requested',datetime('now'),datetime('now'),datetime('now','+20 minutes'))`).run(id,intent);
  raw.prepare("INSERT INTO staged_website_connections(id) VALUES(?)").run(id);
@@ -60,28 +65,28 @@ async function setup(t,{both=true,bundles=true,intent="friends",joint=false}={})
   method:"POST",headers:{"content-type":"application/json",origin:site,...(cookies[user]?{cookie:cookies[user]}:{})},body:JSON.stringify({id,action,...body})
  })});
  const review=(user="finance")=>finance({env,request:new Request(app+"/api/finance-operations",{headers:cookies[user]?{cookie:cookies[user]}:{}})});
- const open=(body={},user="finder")=>request("checkout",{confirmed:true,amountMinor:amount,email:"buyer@example.invalid",...body},user);
+ const open=(body={},user="finder")=>request("checkout",{confirmed:true,amountMinor:same?150000:amount,email:"buyer@example.invalid",...body},user);
  let reply=undefined,opens=0;
  t.mock.method(globalThis,"fetch",async(url,options)=>{
   assert.equal(new URL(url).origin,gateway);const path=new URL(url).pathname,data=JSON.parse(options.body);
   assert.equal(options.headers["x-signature"],sig(apiKey,["emorva",options.headers["x-time"],"POST",path,options.body].join("\n")));
   if(path==="/v1/capability"){
-   assert.equal(data.splitRoute,split.splitRoute);assert.equal(data.splitReference,split.splitReference);
-   assert.equal(data.requesterAgentAmountMinor,25000);assert.equal(data.recipientAgentAmountMinor,25000);
-   return Response.json({eligible:true,...split});
+   for(const [k,v] of Object.entries(expected))assert.equal(data[k],v);
+   
+   return Response.json({eligible:true,...expected});
   }
   if(path==="/v1/orders"){
-   opens++;assert.equal(data.reference,order().reference);assert.equal(data.amountMinor,amount);assert.equal(data.sku,"intro_friends");
-   assert.equal(data.splitRoute,split.splitRoute);assert.equal(data.splitReference,split.splitReference);
-   assert.equal(data.requesterAgentAmountMinor,25000);assert.equal(data.recipientAgentAmountMinor,25000);
-   return Response.json({orderId:remoteId,...split,checkoutUrl:gateway+"/open/"+"a".repeat(72)});
+   opens++;assert.equal(data.reference,order().reference);assert.equal(data.amountMinor,same?150000:amount);assert.equal(data.sku,"intro_friends");
+   for(const [k,v] of Object.entries(expected))assert.equal(data[k],v);
+   
+   return Response.json({orderId:remoteId,...expected,checkoutUrl:gateway+"/open/"+"a".repeat(72)});
   }
   if(path==="/v1/status"&&reply)return Response.json(reply);
   throw new Error("Unexpected fixture network request");
  });
  function outcome(status="success",version=2,override={}){
-  return {project:"emorva",orderId:remoteId,attempt:"BW-"+remoteId,reference:order().reference,sku:"intro_friends",amountMinor:amount,merchant:"Fixture Seller",
-   account:"fixture-only",currency:"NGN",environment:"live",provider:"kora",status,version,eventId:"bw-"+version,verified:status!=="pending",agentPayoutStatus:"unverified",...split,...override};
+  return {project:"emorva",orderId:remoteId,attempt:"BW-"+remoteId,reference:order().reference,sku:"intro_friends",amountMinor:same?150000:amount,merchant:"Fixture Seller",
+   account:"fixture-only",currency:"NGN",environment:"live",provider:"kora",status,version,eventId:"bw-"+version,verified:status!=="pending",agentPayoutStatus:"unverified",...expected,...override};
  }
  async function deliver(value,secret=callbackKey,date=Date.now()){
   const raw=JSON.stringify(value),time=String(date),path="/api/intro-build-wave-events";
@@ -243,22 +248,37 @@ test("distinct-agent requester pays once, accepting recipient free, and no gende
  assert.equal((await (await f.request("quote",{},"peer")).json()).amountMinor,null);
  assert.equal((await f.open({},"peer")).status,409);
  // No price is approved at or below the two fixed allocations.
- f.env.EMORVA_BW_INTRO_APPROVED_PRICES=JSON.stringify({friends:50000});
+ f.env.EMORVA_BW_INTRO_APPROVED_PRICE_VERSION=crypto.randomUUID();
  f.env.EMORVA_BW_INTRO_SPLIT_ROUTES=JSON.stringify([{...route,amountMinor:50000}]);
  assert.equal((await f.open({amountMinor:50000})).status,409);
- f.env.EMORVA_BW_INTRO_APPROVED_PRICES="{}";
+ f.env.EMORVA_BW_INTRO_APPROVED_PRICE_VERSION="";
  assert.equal((await (await f.request("quote")).json()).amountMinor,null);
- f.env.EMORVA_BW_INTRO_APPROVED_PRICES=JSON.stringify({friends:amount});
+ f.env.EMORVA_BW_INTRO_APPROVED_PRICE_VERSION=pricingVersion;
  f.env.EMORVA_BW_INTRO_SPLIT_ROUTES=JSON.stringify([route]);
  assert.equal((await f.open()).status,200);
  assert.equal(f.order().amount_minor,amount);
  assert.equal(f.order().amount_minor-f.order().requester_agent_amount_minor-f.order().recipient_agent_amount_minor,150000);
 });
-test("same-agent cash route is unavailable even if misconfigured, existing credit mode remains untouched",async t=>{
+test("same-agent cash route is unavailable with a cross-agent rule, existing credit mode remains untouched",async t=>{
  const f=await setup(t);
  f.raw.exec("UPDATE referral_credit_members SET agent_id='agent-a' WHERE member_id='peer'");
  f.env.EMORVA_BW_INTRO_SPLIT_ROUTES=JSON.stringify([{...route,recipientAgent:"agent-a"}]);
  assert.equal((await (await f.request("quote")).json()).amountMinor,null);
  assert.equal((await f.open()).status,409);
  assert.equal(f.order(),undefined);assert.equal(f.opened(),0);
+});
+
+test("same-agent approved order allocates just one agent and pins version, total and platform gross",async t=>{
+ const f=await setup(t,{same:true});
+ assert.equal((await (await f.request("quote")).json()).amountMinor,150000);
+ assert.equal((await f.open()).status,200);
+ const order=f.order();
+ assert.equal(order.split_kind,"same_agent");assert.equal(order.requester_agent,order.recipient_agent);
+ assert.equal(order.requester_agent_amount_minor,100000);assert.equal(order.recipient_agent_amount_minor,0);
+ assert.equal(order.platform_amount_minor,50000);assert.equal(order.pricing_version,pricingVersion);
+ assert.throws(()=>f.raw.exec("UPDATE staged_intro_build_wave_orders SET platform_amount_minor=1"),/immutable/);
+ assert.equal((await f.deliver(f.outcome("success",2,{platformAmountMinor:1}))).status,409);
+ f.env.EMORVA_BW_INTRO_APPROVED_PRICE_VERSION="";
+ assert.equal((await f.deliver(f.outcome())).status,204);
+ assert.equal(f.intro().state,"completed");
 });

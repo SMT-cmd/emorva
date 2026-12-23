@@ -4,14 +4,17 @@ CREATE TABLE IF NOT EXISTS staged_intro_build_wave_orders (
  payer_id TEXT NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
  reference TEXT NOT NULL UNIQUE,
  sku TEXT NOT NULL,
- amount_minor INTEGER NOT NULL CHECK(typeof(amount_minor)='integer' AND amount_minor>50000),
+ amount_minor INTEGER NOT NULL CHECK(typeof(amount_minor)='integer' AND amount_minor>0),
  merchant TEXT NOT NULL,
  provider TEXT NOT NULL CHECK(provider='kora'),
  account TEXT NOT NULL,
  requester_agent TEXT NOT NULL REFERENCES referral_credit_agents(agent_id),
  recipient_agent TEXT NOT NULL REFERENCES referral_credit_agents(agent_id),
- requester_agent_amount_minor INTEGER NOT NULL CHECK(typeof(requester_agent_amount_minor)='integer' AND requester_agent_amount_minor=25000),
- recipient_agent_amount_minor INTEGER NOT NULL CHECK(typeof(recipient_agent_amount_minor)='integer' AND recipient_agent_amount_minor=25000),
+ pricing_version TEXT NOT NULL REFERENCES staged_intro_cash_pricing_versions(id) ON DELETE RESTRICT,
+ split_kind TEXT NOT NULL CHECK(split_kind IN ('same_agent','cross_agent')),
+ requester_agent_amount_minor INTEGER NOT NULL CHECK(typeof(requester_agent_amount_minor)='integer' AND requester_agent_amount_minor>0),
+ recipient_agent_amount_minor INTEGER NOT NULL CHECK(typeof(recipient_agent_amount_minor)='integer' AND recipient_agent_amount_minor>=0),
+ platform_amount_minor INTEGER NOT NULL CHECK(typeof(platform_amount_minor)='integer' AND platform_amount_minor>0),
  split_route TEXT NOT NULL CHECK(length(split_route) BETWEEN 3 AND 128),
  split_reference TEXT NOT NULL CHECK(length(split_reference) BETWEEN 3 AND 128),
  order_id TEXT UNIQUE,
@@ -21,8 +24,8 @@ CREATE TABLE IF NOT EXISTS staged_intro_build_wave_orders (
  released_at TEXT,
  attempt_ref TEXT,
  last_event_at TEXT,
- CHECK(requester_agent<>recipient_agent),
- CHECK(amount_minor>requester_agent_amount_minor+recipient_agent_amount_minor)
+ CHECK((split_kind='same_agent' AND requester_agent=recipient_agent AND recipient_agent_amount_minor=0) OR (split_kind='cross_agent' AND requester_agent<>recipient_agent AND recipient_agent_amount_minor>0)),
+ CHECK(amount_minor=requester_agent_amount_minor+recipient_agent_amount_minor+platform_amount_minor)
 );
 CREATE INDEX IF NOT EXISTS idx_staged_intro_bw_late_review
 ON staged_intro_build_wave_orders (last_event_at DESC,reference)
@@ -64,8 +67,7 @@ CREATE VIEW IF NOT EXISTS staged_intro_build_wave_split_eligible AS
  JOIN staged_agent_applications pa ON pa.member_id=aa.agent_id AND pa.state='approved'
  JOIN staged_agent_applications pb ON pb.member_id=ab.agent_id AND pb.state='approved'
  JOIN members ma ON ma.id=aa.agent_id AND ma.status='active'
- JOIN members mb ON mb.id=ab.agent_id AND mb.status='active'
- WHERE la.agent_id<>lb.agent_id;
+ JOIN members mb ON mb.id=ab.agent_id AND mb.status='active';
 
 -- No update (including a retry) may rewrite a reserved quote or agent mapping.
 CREATE TRIGGER IF NOT EXISTS staged_intro_bw_immutable_split
@@ -74,6 +76,8 @@ WHEN NEW.connection_id<>OLD.connection_id OR NEW.payer_id<>OLD.payer_id
  OR NEW.reference<>OLD.reference OR NEW.sku<>OLD.sku OR NEW.amount_minor<>OLD.amount_minor
  OR NEW.merchant<>OLD.merchant OR NEW.provider<>OLD.provider OR NEW.account<>OLD.account
  OR NEW.requester_agent<>OLD.requester_agent OR NEW.recipient_agent<>OLD.recipient_agent
+ OR NEW.pricing_version<>OLD.pricing_version OR NEW.split_kind<>OLD.split_kind
+ OR NEW.platform_amount_minor<>OLD.platform_amount_minor
  OR NEW.requester_agent_amount_minor<>OLD.requester_agent_amount_minor
  OR NEW.recipient_agent_amount_minor<>OLD.recipient_agent_amount_minor
  OR NEW.split_route<>OLD.split_route OR NEW.split_reference<>OLD.split_reference
@@ -89,7 +93,11 @@ BEGIN SELECT RAISE(ABORT,'Build Wave payment already reserved'); END;
 
 CREATE TRIGGER IF NOT EXISTS staged_intro_bw_no_parallel_credit_order
 BEFORE INSERT ON staged_intro_build_wave_orders
-WHEN NOT EXISTS(SELECT 1 FROM staged_intro_build_wave_split_eligible q WHERE q.id=NEW.connection_id AND q.requester_id=NEW.payer_id AND q.requester_agent=NEW.requester_agent AND q.recipient_agent=NEW.recipient_agent)
+WHEN NOT EXISTS(SELECT 1 FROM staged_intro_build_wave_split_eligible q JOIN staged_intro_cash_pricing_versions v ON v.id=NEW.pricing_version
+ WHERE q.id=NEW.connection_id AND q.requester_id=NEW.payer_id AND q.requester_agent=NEW.requester_agent AND q.recipient_agent=NEW.recipient_agent
+ AND NEW.sku='intro_'||q.intent_id AND EXISTS(SELECT 1 FROM json_each(v.intents_json) WHERE value=q.intent_id)
+ AND ((NEW.split_kind='same_agent' AND NEW.amount_minor=v.same_total_minor AND NEW.requester_agent_amount_minor=v.same_agent_minor AND NEW.recipient_agent_amount_minor=0)
+ OR (NEW.split_kind='cross_agent' AND NEW.amount_minor=v.cross_total_minor AND NEW.requester_agent_amount_minor=v.cross_requester_minor AND NEW.recipient_agent_amount_minor=v.cross_recipient_minor)))
 BEGIN SELECT RAISE(ABORT,'Introduction checkout no longer available'); END;
 
 CREATE TRIGGER IF NOT EXISTS staged_intro_bw_invalidate_on_contact_removal

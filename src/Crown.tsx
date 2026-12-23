@@ -20,7 +20,7 @@ type Round = {
   liveCheckout?: boolean;
   liveRules?: {content: string;digest: string};
   ownAgentMeasurement?: {available:boolean;optedIn:boolean};
-  agentMeasurement?: {rows:{agent:string;alias?:string;linkedEntrants:number;countedVotes:number}[];limited:boolean;cohortMin:number};
+  agentMeasurement?: {rows:{agent:string;alias?:string;linkedEntrants:number;countedVotes:number}[];recruitmentRows?:{agent:string;alias?:string;proofEntrants:number;countedVotes:number}[];limited:boolean;cohortMin:number};
   phase: "open" | "closed" | "upcoming" | "unavailable";
   entries: Entry[];
   round?: string;
@@ -296,6 +296,15 @@ export default function Crown() {
                         <strong>{row.agent}{row.alias ? " · "+row.alias : ""}</strong>: {format(row.linkedEntrants)} linked entrants, {format(row.countedVotes)} counted paid votes
                       </li>)}
                     </ul> : <p>No groups can be shown.</p>}
+                  {round.agentMeasurement.recruitmentRows && !round.agentMeasurement.limited && <>
+                    <h4>Entrants with verified signup-link evidence</h4>
+                    <p>Only optional, new email signup records with a reviewed agent link used at first account creation are included. Existing accounts, Telegram-only signups and later agent selections are not inferred. This is measurement only, not a reward.</p>
+                    {round.agentMeasurement.recruitmentRows.length ? <ul>
+                      {round.agentMeasurement.recruitmentRows.map((row,index)=><li key={row.alias || index}>
+                       <strong>{row.agent}{row.alias ? " · "+row.alias : ""}</strong>: {format(row.proofEntrants)} proven signup-link entrants, {format(row.countedVotes)} counted paid votes
+                      </li>)}
+                    </ul> : <p>No provenance-backed groups can be shown.</p>}
+                  </>}
                 </section>
               )}
               {!manage && round.ownAgentMeasurement &&

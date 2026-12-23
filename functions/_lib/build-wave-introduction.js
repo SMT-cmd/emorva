@@ -1,3 +1,4 @@
+import {approvedCashPrice} from "./intro-cash-pricing.js";
 import {ApiError} from "./auth.js";
 import {introExchangeEnabled,validIntroId} from "./intro-exchange.js";
 import {introductionContactsEnabled} from "./introduction-contacts.js";
@@ -39,27 +40,22 @@ async function signedPost(c,path,data){
  if(!response.ok)throw new ApiError(503,"Build Wave has not confirmed this checkout. Don't pay another way until you check its status.");
  return response.json();
 }
-const agentShareMinor=25000;
-function offer(env,eligibility){
+async function offer(env,eligibility){
  const intent=eligibility?.intent_id;
- let caps;
- try{caps=JSON.parse(env.EMORVA_BW_INTRO_APPROVED_PRICES||"{}");}catch{return null;}
- const amount=caps&&safeIntents.has(intent)&&Object.hasOwn(caps,intent)?caps[intent]:null;
- if(!eligibility?.requester_agent||!eligibility?.recipient_agent||eligibility.requester_agent===eligibility.recipient_agent||
-  !Number.isSafeInteger(amount)||amount<=2*agentShareMinor)return null;
- // The server-only approval roster is an explicit exact pair and intent. No
- // default rule, agent guess, recipient charge, or direct fallback.
+ if(!safeIntents.has(intent))return null;
+ const terms=await approvedCashPrice(env,eligibility);
+ if(!terms)return null;
  let routes;
  try{routes=JSON.parse(env.EMORVA_BW_INTRO_SPLIT_ROUTES||"[]");}catch{return null;}
  if(!Array.isArray(routes)||routes.length>10000)return null;
  const matches=routes.filter(r=>r&&r.requesterAgent===eligibility.requester_agent&&
-  r.recipientAgent===eligibility.recipient_agent&&r.intent===intent);
+  r.recipientAgent===eligibility.recipient_agent&&r.intent===intent&&r.pricingVersion===terms.pricingVersion);
  if(matches.length!==1)return null;
  const r=matches[0];
- if(typeof r.splitRoute!=="string"||typeof r.splitReference!=="string"||!rulePattern.test(r.splitRoute)||!rulePattern.test(r.splitReference)||r.amountMinor!==amount||
-  r.requesterAgentAmountMinor!==agentShareMinor||r.recipientAgentAmountMinor!==agentShareMinor)return null;
- return {sku:"intro_"+intent,amount,requesterAgent:r.requesterAgent,recipientAgent:r.recipientAgent,
-  splitRoute:r.splitRoute,splitReference:r.splitReference,requesterAgentAmountMinor:agentShareMinor,recipientAgentAmountMinor:agentShareMinor};
+ if(typeof r.splitRoute!=="string"||typeof r.splitReference!=="string"||!rulePattern.test(r.splitRoute)||!rulePattern.test(r.splitReference)||
+  r.amountMinor!==terms.amount||r.splitKind!==terms.splitKind||r.requesterAgentAmountMinor!==terms.requesterAgentAmountMinor||
+  r.recipientAgentAmountMinor!==terms.recipientAgentAmountMinor||r.platformAmountMinor!==terms.platformAmountMinor)return null;
+ return {sku:"intro_"+intent,...terms,requesterAgent:r.requesterAgent,recipientAgent:r.recipientAgent,splitRoute:r.splitRoute,splitReference:r.splitReference};
 }
 const canOpen=env=>env.EMORVA_BW_INTRO_CHECKOUT==="enabled"&&env.EMORVA_BW_INTRO_SPLIT==="enabled"&&introExchangeEnabled(env)&&introductionContactsEnabled(env);
 const canRead=env=>canOpen(env)||env.EMORVA_BW_INTRO_READS==="enabled";
@@ -73,10 +69,10 @@ export function createBuildWaveIntroduction(env){
  const labels=o=>o?.state==="success"&&!o.released_at?"review":o?.state||null;
  const sameRegistration=(o,c)=>o.merchant===c.merchant&&o.provider===c.provider&&o.account===c.account;
  const sameSplit=(o,p)=>o.requester_agent===p.requesterAgent&&o.recipient_agent===p.recipientAgent&&
-  o.split_route===p.splitRoute&&o.split_reference===p.splitReference&&
+  o.split_route===p.splitRoute&&o.split_reference===p.splitReference&&o.pricing_version===p.pricingVersion&&o.split_kind===p.splitKind&&o.platform_amount_minor===p.platformAmountMinor&&
   o.requester_agent_amount_minor===p.requesterAgentAmountMinor&&o.recipient_agent_amount_minor===p.recipientAgentAmountMinor;
- const splitFields=p=>({splitRoute:p.splitRoute,splitReference:p.splitReference,requesterAgentAmountMinor:p.requesterAgentAmountMinor,recipientAgentAmountMinor:p.recipientAgentAmountMinor});
- const storedSplit=o=>({splitRoute:o.split_route,splitReference:o.split_reference,requesterAgentAmountMinor:o.requester_agent_amount_minor,recipientAgentAmountMinor:o.recipient_agent_amount_minor});
+ const splitFields=p=>({splitRoute:p.splitRoute,splitReference:p.splitReference,pricingVersion:p.pricingVersion,splitKind:p.splitKind,platformAmountMinor:p.platformAmountMinor,requesterAgentAmountMinor:p.requesterAgentAmountMinor,recipientAgentAmountMinor:p.recipientAgentAmountMinor});
+ const storedSplit=o=>({splitRoute:o.split_route,splitReference:o.split_reference,pricingVersion:o.pricing_version,splitKind:o.split_kind,platformAmountMinor:o.platform_amount_minor,requesterAgentAmountMinor:o.requester_agent_amount_minor,recipientAgentAmountMinor:o.recipient_agent_amount_minor});
  const matchesSplit=(expected,v)=>!!v&&Object.entries(expected).every(([k,x])=>v[k]===x);
  const statusValue=o=>({state:labels(o),reserved:!!o,reference:o?.reference||null});
  async function capability(c,p){
@@ -104,7 +100,7 @@ export function createBuildWaveIntroduction(env){
    if(!validIntroId(id))throw notAvailable();
    if(!canRead(env))return {amountMinor:null,...statusValue(null)};
    const o=await row(id,member),available=canOpen(env)?await eligible(id,member):null;
-   const p=offer(env,available);
+   const p=await offer(env,available);
    const state=statusValue(o), payable=o?!o.invalidated&&["created","failed","cancelled"].includes(o.state):true;
    if(!p||!payable||o&&(o.sku!==p.sku||o.amount_minor!==p.amount||!sameSplit(o,p)))return {amountMinor:null,...state};
    try{
@@ -115,7 +111,7 @@ export function createBuildWaveIntroduction(env){
   async checkout(member,{id,confirmed,amountMinor,email}){
    if(!canOpen(env)||!validIntroId(id)||confirmed!==true)throw notAvailable();
    if(typeof email!=="string"||email.length>254||!emailPattern.test(email))throw new ApiError(400,"Enter the email address for your payment receipt.");
-   const c=registration(env),allowed=await eligible(id,member),p=offer(env,allowed);
+   const c=registration(env),allowed=await eligible(id,member),p=await offer(env,allowed);
    if(!p||p.amount!==amountMinor)throw notAvailable();
    const existing=await row(id,member);
    if(existing&&(existing.invalidated||!sameRegistration(existing,c)||existing.sku!==p.sku||existing.amount_minor!==p.amount||
@@ -124,19 +120,19 @@ export function createBuildWaveIntroduction(env){
    const person=await q("SELECT public_name FROM member_profiles WHERE member_id=?",member).first();
    const name=person?.public_name?.trim();
    if(typeof name!=="string"||name.length<2||name.length>120)throw new ApiError(409,"Finish your Emorva profile before checkout.");
-   await q("INSERT INTO "+table+" (connection_id,payer_id,reference,sku,amount_minor,merchant,provider,account,requester_agent,recipient_agent,split_route,split_reference,requester_agent_amount_minor,recipient_agent_amount_minor) "+
-    "SELECT a.id,a.requester_id,?,?,?,?,?,?,a.requester_agent,a.recipient_agent,?,?,?,? FROM staged_intro_build_wave_split_eligible a WHERE a.id=? AND a.requester_id=? AND a.intent_id=? AND a.requester_agent=? AND a.recipient_agent=? "+
-    "ON CONFLICT(connection_id) DO NOTHING","emorva-intro-"+crypto.randomUUID(),p.sku,p.amount,c.merchant,c.provider,c.account,p.splitRoute,p.splitReference,p.requesterAgentAmountMinor,p.recipientAgentAmountMinor,id,member,allowed.intent_id,p.requesterAgent,p.recipientAgent).run();
+   await q("INSERT INTO "+table+" (connection_id,payer_id,reference,sku,amount_minor,merchant,provider,account,requester_agent,recipient_agent,split_route,split_reference,requester_agent_amount_minor,recipient_agent_amount_minor,pricing_version,split_kind,platform_amount_minor) "+
+    "SELECT a.id,a.requester_id,?,?,?,?,?,?,a.requester_agent,a.recipient_agent,?,?,?,?,?,?,? FROM staged_intro_build_wave_split_eligible a WHERE a.id=? AND a.requester_id=? AND a.intent_id=? AND a.requester_agent=? AND a.recipient_agent=? "+
+    "ON CONFLICT(connection_id) DO NOTHING","emorva-intro-"+crypto.randomUUID(),p.sku,p.amount,c.merchant,c.provider,c.account,p.splitRoute,p.splitReference,p.requesterAgentAmountMinor,p.recipientAgentAmountMinor,p.pricingVersion,p.splitKind,p.platformAmountMinor,id,member,allowed.intent_id,p.requesterAgent,p.recipientAgent).run();
    const o=await row(id,member);
    if(!o||o.invalidated||!sameRegistration(o,c)||o.sku!==p.sku||o.amount_minor!==p.amount||!sameSplit(o,p)||
-    !["created","failed","cancelled"].includes(o.state)||!sameSplit(o,offer(env,await eligible(id,member))||{}))throw notAvailable();
+    !["created","failed","cancelled"].includes(o.state)||!sameSplit(o,(await offer(env,await eligible(id,member)))||{}))throw notAvailable();
    const result=await signedPost(c,"/v1/orders",{reference:o.reference,sku:o.sku,amountMinor:o.amount_minor,name,email,currency:"NGN",environment:"live",...storedSplit(o)});
    if(!matchesSplit(storedSplit(o),result)||!uuid.test(result?.orderId||"")||!/^https:\/\/buildwave\.slttradehub\.trade\/open\/[a-f0-9-]{72}$/.test(result?.checkoutUrl||""))
     throw new ApiError(503,"Build Wave returned an unrecognized checkout.");
    const bound=await q("UPDATE "+table+" SET order_id=? WHERE reference=? AND (order_id IS NULL OR order_id=?)",
     result.orderId,o.reference,result.orderId).run();
    const latest=await row(id,member);
-   if(bound.meta?.changes!==1||!latest||latest.invalidated||!["created","failed","cancelled"].includes(latest.state)||!sameSplit(o,offer(env,await eligible(id,member))||{}))throw notAvailable();
+   if(bound.meta?.changes!==1||!latest||latest.invalidated||!["created","failed","cancelled"].includes(latest.state)||!sameSplit(o,(await offer(env,await eligible(id,member)))||{}))throw notAvailable();
    return {checkoutUrl:result.checkoutUrl};
   },
   async refresh(member,id){

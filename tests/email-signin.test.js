@@ -1,3 +1,4 @@
+import {onRequestGet as readSignupProof,onRequestPost as removeSignupProof} from "../functions/api/agent-signup-provenance.js";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -223,6 +224,67 @@ test("a new confirmed email account is automatically linked to its approved onbo
  assert.equal(sql.prepare("SELECT adult_assurance_status FROM members WHERE id=?").get("email:"+user.id).adult_assurance_status,"unverified");
 });
 
+function recruitmentFixture(t){
+ const fixture=setup(),{sql,env}=fixture;
+ t.after(()=>sql.close());
+ for(const f of ["staged/agent-credit-ledger.sql","staged/agent-applications.sql","staged/website-topups.sql","staged/agent-onboarding-aliases.sql","staged/agent-signup-provenance.sql"])
+  sql.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
+ env.WEBSITE_AGENT_WORKSPACE_ENABLED="true";
+ sql.exec(`INSERT INTO members(id,status) VALUES ('agent-a','active'),('agent-b','active'),('founder','active');
+ INSERT INTO staged_founder_roles(member_id) VALUES ('founder');
+ INSERT INTO staged_agent_applications(member_id,display_name) VALUES ('agent-a','Agent A'),('agent-b','Agent B');
+ UPDATE staged_agent_applications SET state='approved',referral_code='agent-a-onboarding-code',decided_by='founder',decided_at=datetime('now') WHERE member_id='agent-a';
+ UPDATE staged_agent_applications SET state='approved',referral_code='agent-b-onboarding-code',decided_by='founder',decided_at=datetime('now') WHERE member_id='agent-b';`);
+ Object.assign(env,{AGENT_SIGNUP_PROVENANCE_SCHEMA:"ready",AGENT_SIGNUP_PROVENANCE:"approved"});
+ return fixture;
+}
+const readProof=(sql)=>sql.prepare("SELECT member_id,agent_id,consent_version,source FROM agent_signup_provenance").all().map(row=>({...row}));
+test("optional verified email signup evidence is atomic, immutable, private and revocable",async t=>{
+ const {sql,env,write,get,calls}=recruitmentFixture(t);
+ const onboardingCode="agent-a-onboarding-code";
+ assert.equal((await write("signup",{password,onboardingCode,recruitmentConsent:true})).status,200);
+ assert.deepEqual(readProof(sql),[]);
+ const confirmed=await write("confirm",{code,onboardingCode,recruitmentConsent:true});
+ assert.equal(confirmed.status,200);
+ const cookie=confirmed.headers.get("set-cookie").split(";")[0];
+ const memberId="email:"+user.id;
+ const proof=[{member_id:memberId,agent_id:"agent-a",consent_version:1,source:"verified_email_signup"}];
+ assert.deepEqual(readProof(sql),proof);
+ assert.throws(()=>sql.prepare("UPDATE agent_signup_provenance SET agent_id='agent-b'").run(),/immutable/);
+ assert.equal((await write("login",{password,onboardingCode:"agent-b-onboarding-code",recruitmentConsent:true})).status,200);
+ assert.deepEqual(readProof(sql),proof);
+ assert.equal(calls.some(([,data])=>Object.hasOwn(data,"recruitmentConsent")),false);
+ assert.equal((await readSignupProof({env,request:new Request(origin+"/api/agent-signup-provenance")})).status,401);
+ assert.deepEqual(await (await readSignupProof({env,request:get(cookie)})).json(),{recorded:true});
+ const action=(body,requestOrigin=origin)=>removeSignupProof({env,request:new Request(origin+"/api/agent-signup-provenance",{method:"POST",headers:{cookie,origin:requestOrigin,"content-type":"application/json"},body:JSON.stringify(body)})});
+ assert.equal((await action({action:"withdraw",memberId:"agent-b"})).status,400);
+ assert.equal((await action({action:"withdraw"},"https://elsewhere.example")).status,403);
+ delete env.AGENT_SIGNUP_PROVENANCE;
+ assert.deepEqual(await (await action({action:"withdraw"})).json(),{recorded:false});
+ assert.deepEqual(readProof(sql),[]);
+ assert.equal(sql.prepare("SELECT agent_id FROM referral_credit_members WHERE member_id=?").get(memberId).agent_id,"agent-a");
+ env.AGENT_SIGNUP_PROVENANCE="approved";
+ assert.equal((await write("login",{password,onboardingCode,recruitmentConsent:true})).status,200);
+ assert.deepEqual(readProof(sql),[],"revoked proof cannot be reconstructed");
+});
+for(const scenario of ["declined","disabled","wrong-type","invalid-link","later-login"]){
+ test("no recruitment inference when "+scenario,async t=>{
+  const {sql,env,write,state}=recruitmentFixture(t);
+  let onboardingCode="agent-a-onboarding-code",recruitmentConsent=true;
+  if(scenario==="disabled")delete env.AGENT_SIGNUP_PROVENANCE;
+  if(scenario==="declined")recruitmentConsent=false;
+  if(scenario==="wrong-type")recruitmentConsent="true";
+  if(scenario==="invalid-link")onboardingCode="not-approved-link";
+  if(scenario==="later-login"){
+    state.confirmed=true;
+    assert.equal((await write("login",{password,onboardingCode,recruitmentConsent:true})).status,200);
+  }else{
+    assert.equal((await write("confirm",{code,onboardingCode,recruitmentConsent})).status,200);
+  }
+  assert.deepEqual(readProof(sql),[]);
+  if(scenario!=="invalid-link")assert.equal(sql.prepare("SELECT count(*) n FROM referral_credit_members").get().n,1);
+ });
+}
 test("member invites apply at first signup only and never overwrite the original attribution",async()=>{
  const {sql,env,write}=setup();
  sql.exec(readFileSync(new URL("../database/staged/member-invitations.sql",import.meta.url),"utf8"));

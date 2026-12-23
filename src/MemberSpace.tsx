@@ -1,3 +1,4 @@
+import SignupProvenancePrivacy from "./SignupProvenancePrivacy";
 import {IntroSharingConsent,type IntroPermission} from "./IntroSharingConsent";
 import {DiscoveryPhoto} from "./DiscoveryPhoto";
 import {WebsiteIntroductionContacts} from "./WebsiteIntroductionContacts";
@@ -550,7 +551,7 @@ export default function MemberSpace(){
    }}>{signingOut?"Signing out…":"Sign out"}</button>}
   </section>}
   {tab==="profile"&&profileSection==="notifications"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Notifications</h2><NotificationPreference init={init}/>{standalone&&emailWeb.signedIn&&<button className="member-secondary" type="button" onClick={()=>openProfileSection("telegram")}>Manage Telegram account</button>}</section>}
-  {tab==="profile"&&profileSection==="privacy"&&<section className="member-panel task-surface" id="private-details"><h2 id="profile-section-heading" tabIndex={-1}>Privacy and blocked accounts</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>} {standalone&&canMatch&&<PrivateContactSettings/>}<nav className="task-menu" aria-label="Privacy and safety"><a href="/privacy">Privacy policy</a><a href="/safety">Safety</a></nav></section>}
+  {tab==="profile"&&profileSection==="privacy"&&<section className="member-panel task-surface" id="private-details"><h2 id="profile-section-heading" tabIndex={-1}>Privacy and blocked accounts</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>} {standalone&&canMatch&&<PrivateContactSettings/>}{standalone&&<SignupProvenancePrivacy/>}<nav className="task-menu" aria-label="Privacy and safety"><a href="/privacy">Privacy policy</a><a href="/safety">Safety</a></nav></section>}
   {tab==="profile"&&profileSection==="support"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Help and support</h2><MemberSupport init={init}/><nav className="task-menu" aria-label="Help and legal"><a href="/safety">Safety and support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></section>}
   {tab==="profile"&&profileSection==="telegram"&&<section className="member-panel task-surface">
    <h2 id="profile-section-heading" tabIndex={-1}>{member?.telegramOnboarding?"Telegram setup":"Telegram account"}</h2>

@@ -89,3 +89,6 @@
 .email-card .email-reveal{background:#3b1a36;color:#fff1f7}
 .email-card .email-reveal:hover{background:#542445}
 @media(max-height:740px){.email-access.app-access-screen .app-access-stage{justify-content:flex-start}}
+
+.email-form .email-referral-consent{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:10px;font-size:0.875rem;line-height:1.45}
+.email-form .email-referral-consent input{width:18px;height:18px;margin:2px 0 0;accent-color:#f5cc88}

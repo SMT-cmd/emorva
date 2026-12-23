@@ -1,3 +1,4 @@
+import {agentSignupProvenanceEnabled} from "../_lib/agent-onboarding.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {dropWebSession,getWebMember,sameOrigin,webCookie} from "../_lib/telegram-web-session.js";
 import {dropEmailSession,dropSubjectSessions,emailAccessPolicy,emailCookie,emailEnabled,emailMember,emailSession,provider} from "../_lib/email-signin.js";
@@ -28,7 +29,7 @@ export async function onRequestGet({env,request}){
  try{
   const enabled=emailEnabled(env),access=emailAccessPolicy(env);
   const [email,telegram]=await Promise.all([emailMember(request,env),getWebMember(request,env)]);
-  return reply({enabled,signedIn:!!email,telegramSignedIn:!!telegram,signupEnabled:enabled&&(access.publicSignup||!!access.pilot?.size)});
+  return reply({enabled,signedIn:!!email,telegramSignedIn:!!telegram,signupEnabled:enabled&&(access.publicSignup||!!access.pilot?.size),...(agentSignupProvenanceEnabled(env)?{agentSignupProvenance:true}:{})});
  }
  catch(error){return responseError(error);}
 }
@@ -76,7 +77,7 @@ export function postWith(fetcher){
     const password=recovery?passwordOf(body.password,12):null;
     const response=await call("verify",{email,token:body.code,type:recovery?"recovery":"signup",...meta});
     if(!response.ok||typeof response.out?.access_token!=="string"||typeof response.out?.user?.id!=="string")throw new ApiError(401,"This email code is invalid or expired.");
-    if(!recovery)return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user,{enroll,onboardingCode:body.onboardingCode,invite:body.invite})));
+    if(!recovery)return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user,{enroll,onboardingCode:body.onboardingCode,invite:body.invite,recruitmentConsent:body.recruitmentConsent===true})));
     await dropSubjectSessions(env,response.out.user.id);
     const result=await call("user",{password},response.out.access_token);
     if(!result.ok)throw new ApiError(400,"Password reset could not finish. Request a new code and try again.");

@@ -18,6 +18,7 @@ function fixture(t){
  CREATE TABLE approved_agents(agent_id TEXT PRIMARY KEY,display_name TEXT,state TEXT);
  CREATE VIEW website_verified_credit_agents AS SELECT agent_id,display_name FROM approved_agents WHERE state='active';
  CREATE TABLE agent_onboarding_aliases(agent_id TEXT PRIMARY KEY,alias TEXT);
+ CREATE TABLE agent_signup_provenance(member_id TEXT PRIMARY KEY,agent_id TEXT,captured_at TEXT,consent_version INTEGER,source TEXT);
  INSERT INTO approved_agents VALUES('agent-1','Agent A','active'),('agent-2','Agent B','active'),('agent-3','Agent C','suspended');
  INSERT INTO agent_onboarding_aliases VALUES('agent-1','alpha1'),('agent-2','bravo2');`);
  const wrap=db=>({prepare(q){const st=db.prepare(q);return {bind(...args){return {
@@ -101,4 +102,25 @@ test("the founder report is inaccessible on a public request or an untrusted man
  assert.equal(Object.hasOwn(publicData,"ownAgentMeasurement"),false);
  const manage=await crownApi({env,request:new Request(origin+"/api/crown?manage=1",{headers:{Authorization:"Bearer untrusted"}})});
  assert.equal(manage.status,403);
+});
+
+test("proven recruitment cohort needs first-signup evidence plus Crown consent, and vanishes on revocation",async t=>{
+ const f=fixture(t);
+ for(const id of ["a","b","c","old-linked","not-opted","wrong-agent","late-proof"]){
+   f.entrant(id);
+   if(id!=="not-opted")await f.opt(id);
+   f.order(id,2);
+ }
+ const add=(id,agent="agent-1",captured="2026-12-22 14:00:00")=>
+  f.member.prepare("INSERT INTO agent_signup_provenance VALUES(?,?,?,1,'verified_email_signup')").run("member-"+id,agent,captured);
+ for(const id of ["a","b","c","not-opted"])add(id);
+ add("wrong-agent","agent-2"); add("late-proof","agent-1","2026-12-23 14:00:01");
+ f.order("a",4,"refunded");
+ const enabled=()=>crownAgentSummary(f.db,f.DB,"round",{provenance:true});
+ assert.equal(Object.hasOwn(await f.summary(),"recruitmentRows"),false);
+ const report=await enabled();
+ assert.deepEqual(report.recruitmentRows,[{agent:"Agent A",alias:"alpha1",proofEntrants:3,countedVotes:6}]);
+ assert.equal(JSON.stringify(report).includes("member-"),false);
+ f.member.prepare("DELETE FROM agent_signup_provenance WHERE member_id='member-c'").run();
+ assert.deepEqual((await enabled()).recruitmentRows,[]);
 });

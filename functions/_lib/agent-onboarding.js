@@ -14,3 +14,23 @@ export function newMemberAgentBinding(env,memberId,code){
   ON CONFLICT(member_id) DO NOTHING
  `).bind(code,memberId);
 }
+
+
+export const agentSignupProvenanceEnabled=env=>
+ env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true" &&
+ env.AGENT_SIGNUP_PROVENANCE_SCHEMA==="ready" &&
+ env.AGENT_SIGNUP_PROVENANCE==="approved";
+
+// Run immediately after the reviewed first-signup agent binding in the same
+// batch. changes()=1 means the association was actually created by that
+// first member insertion; a login, replay or later choice cannot be inferred.
+export function newMemberAgentProvenance(env,memberId,code,consent){
+ if(!agentSignupProvenanceEnabled(env)||!validAgentOnboardingCode(code)||consent!==true)return null;
+ return env.DB.prepare(`
+   INSERT INTO agent_signup_provenance(member_id,agent_id,consent_version,source)
+   SELECT l.member_id,l.agent_id,1,'verified_email_signup'
+   FROM referral_credit_members l JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id
+   WHERE changes()=1 AND l.member_id=? AND a.referral_code=?
+   ON CONFLICT(member_id) DO NOTHING
+ `).bind(memberId,code);
+}

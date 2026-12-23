@@ -10,6 +10,7 @@ import {telegramSigninLink} from "./TelegramWebSignin";
 import {ShareLink,agentApplicationLink} from "./ReferralLink";
 import "./agent-application.css";
 import StaffAccessPanel from "./StaffAccessPanel";
+import FounderCashPricing from "./FounderCashPricing";
 import {NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import "./connection-desk.css";
@@ -55,7 +56,7 @@ async function api(path:string,body?:object,signal?:AbortSignal){
  try{return await readAccountJson<Record<string,unknown>>(path,body?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal}:{signal,cache:"no-store"});}catch(error){if(error instanceof Error&&"status" in error&&typeof error.status==="number")throw new FounderRequestError(error.message,error.status);throw error;}
 }
 const teamViews=[
- ["founder-applications","Applications"],["founder-agents","Agents"],["founder-links","Links"],["founder-issuance","History"],["founder-staff","Staff"],["founder-own-agent","My agent"]
+ ["founder-applications","Applications"],["founder-agents","Agents"],["founder-links","Links"],["founder-issuance","History"],["founder-staff","Staff"],["founder-cash-pricing","Cash pricing"],["founder-own-agent","My agent"]
 ] as const;
 const founderViews=new Set(["founder-stock","founder-funding","founder-member-requests",...teamViews.map(([id])=>id)]);
 const getFounderView=()=>location.hash.startsWith("#founder-application=")?"founder-application":founderViews.has(location.hash.slice(1))?location.hash.slice(1):"founder-today";
@@ -371,6 +372,7 @@ export default function FounderDesk(){
     </article>)}</div>}
     <FounderRecordsPager count={data.issuance?.length||0} page={currentHistoryPage} onMove={setHistoryPage} label="Stock history pages"/>
    </section>
+   <div id="founder-cash-pricing" tabIndex={-1} hidden={view!=="founder-cash-pricing"}>{view==="founder-cash-pricing"&&<FounderCashPricing/>}</div>
    <div id="founder-staff" tabIndex={-1} hidden={view!=="founder-staff"}>{view==="founder-staff"&&<StaffAccessPanel/>}</div>
    {(!hasFounderAgent||data.agencyEnabled)&&<section id="founder-own-agent" hidden={view!=="founder-own-agent"} tabIndex={-1} className="desk-panel founder-own-agent" aria-labelledby="founder-own-agent-title">
     <h2 id="founder-own-agent-title">My agent workspace</h2>

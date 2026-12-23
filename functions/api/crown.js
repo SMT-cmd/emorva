@@ -1,3 +1,4 @@
+import { agentSignupProvenanceEnabled } from "../_lib/agent-onboarding.js";
 import { crownProductionHost } from "../_lib/crown-environment.js";
 import { practice, trial, withdrawRetiredPractice } from "../_lib/crown-practice.js";
 import { ApiError, bodyJson, responseError } from "../_lib/auth.js";
@@ -209,7 +210,7 @@ async function handle({ request, env }) {
       };
   }
   const agentMeasurement=measurementEnabled && admin
-    ? await crownAgentSummary(db,env.DB,id) : undefined;
+    ? await crownAgentSummary(db,env.DB,id,{provenance:agentSignupProvenanceEnabled(env)}) : undefined;
   const ownAgentMeasurement=measurementInstalled && member && mine && mine.withdrawn_ms==null
     ? { available:measurementEnabled && await hasEligibleCrownAgent(env.DB,member.id),
        optedIn:await ownCrownAgentConsent(db,id,member.id) } : undefined;

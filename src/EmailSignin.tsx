@@ -24,7 +24,7 @@ const views:Record<Mode,{title:string;detail:string;action:string;busy:string}>=
 const signupStart={title:"Create your account",detail:"Enter the email address you want to use for Emorva.",action:"Continue",busy:"Continuing…"};
 const resetStart={title:"Enter your reset code",detail:"Use the six-digit code sent to your email.",action:"Continue",busy:"Continuing…"};
 const loginStart={title:"Sign in with email",detail:"Start with the email address you use for Emorva.",action:"Continue",busy:"Continuing…"};
-export async function emailAction(action:Mode|"logout",form?:{email:string;password:string;code:string;onboardingCode?:string;invite?:string}){
+export async function emailAction(action:Mode|"logout",form?:{email:string;password:string;code:string;onboardingCode?:string;invite?:string;recruitmentConsent?:boolean}){
  return readAccountJson<{signedIn?:boolean;checkEmail?:boolean;passwordUpdated?:boolean}>("/api/email-signin",{
   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,...form})
  },action==="reset"?35000:action==="logout"?9000:20000);
@@ -35,6 +35,7 @@ export default function EmailSignin(){
  const onboardingCode=founder||agent?"":agentOnboardingToken(location.search);
  const invite=!founder&&!agent&&!onboardingCode&&/^[a-f0-9]{32}$/.test(query.get("invite")||"")?query.get("invite")!:undefined;
  const [telegramEnabled,setTelegramEnabled]=useState(false);
+ const [provenanceEnabled,setProvenanceEnabled]=useState(false),[recruitmentConsent,setRecruitmentConsent]=useState(false);
  const [enabled,setEnabled]=useState<boolean|null>(null),[probe,setProbe]=useState(0),[unavailable,setUnavailable]=useState(false);
  const [mode,setMode]=useState<Mode>("login"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[code,setCode]=useState("");
  const [part,setPart]=useState<0|1>(0);
@@ -53,9 +54,9 @@ export default function EmailSignin(){
  const destination=!agent&&!founder&&!onboardingCode&&query.get("return")==="/crown"?"/crown":emailSigninDestination(new URLSearchParams(location.search).get("return"),founder?"/founder":agent?"/agents/apply":"/app"),view=emailFirst?loginStart:signupFirst?signupStart:resetFirst?resetStart:views[mode];
  const backDestination=(()=>{const url=new URL(destination,location.origin);if(onboardingCode&&url.pathname==="/app")url.searchParams.set("join",onboardingCode);return url.pathname+url.search+url.hash;})();
  const online=useOnline();
- useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;telegramSignedIn?:boolean;signupEnabled?:boolean}>("/api/email-signin")
+ useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;telegramSignedIn?:boolean;signupEnabled?:boolean;agentSignupProvenance?:boolean}>("/api/email-signin")
   .then(v=>{if(keep){
-   setEnabled(v.enabled===true);setSignedIn(v.signedIn===true||v.telegramSignedIn===true);setSignupEnabled(v.signupEnabled===true);
+   setEnabled(v.enabled===true);setSignedIn(v.signedIn===true||v.telegramSignedIn===true);setSignupEnabled(v.signupEnabled===true);setProvenanceEnabled(v.agentSignupProvenance===true);
    if(initialView.current&&v.signupEnabled===true&&(requestedMode==="signup"||(requestedMode!=="login"&&onboardingCode)))setMode("signup");
    initialView.current=false;
   }})
@@ -71,7 +72,7 @@ export default function EmailSignin(){
   if(moveFocus.current){moveFocus.current=false;heading.current?.focus();}
  },[stageKey,message]);
  const switchTo=(next:Mode)=>{
-  moveFocus.current=true;setMode(next);setPart(0);setMessage(null);setCode("");setPassword("");setVisible(false);
+  moveFocus.current=true;setMode(next);setPart(0);setMessage(null);setCode("");setPassword("");setVisible(false);setRecruitmentConsent(false);
  };
  const hasPassword=passwordStep||(mode==="signup"||mode==="reset")&&part===1,hasCode=resetFirst||mode==="confirm";
  const backPart=()=>{moveFocus.current=true;setPart(0);setMessage(null);setPassword("");setVisible(false);};
@@ -80,7 +81,7 @@ export default function EmailSignin(){
   if(localStep){moveFocus.current=true;setMessage(null);setPart(1);return;}
   if(!online)return;
   submitLock.current=true;setBusy(true);setMessage(null);
-  void emailAction(mode,{email,password,code,invite,onboardingCode:onboardingCode||undefined}).then(r=>{
+  void emailAction(mode,{email,password,code,invite,onboardingCode:onboardingCode||undefined,recruitmentConsent:mode==="confirm"&&!!onboardingCode&&provenanceEnabled&&recruitmentConsent}).then(r=>{
    if(r.signedIn===true){if(mode==="confirm"){setJustConfirmed(true);setSignedIn(true);setPassword("");setCode("");setMessage(null);return;}location.replace(destination);return;}
    if(r.checkEmail===true&&(mode==="signup"||mode==="recover")){
     switchTo(mode==="signup"?"confirm":"reset");
@@ -127,7 +128,7 @@ export default function EmailSignin(){
  <div><small>{mode==="login"?"Signing in as":"Email address"}</small><span>{email}</span></div>
  <input type="hidden" autoComplete="username" name="username" value={email}/>
  <button className="email-link email-edit" type="button" disabled={busy} onClick={backPart}>{mode==="reset"?"Change code":"Change email"}</button>
- </div>:<label>Email address<input required type="email" value={email} autoComplete={emailFirst?"username":"email"} maxLength={254} autoCapitalize="none" spellCheck={false} onChange={e=>setEmail(e.target.value)} readOnly={busy}/></label>}
+ </div>:<label>Email address<input required type="email" value={email} autoComplete={emailFirst?"username":"email"} maxLength={254} autoCapitalize="none" spellCheck={false} onChange={e=>{setEmail(e.target.value);setRecruitmentConsent(false);}} readOnly={busy}/></label>}
  {hasCode&&<label>Six-digit code<input ref={codeInput} required value={code} onChange={e=>setCode(e.target.value.replace(/[^0-9]/g,"").slice(0,6))} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} readOnly={busy}/></label>}
  {hasPassword&&<div className="email-password">
  <label htmlFor="email-password">{mode==="login"?"Password":"New password"}</label>
@@ -135,6 +136,10 @@ export default function EmailSignin(){
  <button type="button" className="email-reveal" aria-controls="email-password" aria-label={visible?"Hide password":"Show password"} onClick={()=>setVisible(!visible)}>{visible?"Hide":"Show"}</button></div>
  {mode!=="login"&&<small id="email-password-hint">Use at least 12 characters.</small>}
  </div>}
+ {mode==="confirm"&&onboardingCode&&provenanceEnabled&&<label className="email-referral-consent">
+ <input type="checkbox" checked={recruitmentConsent} onChange={e=>setRecruitmentConsent(e.target.checked)} disabled={busy}/>
+ Optional: save which approved agent link you used to first join Emorva for private referral measurement. This is not a reward and doesn’t affect signup. Crown reporting requires a separate choice you can stop later.
+ </label>}
  {passwordStep&&<button className="email-link email-forgot" type="button" disabled={busy} onClick={()=>switchTo("recover")}>Forgot password?</button>}
  <button type="submit" className="member-primary email-primary" disabled={busy||(!localStep&&!online)}>{busy?view.busy:view.action}</button>
  </form>
