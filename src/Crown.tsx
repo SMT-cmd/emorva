@@ -19,6 +19,8 @@ type Round = {
   sandbox?: boolean;
   liveCheckout?: boolean;
   liveRules?: {content: string;digest: string};
+  ownAgentMeasurement?: {available:boolean;optedIn:boolean};
+  agentMeasurement?: {rows:{agent:string;alias?:string;linkedEntrants:number;countedVotes:number}[];limited:boolean;cohortMin:number};
   phase: "open" | "closed" | "upcoming" | "unavailable";
   entries: Entry[];
   round?: string;
@@ -281,6 +283,30 @@ export default function Crown() {
                     {format(round.receipt.amount)}
                   </p>
                   <small>{reference}</small>
+                </section>
+              )}
+              {round.agentMeasurement && manage && (
+                <section>
+                  <h3>Entrants linked to approved agents</h3>
+                  <p>These entries opted into private reporting. A link does not prove who brought the contestant. No rewards or vote revenue shares are assigned.</p>
+                  <p>Counted paid votes exclude reversals. Groups of fewer than {round.agentMeasurement.cohortMin} entrants are hidden.</p>
+                  {round.agentMeasurement.limited ? <p>This round is too large for this pilot report.</p> :
+                    round.agentMeasurement.rows.length ? <ul>
+                      {round.agentMeasurement.rows.map((row,index)=><li key={row.alias || index}>
+                        <strong>{row.agent}{row.alias ? " · "+row.alias : ""}</strong>: {format(row.linkedEntrants)} linked entrants, {format(row.countedVotes)} counted paid votes
+                      </li>)}
+                    </ul> : <p>No groups can be shown.</p>}
+                </section>
+              )}
+              {!manage && round.ownAgentMeasurement &&
+                (round.ownAgentMeasurement.available || round.ownAgentMeasurement.optedIn) && (
+                <section>
+                  <h3>Optional agent reporting</h3>
+                  <p>Allow the organizer to include your approved entry and counted votes in a private report grouped by the approved Emorva agent already linked to your account. Your name or photo is not included in that report. This is optional and won’t affect your entry, votes, or prize.</p>
+                  <button disabled={busy} onClick={()=>void refresh(
+                    {action:"agent_measurement",optedIn:!round.ownAgentMeasurement?.optedIn},
+                    round.ownAgentMeasurement?.optedIn ? "You’re no longer included in agent reporting." : "You’ve allowed private agent reporting."
+                  )}>{round.ownAgentMeasurement.optedIn ? "Stop including my entry" : "Include my entry"}</button>
                 </section>
               )}
               {selected && !contestant && (

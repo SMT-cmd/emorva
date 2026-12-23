@@ -6,6 +6,8 @@ import { sameOrigin } from "../_lib/telegram-web-session.js";
 import { founderAccess } from "../_lib/founder-access.js";
 import { initialize, sandbox } from "../_lib/crown-checkout.js";
 import { leaderboard } from "../_lib/crown.js";
+import { agentMeasurementInstalled, agentMeasurementEnabled, ownCrownAgentConsent,
+  setCrownAgentConsent, crownAgentSummary, hasEligibleCrownAgent } from "../_lib/crown-agent-measurement.js";
 import { liveCrownConfig, liveCrownPublic, crownStore, crownRules, crownCollecting,
   startCrownOrder, liveLeaderboard } from "../_lib/crown-build-wave.js";
 import {
@@ -119,6 +121,14 @@ async function handle({ request, env }) {
     return reply({ url: await initialize(env, url.origin, body) });
   }
   const member = admin ? null : await getWebsiteMember(request, env);
+  const measurementInstalled=live && agentMeasurementInstalled(env);
+  const measurementEnabled=measurementInstalled && agentMeasurementEnabled(env);
+  if (post && live && body.action==="agent_measurement") {
+    if (admin || !member || (body.optedIn===true && member.status!=="active"))
+      throw new ApiError(403,"Sign in to manage this preference.");
+    await setCrownAgentConsent({db,env,roundId:id,memberId:member.id,optedIn:body.optedIn,now});
+    return reply({ok:true});
+  }
   if (post) {
     if (admin && ["approve", "decline"].includes(body.action)) {
       if (!open) throw new ApiError(409, "The round has ended.");
@@ -198,8 +208,15 @@ async function handle({ request, env }) {
             : "Awaiting confirmation",
       };
   }
+  const agentMeasurement=measurementEnabled && admin
+    ? await crownAgentSummary(db,env.DB,id) : undefined;
+  const ownAgentMeasurement=measurementInstalled && member && mine && mine.withdrawn_ms==null
+    ? { available:measurementEnabled && await hasEligibleCrownAgent(env.DB,member.id),
+       optedIn:await ownCrownAgentConsent(db,id,member.id) } : undefined;
   return reply({
     receipt,
+    agentMeasurement,
+    ownAgentMeasurement,
     liveRules: rules,
     liveCheckout: live && open && crownCollecting(env,config),
     sandbox: sandbox(env, url.origin),

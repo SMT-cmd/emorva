@@ -5,7 +5,7 @@ import test from "node:test";
 
 const directory = new URL("../database/", import.meta.url);
 // Release-managed, separate from the member database and preview/practice fixtures.
-const isolatedSchema = ["staged/crown-build-wave-live.sql"];
+const isolatedSchema = ["staged/crown-build-wave-live.sql","staged/crown-agent-measurement.sql"];
 const previousSchema = ["schema.sql", "0002_member_features.sql"];
 const stagedReview = [
   "0003_connection_workflow.sql",

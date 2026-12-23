@@ -12,8 +12,8 @@ import {onRequestPost as event} from "../functions/api/intro-build-wave-events.j
 
 const id="e9809079-2bf3-40db-98d5-7876a245244f", remoteId="5ab1028f-5559-4d0e-a43e-1ff2a398f213";
 const amount=200000, app="https://emorva.test", gateway="https://buildwave.slttradehub.trade";
-const route={requesterAgent:"agent-a",recipientAgent:"agent-b",intent:"friends",amountMinor:amount,splitRoute:"fixture-a-b-friends",splitReference:"fixture-rule-2026"};
-const split={splitRoute:route.splitRoute,splitReference:route.splitReference};
+const route={requesterAgent:"agent-a",recipientAgent:"agent-b",intent:"friends",amountMinor:amount,requesterAgentAmountMinor:25000,recipientAgentAmountMinor:25000,splitRoute:"fixture-a-b-friends",splitReference:"fixture-rule-2026"};
+const split={splitRoute:route.splitRoute,splitReference:route.splitReference,requesterAgentAmountMinor:25000,recipientAgentAmountMinor:25000};
 const apiKey="local fixture API secret - never a deployment key";
 const callbackKey="local fixture event secret - never a deployment key";
 const sig=(secret,text)=>createHmac("sha256",secret).update(text).digest("hex");
@@ -67,11 +67,13 @@ async function setup(t,{both=true,bundles=true,intent="friends",joint=false}={})
   assert.equal(options.headers["x-signature"],sig(apiKey,["emorva",options.headers["x-time"],"POST",path,options.body].join("\n")));
   if(path==="/v1/capability"){
    assert.equal(data.splitRoute,split.splitRoute);assert.equal(data.splitReference,split.splitReference);
+   assert.equal(data.requesterAgentAmountMinor,25000);assert.equal(data.recipientAgentAmountMinor,25000);
    return Response.json({eligible:true,...split});
   }
   if(path==="/v1/orders"){
    opens++;assert.equal(data.reference,order().reference);assert.equal(data.amountMinor,amount);assert.equal(data.sku,"intro_friends");
    assert.equal(data.splitRoute,split.splitRoute);assert.equal(data.splitReference,split.splitReference);
+   assert.equal(data.requesterAgentAmountMinor,25000);assert.equal(data.recipientAgentAmountMinor,25000);
    return Response.json({orderId:remoteId,...split,checkoutUrl:gateway+"/open/"+"a".repeat(72)});
   }
   if(path==="/v1/status"&&reply)return Response.json(reply);
@@ -79,7 +81,7 @@ async function setup(t,{both=true,bundles=true,intent="friends",joint=false}={})
  });
  function outcome(status="success",version=2,override={}){
   return {project:"emorva",orderId:remoteId,attempt:"BW-"+remoteId,reference:order().reference,sku:"intro_friends",amountMinor:amount,merchant:"Fixture Seller",
-   account:"fixture-only",currency:"NGN",environment:"live",provider:"kora",status,version,eventId:"bw-"+version,verified:status!=="pending",...split,...override};
+   account:"fixture-only",currency:"NGN",environment:"live",provider:"kora",status,version,eventId:"bw-"+version,verified:status!=="pending",agentPayoutStatus:"unverified",...split,...override};
  }
  async function deliver(value,secret=callbackKey,date=Date.now()){
   const raw=JSON.stringify(value),time=String(date),path="/api/intro-build-wave-events";
@@ -116,7 +118,7 @@ test("verified signed outcomes release once; duplicate, stale, wrong metadata or
  const good=f.outcome();
  assert.equal((await f.deliver(good,"wrong secret")).status,401);
  assert.equal((await f.deliver(good,callbackKey,Date.now()-70000)).status,401);
- for(const override of [{amountMinor:amount+1},{project:"other"},{merchant:"other"},{account:"other"},{provider:"paystack"},{orderId:"other"},{environment:"sandbox"},{currency:"USD"},{verified:false},{attempt:null},{splitRoute:"other-route"},{splitReference:"other-rule"},{splitReference:null}]){
+ for(const override of [{amountMinor:amount+1},{project:"other"},{merchant:"other"},{account:"other"},{provider:"paystack"},{orderId:"other"},{environment:"sandbox"},{currency:"USD"},{verified:false},{attempt:null},{splitRoute:"other-route"},{splitReference:"other-rule"},{splitReference:null},{requesterAgentAmountMinor:25001},{recipientAgentAmountMinor:24999},{recipientAgentAmountMinor:null},{agentPayoutStatus:"paid"},{agentPayoutStatus:null}]){
   assert.equal((await f.deliver(f.outcome("success",2,override))).status,409);
  }
  assert.equal((await f.deliver(f.outcome("pending",1))).status,204);
@@ -201,7 +203,7 @@ test("allowed policy is default off, excludes explicitly adult intents and exclu
 
 test("split selection fails closed without exact approved member-agent pair, permission, or amount",async t=>{
  const f=await setup(t);
- for(const routes of [[],[{...route,amountMinor:amount+1}],[{...route,recipientAgent:"agent-a"}],[route,route],[{...route,splitReference:1234}]]){
+ for(const routes of [[],[{...route,amountMinor:amount+1}],[{...route,recipientAgent:"agent-a"}],[route,route],[{...route,splitReference:1234}],[{...route,requesterAgentAmountMinor:24999}],[{...route,recipientAgentAmountMinor:null}]]){
   f.env.EMORVA_BW_INTRO_SPLIT_ROUTES=JSON.stringify(routes);
   assert.equal((await (await f.request("quote")).json()).amountMinor,null);
   assert.equal((await f.open()).status,409);
@@ -220,6 +222,8 @@ test("reserved split remains immutable and provider confirmation must match orig
  const o=f.order();
  assert.equal(o.requester_agent,route.requesterAgent);assert.equal(o.recipient_agent,route.recipientAgent);
  assert.equal(o.split_route,route.splitRoute);assert.equal(o.split_reference,route.splitReference);
+ assert.equal(o.requester_agent_amount_minor,25000);assert.equal(o.recipient_agent_amount_minor,25000);
+ assert.throws(()=>f.raw.exec("UPDATE staged_intro_build_wave_orders SET requester_agent_amount_minor=0"),/immutable/);
  assert.throws(()=>f.raw.exec("UPDATE staged_intro_build_wave_orders SET split_route='tampered'"),/immutable/);
  assert.throws(()=>f.raw.exec("UPDATE staged_intro_build_wave_orders SET recipient_agent='agent-a'"),/immutable/);
  assert.throws(()=>f.raw.exec("UPDATE staged_intro_build_wave_orders SET order_id=NULL"),/immutable/);
@@ -230,4 +234,31 @@ test("reserved split remains immutable and provider confirmation must match orig
  assert.equal((await f.deliver(f.outcome())).status,204);
  assert.equal(f.intro().state,"completed");
  assert.equal(f.order().split_reference,split.splitReference);
+});
+
+test("distinct-agent requester pays once, accepting recipient free, and no gender or guide-price inference",async t=>{
+ const f=await setup(t);
+ f.raw.exec("UPDATE member_profiles SET gender='female' WHERE member_id='finder'; UPDATE member_profiles SET gender='male' WHERE member_id='peer'");
+ assert.equal((await f.request("quote",{},"peer")).status,200);
+ assert.equal((await (await f.request("quote",{},"peer")).json()).amountMinor,null);
+ assert.equal((await f.open({},"peer")).status,409);
+ // No price is approved at or below the two fixed allocations.
+ f.env.EMORVA_BW_INTRO_APPROVED_PRICES=JSON.stringify({friends:50000});
+ f.env.EMORVA_BW_INTRO_SPLIT_ROUTES=JSON.stringify([{...route,amountMinor:50000}]);
+ assert.equal((await f.open({amountMinor:50000})).status,409);
+ f.env.EMORVA_BW_INTRO_APPROVED_PRICES="{}";
+ assert.equal((await (await f.request("quote")).json()).amountMinor,null);
+ f.env.EMORVA_BW_INTRO_APPROVED_PRICES=JSON.stringify({friends:amount});
+ f.env.EMORVA_BW_INTRO_SPLIT_ROUTES=JSON.stringify([route]);
+ assert.equal((await f.open()).status,200);
+ assert.equal(f.order().amount_minor,amount);
+ assert.equal(f.order().amount_minor-f.order().requester_agent_amount_minor-f.order().recipient_agent_amount_minor,150000);
+});
+test("same-agent cash route is unavailable even if misconfigured, existing credit mode remains untouched",async t=>{
+ const f=await setup(t);
+ f.raw.exec("UPDATE referral_credit_members SET agent_id='agent-a' WHERE member_id='peer'");
+ f.env.EMORVA_BW_INTRO_SPLIT_ROUTES=JSON.stringify([{...route,recipientAgent:"agent-a"}]);
+ assert.equal((await (await f.request("quote")).json()).amountMinor,null);
+ assert.equal((await f.open()).status,409);
+ assert.equal(f.order(),undefined);assert.equal(f.opened(),0);
 });

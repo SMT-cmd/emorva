@@ -4,12 +4,14 @@ CREATE TABLE IF NOT EXISTS staged_intro_build_wave_orders (
  payer_id TEXT NOT NULL REFERENCES members(id) ON DELETE RESTRICT,
  reference TEXT NOT NULL UNIQUE,
  sku TEXT NOT NULL,
- amount_minor INTEGER NOT NULL CHECK(amount_minor>0),
+ amount_minor INTEGER NOT NULL CHECK(typeof(amount_minor)='integer' AND amount_minor>50000),
  merchant TEXT NOT NULL,
  provider TEXT NOT NULL CHECK(provider='kora'),
  account TEXT NOT NULL,
  requester_agent TEXT NOT NULL REFERENCES referral_credit_agents(agent_id),
  recipient_agent TEXT NOT NULL REFERENCES referral_credit_agents(agent_id),
+ requester_agent_amount_minor INTEGER NOT NULL CHECK(typeof(requester_agent_amount_minor)='integer' AND requester_agent_amount_minor=25000),
+ recipient_agent_amount_minor INTEGER NOT NULL CHECK(typeof(recipient_agent_amount_minor)='integer' AND recipient_agent_amount_minor=25000),
  split_route TEXT NOT NULL CHECK(length(split_route) BETWEEN 3 AND 128),
  split_reference TEXT NOT NULL CHECK(length(split_reference) BETWEEN 3 AND 128),
  order_id TEXT UNIQUE,
@@ -18,7 +20,9 @@ CREATE TABLE IF NOT EXISTS staged_intro_build_wave_orders (
  invalidated INTEGER NOT NULL DEFAULT 0 CHECK(invalidated IN (0,1)),
  released_at TEXT,
  attempt_ref TEXT,
- last_event_at TEXT
+ last_event_at TEXT,
+ CHECK(requester_agent<>recipient_agent),
+ CHECK(amount_minor>requester_agent_amount_minor+recipient_agent_amount_minor)
 );
 CREATE INDEX IF NOT EXISTS idx_staged_intro_bw_late_review
 ON staged_intro_build_wave_orders (last_event_at DESC,reference)
@@ -60,7 +64,8 @@ CREATE VIEW IF NOT EXISTS staged_intro_build_wave_split_eligible AS
  JOIN staged_agent_applications pa ON pa.member_id=aa.agent_id AND pa.state='approved'
  JOIN staged_agent_applications pb ON pb.member_id=ab.agent_id AND pb.state='approved'
  JOIN members ma ON ma.id=aa.agent_id AND ma.status='active'
- JOIN members mb ON mb.id=ab.agent_id AND mb.status='active';
+ JOIN members mb ON mb.id=ab.agent_id AND mb.status='active'
+ WHERE la.agent_id<>lb.agent_id;
 
 -- No update (including a retry) may rewrite a reserved quote or agent mapping.
 CREATE TRIGGER IF NOT EXISTS staged_intro_bw_immutable_split
@@ -69,6 +74,8 @@ WHEN NEW.connection_id<>OLD.connection_id OR NEW.payer_id<>OLD.payer_id
  OR NEW.reference<>OLD.reference OR NEW.sku<>OLD.sku OR NEW.amount_minor<>OLD.amount_minor
  OR NEW.merchant<>OLD.merchant OR NEW.provider<>OLD.provider OR NEW.account<>OLD.account
  OR NEW.requester_agent<>OLD.requester_agent OR NEW.recipient_agent<>OLD.recipient_agent
+ OR NEW.requester_agent_amount_minor<>OLD.requester_agent_amount_minor
+ OR NEW.recipient_agent_amount_minor<>OLD.recipient_agent_amount_minor
  OR NEW.split_route<>OLD.split_route OR NEW.split_reference<>OLD.split_reference
  OR (OLD.order_id IS NOT NULL AND NEW.order_id IS NOT OLD.order_id)
 BEGIN SELECT RAISE(ABORT,'Build Wave split snapshot is immutable'); END;
