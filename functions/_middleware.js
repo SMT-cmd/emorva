@@ -21,6 +21,7 @@ apiMethods.set("/api/member-invitations","POST");
 apiMethods.set("/api/crown-notify","POST");
 apiMethods.set("/api/crown-build-wave-events","POST");
 apiMethods.set("/api/crown","GET, HEAD, POST");
+apiMethods.set("/api/crown-agent-surplus","GET, HEAD, POST");
 apiMethods.set("/api/agent-signup-provenance","GET, HEAD, POST");
 apiMethods.set("/api/availability","GET, HEAD, POST, DELETE");
 const documentPaths=new Set([...pageRoutes].filter(path=>!path.startsWith("/index")&&!path.startsWith("/app-offline")));

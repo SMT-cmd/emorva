@@ -1,3 +1,4 @@
+import CrownAgentSurplusReview from "./CrownAgentSurplusReview";
 import { amounts, qualifier } from "../shared/crown-rules";
 import CrownShare from "./CrownShare";
 import { useEffect, useState } from "react";
@@ -20,6 +21,8 @@ type Round = {
   liveCheckout?: boolean;
   liveRules?: {content: string;digest: string};
   ownAgentMeasurement?: {available:boolean;optedIn:boolean};
+  ownAgentReward?: {available:boolean;optedIn:boolean};
+  rewardReviewAvailable?: boolean;
   agentMeasurement?: {rows:{agent:string;alias?:string;linkedEntrants:number;countedVotes:number}[];recruitmentRows?:{agent:string;alias?:string;proofEntrants:number;countedVotes:number}[];limited:boolean;cohortMin:number};
   phase: "open" | "closed" | "upcoming" | "unavailable";
   entries: Entry[];
@@ -285,6 +288,7 @@ export default function Crown() {
                   <small>{reference}</small>
                 </section>
               )}
+              {manage && round.rewardReviewAvailable && !open && round.round && <CrownAgentSurplusReview round={round.round}/>}
               {round.agentMeasurement && manage && (
                 <section>
                   <h3>Entrants linked to approved agents</h3>
@@ -316,6 +320,17 @@ export default function Crown() {
                     {action:"agent_measurement",optedIn:!round.ownAgentMeasurement?.optedIn},
                     round.ownAgentMeasurement?.optedIn ? "You’re no longer included in agent reporting." : "You’ve allowed private agent reporting."
                   )}>{round.ownAgentMeasurement.optedIn ? "Stop including my entry" : "Include my entry"}</button>
+                </section>
+              )}
+              {!manage && round.ownAgentReward && (round.ownAgentReward.available || round.ownAgentReward.optedIn) && (
+                <section>
+                  <h3>Optional agent reward review</h3>
+                  <p>Read the published contest and reward rules. You may separately choose to let the organizer use your verified signup-link evidence and individually qualifying votes when reviewing the shared agent surplus pool. No reward is guaranteed. This won’t affect your votes, entry or prize.</p>
+                  <a href="#crown-rules">Read published rules</a>
+                  <button disabled={busy} onClick={()=>void refresh(
+                    {action:"agent_reward_measurement",optedIn:!round.ownAgentReward?.optedIn,rulesDigest:round.liveRules?.digest},
+                    round.ownAgentReward?.optedIn?"You’re no longer included in reward review.":"You’ve allowed private reward review."
+                  )}>{round.ownAgentReward.optedIn?"Stop including my entry in reward review":"Allow private reward review"}</button>
                 </section>
               )}
               {selected && !contestant && (

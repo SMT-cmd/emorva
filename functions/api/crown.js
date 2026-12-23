@@ -1,3 +1,4 @@
+import { rewardConsentInstalled,rewardReviewEnabled,publishedRewardPolicy,ownRewardConsent,setRewardConsent } from "../_lib/crown-agent-surplus.js";
 import { agentSignupProvenanceEnabled } from "../_lib/agent-onboarding.js";
 import { crownProductionHost } from "../_lib/crown-environment.js";
 import { practice, trial, withdrawRetiredPractice } from "../_lib/crown-practice.js";
@@ -124,10 +125,18 @@ async function handle({ request, env }) {
   const member = admin ? null : await getWebsiteMember(request, env);
   const measurementInstalled=live && agentMeasurementInstalled(env);
   const measurementEnabled=measurementInstalled && agentMeasurementEnabled(env);
+  if (post && live && body.action==="agent_reward_measurement") {
+    if (admin || !member || (body.optedIn===true && member.status!=="active"))
+      throw new ApiError(403,"Sign in to manage this preference.");
+    await setRewardConsent({db,env,round,rules,memberId:member.id,optedIn:body.optedIn,rulesDigest:body.rulesDigest,now});
+    return reply({ok:true});
+  }
   if (post && live && body.action==="agent_measurement") {
     if (admin || !member || (body.optedIn===true && member.status!=="active"))
       throw new ApiError(403,"Sign in to manage this preference.");
     await setCrownAgentConsent({db,env,roundId:id,memberId:member.id,optedIn:body.optedIn,now});
+    if(body.optedIn===false&&rewardConsentInstalled(env))
+      await setRewardConsent({db,env,round,rules,memberId:member.id,optedIn:false,now});
     return reply({ok:true});
   }
   if (post) {
@@ -214,10 +223,15 @@ async function handle({ request, env }) {
   const ownAgentMeasurement=measurementInstalled && member && mine && mine.withdrawn_ms==null
     ? { available:measurementEnabled && await hasEligibleCrownAgent(env.DB,member.id),
        optedIn:await ownCrownAgentConsent(db,id,member.id) } : undefined;
+  const ownAgentReward=live && rewardConsentInstalled(env) && member && mine && mine.withdrawn_ms==null
+    ? {available:open&&!!ownAgentMeasurement?.optedIn&&rewardReviewEnabled(env)&&publishedRewardPolicy(rules),
+       optedIn:await ownRewardConsent(db,id,member.id)} : undefined;
   return reply({
     receipt,
     agentMeasurement,
     ownAgentMeasurement,
+    ownAgentReward,
+    rewardReviewAvailable:live && admin && !open && rewardReviewEnabled(env) ? true : undefined,
     liveRules: rules,
     liveCheckout: live && open && crownCollecting(env,config),
     sandbox: sandbox(env, url.origin),
