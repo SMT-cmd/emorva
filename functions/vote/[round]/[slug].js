@@ -3,6 +3,7 @@ import { amounts, qualifier } from "../../../shared/crown-rules.ts";
 import { practice, standings } from "../../_lib/crown-practice.js";
 import { sandbox } from "../../_lib/crown-checkout.js";
 import { leaderboard, quote } from "../../_lib/crown.js";
+import { liveCrownConfig,liveCrownPublic,crownStore,crownRules,liveLeaderboard,crownCollecting } from "../../_lib/crown-build-wave.js";
 
 const escape = (x) =>
   String(x)
@@ -25,27 +26,31 @@ export async function onRequestGet({ env, params, request }) {
       },
     );
   const url = new URL(request.url);
-  if (crownProductionHost(url.hostname)) return unavailable();
-  const trial = practice(url) && params.round === "practice";
-  if (!trial && (env.CROWN_PREVIEW !== "enabled" || !env.CROWN_PREVIEW_DB))
+  const config=liveCrownConfig(env,url.origin), live=liveCrownPublic(env,config);
+  if (crownProductionHost(url.hostname) && !live) return unavailable();
+  const trial = !live && practice(url) && params.round === "practice";
+  const db=live ? await crownStore(config) : env.CROWN_PREVIEW_DB;
+  const now=Date.now();
+  if (!trial && !live && (env.CROWN_PREVIEW !== "enabled" || !db))
     return unavailable();
   const { round, slug } = params;
   if (![round, slug].every((v) => /^[a-z0-9-]{1,48}$/.test(v)))
     return unavailable();
   const liveRound = trial
     ? { id: round }
-    : await env.CROWN_PREVIEW_DB.prepare(
-        "SELECT id,closes_ms FROM crown_rounds WHERE enabled=1 AND opens_ms<=? ORDER BY opens_ms DESC LIMIT 1",
+    : await db.prepare(
+        "SELECT id,opens_ms,closes_ms FROM crown_rounds WHERE enabled=1 AND opens_ms<=? ORDER BY opens_ms DESC LIMIT 1",
       )
-        .bind(Date.now())
+        .bind(now)
         .first();
-  if (liveRound?.id !== round) return unavailable();
+  if (liveRound?.id !== round || (live && !await crownRules(db,liveRound,env,now))) return unavailable();
+  const paid=live && liveRound.closes_ms>now && crownCollecting(env,config);
   const test =
     sandbox(env, new URL(request.url).origin) &&
     liveRound.closes_ms > Date.now();
   const entries = trial
     ? await standings(env.DB, Date.now())
-    : await leaderboard(env.CROWN_PREVIEW_DB, round);
+    : live ? await liveLeaderboard(db,round) : await leaderboard(db, round);
   const entry = entries.find((e) => e.slug === slug);
   if (!entry || !/^[a-z0-9_-]+\.(jpg|webp|png)$/i.test(entry.photo_key))
     return unavailable();
@@ -54,14 +59,14 @@ export async function onRequestGet({ env, params, request }) {
     new URL("/api/crown?photo=" + entry.photo_key, url).href,
   );
   const raw = url.searchParams.get("votes") ?? "100";
-  if (!/^[1-9][0-9]{0,2}$|^1000$/.test(raw))
-    return new Response("Choose 1 to 1,000 votes.", { status: 400 });
+  if (!/^(?:[1-9][0-9]{0,2}|1000)$/.test(raw) || (live && Number(raw)<2))
+    return new Response(live?"Choose 2 to 1,000 votes.":"Choose 1 to 1,000 votes.", { status: 400 });
   const { amount, votes } = quote(Number(raw));
   const format = (n) => n.toLocaleString("en-NG");
   const nonce = crypto.randomUUID();
   const title = trial
     ? "Vote for " + name + " · Emorva Crown practice"
-    : "Help " + name + " win ₦100,000 • Emorva Crown";
+    : "Support " + name + " • Emorva Crown";
   const receipt =
     trial && url.searchParams.has("receipt")
       ? await env.DB.prepare(
@@ -75,7 +80,7 @@ export async function onRequestGet({ env, params, request }) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>${title}</title>
 <meta property="og:title" content="${title}"><meta property="og:image" content="${photo}">
-<meta property="og:description" content="${trial ? "Free test votes · No payments or prize" : "Contest preview • ₦50 per vote."}">
+<meta property="og:description" content="${trial ? "Free test votes · No payments or prize" : live ? "Emorva Crown • ₦50 per vote." : "Contest preview • ₦50 per vote."}">
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:540px;background:#24101d;color:#fff4ec;font:16px/1.5 system-ui;padding:24px}
 body{overflow-wrap:anywhere}header,form,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -90,7 +95,7 @@ ol{padding:0}li{padding:10px 0;border-bottom:1px solid #654059}small{color:#ecd7
 progress{width:100%;height:10px;accent-color:#f5cc88}
 small{display:block}button{cursor:pointer}button:disabled{opacity:.55}#cost{font-size:14px}
 </style>
-<header><strong>Emorva Crown</strong><small>${trial ? "Practice" : "Preview"} · 18+</small></header>
+<header><strong>Emorva Crown</strong><small>${trial ? "Practice" : live ? "Competition" : "Preview"} · 18+</small></header>
 <img alt="Contest portrait of ${name}" src="${photo}"><h1>${name}</h1>
 ${receipt ? `<p role="status" style="color:#b9f5cc">Counted ${format(receipt.votes)} test votes. You paid ₦0.</p>` : ""}<b>#${entry.position} · ${format(entry.votes)} ${entry.votes===1?"vote":"votes"}</b>
 <progress aria-label="Qualification" max="${qualifier}" value="${Math.min(qualifier,entry.votes)}"></progress>
@@ -117,10 +122,10 @@ finally{button.disabled=qty.disabled=false}
 };
 </script>`
     : `<section><label for="votes">Calculate support at ₦50 per vote</label>
-<form><input id="votes" type="number" name="votes" required min="1" max="1000" value="${votes}"><button>Calculate</button></form>
+<form><input id="votes" type="number" name="votes" required min="${live?2:1}" max="1000" value="${votes}"><button>Calculate</button></form>
 <p>${format(votes)} votes · <b>₦${format(amount)}</b></p>
-${test ? '<a style="display:block;color:#f5cc88;padding:12px 0" href="/crown?round=' + round + "&amp;entry=" + slug + "&amp;votes=" + votes + '#votes">Try test checkout</a>' : ""}
-<small>Live voting is closed. No payment will be taken. Votes never grant contact access or a prize for voters.</small></section>`
+${test || paid ? '<a style="display:block;color:#f5cc88;padding:12px 0" href="/crown?round=' + round + "&amp;entry=" + slug + "&amp;votes=" + votes + '#votes">' +(paid?"Read rules and support this entry":"Try test checkout")+'</a>' : ""}
+<small>${paid?"":"Live voting is closed. No payment will be taken. "}Votes never grant contact access or a prize for voters.</small></section>`
 }
 <h2>Leaderboard</h2><ol>${entries
       .slice(0, 10)

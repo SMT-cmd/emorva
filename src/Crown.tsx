@@ -17,6 +17,8 @@ type Round = {
   memberEntry?: boolean;
   receipt?: { votes: number; amount: number; status: string };
   sandbox?: boolean;
+  liveCheckout?: boolean;
+  liveRules?: {content: string;digest: string};
   phase: "open" | "closed" | "upcoming" | "unavailable";
   entries: Entry[];
   round?: string;
@@ -151,6 +153,8 @@ export default function Crown() {
     };
   }, [round?.round, round?.phase, busy]);
   const [email, mail] = useState("");
+  const [acceptedRules, acceptRules] = useState(false);
+  useEffect(() => { acceptRules(false); },[round?.liveRules?.digest]);
   const contestant = round?.entries.find(
     (e) => e.slug === selected && round.round === query.get("round"),
   );
@@ -158,16 +162,25 @@ export default function Crown() {
     wait(true);
     fail("");
     try {
+      const live=Boolean(round?.liveCheckout && round?.liveRules);
+      const attemptKey="crown-order:" + round?.round + ":" + selected + ":" + qty + ":" + round?.liveRules?.digest;
+      let purchaseId: string | null = null;
+      if(live) {
+        purchaseId=sessionStorage.getItem(attemptKey) || crypto.randomUUID();
+        sessionStorage.setItem(attemptKey,purchaseId);
+      }
       const result = (await call({
         action: "checkout",
+        ...(live ? {purchaseId,acceptRules:acceptedRules,rulesDigest:round?.liveRules?.digest} : {}),
         round: round?.round,
         slug: selected,
         email,
         votes: Number(qty),
       })) as unknown as { url: string };
       const target = new URL(result.url);
-      if (target.origin !== "https://checkout.korapay.com")
+      if (target.origin !== (live ? "https://buildwave.slttradehub.trade" : "https://checkout.korapay.com"))
         throw Error("Checkout unavailable.");
+      if (live) sessionStorage.removeItem(attemptKey);
       location.assign(target.href);
     } catch (e) {
       fail(
@@ -192,7 +205,7 @@ export default function Crown() {
   const shown = round?.entries.filter((e) =>
     e.display_name.toLowerCase().includes(search.trim().toLowerCase()),
   );
-  const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty);
+  const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty) && (!round?.liveRules || Number(qty)>=2);
   return (
     <main className="crown">
       <header>
@@ -215,7 +228,9 @@ export default function Crown() {
             <p>
               {!round ? "Community competition · 18+" : round.practice
                 ? "Free practice round · No cash prize"
-                : "₦100,000 grand prize"}
+                : round.liveRules || round.sandbox
+                  ? "₦100,000 grand prize"
+                  : "Paid voting is not open."}
             </p>
           </div>
         </aside>
@@ -226,7 +241,7 @@ export default function Crown() {
                 ? "Practice · 18+"
                 : manage
                   ? "Contest management"
-                  : "Competition preview"}
+                  : round.liveRules ? "Competition · 18+" : round.sandbox ? "Competition preview" : "Emorva Crown"}
             </strong>
             <button
               className="cr-text"
@@ -259,7 +274,7 @@ export default function Crown() {
             <>
               {round.receipt && (
                 <section role="status">
-                  <h3>Test receipt</h3>
+                  <h3>{round.liveRules ? "Latest Crown order" : "Test receipt"}</h3>
                   <strong>{round.receipt.status}</strong>
                   <p>
                     {format(round.receipt.votes)} votes · ₦
@@ -316,9 +331,9 @@ export default function Crown() {
                 </p>
               )}
               {manage && round.phase === "unavailable" && (
-                <p>Preview storage is offline. No entries can be collected.</p>
+                <p>No competition is available. Entries and payments are closed.</p>
               )}
-              {round.admin && !open && (
+              {round.admin && !open && !round.liveRules && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -634,12 +649,12 @@ export default function Crown() {
                   </h3>
                   <p>
                     ₦50 per vote.{" "}
-                    {round.sandbox && open
+                    {round.liveCheckout ? "Minimum: two votes for ₦100." : round.sandbox && open
                       ? "Test mode only. No real payments."
                       : "Payments are closed."}
                   </p>
                   <div className="cr-options">
-                    {amounts.map((n) => (
+                    {(round.liveRules ? [2,...amounts.slice(1)] : amounts).map((n) => (
                       <button
                         key={n}
                         aria-pressed={String(n) === qty}
@@ -661,9 +676,15 @@ export default function Crown() {
                   <output aria-live="polite">
                     {valid
                       ? "₦" + format(Number(qty) * 50)
-                      : "Enter 1 to 1,000 whole votes."}
+                      : (round.liveRules ? "Enter 2 to 1,000 whole votes." : "Enter 1 to 1,000 whole votes.")}
                   </output>
-                  {contestant && round.sandbox && open && (
+                  {round.liveRules && <details id="crown-rules">
+                    <summary>Published contest rules</summary>
+                    <p style={{whiteSpace:"pre-wrap"}}>{round.liveRules.content}</p>
+                  </details>}
+                  {contestant && round.liveCheckout && !round.signedIn &&
+                    <a className="cr-cta" href={"/sign-in/email?return=" + encodeURIComponent(location.pathname+location.search+location.hash)}>Sign in to support this entry</a>}
+                  {contestant && (round.sandbox || (round.liveCheckout && round.signedIn)) && open && (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -671,7 +692,7 @@ export default function Crown() {
                       }}
                     >
                       <label>
-                        Test receipt email
+                        {round.liveCheckout ? "Receipt email" : "Test receipt email"}
                         <input
                           type="email"
                           required
@@ -680,10 +701,14 @@ export default function Crown() {
                           onChange={(e) => mail(e.target.value)}
                         />
                       </label>
-                      <button disabled={!valid || busy}>
-                        {busy
-                          ? "Connecting…"
-                          : "Continue to Kora test checkout"}
+                      {round.liveCheckout && <label>
+                        <input type="checkbox" required checked={acceptedRules}
+                          onChange={event=>acceptRules(event.target.checked)} />
+                        I have read and accept the published contest rules.
+                      </label>}
+                      <button disabled={!valid || busy || (round.liveCheckout && !acceptedRules)}>
+                        {busy ? "Connecting…" : round.liveCheckout
+                          ? "Continue to Build Wave" : "Continue to Kora test checkout"}
                       </button>
                       {error && <p role="alert">{error}</p>}
                     </form>

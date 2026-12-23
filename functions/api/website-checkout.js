@@ -43,6 +43,10 @@ export async function onRequestPost({request,env,waitUntil}){
     if(Number(count?.n)!==2)throw new ApiError(409,"Both people must save the contact details they want to share before payment.");
    }
   }
+  if((env.EMORVA_BW_INTRO_CHECKOUT==="enabled"||env.EMORVA_BW_INTRO_READS==="enabled")&&["quote","settle"].includes(action)){
+   const reserved=await env.DB.prepare("SELECT 1 AS yes FROM staged_intro_build_wave_orders WHERE connection_id=? AND payer_id=?").bind(connectionId,member.id).first();
+   if(reserved)throw new ApiError(409,"Check the existing Build Wave payment before trying again.");
+  }
   const principal={channel:"website",memberId:member.id};
   const flow=createWebsitePaidFlow(env);
   if(action==="quote")return Response.json(await flow.quote(principal,connectionId),{headers});

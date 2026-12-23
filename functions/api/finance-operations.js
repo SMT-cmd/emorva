@@ -24,8 +24,8 @@ export async function onRequestGet({request,env}){
  try{
   const finance=await principal(request,env), recovery=createWebCreditRecovery(env);
   const receipt=new URL(request.url).searchParams.get("receipt");
-  const [charges,exceptions]=await Promise.all([recovery.reviewQueue(finance,receipt),recovery.exceptions(finance)]);
-  return reply({charges,exceptions,reversalsEnabled:env.WEBSITE_CREDIT_REVERSALS_ENABLED==="true"});
+  const [charges,exceptions,buildWaveReview]=await Promise.all([recovery.reviewQueue(finance,receipt),recovery.exceptions(finance),recovery.buildWaveReview(finance)]);
+  return reply({charges,exceptions,...(buildWaveReview===null?{}:{buildWaveReview}),reversalsEnabled:env.WEBSITE_CREDIT_REVERSALS_ENABLED==="true"});
  }catch(error){return conceal(error);}
 }
 export async function onRequestPost({request,env}){

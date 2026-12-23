@@ -6,6 +6,8 @@ import { sameOrigin } from "../_lib/telegram-web-session.js";
 import { founderAccess } from "../_lib/founder-access.js";
 import { initialize, sandbox } from "../_lib/crown-checkout.js";
 import { leaderboard } from "../_lib/crown.js";
+import { liveCrownConfig, liveCrownPublic, crownStore, crownRules, crownCollecting,
+  startCrownOrder, liveLeaderboard } from "../_lib/crown-build-wave.js";
 import {
   slugOK,
   entryState,
@@ -22,15 +24,17 @@ const reply = (data) => Response.json(data, { headers });
 async function handle({ request, env }) {
   if (practice(new URL(request.url))) return trial({ request, env });
   const post = request.method === "POST",
-    url = new URL(request.url),
-    db = env.CROWN_PREVIEW_DB;
+    url = new URL(request.url);
   if (post) sameOrigin(request);
   if(post && crownProductionHost(url.hostname) && url.searchParams.get("retiredPractice")==="1"){
     const b=await bodyJson(request,300);
     if(b.action!=="withdraw")throw new ApiError(404,"Competition unavailable.");
     return reply(await withdrawRetiredPractice(env,request,b.slug));
   }
-  if (crownProductionHost(url.hostname) || !db || env.CROWN_PREVIEW !== "enabled") {
+  const config=liveCrownConfig(env,url.origin);
+  const live=liveCrownPublic(env,config);
+  const db=live ? await crownStore(config) : env.CROWN_PREVIEW_DB;
+  if (!live && (crownProductionHost(url.hostname) || !db || env.CROWN_PREVIEW !== "enabled")) {
     if (post || url.searchParams.has("photo"))
       throw new ApiError(404, "Competition unavailable.");
     return reply({ phase: "unavailable", entries: [] });
@@ -45,6 +49,7 @@ async function handle({ request, env }) {
   if (admin && !founder?.memberId)
     throw new ApiError(403, "Sign in to the founder desk first.");
   if (admin && body.action === "schedule") {
+    if (live) throw new ApiError(403,"Live rounds require separately approved, published rules.");
     if (
       !slugOK(body.id) ||
       !Number.isSafeInteger(body.end) ||
@@ -77,6 +82,11 @@ async function handle({ request, env }) {
       throw new ApiError(404, "No active competition.");
     return reply({ phase: "upcoming", entries: [], admin });
   }
+  const rules=live ? await crownRules(db,round,env,now) : null;
+  if (live && !rules) {
+    if (post || url.searchParams.has("photo")) throw new ApiError(404,"Competition unavailable.");
+    return reply({phase:"unavailable",entries:[]});
+  }
   const id = round.id,
     open = now < round.closes_ms;
   if (url.searchParams.has("photo") && !post) {
@@ -100,6 +110,10 @@ async function handle({ request, env }) {
   if (post && body.round !== id)
     throw new ApiError(409, "The round changed. Refresh the page.");
   if (post && body.action === "checkout") {
+    if (live && !admin && open) {
+      const member=await getWebsiteMember(request,env);
+      return reply({url:await startCrownOrder({env,origin:url.origin,round,member,body,now})});
+    }
     if (!open || !slugOK(body.slug) || !sandbox(env, url.origin))
       throw new ApiError(403, "Voting is closed.");
     return reply({ url: await initialize(env, url.origin, body) });
@@ -155,6 +169,13 @@ async function handle({ request, env }) {
     : undefined;
   const reference = url.searchParams.get("reference");
   let receipt;
+  if (live && member) {
+    const order=await db.prepare(`SELECT votes,amount_minor,state FROM crown_live_orders
+    WHERE round_id=? AND buyer=? ORDER BY created_ms DESC LIMIT 1`).bind(id,member.id).first();
+    if (order) receipt={votes:order.votes,amount:order.amount_minor/100,
+      status:{success:"Votes confirmed",refunded:"Refund recorded",review:"Payment under review",
+        failed:"Payment failed",cancelled:"Payment cancelled"}[order.state]||"Awaiting confirmation"};
+  }
   if (
     reference &&
     sandbox(env, url.origin) &&
@@ -179,6 +200,8 @@ async function handle({ request, env }) {
   }
   return reply({
     receipt,
+    liveRules: rules,
+    liveCheckout: live && open && crownCollecting(env,config),
     sandbox: sandbox(env, url.origin),
     phase: open ? "open" : "closed",
     round: id,
@@ -188,7 +211,7 @@ async function handle({ request, env }) {
     signedIn: !!member,
     mine: entryState(mine),
     slug: mine?.slug,
-    entries: await leaderboard(db, id),
+    entries: live ? await liveLeaderboard(db,id) : await leaderboard(db,id),
   });
 }
 export async function onRequestGet(context) {

@@ -6,7 +6,9 @@ import {Pager} from "./CompactWorkspace";
 
 type Charge={connectionId:string;spendId:string;units:number;chargedAt:string;pairedSpendId?:string;pairedUnits?:number;founderSponsored?:boolean;pairedFounderSponsored?:boolean};
 type Exception={connectionId:string;issue:string};
-type Queue={charges:Charge[];exceptions:Exception[];reversalsEnabled:boolean};
+type BuildWaveReview={reference:string;attemptRef:string;amountMinor:number;provider:"kora"|"paystack";verifiedAt:string;reason:"consent_changed"|"release_ineligible"};
+type Queue={charges:Charge[];exceptions:Exception[];reversalsEnabled:boolean;buildWaveReview?:BuildWaveReview[]};
+const money=(n:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN"}).format(n/100);
 type Result={state:string;reversal:{id:string;units:number;pairedUnits?:number;restoredUnits?:number;pairedRestoredUnits?:number};replayed:boolean};
 const path="/api/finance-operations";
 const reasons=[
@@ -93,6 +95,16 @@ export default function FinancePanel({visible=true}:{visible?:boolean}={}){
    </article>)}
    {<Pager index={cPage} last={last(queue.charges.length)} update={setChargePage} name="Finance charge pages"/>}
    {!queue.reversalsEnabled&&<Notice kind="locked" title="Credit reversals are not enabled."/>}
+   {!selected&&queue.buildWaveReview&&<><h3>Build Wave payments needing review</h3>
+    <p>These payments were verified after an introduction could no longer be released. Verify each case in Build Wave Finance and follow the approved refund process. This screen cannot send money.</p>
+    {queue.buildWaveReview.length===0?<Notice kind="empty" title="No unresolved Build Wave payments in the current queue."/>:
+     queue.buildWaveReview.map(item=><article className="desk-entry" key={item.reference}><div>
+      <strong>{money(item.amountMinor)} · {item.provider==="kora"?"Kora":"Paystack"}</strong>
+      <small>{item.reason==="consent_changed"?"Sharing consent changed":"Introduction no longer eligible"} · {item.verifiedAt} UTC</small>
+      <small>Order <code style={{overflowWrap:"anywhere"}}>{item.reference}</code></small>
+      <small>Payment <code style={{overflowWrap:"anywhere"}}>{item.attemptRef}</code></small>
+     </div></article>)}
+   </>}
    {!selected&&<><h3>Reconciliation exceptions</h3>
    {queue.exceptions.length===0?<Notice kind="empty" title="No exceptions in the current queue."/>:queue.exceptions.slice(ePage*pageSize,(ePage+1)*pageSize).map(item=><article className="desk-entry" key={item.connectionId}>
     <div><strong>{exceptionLabels[item.issue]||"Needs reconciliation"}</strong><small>Connection <code style={{overflowWrap:"anywhere"}}>{item.connectionId}</code></small></div>

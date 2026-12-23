@@ -2,6 +2,7 @@ import {IntroSharingConsent,type IntroPermission} from "./IntroSharingConsent";
 import {DiscoveryPhoto} from "./DiscoveryPhoto";
 import {WebsiteIntroductionContacts} from "./WebsiteIntroductionContacts";
 import {IntroExchange} from "./IntroExchange";
+import {BuildWaveIntroCheckout} from "./BuildWaveIntroCheckout";
 import TelegramAlbum from "./TelegramAlbum";
 import MemberInvites from "./MemberInvites";
 import {CompletionDialog,PendingMoment} from "./CompletionDialog";
@@ -31,7 +32,7 @@ import {checkoutConnectionTarget} from "./CheckoutWalletLink";
 import AgeAssurance,{AgeDeclaration,isAgeCheckReturn} from "./AgeAssurance";
 type Member={id:string;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;introExchangeAvailable?:boolean;telegramOnboarding?:{linked:boolean};profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string;photoUrl?:string};
-type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;introExchange?:boolean;checkoutMode?:"two_payer"|"requester_only"};
+type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;introExchange?:boolean;buildWaveCheckout?:boolean;buildWaveReserved?:boolean;checkoutMode?:"two_payer"|"requester_only"};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void;openLink?:(url:string)=>void}}}}
 type Availability={available:boolean;endsAt:number|null};
 type SearchPool="explore"|"own_agent";
@@ -626,6 +627,8 @@ export default function MemberSpace(){
     const completed=request.state==="completed";
     const accepted=!expired&&["both_accepted","pending_payment"].includes(request.state);
     const checkout=request.websiteCheckout&&standalone&&online&&(request.state==="pending_payment"&&!expired||completed);
+    const showBuildWave=!incoming&&standalone&&online&&request.websiteCheckout&&
+      request.buildWaveCheckout&&(request.buildWaveReserved||checkout&&!completed);
     const withdraw=!expired&&(accepted||!incoming&&request.state==="requested");
     return <article className="member-request" key={request.id} id={"connection-"+request.id} aria-labelledby={"connection-title-"+request.id} tabIndex={-1}>
      <strong id={"connection-title-"+request.id}>{INTENTS.find(intent=>intent.id===request.intent_id)?.label||request.intent_id}</strong>
@@ -638,10 +641,11 @@ export default function MemberSpace(){
      </div>}
      {withdraw&&<button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,incoming?"withdraw":"cancel")}>Withdraw interest</button>}
      {!standalone&&accepted&&<p className="member-note">{request.introExchange?"Any payment and contact sharing happens on the Emorva website.":"You both agreed. No charge was made. Your album stays private until the connection is settled."}</p>}
-     {checkout&&<div className="member-request-flow">
-      {request.introExchange&&<><WebsiteIntroductionContacts key={request.state} connectionId={request.id} completed={completed}/>{!completed&&<p className="member-note">Both people must save the contact details they want to share before payment.</p>}</>}
-      {(!incoming||request.checkoutMode==="two_payer")&&(checkoutAvailable||completed)&&<WebsiteCheckout connectionId={request.id} completed={completed} onSettled={()=>void loadRequests(false)}/>}
-      {!checkoutAvailable&&!completed&&<p className="member-note">You both expressed interest. Paid connections aren’t open yet.</p>}
+     {(checkout||showBuildWave)&&<div className="member-request-flow">
+      {checkout&&request.introExchange&&<><WebsiteIntroductionContacts key={request.state} connectionId={request.id} completed={completed}/>{!completed&&<p className="member-note">Both people must save the contact details they want to share before payment.</p>}</>}
+      {showBuildWave&&<BuildWaveIntroCheckout key={request.id} id={request.id} completed={completed} onChanged={()=>loadRequests(false)}/>}
+      {checkout&&!request.buildWaveReserved&&(!incoming||request.checkoutMode==="two_payer")&&(checkoutAvailable||completed)&&<WebsiteCheckout connectionId={request.id} completed={completed} onSettled={()=>void loadRequests(false)}/>}
+      {!checkoutAvailable&&!completed&&!request.buildWaveCheckout&&<p className="member-note">You both expressed interest. Paid connections aren’t open yet.</p>}
       {!request.introExchange&&<WebsiteContactConsent key={request.state} connectionId={request.id}/>}
      </div>}
      {standalone&&online&&completed&&request.websiteCheckout&&<IntroductionMedia connectionId={request.id}/>}

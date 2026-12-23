@@ -4,6 +4,8 @@ import {DatabaseSync} from "node:sqlite";
 import test from "node:test";
 
 const directory = new URL("../database/", import.meta.url);
+// Release-managed, separate from the member database and preview/practice fixtures.
+const isolatedSchema = ["staged/crown-build-wave-live.sql"];
 const previousSchema = ["schema.sql", "0002_member_features.sql"];
 const stagedReview = [
   "0003_connection_workflow.sql",
@@ -36,6 +38,7 @@ const stagedReview = [
   "staged/website-two-payer-checkout.sql",
   "staged/website-intro-exchange.sql",
   "staged/website-introduction-contacts.sql",
+  "staged/website-build-wave-introductions.sql",
   "staged/member-location.sql",
   "staged/agent-onboarding-aliases.sql",
   "staged/founder-personal-credits.sql",
@@ -60,7 +63,7 @@ test("the Pages migration order includes every schema file and builds a fresh di
   const allFiles = [...previousSchema, ...stagedReview];
   const filesOnDisk = readdirSync(directory, {recursive:true})
     .map(file => file.replaceAll("\\", "/")).filter(file => file.endsWith(".sql"));
-  assert.deepEqual(allFiles.toSorted(), filesOnDisk.toSorted());
+  assert.deepEqual([...allFiles,...isolatedSchema].toSorted(), filesOnDisk.toSorted());
   const db = new DatabaseSync(":memory:");
   t.after(()=>db.close());
   apply(db, allFiles);

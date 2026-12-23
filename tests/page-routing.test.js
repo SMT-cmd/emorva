@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {test} from "node:test";
 import {onRequest} from "../functions/_middleware.js";
+import {onRequestGet as buildWaveReturn,onRequestHead as buildWaveHead} from "../functions/intro-payment-return.js";
 
 const base="https://emorva.example";
 const shell="<main>We couldn’t find this page.</main>";
@@ -97,4 +98,19 @@ test("Crown, shared entry pages and genuine missing links preserve their status"
   assert.equal((await call(path,html())).status,200);
  }
  assert.equal((await call("/vote/demo/missing",new Response("Missing",{status:404}))).status,404);
+});
+
+test("Build Wave browser return ignores untrusted redirect and payment state parameters",async()=>{
+ const url="/intro-payment-return?next=https://untrusted.invalid&paid=true";
+ for(const [method,route] of [["GET",buildWaveReturn],["HEAD",buildWaveHead]]){
+  const req=new Request(base+url,{method});
+  const result=await onRequest({request:req,next:()=>route({request:req})});
+  assert.equal(result.status,303);
+  assert.equal(result.headers.get("location"),"/app?view=requests");
+  assert.match(result.headers.get("cache-control"),/no-store/);
+  assert.equal(await result.text(),"");
+ }
+ assert.equal((await call(url,html(),"POST")).status,405);
+ for(const callback of ["/api/intro-build-wave","/api/intro-build-wave-events"])
+  assert.equal((await call(callback,html(),"GET")).status,405);
 });

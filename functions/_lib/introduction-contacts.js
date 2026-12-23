@@ -41,18 +41,26 @@ const eligible=[
 // Ledger proof stays separate from the request label. A joint checkout requires
 // the recipient debit linked to the same finder charge, for the exact agreed amounts.
 const unreversed="NOT EXISTS(SELECT 1 FROM staged_web_connection_spends s JOIN staged_web_credit_reversals r ON r.spend_id=s.id WHERE s.connection_id=i.id)";
-const settled="i.state='completed' AND "+unreversed+" AND EXISTS("+
+const legacySettled="i.state='completed' AND "+unreversed+" AND EXISTS("+
  "SELECT 1 FROM staged_web_connection_spends s LEFT JOIN staged_website_joint_checkout j ON j.connection_id=s.connection_id"+
  " WHERE s.connection_id=i.id AND s.payer_id=i.requester_id AND s.units>0"+
  " AND (j.connection_id IS NULL OR (s.units=j.finder_units AND EXISTS("+
  "SELECT 1 FROM staged_website_joint_peer_spends p WHERE p.finder_spend_id=s.id AND p.payer_id=i.recipient_id"+
  " AND p.units=j.finder_units-j.finder_units/5 AND p.units>0))))";
-const ready=eligible+" AND ((i.state='pending_payment' AND "+unreversed+") OR ("+settled+"))";
+// A verified external receipt is separate from the legacy credit ledger.
+function paidSql(env){
+ const buildWaveReads=env.EMORVA_BW_INTRO_CHECKOUT==="enabled"||env.EMORVA_BW_INTRO_READS==="enabled";
+ return buildWaveReads?"(("+legacySettled+") OR (i.state='completed' AND EXISTS("+
+  "SELECT 1 FROM staged_intro_build_wave_orders o WHERE o.connection_id=i.id AND o.payer_id=i.requester_id "+
+  "AND o.state='success' AND o.order_id IS NOT NULL AND o.released_at IS NOT NULL)))":legacySettled;
+}
 const participant="i.id=? AND ? IN (i.requester_id,i.recipient_id)";
 const table="staged_intro_contact_bundles";
 const hidden=()=>({available:false});
 
 export function createIntroductionContacts(env){
+ const settled=paidSql(env);
+ const ready=eligible+" AND ((i.state='pending_payment' AND "+unreversed+") OR ("+settled+"))";
  const sql=(q,...values)=>env.DB.prepare(q).bind(...values);
  const read=(memberId,id)=>sql(
   "SELECT i.state,peer.member_id AS peer_id,mine.value_encrypted AS my_value,mine.value_iv AS my_iv,"+

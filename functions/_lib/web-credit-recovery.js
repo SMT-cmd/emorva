@@ -37,7 +37,10 @@ export function createWebCreditRecovery(env){
  async function reviewRows(actor,kind,spendId=null){
   const reviewer=await finance(actor);
   if(spendId!==null&&!isId(spendId))throw new ApiError(400,"Enter a valid receipt reference.");
-  const mismatch="(r.id IS NOT NULL AND i.state<>'cancelled') OR (s.id IS NOT NULL AND r.id IS NULL AND (i.state<>'completed' OR s.payer_id<>i.requester_id)) OR (i.state='completed' AND s.id IS NULL) OR (j.connection_id IS NOT NULL AND s.id IS NOT NULL AND (p.id IS NULL OR p.payer_id<>i.recipient_id OR p.units<>j.finder_units-j.finder_units/5))";
+  // External verified receipts never enter this credit ledger. Recognize them only to avoid a false credit exception.
+  const waveReads=env.EMORVA_BW_INTRO_CHECKOUT==="enabled"||env.EMORVA_BW_INTRO_READS==="enabled"||env.EMORVA_BW_INTRO_FINANCE_REVIEW==="enabled";
+  const external=waveReads?" AND NOT EXISTS(SELECT 1 FROM staged_intro_build_wave_orders b WHERE b.connection_id=i.id AND b.payer_id=i.requester_id AND b.released_at IS NOT NULL AND b.state IN ('success','refunded'))":"";
+  const mismatch="(r.id IS NOT NULL AND i.state<>'cancelled') OR (s.id IS NOT NULL AND r.id IS NULL AND (i.state<>'completed' OR s.payer_id<>i.requester_id)) OR (i.state='completed' AND s.id IS NULL"+external+") OR (j.connection_id IS NOT NULL AND s.id IS NOT NULL AND (p.id IS NULL OR p.payer_id<>i.recipient_id OR p.units<>j.finder_units-j.finder_units/5))";
   const filter=kind==="exception"?mismatch:"r.id IS NULL AND s.id IS NOT NULL AND i.state='completed' AND s.payer_id=i.requester_id AND (j.connection_id IS NULL OR (p.id IS NOT NULL AND p.payer_id=i.recipient_id AND p.units=j.finder_units-j.finder_units/5))";
   // A sentinel in the *same statement* distinguishes revoked access from an empty queue.
   const data=await statement(`WITH operator AS (SELECT member_id FROM staged_finance_operators WHERE member_id=?),
@@ -130,6 +133,22 @@ export function createWebCreditRecovery(env){
    if(later)return resolve(later,later.id!==id);
    await finance(actor);
    throw new ApiError(409,"An eligible completed website charge is required.");
+  },
+  async buildWaveReview(actor){
+   const reviewer=await finance(actor);
+   if(env.EMORVA_BW_INTRO_FINANCE_REVIEW!=="enabled")return null;
+   // Scope and a sentinel are evaluated in the same statement. No contact data, buyer IDs, or refund operations.
+   const data=await statement(`WITH operator AS (SELECT member_id FROM staged_finance_operators WHERE member_id=?),
+    cases AS (SELECT b.reference,b.attempt_ref AS attemptRef,b.amount_minor AS amountMinor,b.provider,b.last_event_at AS verifiedAt,
+     CASE WHEN b.invalidated=1 THEN 'consent_changed' ELSE 'release_ineligible' END AS reason
+     FROM operator f JOIN staged_finance_visible_connections v ON v.operator_id=f.member_id
+     JOIN staged_intro_build_wave_orders b ON b.connection_id=v.connection_id
+     WHERE b.state='success' AND b.released_at IS NULL AND b.attempt_ref IS NOT NULL
+     ORDER BY b.last_event_at DESC,b.reference LIMIT 50)
+    SELECT 1 AS authorized,NULL AS reference,NULL AS attemptRef,NULL AS amountMinor,NULL AS provider,NULL AS verifiedAt,NULL AS reason FROM operator
+    UNION ALL SELECT 0,reference,attemptRef,amountMinor,provider,verifiedAt,reason FROM cases`,reviewer).all();
+   if(!data.results.some(r=>r.authorized===1))throw new ApiError(403,"Active Finance access is required.");
+   return data.results.filter(r=>r.authorized===0).map(({authorized,...item})=>item);
   },
   async exceptions(actor){
    return (await reviewRows(actor,"exception")).map(({connectionId,issue})=>({connectionId,issue}));
