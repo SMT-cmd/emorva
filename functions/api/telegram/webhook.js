@@ -1,3 +1,4 @@
+import {ApiError,boundedBody} from "../../_lib/auth.js";
 import {requiresTelegramUploadConsent,uploadConsentStatus,openUploadConsent,pendingUploadConsent,acceptUploadConsent} from "../../_lib/telegram-upload-consent.js";
 import {telegramLinkTransport} from "../telegram-account-link.js";
 import {expectedFounderId} from "../../_lib/telegram-founder-pairing.js";
@@ -152,10 +153,10 @@ export async function onRequestPost({request,env}){
  if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return Response.json({error:"Bot not configured"},{status:503});
  const actual=request.headers.get("X-Telegram-Bot-Api-Secret-Token")||"";
  if(actual!==env.TELEGRAM_WEBHOOK_SECRET)return new Response("Forbidden",{status:403});
- if(Number(request.headers.get("content-length")||"0")>200000)return new Response("Too large",{status:413});
  let data;
- try{data=await request.json();}
- catch{return new Response("Invalid JSON",{status:400});}
+ try{data=JSON.parse(new TextDecoder().decode(await boundedBody(request,200000)));}
+ catch(error){return error instanceof ApiError?new Response("Too large",{status:error.status}):new Response("Invalid JSON",{status:400});}
+ if(!data||typeof data!=="object"||Array.isArray(data))return new Response("Invalid JSON",{status:400});
  try{
   if(data.callback_query)await handleCallback(env,data.callback_query);
   else if(data.message?.chat?.type==="private"&&data.message.chat.id){

@@ -1,3 +1,4 @@
+import {ApiError,boundedBody} from "../_lib/auth.js";
 const MAX_BODY = 2048;
 const emailPattern = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 function fail(status,error){return Response.json({error},{status,headers:{"cache-control":"no-store"}});}
@@ -12,10 +13,10 @@ export async function onRequestPost({request,env}){
  const origin=request.headers.get("origin");
  if(origin&&origin!==new URL(request.url).origin)return fail(403,"Invalid request origin.");
  if(!(request.headers.get("content-type")||"").includes("application/json"))return fail(415,"Expected JSON.");
- if(Number(request.headers.get("content-length")||"0")>MAX_BODY)return fail(413,"Request too large.");
  let payload;
- try{const raw=await request.text();if(raw.length>MAX_BODY)return fail(413,"Request too large.");payload=JSON.parse(raw);}
- catch{return fail(400,"Invalid request.");}
+ try{payload=JSON.parse(new TextDecoder().decode(await boundedBody(request,MAX_BODY)));}
+ catch(error){return error instanceof ApiError?fail(error.status,error.message):fail(400,"Invalid request.");}
+ if(!payload||typeof payload!=="object"||Array.isArray(payload))return fail(400,"Invalid request.");
  if(typeof payload.email!=="string"||payload.email.length>254||!emailPattern.test(payload.email.trim())||payload.consent!==true)return fail(400,"Enter a valid email and agree to receive updates.");
  const email=payload.email.trim().toLowerCase();
  const ip=request.headers.get("cf-connecting-ip")||"local";

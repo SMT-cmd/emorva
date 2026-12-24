@@ -20,10 +20,32 @@ export async function authenticate(request,env,maxAge=86400){
  return {telegramId:String(user.id),name:String(user.first_name||"").slice(0,70)};
 }
 export function responseError(e){return Response.json({error:e instanceof ApiError?e.message:"Service temporarily unavailable."},{status:e instanceof ApiError?e.status:503,headers:{"cache-control":"no-store"}})}
+// Check actual streamed bytes, including requests without a Content-Length.
+export async function boundedBody(request,max){
+ if(Number(request.headers.get("content-length")||"0")>max)reject(413,"Request too large.");
+ if(!request.body)return new Uint8Array();
+ const reader=request.body.getReader(),parts=[];
+ let length=0;
+ try{
+  for(;;){
+   const {done,value}=await reader.read();
+   if(done)break;
+   length+=value.byteLength;
+   if(length>max){
+    void reader.cancel().catch(()=>{});
+    reject(413,"Request too large.");
+   }
+   parts.push(value);
+  }
+ }finally{reader.releaseLock();}
+ const bytes=new Uint8Array(length);
+ let offset=0;
+ for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}
+ return bytes;
+}
 export async function bodyJson(request,max=3500){
  if(!(request.headers.get("content-type")||"").startsWith("application/json"))reject(415,"Expected JSON.");
- if(Number(request.headers.get("content-length")||"0")>max)reject(413,"Request too large.");
- const raw=await request.text();if(raw.length>max)reject(413,"Request too large.");
+ const raw=new TextDecoder().decode(await boundedBody(request,max));
  let v;try{v=JSON.parse(raw)}catch{reject(400,"Invalid JSON")}
  if(!v||Array.isArray(v)||typeof v!=="object")reject(400,"Expected an object.");
  return v;

@@ -3,6 +3,7 @@ import {
   ApiError,
   authenticate,
   bodyJson,
+  boundedBody,
   responseError,
 } from "../../_lib/auth.js";
 import {
@@ -136,7 +137,7 @@ async function handle({ env, request }) {
     const size = Number(request.headers.get("content-length"));
     if (!Number.isSafeInteger(size) || size < 128 || size > 1500000)
       throw new ApiError(413, "Choose a smaller portrait.");
-    const bytes = new Uint8Array(await request.arrayBuffer());
+    const bytes = await boundedBody(request, size);
     if (
       bytes.length !== size ||
       bytes[0] !== 255 ||
