@@ -378,12 +378,12 @@ export default function FounderDesk(){
    <div id="founder-staff" tabIndex={-1} hidden={view!=="founder-staff"}>{view==="founder-staff"&&<StaffAccessPanel/>}</div>
    {(!hasFounderAgent||data.agencyEnabled)&&<section id="founder-own-agent" hidden={view!=="founder-own-agent"} tabIndex={-1} className="desk-panel founder-own-agent" aria-labelledby="founder-own-agent-title">
     <h2 id="founder-own-agent-title">My agent workspace</h2>
-    {data.founderDirect&&<p>You can fund your members directly. You don’t need to allocate credits to yourself or carry stock.</p>}
+    {data.founderDirect&&!data.directConnections&&<p>You can fund your members directly. You don’t need to allocate credits to yourself or carry stock.</p>}
     {!hasFounderAgent&&<form onSubmit={ev=>{ev.preventDefault();void act({action:"enableFounderAgent",name});}}>
      <label>My agent name <input value={name} onChange={ev=>setName(ev.target.value)} required maxLength={60}/></label>
      <button className="desk-primary" disabled={busy||!online}>Enable my agent profile</button>
     </form>}
-    {data.agencyEnabled&&<a className="founder-action" href="/app/credits?from=founder#agent-workspace">{data.founderDirect?"Open member top-ups":"Open agent workspace"}</a>}
+    {data.agencyEnabled&&<a className="founder-action" href={data.directConnections?"/app/credits?from=founder#agent-sharing":"/app/credits?from=founder#agent-workspace"}>{data.directConnections?"Open agent dashboard":data.founderDirect?"Open member top-ups":"Open agent workspace"}</a>}
    </section>}
   {data&&<nav className="flagship-founder-dock" aria-label="Founder quick navigation">
    <a href="#founder-today" aria-current={view==="founder-today"?"page":undefined}><DockIcon name="today"/>Home</a>

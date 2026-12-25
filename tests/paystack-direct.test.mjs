@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHmac} from "node:crypto";
-import {paystackAvailable,initializePaystack,verifyPaystack,assertPaystackCapture,verifiedPaystackEvent,verifyPaystackSubaccount,paystackTransactionId} from "../functions/_lib/paystack-direct.js";
+import {paystackAvailable,initializePaystack,verifyPaystack,assertPaystackCapture,verifiedPaystackEvent,verifyPaystackSubaccount,paystackTransactionId,listPaystackBanks} from "../functions/_lib/paystack-direct.js";
 const env={EMORVA_PAYSTACK_ENABLED:"approved",EMORVA_PAYSTACK_MERCHANT_ID:"2159180",EMORVA_PAYSTACK_SECRET_KEY:"rk_live_fixture_only_0000000000000000000000",EMORVA_PAYSTACK_WEBHOOK_SECRET:"whsec_fixture_only_00000000000000000000000000"};
 const now=Date.now(),ref="emorva-direct-intro-123456789",amount=700000;
 const split={type:"flat",bearer_type:"account",subaccounts:[{subaccount:"ACCT_fixtureA",share:250000},{subaccount:"ACCT_fixtureB",share:250000}]};
@@ -9,7 +9,7 @@ const email="fixture@example.invalid",params={reference:ref,amount,email,callbac
 const good={domain:"live",currency:"NGN",amount,reference:ref,status:"success",id:"18446744073709551615",paid_at:new Date(now-1000).toISOString(),fees:10000,split};
 test("direct initialization sends exact flat split to own Paystack key, Crown omits split",async()=>{
  const fetcher=async(url,o)=>{
-  assert.equal(url,"https://api.paystack.co/transaction/initialize");assert.equal(o.redirect,"error");
+  assert.equal(url,"https://api.paystack.co/transaction/initialize");assert.equal(o.redirect,"manual");
   assert.equal(o.headers.authorization,"Bearer "+env.EMORVA_PAYSTACK_SECRET_KEY);
   const b=JSON.parse(o.body);assert.equal(b.reference,ref);assert.equal(b.amount,amount);assert.equal(b.currency,"NGN");
   assert.deepEqual(b.split,split);return Response.json({status:true,data:{reference:ref,authorization_url:"https://checkout.paystack.com/abcdef123"}});
@@ -56,4 +56,15 @@ test("verified subaccount live own merchant and active identity; verify still dr
  assert.equal(await verifyPaystackSubaccount(env,d.subaccount_code,f(d)),true);
  for(const x of [{domain:"test"},{integration:1},{active:false},{is_verified:false},{currency:"USD"}])assert.equal(await verifyPaystackSubaccount(env,d.subaccount_code,f({...d,...x})),false);
  assert.equal((await verifyPaystack({...env,EMORVA_PAYSTACK_ENABLED:"off"},ref,f(good))).status,"success");
+});
+
+test("Paystack bank setup rejects redirects without forwarding credentials",async()=>{
+ let calls=0;
+ await assert.rejects(listPaystackBanks(env,async(url,o)=>{
+  calls++;assert.equal(o.redirect,"manual");assert.equal(new URL(url).origin,"https://api.paystack.co");
+  return Response.redirect("https://unexpected.example/private",307);
+ }));
+ assert.equal(calls,1);
+ const result=await listPaystackBanks(env,async()=>Response.json({status:true,data:[{code:"999",name:"Fixture Bank",active:true}]}));
+ assert.deepEqual(result,[{code:"999",name:"Fixture Bank"}]);
 });

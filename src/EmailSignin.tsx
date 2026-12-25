@@ -46,7 +46,7 @@ export default function EmailSignin(){
  const [part,setPart]=useState<0|1>(0);
  const submitLock=useRef(false);
  const [message,setMessage]=useState<{kind:FeedbackKind;text:string}|null>(null),[busy,setBusy]=useState(false),[visible,setVisible]=useState(false);
- const [justConfirmed,setJustConfirmed]=useState(false);
+ const [justConfirmed,setJustConfirmed]=useState(false),[founderSession,setFounderSession]=useState<boolean|null>(null);
  const [signedIn,setSignedIn]=useState(false),[signupEnabled,setSignupEnabled]=useState(false);
  const codeInput=useRef<HTMLInputElement>(null),focusCode=useRef(false);
  const heading=useRef<HTMLHeadingElement>(null),moveFocus=useRef(false),initialView=useRef(true);
@@ -67,6 +67,12 @@ export default function EmailSignin(){
   }})
   .catch(()=>{if(keep){setEnabled(false);setUnavailable(true);}});return ()=>{keep=false;};},[probe,onboardingCode,publicAgentSlug,requestedMode]);
  useEffect(()=>{
+  if(!founder||!signedIn){setFounderSession(null);return;}
+  let live=true;setFounderSession(null);
+  void readAccountJson<{signedIn?:boolean}>("/api/founder-signin",{cache:"no-store"}).then(v=>{if(live)setFounderSession(v.signedIn===true);}).catch(()=>{});
+  return()=>{live=false;};
+ },[founder,signedIn]);
+ useEffect(()=>{
   if(agent)return;
   let keep=true;
   void readAccountJson<{enabled?:boolean}>("/api/telegram-web-signin").then(v=>{if(keep)setTelegramEnabled(v.enabled===true);}).catch(()=>{});
@@ -86,8 +92,12 @@ export default function EmailSignin(){
   if(localStep){moveFocus.current=true;setMessage(null);setPart(1);return;}
   if(!online)return;
   submitLock.current=true;setBusy(true);setMessage(null);
-  void emailAction(mode,{email,password,code,invite,onboardingCode:onboardingCode||undefined,namedRecruiterSlug:onboardingCode?namedCrownReferral(location.search)??undefined:undefined,recruitmentConsent:mode==="confirm"&&!!onboardingCode&&provenanceEnabled&&recruitmentConsent,publicAgentSlug:publicAgentSlug||undefined,publicAgentConsent:mode==="confirm"&&publicAgentConsent}).then(r=>{
-   if(r.signedIn===true){if(mode==="confirm"){setJustConfirmed(true);setSignedIn(true);setPassword("");setCode("");setMessage(null);return;}if(publicAgentSlug){setSignedIn(true);return;}location.replace(destination);return;}
+  void emailAction(mode,{email,password,code,invite,onboardingCode:onboardingCode||undefined,namedRecruiterSlug:onboardingCode?namedCrownReferral(location.search)??undefined:undefined,recruitmentConsent:mode==="confirm"&&!!onboardingCode&&provenanceEnabled&&recruitmentConsent,publicAgentSlug:publicAgentSlug||undefined,publicAgentConsent:mode==="confirm"&&publicAgentConsent}).then(async r=>{
+   if(r.signedIn===true){if(mode==="confirm"){setJustConfirmed(true);setSignedIn(true);setPassword("");setCode("");setMessage(null);return;}if(publicAgentSlug){setSignedIn(true);return;}
+    if(mode==="login"&&destination==="/app"&&!onboardingCode&&!invite){
+     try{const access=await readAccountJson<{signedIn?:boolean;provider?:string}>("/api/founder-signin",{cache:"no-store"},5000);if(access.signedIn===true&&access.provider==="supabase"){location.replace("/founder");return;}}catch{/* Normal member sign-in still succeeds if Founder status cannot be checked. */}
+    }
+    location.replace(destination);return;}
    if(r.checkEmail===true&&(mode==="signup"||mode==="recover")){
     switchTo(mode==="signup"?"confirm":"reset");
     setMessage({kind:"info",text:"If your email is eligible, a code is on its way. Check spam if you don’t see it."});
@@ -126,7 +136,7 @@ export default function EmailSignin(){
  </div>
  </header>}
  {enabled===null?<BootState title="Checking email access…"/>:unavailable?<Notice kind="error" title="Couldn’t check email access." detail="Try again, or open Emorva in Telegram." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:signedIn?
- <>{publicAgentSlug&&<AgentPublicJoin slug={publicAgentSlug}/>} {!busy&&justConfirmed&&<CompletionDialog title="Your email is confirmed." detail="Your account is ready." primary={{label:founder?"Continue to founder workspace":agent?"Continue to agent application":destination==="/crown"?"Continue to Crown":"Continue to your account",href:destination}} onDismiss={()=>setJustConfirmed(false)}/>}{!justConfirmed&&<a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":agent?"Continue to agent application":destination==="/crown"?"Continue to Crown":"Continue to your account"}</a>}</>:!enabled?<Notice kind="locked" title="Email sign-in isn’t open yet."/>:<>
+ <>{founder&&founderSession===false?<><Notice kind="info" title="This account does not have Founder access." detail="Use your approved Founder email."/><button type="button" className="member-primary" disabled={busy} onClick={async()=>{setBusy(true);try{await emailAction("logout");location.reload();}catch(e){setMessage({kind:"error",text:e instanceof Error?e.message:"Couldn’t sign out."});setBusy(false);}}}>Use another account</button>{message&&<Notice kind={message.kind} title={message.text}/>}</>:<>{publicAgentSlug&&<AgentPublicJoin slug={publicAgentSlug}/>} {!busy&&justConfirmed&&<CompletionDialog title="Your email is confirmed." detail="Your account is ready." primary={{label:founder?"Continue to founder workspace":agent?"Continue to agent application":destination==="/crown"?"Continue to Crown":"Continue to your account",href:destination}} onDismiss={()=>setJustConfirmed(false)}/>}{!justConfirmed&&<a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":agent?"Continue to agent application":destination==="/crown"?"Continue to Crown":"Continue to your account"}</a>}</>}</>:!enabled?<Notice kind="locked" title="Email sign-in isn’t open yet."/>:<>
  {!busy&&message?.kind==="success"?<CompletionDialog title="Password updated. Sign in with your new password." onDismiss={()=>setMessage(null)}/>:message&&<Notice kind={message.kind} title={message.text} alert={message.kind!=="info"}/>}
  {busy&&<PendingMoment title={view.busy}/>}
  <form key={stageKey} className="member-form email-form email-fields" onSubmit={submit} aria-busy={busy}>

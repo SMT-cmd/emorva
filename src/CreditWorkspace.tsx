@@ -47,6 +47,7 @@ function TopUpSummary({item}:{item:TopUp}){
 
 export default function CreditWorkspace(){
  const online=useOnline();
+ const [founderAccess,setFounderAccess]=useState(false);
  const [data,setData]=useState<Workspace|null>(null),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false);
  const [error,setError]=useState<Error|null>(null),[notice,setNotice]=useState<{title:string;scope:string}|null>(null);
  const [charges,setCharges]=useState<Charge[]|null>(null);
@@ -150,6 +151,13 @@ export default function CreditWorkspace(){
  const open=data?.requests.find(item=>item.state==="requested");
  const directIssue=Boolean(data?.currentAgent?.directIssue);
  const isFounder=data?.founderCredits?.founder===true;
+ useEffect(()=>{
+  setFounderAccess(false);
+  if(!isFounder||!online)return;
+  const controller=new AbortController();
+  void readAccountJson<{signedIn?:boolean;provider?:string}>("/api/founder-signin",{cache:"no-store",signal:controller.signal}).then(v=>{if(!controller.signal.aborted)setFounderAccess(v.signedIn===true&&v.provider==="supabase");}).catch(()=>{});
+  return()=>controller.abort();
+ },[isFounder,online,data]);
  const unlimited=data?.founderCredits?.unlimited===true;
  const waitingCount=data?.queue.filter(item=>item.state==="requested").length??0;
  const showAgentFirst=Boolean(data?.currentAgent)&&!checkout&&!isFounder;
@@ -161,8 +169,8 @@ export default function CreditWorkspace(){
   {id:"credit-receipts",label:"Receipts",icon:"receipt" as const},
   ...(approvedAgent?[{id:"agent-sharing",label:"Share",icon:"share" as const}]:[]),
  ];
- const taskPages=[...pages,{id:"wallet-topup",label:"Request top-up",icon:"wallet" as const},{id:"wallet-history",label:"Top-up history",icon:"receipt" as const},...(approvedAgent?[{id:"agent-contacts",label:"Contact details",icon:"people" as const},{id:"agent-settings",label:"Settings",icon:"people" as const},{id:"agent-payout",label:"Payout",icon:"wallet" as const}]:[])];
- const {active,navigate}=useWorkspacePage(taskPages,showAgentFirst?"agent-workspace":"your-wallet");
+ const taskPages=[...pages,{id:"wallet-topup",label:"Request top-up",icon:"wallet" as const},{id:"wallet-history",label:"Top-up history",icon:"receipt" as const},...(approvedAgent?[{id:"agent-contacts",label:"Contact details",icon:"people" as const},{id:"agent-settings",label:"Settings",icon:"people" as const},{id:"agent-payout",label:"Payout",icon:"wallet" as const},{id:"agent-members",label:"Members",icon:"people" as const}]:[])];
+ const {active,navigate}=useWorkspacePage(taskPages,data?.directConnections&&approvedAgent?"agent-sharing":showAgentFirst?"agent-workspace":"your-wallet");
  useEffect(()=>{
   if(active==="wallet-history"){setSearchArea("wallet");setSearch("");}
   if(active==="agent-workspace"){setSearchArea("agent");setWalletSearch("");}
@@ -234,24 +242,24 @@ export default function CreditWorkspace(){
       <button className="desk-primary" disabled={locked}>Save contact details</button>
      </form>
    </section>;
- if(data?.directConnections)return <main className="connection-desk credits-workspace flagship-workspace compact-workspace">
+ if(data?.directConnections)return <main className="connection-desk credits-workspace flagship-workspace compact-workspace agent-direct-workspace">
   <Ambient/><NetworkNotice/><ReconnectNotice/>
-  <header className="credits-masthead"><a href="/app" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href={originReturn.href}>{originReturn.label}</a><AppHelp/></header>
-  <div className="desk-hero credits-intro"><h1>{data.application?.state==="approved"||data.currentAgent?"Agent dashboard":"My agent"}</h1></div>
-  {approvedAgent&&<CompactDock name="Agent dashboard" items={[{id:"agent-sharing",label:"My links",icon:"share"},{id:"agent-settings",label:"Settings",icon:"people"}]} active={["agent-payout","agent-settings"].includes(active)?"agent-settings":"agent-sharing"} navigate={navigate}/>}
-  <section className="desk-panel" hidden={approvedAgent&&(active==="agent-settings"||active==="agent-payout")}><p>Connections are paid directly after mutual agreement.</p>
+  <header className="credits-masthead"><a href="/app" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href="/app">Member account</a><AppHelp/></header>
+  <div className="desk-hero credits-intro"><h1>{approvedAgent?"Agent dashboard":"My agent"}</h1>{approvedAgent&&data.application?.name&&<p>{data.application.name}</p>}</div>
+  {founderAccess&&<a className="desk-primary agent-founder-link" href="/founder">Founder dashboard</a>}
+  {approvedAgent?<><CompactDock name="Agent dashboard" items={[{id:"agent-sharing",label:"My links",icon:"share"},{id:"agent-members",label:"Members",icon:"people"},{id:"agent-payout",label:"Payout",icon:"wallet"},{id:"agent-settings",label:"Settings",icon:"shield"}]} active={["agent-members","agent-payout","agent-settings","agent-contacts"].includes(active)?active==="agent-contacts"?"agent-settings":active:"agent-sharing"} navigate={navigate}/>
+   {!["agent-members","agent-settings","agent-payout","agent-contacts"].includes(active)&&<section id="agent-sharing" className="desk-panel task-fields" tabIndex={-1}><h2>My invitation links</h2><AgentOnboardingShare compact status={data.onboarding} onRefresh={refresh}/></section>}
+   {active==="agent-members"&&<section id="agent-members" className="desk-panel" tabIndex={-1}><h2>Members</h2><AgentRoster/></section>}
+   {active==="agent-settings"&&<section id="agent-settings" className="desk-panel" tabIndex={-1}><h2>Settings</h2><nav className="task-menu" aria-label="Settings"><a href="#agent-payout" onClick={e=>navigate(e,"agent-payout")}>Payout</a>{data.currentAgent&&<a href="#agent-contacts" onClick={e=>navigate(e,"agent-contacts")}>Contact details</a>}<a href="/app?view=profile&section=account">Account and sign out</a></nav></section>}
+   {active==="agent-payout"&&<section id="agent-payout" className="desk-panel" tabIndex={-1}><h2>Payout</h2><AgentPayoutSetup/></section>}
+   {active==="agent-contacts"&&data.currentAgent&&<section id="agent-contacts" className="desk-panel task-fields" tabIndex={-1}><a className="app-back-link" href="#agent-settings" onClick={e=>navigate(e,"agent-settings")}>Back to Settings</a><h2>Contact details</h2><form aria-label="Agent contact details" onSubmit={event=>{event.preventDefault();void submit({action:"set_agent_contacts",...contacts},"Contact details saved.");}}><AgentContactFields value={contacts} onChange={setContacts} disabled={locked}/><button className="desk-primary" disabled={locked}>Save contact details</button></form></section>}
+  </>:<section className="desk-panel task-fields"><p>Connections are paid directly after mutual agreement.</p>
    {data.selected?<p>{data.selected.active?"Your assigned agent is "+data.selected.name+".":"Your assigned agent is unavailable."}</p>:data.agents.length>0?<form onSubmit={event=>{event.preventDefault();void submit({action:"select",agentId:agent},"Agent selected.");}}>
-    <label>Verified agent<select value={agent} onChange={event=>setAgent(event.target.value)} required><option value="">Choose an agent</option>{data.agents.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-    <button className="desk-primary" disabled={locked}>Select agent</button>
+    <label>Choose your agent<select value={agent} onChange={event=>setAgent(event.target.value)} required><option value="">Select an agent</option>{data.agents.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button className="desk-primary" disabled={locked}>Select agent</button>
    </form>:<Notice kind="empty" title="No agents are available."/>}
-   {!data.application&&!data.currentAgent&&<a className="desk-primary" href="/agents/apply">Apply to become an agent</a>}
-   {data.application&&!data.currentAgent&&<p>Agent application: {data.application.state}</p>}
-   {(data.application?.state==="approved"||data.currentAgent)&&<section id="agent-sharing" className="task-fields" aria-label="Agent Sharing"><h2>Invitation links</h2><AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/>{data.currentAgent&&<AgentRoster/>}<a className="founder-light-action" href="#agent-settings" onClick={e=>navigate(e,"agent-settings")}>Settings</a></section>}
-   {data.currentAgent&&<form aria-label="Agent contact details" onSubmit={event=>{event.preventDefault();void submit({action:"set_agent_contacts",...contacts},"Contact details saved.");}}><AgentContactFields value={contacts} onChange={setContacts} disabled={locked}/><button className="desk-primary" disabled={locked}>Save contact details</button></form>}
-   {notice&&<p role="status">{notice.title}</p>}{error&&<FailureNotice error={error} onRetry={()=>void refresh()}/>}
-  </section>
-  {approvedAgent&&active==="agent-settings"&&<section id="agent-settings" className="desk-panel" tabIndex={-1}><h2>Settings</h2><nav className="task-menu" aria-label="Settings"><a href="#agent-payout" onClick={e=>navigate(e,"agent-payout")}>Payout</a></nav></section>}
-  {approvedAgent&&active==="agent-payout"&&<section id="agent-payout" className="desk-panel" tabIndex={-1}><a className="app-back-link" href="#agent-settings" onClick={e=>navigate(e,"agent-settings")}>Back to Settings</a><h2>Payout</h2><AgentPayoutSetup/></section>}
+   {!data.application&&<a className="member-secondary" href="/agents/apply">Apply to become an agent</a>}{data.application&&<a className="member-secondary" href="/agents/apply">View application status</a>}
+  </section>}
+  {notice&&<p role="status">{notice.title}</p>}{error&&<FailureNotice error={error} onRetry={()=>void refresh()}/>}
  </main>;
  return <main className="connection-desk credits-workspace flagship-workspace compact-workspace">
   <Ambient/><NetworkNotice/><ReconnectNotice/>

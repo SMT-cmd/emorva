@@ -37,12 +37,12 @@ export function AgentRosterConsent(){
 export default function AgentRoster(){
  const [roster,setRoster]=useState<Roster|null>(null),[page,setPage]=useState(0),[refresh,setRefresh]=useState(0),[loading,setLoading]=useState(true),[error,setError]=useState("");
  useEffect(()=>{let live=true;setLoading(true);setRoster(null);setError("");void api<Roster>("?view=agent&page="+page).then(v=>{if(live)setRoster(v);}).catch(e=>{if(live)setError(e instanceof Error?e.message:"Roster unavailable.");}).finally(()=>{if(live)setLoading(false);});return()=>{live=false;};},[page,refresh]);
- if(!roster&&!error)return null;
+ if(!roster&&!error)return <p role="status">{loading?"Loading your members…":"Member reporting is unavailable."}</p>;
  const counts=roster?.counts;
- return <section className="task-fields" aria-busy={loading}><h3>Your referred members</h3><p>Verified email signup referrals who agreed to private referral measurement are counted separately. Only members who also opted into roster sharing appear by name or gender.</p>
+ return <section className="task-fields" aria-busy={loading}><h3>Your referrals</h3><p>Only members who agreed to share their details appear by name or gender.</p>
  {error&&<p role="alert">{error}</p>}
- {counts&&<><p><strong>{roster.verifiedSignupTotal}</strong> verified signup referrals with measurement consent.</p><dl className="application-summary"><div><dt>Roster opt-ins</dt><dd>{counts.total}</dd></div><div><dt>Women</dt><dd>{counts.female}</dd></div><div><dt>Men</dt><dd>{counts.male}</dd></div><div><dt>Nonbinary</dt><dd>{counts.nonbinary}</dd></div><div><dt>Gender not shared</dt><dd>{counts.notShared}</dd></div></dl>
- {!roster.members.length?<p>No shared members on this page.</p>:<div className="founder-records">{roster.members.map(m=><article className="desk-entry" key={m.id}><strong>{m.label}</strong><small>{genderLabel[m.gender]||"Not shared"}</small></article>)}</div>}
+ {counts&&<><p><strong>{roster.verifiedSignupTotal}</strong> verified referrals.</p><dl className="application-summary"><div><dt>Roster opt-ins</dt><dd>{counts.total}</dd></div><div><dt>Women</dt><dd>{counts.female}</dd></div><div><dt>Men</dt><dd>{counts.male}</dd></div><div><dt>Nonbinary</dt><dd>{counts.nonbinary}</dd></div><div><dt>Gender not shared</dt><dd>{counts.notShared}</dd></div></dl>
+ {!roster.members.length?<p>No members have shared their profiles yet.</p>:<div className="founder-records">{roster.members.map(m=><article className="desk-entry" key={m.id}><strong>{m.label}</strong><small>{genderLabel[m.gender]||"Not shared"}</small></article>)}</div>}
  <div className="application-actions"><button type="button" className="founder-light-action" disabled={page===0||loading} onClick={()=>setPage(p=>p-1)}>Previous</button><button type="button" className="founder-light-action" disabled={(page+1)*roster.pageSize>=counts.total||loading} onClick={()=>setPage(p=>p+1)}>Next</button></div></>}
  <button type="button" className="founder-light-action" disabled={loading} onClick={()=>setRefresh(n=>n+1)}>Refresh member roster</button></section>;
 }

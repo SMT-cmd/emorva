@@ -36,11 +36,11 @@ function cleanSplit(split,amount){
 async function call(env,path,params,fetcher){
  if(!configured(env))throw new ApiError(503,"Payment verification unavailable.");
  let response;
- try {response=await fetcher(api+path,{method:params?"POST":"GET",redirect:"error",signal:AbortSignal.timeout(8000),
+ try {response=await fetcher(api+path,{method:params?"POST":"GET",redirect:"manual",signal:AbortSignal.timeout(8000),
   headers:{"authorization":"Bearer "+env.EMORVA_PAYSTACK_SECRET_KEY,"content-type":"application/json"},
   ...(params?{body:JSON.stringify(params)}:{})});}
  catch {throw new ApiError(503,"Checkout service unavailable. Check your existing order before retrying.");}
- if(!response.ok)throw new ApiError(503,"Checkout service unavailable. Check your existing order before retrying.");
+ if(response.redirected||(response.status>=300&&response.status<400)||!response.ok)throw new ApiError(503,"Checkout service unavailable. Check your existing order before retrying.");
  let result;
  try{result=await response.json();}catch{throw invalid();}
  if(result?.status!==true||!result.data||typeof result.data!=="object")throw invalid();

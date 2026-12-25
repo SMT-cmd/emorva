@@ -44,7 +44,7 @@ export function ReferralLink({token}:{token:string}){
   description="New members who sign up through this link are assigned to you automatically."/>;
 }
 /** Status returned only by the authenticated agent or founder workspace. */
-export function AgentOnboardingShare({status,founderMemberId,onRefresh}:{status:OnboardingStatus|null|undefined;founderMemberId?:string;onRefresh:()=>void|Promise<void>}){
+export function AgentOnboardingShare({status,founderMemberId,onRefresh,compact=false}:{status:OnboardingStatus|null|undefined;founderMemberId?:string;onRefresh:()=>void|Promise<void>;compact?:boolean}){
  const [busy,setBusy]=useState(false),[updated,setUpdated]=useState<OnboardingStatus|null>(null),[error,setError]=useState<unknown>(null);
  const online=useOnline();
  useEffect(()=>{setUpdated(null);setError(null);},[status,founderMemberId]);
@@ -60,8 +60,8 @@ export function AgentOnboardingShare({status,founderMemberId,onRefresh}:{status:
    setUpdated(result.onboarding);
   }catch(e){setError(e);}finally{setBusy(false);}
  }
- if(recruitmentHref&&!href)return <><ShareLink href={recruitmentHref} label="Member invitation link" description="Recruit new members under your approved agent name. Matchmaking, payments and private member access require their own account checks."/><ShareLink href={recruitmentHref+"/crown"} label="Crown invitation link" description="Invite contestants directly to Crown with your referral preserved."/><button type="button" className="referral-secondary" onClick={()=>void onRefresh()}>Refresh link status</button></>;
- if(href)return <><ShareLink href={recruitmentHref||href} label="Member onboarding link" description="Members who register through this link are assigned automatically. They do not need to enter a referral code."/>{(recruitmentHref||crownHref)&&<ShareLink href={recruitmentHref?recruitmentHref+"/crown":crownHref!} label="Crown invitation link" description="Opens the Crown contest before registration and keeps your agent referral linked to the signup flow."/>}{!founderMemberId&&<AgentPublicClaim/>}</>;
+ if(recruitmentHref&&!href)return <><ShareLink href={recruitmentHref} label="Member invitation link" compact={compact} description="Invite men and women to your network."/><ShareLink href={recruitmentHref+"/crown"} label="Crown invitation link" compact={compact} description="Invite ladies to the Crown contest."/><button type="button" className="referral-secondary" onClick={()=>void onRefresh()}>Refresh link status</button></>;
+ if(href)return <><ShareLink href={recruitmentHref||href} label="Member onboarding link" compact={compact} description="Invite men and women to your network."/>{(recruitmentHref||crownHref)&&<ShareLink href={recruitmentHref?recruitmentHref+"/crown":crownHref!} label="Crown invitation link" compact={compact} description="Invite ladies to the Crown contest."/>}{!founderMemberId&&<AgentPublicClaim/>}</>;
  return <div className="referral-share">
   <Notice kind={current?.state==="missing-link"?"info":"locked"} title={message.title} detail={message.detail}/>
   {error!=null&&<FailureNotice error={error} onRetry={()=>void onRefresh()} disabled={!online||busy}/>}
@@ -71,7 +71,7 @@ export function AgentOnboardingShare({status,founderMemberId,onRefresh}:{status:
   <button type="button" className="referral-secondary" disabled={!online||busy} onClick={()=>{setUpdated(null);setError(null);void onRefresh();}}>Refresh link status</button>
  </div>;
 }
-export function ShareLink({href,label,description}:{href:string;label:string;description:string}){
+export function ShareLink({href,label,description,compact=false}:{href:string;label:string;description:string;compact?:boolean}){
  const [status,setStatus]=useState("");
  const [show,setShow]=useState(false);
  const name=label.toLowerCase();
@@ -86,11 +86,11 @@ export function ShareLink({href,label,description}:{href:string;label:string;des
  return <div className="referral-share">
   <div><strong>{label}</strong><p>{description}</p></div>
   <div className="referral-share-actions">
-   <button type="button" className="desk-primary" onClick={()=>void copy()}>Copy {name}</button>
-   {typeof navigator.share==="function"&&<button type="button" className="referral-secondary" onClick={()=>void share()}>Share {name}</button>}
-   <button type="button" className="referral-secondary" onClick={()=>setShow(v=>!v)} aria-expanded={show}>{show?"Hide link":"Show link"}</button>
+   <button type="button" className="desk-primary" onClick={()=>void copy()}>{compact?"Copy link":"Copy "+name}</button>
+   {typeof navigator.share==="function"&&<button type="button" className="referral-secondary" onClick={()=>void share()}>{compact?"Share":"Share "+name}</button>}
+   {!compact&&<button type="button" className="referral-secondary" onClick={()=>setShow(v=>!v)} aria-expanded={show}>{show?"Hide link":"Show link"}</button>}
   </div>
-  {show&&<a href={href} className="referral-url" rel="noreferrer">{href}</a>}
+  {(show||compact)&&<a href={href} className="referral-url" rel="noreferrer">{href}</a>}
   <span role="status">{status}</span>
  </div>;
 }

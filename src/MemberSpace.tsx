@@ -94,12 +94,13 @@ export default function MemberSpace(){
  const [web,setWeb]=useState({enabled:false,signedIn:false,checked:false,error:false,signupEnabled:false});
  const [emailWeb,setEmailWeb]=useState({enabled:false,signedIn:false,checked:false,error:false,signupEnabled:false});
  const signedIn=!!init||web.signedIn||emailWeb.signedIn;
- const [agencyEnabled,setAgencyEnabled]=useState(false);
+ const [agencyEnabled,setAgencyEnabled]=useState(false),[approvedAgent,setApprovedAgent]=useState(false);
  useEffect(()=>{
+  setAgencyEnabled(false);setApprovedAgent(false);
   if(!standalone||!signedIn||!online)return;
   const controller=new AbortController();
-  void fetch("/api/credits",{cache:"no-store",signal:controller.signal})
-   .then(response=>setAgencyEnabled(response.ok)).catch(()=>{});
+  void readAccountJson<{currentAgent?:unknown;application?:{state:string}}>("/api/credits",{cache:"no-store",signal:controller.signal})
+   .then(response=>{if(!controller.signal.aborted){setAgencyEnabled(true);setApprovedAgent(!!response.currentAgent||response.application?.state==="approved");}}).catch(()=>{});
   return ()=>controller.abort();
  },[standalone,signedIn,online]);
  useEffect(()=>{
@@ -483,11 +484,13 @@ export default function MemberSpace(){
   </>:accountState==="locked"?<Notice kind="forbidden" title="Account access unavailable" detail="This account can’t be opened right now."/>:
   <FailureNotice error={accountFailure} onRetry={()=>void startAccount()} disabled={!online}/>}</section>:
   <>
-  <nav aria-label="Member space" className="member-tabs">{memberTabs.map(item=><button type="button" key={item.id} aria-current={tab===item.id||tab==="profile"&&item.id==="home"?"page":undefined} className={tab===item.id||tab==="profile"&&item.id==="home"?"active":""} onClick={()=>navigate(item.id)}>{tabIcon(item.id)}<span>{item.label}</span></button>)}{(standalone&&agencyEnabled)&&<a className="member-wallet-tab" href={"/app/credits?from="+tab+"#your-wallet"}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 6h18v14H3zM3 6l13-3v3m1 7h2"/></svg><span>{member?.directConnections?"Agents":"Wallet"}</span></a>}</nav>
+  <nav aria-label="Member space" className="member-tabs">{memberTabs.map(item=><button type="button" key={item.id} aria-current={tab===item.id||tab==="profile"&&item.id==="home"?"page":undefined} className={tab===item.id||tab==="profile"&&item.id==="home"?"active":""} onClick={()=>navigate(item.id)}>{tabIcon(item.id)}<span>{item.label}</span></button>)}{(standalone&&agencyEnabled)&&<a className="member-wallet-tab" href={"/app/credits?from="+tab+(approvedAgent?"#agent-sharing":"#your-wallet")}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 6h18v14H3zM3 6l13-3v3m1 7h2"/></svg><span>{member?.directConnections?approvedAgent?"Agent":"Agents":"Wallet"}</span></a>}</nav>
   <div className="member-content" id="member-content" tabIndex={-1}>
   <p role="status" className="member-status">{busy?"":status}</p>
   {tab==="home"&&<section className="member-panel member-home-panel experience-enter" aria-labelledby="member-home-heading">
    <h1 id="member-home-heading">{member?.profile?.public_name?`Welcome, ${member.profile.public_name}`:"Welcome to Emorva"}</h1>
+   {showFounderEntry&&<a className="member-primary" href="/founder">Open Founder dashboard</a>}
+   {approvedAgent&&<a className="member-secondary" href="/app/credits?from=home#agent-sharing">Open agent dashboard</a>}
    {(!canMatch||isFirstProfile)&&<SetupProgress ageConfirmed={!!canMatch} profileSaved={!isFirstProfile}/>}
    {needsTelegram?<div className="member-next-card member-home-next"><h2>Link Telegram to get started</h2><p>Connect your account once, then add the photos you want to share. Videos are optional.</p><button type="button" className="member-primary" onClick={()=>navigate("profile","telegram")}>Link Telegram</button></div>:<div className="member-next-card member-home-next"><h2>{!canMatch?"Finish your age check first":isFirstProfile?"Finish your profile":"You’re all set"}</h2><p>{!canMatch?"Confirm you’re 18 or older with a trusted provider before discovering people.":isFirstProfile?"Complete your profile one question at a time.":"Discover adults who’ve confirmed they’re 18+. Contact details stay private until you both agree."}</p><button type="button" className="member-primary" onClick={()=>navigate(!canMatch||isFirstProfile?"profile":"discover",!canMatch?"age":"details")}>{!canMatch?"Continue age check":isFirstProfile?"Complete profile":"Start discovering"}</button></div>}
    <nav className="member-home-actions" aria-label="Your account tools">{standalone&&<a href="/crown" className="member-secondary"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 6l5 5 4-7 4 7 5-5-2 11H5zM6 20h12"/></svg>Emorva Crown</a>}<button type="button" className="member-secondary" onClick={()=>navigate("profile")}>{tabIcon("profile")}Profile</button><a className="member-secondary" href="/app?view=profile&section=availability" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","availability");}}}>{tabIcon("availability")}Availability</a><a className="member-secondary" href="/app?view=profile&section=media" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","media");}}}>{tabIcon("media")}Photos &amp; videos</a><a className="member-secondary" href="/app?view=profile&section=account" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","account");}}}>{tabIcon("account")}Account &amp; help</a></nav>

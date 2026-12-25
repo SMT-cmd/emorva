@@ -7,7 +7,6 @@ import {ExperienceError,FailureNotice,NetworkNotice,Notice,readAccountJson,useOn
 import AccessDock from "./AccessDock";
 import {emailSigninHref} from "../shared/app-navigation";
 import type {OnboardingStatus} from "../shared/onboarding-link-status";
-import {AgentOnboardingShare} from "./ReferralLink";
 import AgentContactFields from "./AgentContactFields";
 import "./connection-desk.css";
 import "./credits-workspace.css";
@@ -57,18 +56,18 @@ export default function AgentApplication(){
    {state==="loading"?<BootState title="Checking your agent application…"/>:
     state==="signin"?<>
      <h2>Start with your Emorva account</h2><p>Sign in or create an Emorva account to apply. You’ll return here once you’re signed in.</p>
-     <a className="desk-primary credits-signin" href={emailSigninHref("/agents/apply","agent")}>Continue with email</a>
+     <a className="desk-primary credits-signin" href={emailSigninHref("/agents/apply","agent")}>Sign in</a>
     </>:state==="locked"?<Notice kind="locked" title="Agent applications aren’t available right now." detail="No application was submitted."/>:
     state==="error"?<Notice kind="error" title="Couldn’t load your application." detail="No changes were made. Try again when you’re connected." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:
     data?.currentAgent?<>
      <h2>Your agent account is ready</h2><p>Manage your agent profile and share your onboarding link with members.</p>
      <a className="desk-primary credits-signin" href="/app/credits?from=agent#agent-sharing">Open agent dashboard</a>
-     <AgentOnboardingShare status={data.onboarding} onRefresh={()=>setProbe(n=>n+1)}/><a className="founder-light-action" href="/app/credits?from=agent#agent-settings">Settings → Payout</a>
+     <a className="founder-light-action" href="/app/credits?from=agent#agent-payout">Set up payouts</a>
     </>:data?.application?<>
      <h2>Application status</h2>
      {data.application.state==="pending"?<><Notice kind="info" title="Awaiting review" detail="Return here to check the decision." onRetry={()=>setProbe(n=>n+1)} retryLabel="Check application status" disabled={!online}/>{!busy&&submitted&&<CompletionDialog title="Application received" detail="The Emorva team will review your application." onDismiss={()=>setSubmitted(false)}/>}</>:
       data.application.state==="declined"?<Notice kind="locked" title="Application not approved" detail="You can still use your member account."/>:
-      <><a className="desk-primary credits-signin" href="/app/credits?from=agent#agent-sharing">Open agent dashboard</a><AgentOnboardingShare status={data.onboarding} onRefresh={()=>setProbe(n=>n+1)}/><a className="founder-light-action" href="/app/credits?from=agent#agent-settings">Settings → Payout</a></>}
+      <><a className="desk-primary credits-signin" href="/app/credits?from=agent#agent-sharing">Open agent dashboard</a><a className="founder-light-action" href="/app/credits?from=agent#agent-payout">Set up payouts</a></>}
     </>:<form className="task-form" onSubmit={e=>void apply(e)} aria-busy={busy}>
      <TaskProgress current={step+1} total={3} label="Agent application progress"/>
      <TaskHeading stage={step} id="agent-application-question">{["What should members call you?","How can members reach you?","Review your application"][step]}</TaskHeading>

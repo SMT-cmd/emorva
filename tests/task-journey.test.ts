@@ -36,6 +36,11 @@ test("Crown onboarding can safely resume the specific verified member step",()=>
 });
 
 test("agent payout settings are a permitted local sign-in return",()=>{
- for(const section of ["agent-settings","agent-payout"])assert.equal(safeAppDestination("/app/credits?from=agent#"+section),"/app/credits?from=agent#"+section);
+ for(const section of ["agent-settings","agent-payout","agent-members"])assert.equal(safeAppDestination("/app/credits?from=agent#"+section),"/app/credits?from=agent#"+section);
  assert.equal(safeAppDestination("//evil.test/app/credits?from=agent#agent-payout"),null);
+});
+
+test("Founder cash pricing survives sign-in without permitting arbitrary redirects",()=>{
+ assert.equal(safeAppDestination("/founder#founder-cash-pricing"),"/founder#founder-cash-pricing");
+ assert.equal(safeAppDestination("/founder#other"),null);
 });
