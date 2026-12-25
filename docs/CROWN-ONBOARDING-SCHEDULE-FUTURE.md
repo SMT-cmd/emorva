@@ -19,3 +19,5 @@ Contest qualification: 1500 confirmed on-time votes.
 Organizer-funded fixed prize: NGN 100000.00.
 
 Owner must independently approve complete terms, funded prize evidence, actual date, final tie, cancellation/no-qualifier/refund and support policies, separate provider approval, required member media schema and operational safeguards. Do not publish or activate on the strength of this patch alone.
+
+Branding: main title Emorva Crown; footer An Emorva initiative. Include the exact optional rules line `Prize partner: Global Web Stores.` only after confirmed GWS placements and benefits have been approved; then the header displays subtle secondary attribution. Do not claim unapproved benefits or change the active Christmas round.

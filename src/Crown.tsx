@@ -219,6 +219,7 @@ export default function Crown() {
     e.display_name.toLowerCase().includes(search.trim().toLowerCase()),
   );
   const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty) && (!round?.liveRules || Number(qty)>=2);
+  const prizePartner = Boolean(round?.campaignSchedule && round.liveRules?.content.split(/\r?\n/).includes("Prize partner: Global Web Stores."));
   return (
     <main className="crown">
       <header>
@@ -238,6 +239,7 @@ export default function Crown() {
             <h1>
               Emorva <i>Crown</i>
             </h1>
+            {prizePartner && <small className="cr-prize-partner">Prize partner: Global Web Stores</small>}
             <p>
               {!round ? "Community competition · 18+" : round.practice
                 ? "Free practice round · No cash prize"
@@ -802,6 +804,7 @@ export default function Crown() {
             </>
           )}
           <footer>
+            <small>An Emorva initiative</small>
             <a href="/safety">Safety &amp; support</a>
             <a href="/privacy">Privacy</a>
           </footer>

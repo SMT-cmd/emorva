@@ -300,3 +300,8 @@
 .cr-rank .cr-qualified {color:#216341;font-weight:700}
 .crown .cr-options {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .crown .cr-options button {min-width:0;padding:10px 0;font-size:14px}
+
+/* Subtle secondary attribution; the competition retains its own identity. */
+.cr-prize-partner { display: block; font-size: 12px; font-weight: 500; letter-spacing: .02em; color: #fff8ee; margin: 7px 0; }
+.crown footer { flex-wrap: wrap; }
+.crown footer small { color: var(--ink); font-size: 12px; }
