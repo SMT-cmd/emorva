@@ -19,6 +19,7 @@ type Round = {
   receipt?: { votes: number; amount: number; status: string };
   sandbox?: boolean;
   liveCheckout?: boolean;
+  checkoutProvider?: "paystack";
   liveRules?: {content: string;digest: string};
   ownAgentMeasurement?: {available:boolean;optedIn:boolean};
   ownAgentReward?: {available:boolean;optedIn:boolean};
@@ -94,6 +95,7 @@ export default function Crown() {
   const [name, rename] = useState(""),
     [pic, preview] = useState(""),
     [consent, agree] = useState(false),
+    [entryRulesAccepted, acceptEntryRules] = useState(false),
     [search, find] = useState("");
   const [qty, amount] = useState(query.get("votes") || "100"),
     [confirm, ask] = useState(false),
@@ -110,6 +112,7 @@ export default function Crown() {
         tell(message);
         preview("");
         agree(false);
+        acceptEntryRules(false);
         ask(false);
       }
       const state = await call();
@@ -159,7 +162,7 @@ export default function Crown() {
   }, [round?.round, round?.phase, busy]);
   const [email, mail] = useState("");
   const [acceptedRules, acceptRules] = useState(false);
-  useEffect(() => { acceptRules(false); },[round?.liveRules?.digest]);
+  useEffect(() => { acceptRules(false); acceptEntryRules(false); },[round?.liveRules?.digest]);
   const contestant = round?.entries.find(
     (e) => e.slug === selected && round.round === query.get("round"),
   );
@@ -183,7 +186,7 @@ export default function Crown() {
         votes: Number(qty),
       })) as unknown as { url: string };
       const target = new URL(result.url);
-      if (target.origin !== (live ? "https://buildwave.slttradehub.trade" : "https://checkout.korapay.com"))
+      if (target.origin !== (live ? (round?.checkoutProvider==="paystack" ? "https://checkout.paystack.com" : "https://buildwave.slttradehub.trade") : "https://checkout.korapay.com"))
         throw Error("Checkout unavailable.");
       if (live) sessionStorage.removeItem(attemptKey);
       location.assign(target.href);
@@ -380,6 +383,7 @@ export default function Crown() {
                   free for women aged 18 and over.
                 </p>
               )}
+              {open && round.checkoutProvider==="paystack" && !round.liveCheckout && <p role="status">Free contestant entries are open. Paid voting is not yet available.</p>}
               {manage && round.phase === "unavailable" && (
                 <p>No competition is available. Entries and payments are closed.</p>
               )}
@@ -463,7 +467,7 @@ export default function Crown() {
                     onSubmit={(e) => {
                       e.preventDefault();
                       void refresh(
-                        { action: "enter", name, photo: pic, consent },
+                        { action: "enter", name, photo: pic, consent, ...(round.checkoutProvider==="paystack"?{acceptEntryRules:entryRulesAccepted,rulesDigest:round.liveRules?.digest}:{}) },
                         round.practice
                           ? "Your link is ready."
                           : "Entry sent for review.",
@@ -538,7 +542,13 @@ export default function Crown() {
                       Copies already shared may remain online.
                     </label>
                     {error && <p role="alert">{error}</p>}
-                    <button disabled={busy || !pic || !consent}>
+                    {round.checkoutProvider==="paystack" && round.liveRules && <>
+                      <details><summary>Published entry and contest rules</summary>
+                        <p style={{whiteSpace:"pre-wrap"}}>{round.liveRules.content}</p></details>
+                      <label className="cr-check"><input type="checkbox" required checked={entryRulesAccepted}
+                        onChange={e=>acceptEntryRules(e.target.checked)}/>I have read and accept the published contest rules.</label>
+                    </>}
+                    <button disabled={busy || !pic || !consent || (round.checkoutProvider==="paystack"&&!entryRulesAccepted)}>
                       {round.practice
                         ? "Register and get my link"
                         : "Send for review"}
@@ -758,7 +768,7 @@ export default function Crown() {
                       </label>}
                       <button disabled={!valid || busy || (round.liveCheckout && !acceptedRules)}>
                         {busy ? "Connecting…" : round.liveCheckout
-                          ? "Continue to Build Wave" : "Continue to Kora test checkout"}
+                          ? (round.checkoutProvider==="paystack" ? "Continue to Paystack" : "Continue to Build Wave") : "Continue to Kora test checkout"}
                       </button>
                       {error && <p role="alert">{error}</p>}
                     </form>

@@ -3,6 +3,7 @@ import {IntroSharingConsent,type IntroPermission} from "./IntroSharingConsent";
 import {DiscoveryPhoto} from "./DiscoveryPhoto";
 import {WebsiteIntroductionContacts} from "./WebsiteIntroductionContacts";
 import {IntroExchange} from "./IntroExchange";
+import {FounderFreeConnection} from "./FounderFreeConnection";
 import {BuildWaveIntroCheckout} from "./BuildWaveIntroCheckout";
 import TelegramAlbum from "./TelegramAlbum";
 import MemberInvites from "./MemberInvites";
@@ -31,9 +32,9 @@ import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactCons
 import WebsiteCheckout from "./WebsiteCheckout";
 import {checkoutConnectionTarget} from "./CheckoutWalletLink";
 import AgeAssurance,{AgeDeclaration,isAgeCheckReturn} from "./AgeAssurance";
-type Member={id:string;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;introExchangeAvailable?:boolean;telegramOnboarding?:{linked:boolean};profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
+type Member={id:string;directConnections?:boolean;founderFreeConnections?:boolean;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;introExchangeAvailable?:boolean;telegramOnboarding?:{linked:boolean};profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string;photoUrl?:string};
-type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;introExchange?:boolean;buildWaveCheckout?:boolean;buildWaveReserved?:boolean;checkoutMode?:"two_payer"|"requester_only"};
+type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;introExchange?:boolean;buildWaveCheckout?:boolean;buildWaveReserved?:boolean;directCheckout?:boolean;founderFreeConnection?:boolean;checkoutMode?:"two_payer"|"requester_only"};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void;openLink?:(url:string)=>void}}}}
 type Availability={available:boolean;endsAt:number|null};
 type SearchPool="explore"|"own_agent";
@@ -473,7 +474,7 @@ export default function MemberSpace(){
   </>:accountState==="locked"?<Notice kind="forbidden" title="Account access unavailable" detail="This account can’t be opened right now."/>:
   <FailureNotice error={accountFailure} onRetry={()=>void startAccount()} disabled={!online}/>}</section>:
   <>
-  <nav aria-label="Member space" className="member-tabs">{memberTabs.map(item=><button type="button" key={item.id} aria-current={tab===item.id||tab==="profile"&&item.id==="home"?"page":undefined} className={tab===item.id||tab==="profile"&&item.id==="home"?"active":""} onClick={()=>navigate(item.id)}>{tabIcon(item.id)}<span>{item.label}</span></button>)}{(standalone&&agencyEnabled)&&<a className="member-wallet-tab" href={"/app/credits?from="+tab+"#your-wallet"}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 6h18v14H3zM3 6l13-3v3m1 7h2"/></svg><span>Wallet</span></a>}</nav>
+  <nav aria-label="Member space" className="member-tabs">{memberTabs.map(item=><button type="button" key={item.id} aria-current={tab===item.id||tab==="profile"&&item.id==="home"?"page":undefined} className={tab===item.id||tab==="profile"&&item.id==="home"?"active":""} onClick={()=>navigate(item.id)}>{tabIcon(item.id)}<span>{item.label}</span></button>)}{(standalone&&agencyEnabled)&&<a className="member-wallet-tab" href={"/app/credits?from="+tab+"#your-wallet"}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M3 6h18v14H3zM3 6l13-3v3m1 7h2"/></svg><span>{member?.directConnections?"Agents":"Wallet"}</span></a>}</nav>
   <div className="member-content" id="member-content" tabIndex={-1}>
   <p role="status" className="member-status">{busy?"":status}</p>
   {tab==="home"&&<section className="member-panel member-home-panel experience-enter" aria-labelledby="member-home-heading">
@@ -540,7 +541,7 @@ export default function MemberSpace(){
     <button type="button" onClick={()=>openProfileSection("notifications")}>Notifications</button>
     <button type="button" onClick={()=>openProfileSection("privacy")}>Privacy and blocked accounts</button>
     {(member?.telegramOnboarding||(standalone&&emailWeb.signedIn)||!!init&&web.enabled)&&<button type="button" onClick={()=>openProfileSection("telegram")}>Telegram account</button>}
-    {standalone&&agencyEnabled&&<a href="/app/credits?from=profile">Credits and agents</a>}
+    {standalone&&agencyEnabled&&<a href="/app/credits?from=profile">{member?.directConnections?"Agents":"Credits and agents"}</a>}
     <button type="button" onClick={()=>openProfileSection("support")}>Help and support</button>
     {standalone&&<button type="button" onClick={()=>openProfileSection("install")}>Install Emorva</button>}
    </nav>
@@ -584,7 +585,7 @@ export default function MemberSpace(){
      {searchStep===0&&<><label>Connection type<select value={targetIntent} onChange={e=>setTargetIntent(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.label}>{INTENTS.filter(i=>i.group===g.id).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</select></label><label><span id="discover-search-pool-label">Where to search</span><select aria-labelledby="discover-search-pool-label" value={searchPool} onChange={e=>setSearchPool(e.target.value==="own_agent"?"own_agent":"explore")}><option value="explore">Explore · Wider pool</option><option value="own_agent">My agent</option></select></label><p className="member-note">{searchPool==="own_agent"?"Only people with the same agent.":"Search a wider pool in your chosen location."}</p></>}
      {searchStep===1&&<><LocationFields search state={searchStateRegion} lga={searchLga} onState={value=>{setSearchStateRegion(value);setSearchLga("");}} onLga={setSearchLga}/>
    <label>Town or city (optional)<input value={searchCity} onChange={e=>setSearchCity(e.target.value)} maxLength={60}/></label><details className="member-location-options"><summary>Add a neighbourhood or area (optional)</summary><label>Neighborhood or area (optional)<input value={searchArea} onChange={e=>setSearchArea(e.target.value)} maxLength={60}/></label></details></>}
-     {searchStep===2&&<><div className="member-two"><label>Age from<input type="number" min={18} max={99} value={minAge} onChange={e=>setMinAge(Number(e.target.value))}/></label><label>Age to<input type="number" min={18} max={99} value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}/></label></div><p className="member-note">Search credits: <strong>{founderUnlimited?"Unlimited":credit}</strong>. {founderUnlimited?"Your Founder entitlement covers searches.":"A search uses 5 free credits only if it finds matches. No payment is due when you search."}</p></>}
+     {searchStep===2&&<><div className="member-two"><label>Age from<input type="number" min={18} max={99} value={minAge} onChange={e=>setMinAge(Number(e.target.value))}/></label><label>Age to<input type="number" min={18} max={99} value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}/></label></div>{member?.directConnections?<p className="member-note">Browsing is free. A connection is completed only after mutual consent and the fee is confirmed.</p>:<p className="member-note">Search credits: <strong>{founderUnlimited?"Unlimited":credit}</strong>. {founderUnlimited?"Your Founder entitlement covers searches.":"A search uses 5 free credits only if it finds matches. No payment is due when you search."}</p>}</>}
     </div>
     {searchDraftError&&<Notice kind="validation" title={searchDraftError}/>}
     <div className="task-actions">{searchStep>0&&<button type="button" className="member-secondary" onClick={()=>{setSearchStep(searchStep-1);setSearchDraftError("");}}>Back</button>}<button className="member-primary" disabled={busy||searchStep===2&&!online}>{searchStep<2?"Continue":"Find compatible people"}</button></div>
@@ -593,7 +594,7 @@ export default function MemberSpace(){
    {canDiscover&&!searchEditing&&searchState!=="loading"&&<button className="member-secondary" type="button" onClick={()=>{setSearchEditing(true);setSearchStep(0);setSearchDraftError("");}}>Edit search preferences</button>}
 
    {canDiscover&&!searchEditing&&searchState==="ready"&&!results.length&&<Notice kind="no-results" title="No matching profiles yet" detail={resultPool==="own_agent"?"Try Explore to search a wider pool.":"Try a nearby city or a wider age range."}/>}
-   {canDiscover&&!searchEditing&&searchState==="error"&&<><FailureNotice error={searchFailure}/>{!(searchFailure instanceof ExperienceError&&searchFailure.kind==="validation")&&<p className="member-note">No search was repeated automatically. Check your connection and credit balance before trying again.</p>}</>}
+   {canDiscover&&!searchEditing&&searchState==="error"&&<><FailureNotice error={searchFailure}/>{!(searchFailure instanceof ExperienceError&&searchFailure.kind==="validation")&&<p className="member-note">No search was repeated automatically. {member?.directConnections?"Check your internet connection before trying again.":"Check your connection and credit balance before trying again."}</p>}</>}
    {canDiscover&&!searchEditing&&result&&<section className="member-results member-spotlight" aria-label="Search results">
     <article key={result.id} aria-labelledby="discover-result-title">
      <p className="member-kicker">PROFILE {shownResultIndex+1} OF {results.length}</p>
@@ -643,10 +644,11 @@ export default function MemberSpace(){
      {withdraw&&<button type="button" disabled={busy||!online} onClick={()=>void decideIntro(request.id,incoming?"withdraw":"cancel")}>Withdraw interest</button>}
      {!standalone&&accepted&&<p className="member-note">{request.introExchange?"Any payment and contact sharing happens on the Emorva website.":"You both agreed. No charge was made. Your album stays private until the connection is settled."}</p>}
      {(checkout||showBuildWave)&&<div className="member-request-flow">
-      {checkout&&request.introExchange&&<><WebsiteIntroductionContacts key={request.state} connectionId={request.id} completed={completed}/>{!completed&&<p className="member-note">Both people must save the contact details they want to share before payment.</p>}</>}
-      {showBuildWave&&<BuildWaveIntroCheckout key={request.id} id={request.id} completed={completed} onChanged={()=>loadRequests(false)}/>}
-      {checkout&&!request.buildWaveReserved&&(!incoming||request.checkoutMode==="two_payer")&&(checkoutAvailable||completed)&&<WebsiteCheckout connectionId={request.id} completed={completed} onSettled={()=>void loadRequests(false)}/>}
-      {!checkoutAvailable&&!completed&&!request.buildWaveCheckout&&<p className="member-note">You both expressed interest. Paid connections aren’t open yet.</p>}
+      {checkout&&request.introExchange&&<><WebsiteIntroductionContacts key={request.state} connectionId={request.id} completed={completed}/>{!completed&&<p className="member-note">Both people must save the contact details they want to share before {request.founderFreeConnection?"completing the connection":"payment"}.</p>}</>}
+      {showBuildWave&&<BuildWaveIntroCheckout key={request.id} id={request.id} direct={request.directCheckout} completed={completed} onChanged={()=>loadRequests(false)}/>}
+      {checkout&&request.founderFreeConnection&&!incoming&&!completed&&<FounderFreeConnection id={request.id} onCompleted={()=>loadRequests(false)}/>}
+      {checkout&&!member?.directConnections&&!request.directCheckout&&!request.founderFreeConnection&&!request.buildWaveReserved&&(!incoming||request.checkoutMode==="two_payer")&&(checkoutAvailable||completed)&&<WebsiteCheckout connectionId={request.id} completed={completed} onSettled={()=>void loadRequests(false)}/>}
+      {!checkoutAvailable&&!completed&&!request.buildWaveCheckout&&!request.founderFreeConnection&&<p className="member-note">You both expressed interest. Paid connections aren’t open yet.</p>}
       {!request.introExchange&&<WebsiteContactConsent key={request.state} connectionId={request.id}/>}
      </div>}
      {standalone&&online&&completed&&request.websiteCheckout&&<IntroductionMedia connectionId={request.id}/>}

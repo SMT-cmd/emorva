@@ -40,10 +40,12 @@ export function validatePortrait(data) {
     throw new ApiError(400, "Choose a valid JPEG photo.");
   return { name, bytes };
 }
-export async function submitEntry(db, round, member, data, now) {
+export async function submitEntry(db, round, member, data, now, directRules=null) {
   const { name, bytes } = validatePortrait(data);
   const key = crypto.randomUUID() + ".jpg",
     slug = crypto.randomUUID().slice(0, 13);
+  if(directRules&&(!/^[a-f0-9]{64}$/.test(directRules.digest||"")||data.acceptEntryRules!==true||data.rulesDigest!==directRules.digest))
+    throw new ApiError(409,"Read and accept the published contest rules before entering.");
   const result = await db.batch([
     db
       .prepare(
@@ -56,6 +58,8 @@ export async function submitEntry(db, round, member, data, now) {
         "INSERT INTO crown_photos SELECT photo_key,? FROM crown_entries WHERE photo_key=?",
       )
       .bind(bytes.buffer, key),
+    ...(directRules?[db.prepare(`INSERT INTO crown_direct_entry_consents(round_id,slug,rules_digest,accepted_ms)
+      SELECT round_id,slug,?,? FROM crown_entries WHERE photo_key=?`).bind(directRules.digest,now,key)]:[]),
   ]);
   if (!result[0].meta.changes)
     throw new ApiError(

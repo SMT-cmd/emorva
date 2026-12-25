@@ -29,7 +29,7 @@ export async function onRequestPost({request,env}){
  try{
   const founderId=await owner(request,env);
   sameOrigin(request);
-  const input=await bodyJson(request,400000);
+  const input=await bodyJson(request,850000);
   return reply(await saveRewardReview({env,origin:new URL(request.url).origin,founderId,input}));
  }catch(e){return errorReply(e)}
 }

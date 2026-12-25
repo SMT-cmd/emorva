@@ -18,6 +18,8 @@ for(const name of ["age-assurance","age-declaration","contact-consent","credits"
 for(const name of ["catalog","connection-quote","connection-receipt","health","operations-access","wallet"])apiMethods.set("/api/"+name,"GET, HEAD");
 for(const name of ["agent-onboarding-link","early-access","intro-decision","intro-build-wave","intro-build-wave-events","introduction-decision","search","telegram/webhook","website-checkout"])apiMethods.set("/api/"+name,"POST");
 apiMethods.set("/api/member-invitations","POST");
+apiMethods.set("/api/paystack-events","POST");
+apiMethods.set("/api/agent-payout","GET, HEAD, POST");
 apiMethods.set("/api/crown-notify","POST");
 apiMethods.set("/api/crown-build-wave-events","POST");
 apiMethods.set("/api/crown","GET, HEAD, POST");

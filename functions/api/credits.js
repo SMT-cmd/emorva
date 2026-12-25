@@ -1,3 +1,4 @@
+import {directConnectionsEnabled} from "../_lib/founder-direct-connections.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
@@ -14,8 +15,8 @@ const replyError=error=>{
  for(const [name,value] of Object.entries(headers))response.headers.set(name,value);
  return response;
 };
-const founderStockEnabled=env=>env.WEBSITE_FOUNDER_STOCK_ENABLED==="true"||env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true";
-const live=env=>env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true";
+const founderStockEnabled=env=>!directConnectionsEnabled(env)&&(env.WEBSITE_FOUNDER_STOCK_ENABLED==="true"||env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true");
+const live=env=>!directConnectionsEnabled(env)&&env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true";
 const uuid=value=>typeof value==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
 const agentId=value=>typeof value==="string"&&/^[A-Za-z0-9_:-]{1,120}$/.test(value);
 const ref=value=>typeof value==="string"&&/^[A-Za-z0-9_-]{3,65}$/.test(value);
@@ -53,7 +54,7 @@ async function readWorkspace(env,member,focusRequest="",search=""){
  const memberAgent=selected?{id:selected.id,name:selected.name,active:selected.active,
   contacts:canTopUp&&selected.active?contactLinks(selected):{whatsapp:null,telegram:null}}:null;
  const onboarding=application?.state==="approved"?await agentOnboardingStatus(env,id):null;
- return {application,onboarding,founderCredits,currentAgent:currentAgent?{...currentAgent,directIssue:founderStockEnabled(env)&&currentAgent.founder===1}:null,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
+ return {application,onboarding,founderCredits,...(directConnectionsEnabled(env)?{directConnections:true}:{}),currentAgent:currentAgent?{...currentAgent,directIssue:founderStockEnabled(env)&&currentAgent.founder===1}:null,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
 }
 export async function onRequestGet({request,env}){
  try{

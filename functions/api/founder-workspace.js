@@ -1,9 +1,10 @@
+import {directConnectionsEnabled} from "../_lib/founder-direct-connections.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {founderCreditState} from "../_lib/founder-credits.js";
 import {founderAccess} from "../_lib/founder-access.js";
 import {agentOnboardingStatus,prepareAgentOnboardingLink} from "../_lib/agent-onboarding-links.js";
 import {agentWorkspaceSql,makeAgentReferral} from "../_lib/agent-workspace.js";
-const stockEnabled=env=>env.WEBSITE_FOUNDER_STOCK_ENABLED==="true"||env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true";
+const stockEnabled=env=>!directConnectionsEnabled(env)&&(env.WEBSITE_FOUNDER_STOCK_ENABLED==="true"||env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true");
 const reply=data=>Response.json(data,{headers:{"cache-control":"no-store"}});
 const requestIdOk=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 const idOk=x=>typeof x==="string"&&/^[A-Za-z0-9_:-]{1,120}$/.test(x);
@@ -73,7 +74,7 @@ export async function onRequestGet({request,env}){
     JOIN members m ON m.id=r.member_id AND m.status='active'
     WHERE r.cancelled_at IS NULL AND NOT EXISTS(SELECT 1 FROM website_topup_fulfilments f WHERE f.request_id=r.id)`).bind(founder).first(),
   ]);
-  return reply({founderCredits,funding:{total:Number(funding?.total??0),assigned:Number(funding?.assigned??0)},pendingCount:Number(pending?.count??0),firstPending:firstPending??null,agents:existing.results,allocationAgents:allocation.results,issuedRateKobo:50,issuance:issuance.results,founderId:founder,
+  return reply({founderCredits,...(directConnectionsEnabled(env)?{directConnections:true}:{}),funding:{total:Number(funding?.total??0),assigned:Number(funding?.assigned??0)},pendingCount:Number(pending?.count??0),firstPending:firstPending??null,agents:existing.results,allocationAgents:allocation.results,issuedRateKobo:50,issuance:issuance.results,founderId:founder,
    founderDirect:!!founderAgent&&stockEnabled(env),agencyEnabled:env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true",canIssue:stockEnabled(env)});
  }catch(e){return responseError(e);}
 }

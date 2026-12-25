@@ -1,6 +1,7 @@
 import { ApiError } from "./auth.js";
 import { slugOK } from "./crown-entries.js";
 import { qualifier } from "../../shared/crown-rules.ts";
+import {paystackAvailable} from "./paystack-direct.js";
 
 export const CROWN_ORIGIN = "https://emorva.afrinethub.com.ng";
 export const CROWN_EVENTS = "/api/crown-build-wave-events";
@@ -24,7 +25,7 @@ const sql = (db, query, ...args) => db.prepare(query).bind(...args);
 const secretOK = s => typeof s === "string" && s.length >= 32;
 const textOK = s => typeof s === "string" && s.trim() === s && s.length >= 3 && s.length <= 200;
 
-export function liveCrownConfig(env, origin) {
+function buildWaveCrownConfig(env, origin) {
   if (origin !== CROWN_ORIGIN || !env.CROWN_BUILD_WAVE_DB ||
       env.CROWN_BUILD_WAVE_DB === env.DB || env.CROWN_BUILD_WAVE_DB === env.CROWN_PREVIEW_DB ||
       !["kora","paystack"].includes(env.CROWN_BW_PROVIDER) || !textOK(env.CROWN_BW_ACCOUNT) ||
@@ -34,25 +35,73 @@ export function liveCrownConfig(env, origin) {
     merchant:env.CROWN_BW_MERCHANT, callback:env.CROWN_BW_CALLBACK, api:env.CROWN_BW_API,
   };
 }
+// The direct merchant is separate from Build Wave. Never fall back to a different
+// merchant when the direct route was selected. Callback drain stays available
+// after the separate public/collection flags are removed.
+export function directCrownConfig(env,origin){
+  if(origin!==CROWN_ORIGIN||env.CROWN_DIRECT_PAYSTACK_SCHEMA!=="ready"||
+      !env.CROWN_BUILD_WAVE_DB||env.CROWN_BUILD_WAVE_DB===env.DB||env.CROWN_BUILD_WAVE_DB===env.CROWN_PREVIEW_DB||
+      env.EMORVA_PAYSTACK_MERCHANT_ID!=="2159180")return null;
+  return {mode:"paystack-direct",db:env.CROWN_BUILD_WAVE_DB,provider:"paystack",
+    account:"paystack-2159180",merchant:"2159180",emailSecret:env.CROWN_DIRECT_PAYSTACK_EMAIL_SECRET};
+}
+export function liveCrownConfig(env,origin){
+  if(env.CROWN_PAYMENT_ROUTE==="paystack-direct")return directCrownConfig(env,origin);
+  if(env.CROWN_PAYMENT_ROUTE&&env.CROWN_PAYMENT_ROUTE!=="build-wave")return null;
+  return buildWaveCrownConfig(env,origin);
+}
+// December 25 launch after actual rule publication; December 31 inclusive WAT.
+export const decemberCrownRoundId="christmas-2026";
+export const decemberCrownStart=Date.parse("2026-12-25T00:00:00+01:00");
+export const decemberCrownLatestStart=Date.parse("2026-12-26T00:00:00+01:00");
+export const decemberCrownClose=Date.parse("2027-01-01T00:00:00+01:00");
+export function decemberCrownWindow(round){
+  return !!round&&round.id===decemberCrownRoundId&&Number.isSafeInteger(round.opens_ms)&&
+    round.opens_ms>=decemberCrownStart&&round.opens_ms<decemberCrownLatestStart&&
+    round.closes_ms===decemberCrownClose;
+}
 export async function crownStore(config) {
   const marker = await sql(config.db,"SELECT identity FROM crown_live_meta WHERE id=1").first();
   if (marker?.identity !== "emorva-crown-build-wave-live-v1")
     throw new ApiError(503,"Competition unavailable.");
+  if(config.mode==="paystack-direct"){
+    const direct=await sql(config.db,"SELECT identity FROM crown_direct_meta WHERE id=1").first();
+    if(direct?.identity!=="emorva-crown-direct-paystack-v1")throw new ApiError(503,"Competition unavailable.");
+  }
   return config.db;
 }
 export function liveCrownPublic(env, config) {
+  if(config?.mode==="paystack-direct")return env.CROWN_DIRECT_PAYSTACK_PUBLIC==="approved"&&
+    env.CROWN_DIRECT_PAYSTACK_OWNER_RULES==="approved"&&env.CROWN_DIRECT_PAYSTACK_PRIZE_FUNDED==="approved";
   return !!config && env.CROWN_BW_PUBLIC === "approved";
 }
 
 export async function crownRules(db, round, env, now) {
-  if (!round || !slugOK(round.id) || !/^[a-f0-9]{64}$/.test(env.CROWN_BW_RULES_SHA256 || "")) return null;
+  const direct=env.CROWN_PAYMENT_ROUTE==="paystack-direct";
+  const pinned=direct?env.CROWN_DIRECT_PAYSTACK_RULES_SHA256:env.CROWN_BW_RULES_SHA256;
+  if (!round || !slugOK(round.id) || !/^[a-f0-9]{64}$/.test(pinned || "")||(direct&&!decemberCrownWindow(round))) return null;
   const rules = await sql(db,`SELECT content, digest FROM crown_live_rules WHERE round_id=?
     AND opens_ms=? AND closes_ms=? AND published_ms<=?`,round.id,round.opens_ms,round.closes_ms,now).first();
-  if (!rules || rules.digest !== env.CROWN_BW_RULES_SHA256 ||
+  if (!rules || rules.digest !== pinned ||
       await hash(rules.content) !== rules.digest) return null;
+  if(direct){
+    const lines=rules.content.split(/\r?\n/);
+    const required=[
+      "Voting closes: 31 December 2026 at 23:59:59 WAT (1 January 2027 at 00:00 WAT exclusive).",
+      "Voting price: NGN 50.00 per vote; 2 to 1,000 whole votes per checkout.",
+      "Contest qualification: 1500 confirmed on-time votes.",
+      "Organizer-funded fixed prize: NGN 100000.00.",
+    ];
+    if(required.some(line=>lines.filter(x=>x===line).length!==1))return null;
+  }
   return { content: rules.content, digest:rules.digest };
 }
 export function crownCollecting(env, config) {
+  if(config?.mode==="paystack-direct")return liveCrownPublic(env,config)&&paystackAvailable(env)&&
+    secretOK(config.emailSecret)&&config.emailSecret!==env.EMORVA_PAYSTACK_SECRET_KEY&&
+    config.emailSecret!==env.EMORVA_PAYSTACK_WEBHOOK_SECRET&&
+    env.CROWN_DIRECT_PAYSTACK_COLLECTION==="approved"&&env.CROWN_DIRECT_PAYSTACK_PROVIDER_APPROVAL==="approved"&&
+    env.CROWN_DIRECT_PAYSTACK_RISK_OPERATIONS==="approved";
   return secretOK(config?.api) && config.api !== config.callback &&
     env.CROWN_BW_COLLECTION === "approved" &&
     env.CROWN_BW_PROVIDER_APPROVAL === "approved" &&
@@ -61,7 +110,7 @@ export function crownCollecting(env, config) {
 
 export const validCrownPurchase = n => Number.isSafeInteger(n) && n >= 2 && n <= 1000;
 export async function startCrownOrder({env,origin,round,member,body,now=Date.now(),fetcher=fetch}) {
-  const config=liveCrownConfig(env,origin);
+  const config=env.CROWN_PAYMENT_ROUTE==="paystack-direct"?null:buildWaveCrownConfig(env,origin);
   if (!liveCrownPublic(env,config) || !crownCollecting(env,config)) throw new ApiError(403,"Voting is closed.");
   if (!member?.id || member.status !== "active") throw new ApiError(403,"Sign in to support an entry.");
   if (!slugOK(body.slug) || !uuid(body.purchaseId) || !validCrownPurchase(body.votes) || !emailOK(body.email))
@@ -160,7 +209,7 @@ async function rawBody(request) {
   }
 }
 export async function receiveCrownOutcome({env,request,now=Date.now()}) {
-  const url=new URL(request.url), config=liveCrownConfig(env,url.origin);
+  const url=new URL(request.url), config=buildWaveCrownConfig(env,url.origin);
   if (!config || url.pathname!==CROWN_EVENTS || url.search || request.method!=="POST")
     throw new ApiError(404,"Not found.");
   const time=request.headers.get("x-time");
@@ -175,9 +224,9 @@ export async function receiveCrownOutcome({env,request,now=Date.now()}) {
   await applyCrownOutcome(db,config,outcome,now);
   return new Response("Accepted",{headers:{"cache-control":"no-store","x-ack":await crownSign(config.callback,"ack:"+outcome.eventId)}});
 }
-export async function liveLeaderboard(db, round) {
+export async function liveLeaderboard(db, round, directDigest=null) {
   const {results}=await sql(db,`SELECT slug,display_name,photo_key,votes,
      RANK() OVER (ORDER BY votes DESC) as position FROM crown_live_results
-     WHERE round_id=? ORDER BY votes DESC,slug`,round).all();
+     WHERE round_id=? ${directDigest?"AND EXISTS(SELECT 1 FROM crown_direct_entry_consents c WHERE c.round_id=crown_live_results.round_id AND c.slug=crown_live_results.slug AND c.rules_digest=?)":""} ORDER BY votes DESC,slug`,...(directDigest?[round,directDigest]:[round])).all();
   return results.map(e=>({...e,qualified:e.votes>=qualifier,needed:Math.max(0,qualifier-e.votes)}));
 }

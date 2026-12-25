@@ -25,7 +25,8 @@ export async function onRequestGet({request,env}){
   const finance=await principal(request,env), recovery=createWebCreditRecovery(env);
   const receipt=new URL(request.url).searchParams.get("receipt");
   const [charges,exceptions,buildWaveReview]=await Promise.all([recovery.reviewQueue(finance,receipt),recovery.exceptions(finance),recovery.buildWaveReview(finance)]);
-  return reply({charges,exceptions,...(buildWaveReview===null?{}:{buildWaveReview}),reversalsEnabled:env.WEBSITE_CREDIT_REVERSALS_ENABLED==="true"});
+  const paystackReview=env.EMORVA_PAYSTACK_INTRO_SCHEMA==="ready"?(await env.DB.prepare("SELECT reference,state,amount_minor AS amountMinor,platform_amount_minor AS platformGrossMinor,requester_agent_amount_minor AS requesterAllocationMinor,recipient_agent_amount_minor AS recipientAllocationMinor,provider_transaction_id AS providerTransactionId,paid_ms AS paidMs,verified_ms AS verifiedMs,fees_minor AS providerFeesMinor,released_at AS releasedAt,review_reason AS reviewReason FROM staged_intro_paystack_orders ORDER BY created_ms DESC LIMIT 100").bind().all()).results.map(o=>({...o,agentPayoutStatus:"unverified"})):null;
+  return reply({charges,exceptions,...(buildWaveReview===null?{}:{buildWaveReview}),...(paystackReview===null?{}:{paystackReview}),reversalsEnabled:env.WEBSITE_CREDIT_REVERSALS_ENABLED==="true"});
  }catch(error){return conceal(error);}
 }
 export async function onRequestPost({request,env}){

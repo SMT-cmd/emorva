@@ -1,3 +1,4 @@
+import {directConnectionsEnabled,directFounderReady,isDirectConnectionFounder} from "../_lib/founder-direct-connections.js";
 import {interactionOpenSql,memberBlockingGuardEnabled,unblockedPairSql} from "../_lib/member-blocking.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
@@ -9,7 +10,7 @@ import {deliverTelegramAlbum,queueTelegramAlbum} from "../_lib/telegram-album.js
 import {notifyMember} from "../_lib/notifications.js";
 import {linkedRequests,isStandalone,isWebsiteCandidate,requireWebsiteConnectionGuards,requireWebsiteOrigin,websiteConnectionsTracked,websiteRow} from "../_lib/website-connections.js";
 const recipientIdPattern=/^(?:email:)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const twoPayerEnabled=env=>env.WEBSITE_TWO_PAYER_CHECKOUT_ENABLED==="true";
+const twoPayerEnabled=env=>!directConnectionsEnabled(env)&&env.WEBSITE_TWO_PAYER_CHECKOUT_ENABLED==="true";
 const reply=x=>Response.json(x,{headers:{"cache-control":"no-store"}});
 
 export async function onRequestGet({request,env}){
@@ -22,12 +23,22 @@ export async function onRequestGet({request,env}){
   const checkout=tracked?websiteRow("i"):"0";
   const channel=tracked&&!isStandalone(request)&&!linkedRequests(request,env,m)?" AND NOT "+checkout:"";
   const gate=interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id");
-  const joint=tracked&&twoPayerEnabled(env)?"EXISTS (SELECT 1 FROM staged_website_joint_checkout j WHERE j.connection_id=i.id)":"0";
+  const direct=directConnectionsEnabled(env);
+  const joint=tracked&&(direct||twoPayerEnabled(env))?"EXISTS (SELECT 1 FROM staged_website_joint_checkout j WHERE j.connection_id=i.id)":"0";
   const exchange=tracked&&introExchangeEnabled(env)?markedIntro("i"):"0";
   const bw=tracked&&introExchangeEnabled(env)&&(env.EMORVA_BW_INTRO_CHECKOUT==="enabled"||env.EMORVA_BW_INTRO_READS==="enabled");
-  const reservation=bw?"EXISTS(SELECT 1 FROM staged_intro_build_wave_orders o WHERE o.connection_id=i.id)":"0";
-  const v=await env.DB.prepare("SELECT id,intent_id,state,created_at,expires_at,CASE WHEN requester_id=? THEN 'sent' ELSE 'received' END direction,"+checkout+" website_checkout,"+joint+" joint_checkout,"+exchange+" intro_exchange,"+reservation+" build_wave_reserved FROM introduction_requests i WHERE (requester_id=? OR recipient_id=?) AND "+gate+channel+" ORDER BY created_at DESC LIMIT 50").bind(m.id,m.id,m.id).all();
-  return reply({checkoutAvailable:isStandalone(request)&&env.WEBSITE_CHECKOUT_ENABLED==="true"&&env.WEBSITE_CREDIT_RECEIPTS_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",requests:(v.results||[]).map(({website_checkout,joint_checkout,intro_exchange,build_wave_reserved,...row})=>({...row,...(intro_exchange===1?{introExchange:true}:{}),...(bw&&intro_exchange===1&&joint_checkout!==1?{buildWaveCheckout:true,buildWaveReserved:build_wave_reserved===1}:{}),websiteCheckout:website_checkout===1,...(website_checkout===1?{checkoutMode:joint_checkout===1?"two_payer":"requester_only"}:{})}))});
+  const reservation=bw||(direct&&directFounderReady(env))?"EXISTS(SELECT 1 FROM staged_intro_build_wave_orders o WHERE o.connection_id=i.id)":"0";
+  const paystackReads=tracked&&env.EMORVA_PAYSTACK_INTRO_SCHEMA==="ready";
+  const directReservation=paystackReads?"EXISTS(SELECT 1 FROM staged_intro_paystack_orders o WHERE o.connection_id=i.id)":"0";
+  const eligibleFounder=direct&&directFounderReady(env)?await isDirectConnectionFounder(env,m.id):false;
+  const v=await env.DB.prepare("SELECT id,intent_id,state,created_at,expires_at,CASE WHEN requester_id=? THEN 'sent' ELSE 'received' END direction,"+checkout+" website_checkout,"+joint+" joint_checkout,"+exchange+" intro_exchange,"+reservation+" build_wave_reserved,"+directReservation+" paystack_reserved FROM introduction_requests i WHERE (requester_id=? OR recipient_id=?) AND "+gate+channel+" ORDER BY created_at DESC LIMIT 50").bind(m.id,m.id,m.id).all();
+  return reply({checkoutAvailable:!direct&&isStandalone(request)&&env.WEBSITE_CHECKOUT_ENABLED==="true"&&env.WEBSITE_CREDIT_RECEIPTS_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",requests:(v.results||[]).map(({website_checkout,joint_checkout,intro_exchange,build_wave_reserved,paystack_reserved,...row})=>{
+   const reserved=build_wave_reserved===1||paystack_reserved===1;
+   const free=eligibleFounder&&row.direction==="sent"&&!reserved&&intro_exchange===1&&joint_checkout!==1;
+   return {...row,...(intro_exchange===1?{introExchange:true}:{}),
+    ...((bw||direct||paystack_reserved===1)&&intro_exchange===1&&joint_checkout!==1&&!free?{buildWaveCheckout:true,buildWaveReserved:reserved,directCheckout:paystack_reserved===1||direct&&build_wave_reserved!==1}:{}),
+    ...(free?{founderFreeConnection:true}:{}),websiteCheckout:website_checkout===1,...(website_checkout===1?{checkoutMode:joint_checkout===1?"two_payer":"requester_only"}:{})};
+  })});
  }catch(error){return responseError(error);}
 }
 
@@ -43,6 +54,7 @@ export async function onRequestPost({request,env,waitUntil}){
   const website=isWebsiteCandidate(request,env)||linkedRequests(request,env,m);
   if(tracked)requireWebsiteConnectionGuards(env);
   const early=website&&introExchangeEnabled(env);
+  if(directConnectionsEnabled(env)&&!early)throw new ApiError(503,"Open the website to use secure mutual introductions.");
   if(early&&data.confirmIntroduction!==true)throw new ApiError(400,"Confirm what you want to share in this introduction.");
   const telegramRequired=introTelegramRequired(env);
   const sameChannel=alias=>tracked?" AND "+(website?"":"NOT ")+websiteRow(alias):"";

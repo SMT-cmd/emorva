@@ -1,6 +1,7 @@
 import {hasLinkedTelegram,introTelegramRequired,requireIntroTelegram} from "../_lib/intro-telegram.js";
 import {introExchangeEnabled} from "../_lib/intro-exchange.js";
 import {isWebsiteCandidate,linkedRequests} from "../_lib/website-connections.js";
+import {directConnectionsEnabled,isDirectConnectionFounder,directFounderReady} from "../_lib/founder-direct-connections.js";
 import {founderCreditState} from "../_lib/founder-credits.js";
 import {memberSession} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
@@ -17,7 +18,9 @@ export async function onRequestGet({request,env}){
    env.DB.prepare("SELECT kind,currency,balance,reserved FROM wallets WHERE member_id=?").bind(m.id).all(),
    founderCreditState(env,m.id)
   ]);
-  return reply({id:m.id,founderCredits,status:m.status,ageAssurance:m.adult_assurance_status,identityVerification:m.identity_status,...(introTelegramRequired(env)?{telegramOnboarding:{linked:hasLinkedTelegram(m)}}:{}),introExchangeAvailable:introExchangeEnabled(env)&&(isWebsiteCandidate(request,env)||linkedRequests(request,env,m)),telegramAlbumEnabled:env.TELEGRAM_PROFILE_ALBUM_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",profile:profile||null,intents:(intents.results||[]).map(x=>x.intent_id),wallets:wallets.results||[]});
+  const direct=directConnectionsEnabled(env);
+  const founderFreeConnections=direct&&directFounderReady(env)?await isDirectConnectionFounder(env,m.id):false;
+  return reply({id:m.id,founderCredits,...(direct?{directConnections:true,founderFreeConnections}:{}),status:m.status,ageAssurance:m.adult_assurance_status,identityVerification:m.identity_status,...(introTelegramRequired(env)?{telegramOnboarding:{linked:hasLinkedTelegram(m)}}:{}),introExchangeAvailable:introExchangeEnabled(env)&&(isWebsiteCandidate(request,env)||linkedRequests(request,env,m)),telegramAlbumEnabled:env.TELEGRAM_PROFILE_ALBUM_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",profile:profile||null,intents:(intents.results||[]).map(x=>x.intent_id),wallets:wallets.results||[]});
  }catch(e){return responseError(e)}
 }
 export async function onRequestPost({request,env}){

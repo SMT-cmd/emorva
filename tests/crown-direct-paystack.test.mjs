@@ -1,0 +1,166 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {binding} from "./helpers/d1-sqlite.js";
+import {CROWN_ORIGIN,crownCollecting,crownRules,decemberCrownClose,decemberCrownStart,
+  directCrownConfig,liveCrownConfig,liveCrownPublic,liveLeaderboard} from "../functions/_lib/crown-build-wave.js";
+import {receiveCrownPaystackEvent,startDirectCrownOrder} from "../functions/_lib/crown-paystack.js";
+const round={id:"christmas-2026",opens_ms:decemberCrownStart+3600000,closes_ms:decemberCrownClose};
+const created=round.opens_ms+10000,paid=created+20000,verified=round.closes_ms+30000;
+const rules=[
+ "Voting closes: 31 December 2026 at 23:59:59 WAT (1 January 2027 at 00:00 WAT exclusive).",
+ "Voting price: NGN 50.00 per vote; 2 to 1,000 whole votes per checkout.",
+ "Contest qualification: 1500 confirmed on-time votes.",
+ "Organizer-funded fixed prize: NGN 100000.00."
+].join("\n");
+const digest=createHash("sha256").update(rules).digest("hex");
+const purchaseId="c1fa1d17-faae-4be0-9d2f-53955db25c1c";
+const ref="crown-direct-"+purchaseId, buyer={id:"supporter",status:"active",adult_assurance_status:"passed"};
+const body={slug:"entrant",votes:2,purchaseId,email:"fixture@example.test",rulesDigest:digest,acceptRules:true};
+const checkoutUrl="https://checkout.paystack.com/fixture-opaque-url";
+const base={CROWN_PAYMENT_ROUTE:"paystack-direct",EMORVA_PAYSTACK_MERCHANT_ID:"2159180",
+ EMORVA_PAYSTACK_SECRET_KEY:"sk_live_fixture-only-never-real-payment",
+ EMORVA_PAYSTACK_ENABLED:"approved",
+ CROWN_DIRECT_PAYSTACK_SCHEMA:"ready",CROWN_DIRECT_PAYSTACK_PUBLIC:"approved",
+ CROWN_DIRECT_PAYSTACK_OWNER_RULES:"approved",CROWN_DIRECT_PAYSTACK_PRIZE_FUNDED:"approved",
+ CROWN_DIRECT_PAYSTACK_COLLECTION:"approved",CROWN_DIRECT_PAYSTACK_PROVIDER_APPROVAL:"approved",
+ CROWN_DIRECT_PAYSTACK_RISK_OPERATIONS:"approved",CROWN_DIRECT_PAYSTACK_EMAIL_SECRET:"fixture-email-secret-not-provider-1234",
+ CROWN_DIRECT_PAYSTACK_RULES_SHA256:digest};
+function fixture(t){
+ const raw=new DatabaseSync(":memory:");t.after(()=>raw.close());
+ for(const file of ["crown-build-wave-live.sql","crown-direct-paystack.sql"])
+   raw.exec(readFileSync(new URL("../database/staged/"+file,import.meta.url),"utf8"));
+ raw.prepare("INSERT INTO crown_rounds VALUES(?,?,?,1)").run(round.id,round.opens_ms,round.closes_ms);
+ raw.prepare("INSERT INTO crown_entries VALUES(?,?,?,?,?,?,?,NULL)").run(round.id,body.slug,"contestant","Contestant","fixture.jpg",round.opens_ms,round.opens_ms);
+ raw.prepare("INSERT INTO crown_live_rules VALUES(?,?,?,?,?,?)").run(round.id,rules,digest,round.opens_ms,round.closes_ms,round.opens_ms-1000);
+ raw.prepare("INSERT INTO crown_direct_entry_consents VALUES(?,?,?,?)").run(round.id,body.slug,digest,round.opens_ms);
+ const db=binding(raw),env={...base,CROWN_BUILD_WAVE_DB:db};
+ let requests=0;
+ const open=overrides=>startDirectCrownOrder({env,origin:CROWN_ORIGIN,round,member:buyer,body,now:created,
+   fetcher:async(url,request)=>{
+    requests++;
+    assert.equal(url,"https://api.paystack.co/transaction/initialize");
+    assert.equal(request.method,"POST");
+    const p=JSON.parse(request.body);
+    assert.equal(p.reference,ref);assert.equal(p.amount,10000);
+    assert.equal(p.currency,"NGN");assert.equal(p.email,body.email);
+    assert.equal(p.callback_url,CROWN_ORIGIN+"/crown");
+    assert.equal("split" in p,false);
+    assert.equal("subaccount" in p,false);
+    return Response.json({status:true,data:{reference:ref,authorization_url:checkoutUrl}});
+   },...overrides});
+ const capture=overrides=>receiveCrownPaystackEvent({env,event:{event:"charge.success",data:{reference:ref,id:12345}},
+  now:verified,fetcher:async(url,request)=>{
+   assert.equal(url,"https://api.paystack.co/transaction/verify/"+ref);assert.equal(request.method,"GET");
+   return Response.json({status:true,data:{reference:ref,id:12345,status:"success",domain:"live",currency:"NGN",
+     amount:10000,fees:100,paid_at:new Date(paid).toISOString(),...overrides?.provider}});
+  },...overrides});
+ const order=()=>raw.prepare("SELECT * FROM crown_live_orders WHERE reference=?").get(ref);
+ const tally=async()=> (await liveLeaderboard(db,round.id))[0]?.votes??0;
+ return {raw,db,env,open,capture,order,tally,requests:()=>requests};
+}
+test("canonical, dedicated, exact round and written independent approvals are mandatory; public entry may be available without paid votes",async t=>{
+ const f=fixture(t);const cfg=directCrownConfig(f.env,CROWN_ORIGIN);
+ assert.ok(cfg);assert.equal(liveCrownPublic(f.env,cfg),true);
+ assert.equal(directCrownConfig(f.env,"https://emorva.pages.dev"),null);
+ assert.equal(directCrownConfig({...f.env,DB:f.db},CROWN_ORIGIN),null);
+ assert.equal(directCrownConfig({...f.env,EMORVA_PAYSTACK_MERCHANT_ID:"other"},CROWN_ORIGIN),null);
+ assert.equal(liveCrownConfig({...f.env,CROWN_PAYMENT_ROUTE:"unknown"},CROWN_ORIGIN),null);
+ const noCredentials={...f.env,EMORVA_PAYSTACK_SECRET_KEY:undefined,CROWN_DIRECT_PAYSTACK_PROVIDER_APPROVAL:undefined};
+ assert.equal(liveCrownPublic(noCredentials,directCrownConfig(noCredentials,CROWN_ORIGIN)),true);
+ assert.equal(crownCollecting(noCredentials,directCrownConfig(noCredentials,CROWN_ORIGIN)),false);
+ for(const flag of ["CROWN_DIRECT_PAYSTACK_COLLECTION","CROWN_DIRECT_PAYSTACK_PROVIDER_APPROVAL",
+  "CROWN_DIRECT_PAYSTACK_OWNER_RULES","CROWN_DIRECT_PAYSTACK_PRIZE_FUNDED","CROWN_DIRECT_PAYSTACK_RISK_OPERATIONS",
+  "EMORVA_PAYSTACK_ENABLED"]){
+   await assert.rejects(f.open({env:{...f.env,[flag]:undefined}}),/Voting is closed/);
+ }
+ await assert.rejects(f.open({env:{...f.env,CROWN_DIRECT_PAYSTACK_RULES_SHA256:"a".repeat(64)}}),/published rules/);
+ assert.equal(await crownRules(f.db,{...round,closes_ms:round.closes_ms+1},f.env,created),null);
+ assert.equal(await crownRules(f.db,{...round,id:"different"},f.env,created),null);
+ assert.equal(f.requests(),0);
+});
+test("whole quantity bounds, adult verification, self-funding, time and explicit rules consent precede any provider initialization",async t=>{
+ const f=fixture(t);
+ for(const votes of [1,0,1001,2.5])await assert.rejects(f.open({body:{...body,votes}}),/2 to 1,000/);
+ await assert.rejects(f.open({member:{...buyer,adult_assurance_status:"pending"}}),/age verification/);
+ await assert.rejects(f.open({member:{...buyer,id:"contestant"}}),/existing order/);
+ await assert.rejects(f.open({body:{...body,acceptRules:false}}),/published rules/);
+ await assert.rejects(f.open({now:round.closes_ms}),/Voting is closed/);
+ await assert.rejects(f.open({now:round.opens_ms-1}),/Voting is closed/);
+ assert.equal(f.requests(),0);
+});
+test("verified provider URL, identical checkout retries, no vote from initialization or browser return",async t=>{
+ const f=fixture(t);
+ assert.equal(await f.open(),checkoutUrl);assert.equal(await f.open(),checkoutUrl);
+ assert.equal(f.requests(),1);assert.equal(await f.tally(),0);assert.equal(f.order().state,"pending");
+ await assert.rejects(f.open({member:{...buyer,id:"other"}}),/existing order/);
+ await assert.rejects(f.open({body:{...body,email:"other@example.test"}}),/existing order/);
+ assert.equal(f.requests(),1);
+});
+test("independent verified capture only, on-time late webhook counts once after gates switched off",async t=>{
+ const f=fixture(t);await f.open();
+ const drain={...f.env,CROWN_DIRECT_PAYSTACK_COLLECTION:undefined,CROWN_DIRECT_PAYSTACK_PUBLIC:undefined,
+   CROWN_DIRECT_PAYSTACK_PROVIDER_APPROVAL:undefined,EMORVA_PAYSTACK_ENABLED:undefined};
+ assert.equal(await f.capture({env:drain}),true);assert.equal(await f.capture({env:drain}),true);
+ assert.equal(await f.tally(),2);assert.equal(f.order().paid_ms,paid);assert.equal(f.order().version,1);
+ const row=f.raw.prepare("SELECT transaction_id,fees_minor FROM crown_direct_checkout").get();
+ assert.equal(row.transaction_id,"12345");assert.equal(row.fees_minor,100);
+});
+test("mismatch, unexpected split, wrong reference/transaction and unverified provider result never count",async t=>{
+ const f=fixture(t);await f.open();
+ for(const provider of [{reference:"wrong"},{id:12346},{domain:"test"},{currency:"USD"},{amount:10001},{status:"pending"},
+   {split:{code:"split"}},{subaccount:{id:1}},{paid_at:"not-a-date"},{integration:9999}]){
+   await assert.rejects(f.capture({provider}),/confirmed|Unmatched/);
+ }
+ assert.equal(await f.tally(),0);assert.equal(f.order().state,"pending");
+});
+test("payment exactly at close, withdrawn entry or future capture is held; no late votes",async t=>{
+ const a=fixture(t);await a.open();await a.capture({provider:{paid_at:new Date(round.closes_ms).toISOString()}});
+ assert.equal(a.order().state,"review");assert.equal(await a.tally(),0);
+ const b=fixture(t);await b.open();b.raw.prepare("UPDATE crown_entries SET withdrawn_ms=?").run(paid);
+ await b.capture();assert.equal(b.order().state,"review");assert.equal(await b.tally(),0);
+ const c=fixture(t);await c.open();await c.capture({now:paid-1});
+ assert.equal(c.order().state,"review");assert.equal(await c.tally(),0);
+});
+test("signed refund/dispute events revoke counted votes or hold future capture, including ID-only event",async t=>{
+ const f=fixture(t);await f.open();await f.capture();
+ assert.equal(await f.tally(),2);
+ const refund={event:"refund.processed",data:{transaction:12345}};
+ assert.equal(await receiveCrownPaystackEvent({env:f.env,event:refund,now:verified+1000}),true);
+ assert.equal(await f.tally(),0);assert.equal(f.order().state,"review");
+ await f.capture();assert.equal(await f.tally(),0);
+ assert.equal(f.raw.prepare("SELECT COUNT(*) n FROM crown_direct_payment_holds").get().n,1);
+ const a=fixture(t);await a.open();
+ assert.equal(await receiveCrownPaystackEvent({env:a.env,event:{event:"charge.dispute.create",data:{transaction:{id:12345,reference:ref}}},now:verified}),true);
+ await a.capture();assert.equal(await a.tally(),0);assert.equal(a.order().state,"review");
+});
+test("uncertain provider initialization is not retried blindly",async t=>{
+ const f=fixture(t);
+ await assert.rejects(f.open({fetcher:async()=>{throw Error("network timeout")}}),/unavailable/);
+ assert.equal(f.order().state,"review");await assert.rejects(f.open(),/existing order/);
+ assert.equal(f.requests(),0);assert.equal(await f.tally(),0);
+});
+test("independently verified full refunds are recorded; partial refund remains held",async t=>{
+ const a=fixture(t);await a.open();await a.capture();
+ const event={event:"refund.processed",data:{id:910,transaction:12345}};
+ const refund=(overrides={})=>async(url,request)=>{
+   assert.equal(url,"https://api.paystack.co/refund/910");assert.equal(request.method,"GET");
+   return Response.json({status:true,data:{id:910,transaction:12345,integration:2159180,
+    domain:"live",currency:"NGN",status:"processed",amount:10000,deducted_amount:10000,fully_deducted:true,
+    refunded_at:new Date(verified).toISOString(),...overrides}});
+ };
+ await receiveCrownPaystackEvent({env:a.env,event,now:verified+1000,fetcher:refund()});
+ assert.equal(a.order().state,"refunded");assert.equal(await a.tally(),0);
+ await a.capture();assert.equal(a.order().state,"refunded");
+ const b=fixture(t);await b.open();await b.capture();
+ await receiveCrownPaystackEvent({env:b.env,event,now:verified+1000,fetcher:refund({amount:5000,deducted_amount:5000,fully_deducted:false})});
+ assert.equal(b.order().state,"review");assert.equal(await b.tally(),0);
+});
+test("direct leaderboard cannot expose an imported approved entry without pinned rules consent",async t=>{
+ const f=fixture(t);
+ assert.equal((await liveLeaderboard(f.db,round.id,digest)).length,1);
+ f.raw.prepare("DELETE FROM crown_direct_entry_consents").run();
+ assert.equal((await liveLeaderboard(f.db,round.id,digest)).length,0);
+});

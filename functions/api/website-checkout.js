@@ -1,3 +1,4 @@
+import {directConnectionsEnabled} from "../_lib/founder-direct-connections.js";
 import {introExchangeEnabled} from "../_lib/intro-exchange.js";
 import {introductionContactsEnabled} from "../_lib/introduction-contacts.js";
 import {deliverTelegramAlbum} from "../_lib/telegram-album.js";
@@ -26,6 +27,7 @@ async function notifySettlement(env,connectionId,payer){
 }
 export async function onRequestPost({request,env,waitUntil}){
  try{
+  if(directConnectionsEnabled(env))throw new ApiError(404,"Credit checkout has been retired. Open your connection for direct payment.");
   if(env.WEBSITE_CHECKOUT_ENABLED!=="true"||env.WEBSITE_CREDIT_RECEIPTS_ENABLED!=="true"||env.MEMBER_BLOCKING_GUARDS_REQUIRED!=="true")throw new ApiError(404,"Website checkout is unavailable.");
   if(request.headers.has("authorization"))throw new ApiError(401,"Sign in on the standalone website.");
   sameOrigin(request);
@@ -46,6 +48,10 @@ export async function onRequestPost({request,env,waitUntil}){
   if((env.EMORVA_BW_INTRO_CHECKOUT==="enabled"||env.EMORVA_BW_INTRO_READS==="enabled")&&["quote","settle"].includes(action)){
    const reserved=await env.DB.prepare("SELECT 1 AS yes FROM staged_intro_build_wave_orders WHERE connection_id=? AND payer_id=?").bind(connectionId,member.id).first();
    if(reserved)throw new ApiError(409,"Check the existing Build Wave payment before trying again.");
+  }
+  if(env.EMORVA_PAYSTACK_INTRO_SCHEMA==="ready"&&["quote","settle"].includes(action)){
+   const reserved=await env.DB.prepare("SELECT 1 AS yes FROM staged_intro_paystack_orders WHERE connection_id=?").bind(connectionId).first();
+   if(reserved)throw new ApiError(409,"Check the existing Paystack payment before trying again.");
   }
   const principal={channel:"website",memberId:member.id};
   const flow=createWebsitePaidFlow(env);

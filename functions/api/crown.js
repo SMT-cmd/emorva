@@ -1,3 +1,4 @@
+import { startDirectCrownOrder } from "../_lib/crown-paystack.js";
 import { rewardConsentInstalled,rewardReviewEnabled,publishedRewardPolicy,ownRewardConsent,setRewardConsent } from "../_lib/crown-agent-surplus.js";
 import { agentSignupProvenanceEnabled } from "../_lib/agent-onboarding.js";
 import { crownProductionHost } from "../_lib/crown-environment.js";
@@ -93,14 +94,16 @@ async function handle({ request, env }) {
   }
   const id = round.id,
     open = now < round.closes_ms;
+  const directDigest=live&&config.mode==="paystack-direct"?rules.digest:null;
   if (url.searchParams.has("photo") && !post) {
     const key = url.searchParams.get("photo");
     const image = await db
       .prepare(
         `SELECT p.jpeg FROM crown_entries e JOIN crown_photos p ON p.photo_key=e.photo_key
-     WHERE e.round_id=? AND e.photo_key=? AND e.withdrawn_ms IS NULL AND (e.approved_ms IS NOT NULL OR ?=1)`,
+     WHERE e.round_id=? AND e.photo_key=? AND e.withdrawn_ms IS NULL AND (e.approved_ms IS NOT NULL OR ?=1)
+     ${directDigest?"AND EXISTS(SELECT 1 FROM crown_direct_entry_consents c WHERE c.round_id=e.round_id AND c.slug=e.slug AND c.rules_digest=?)":""}`,
       )
-      .bind(id, key, admin ? 1 : 0)
+      .bind(id, key, admin ? 1 : 0,...(directDigest?[directDigest]:[]))
       .first();
     if (!image) throw new ApiError(404, "Photo unavailable.");
     return new Response(image.jpeg, {
@@ -116,7 +119,7 @@ async function handle({ request, env }) {
   if (post && body.action === "checkout") {
     if (live && !admin && open) {
       const member=await getWebsiteMember(request,env);
-      return reply({url:await startCrownOrder({env,origin:url.origin,round,member,body,now})});
+      return reply({url:await (config.mode==="paystack-direct"?startDirectCrownOrder:startCrownOrder)({env,origin:url.origin,round,member,body,now})});
     }
     if (!open || !slugOK(body.slug) || !sandbox(env, url.origin))
       throw new ApiError(403, "Voting is closed.");
@@ -161,7 +164,7 @@ async function handle({ request, env }) {
           403,
           "This round is for women aged 18 or over. Check your profile and age verification in Member space.",
         );
-      await submitEntry(db, id, member, body, now);
+      await submitEntry(db, id, member, body, now,live&&config.mode==="paystack-direct"?rules:null);
     } else
       throw new ApiError(
         403,
@@ -191,7 +194,7 @@ async function handle({ request, env }) {
   let receipt;
   if (live && member) {
     const order=await db.prepare(`SELECT votes,amount_minor,state FROM crown_live_orders
-    WHERE round_id=? AND buyer=? ORDER BY created_ms DESC LIMIT 1`).bind(id,member.id).first();
+    WHERE round_id=? AND buyer=? AND (? IS NULL OR reference=?) ORDER BY created_ms DESC LIMIT 1`).bind(id,member.id,reference,reference).first();
     if (order) receipt={votes:order.votes,amount:order.amount_minor/100,
       status:{success:"Votes confirmed",refunded:"Refund recorded",review:"Payment under review",
         failed:"Payment failed",cancelled:"Payment cancelled"}[order.state]||"Awaiting confirmation"};
@@ -234,6 +237,7 @@ async function handle({ request, env }) {
     rewardReviewAvailable:live && admin && !open && rewardReviewEnabled(env) ? true : undefined,
     liveRules: rules,
     liveCheckout: live && open && crownCollecting(env,config),
+    ...(live&&config.mode==="paystack-direct"?{checkoutProvider:"paystack"}:{}),
     sandbox: sandbox(env, url.origin),
     phase: open ? "open" : "closed",
     round: id,
@@ -243,7 +247,7 @@ async function handle({ request, env }) {
     signedIn: !!member,
     mine: entryState(mine),
     slug: mine?.slug,
-    entries: live ? await liveLeaderboard(db,id) : await leaderboard(db,id),
+    entries: live ? await liveLeaderboard(db,id,directDigest) : await leaderboard(db,id),
   });
 }
 export async function onRequestGet(context) {

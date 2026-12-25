@@ -61,7 +61,7 @@ export default function AgentApplication(){
     </>:state==="locked"?<Notice kind="locked" title="Agent applications aren’t available right now." detail="No application was submitted."/>:
     state==="error"?<Notice kind="error" title="Couldn’t load your application." detail="No changes were made. Try again when you’re connected." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:
     data?.currentAgent?<>
-     <h2>Your agent account is ready</h2><p>Manage your stock, review assigned requests and share your link with members.</p>
+     <h2>Your agent account is ready</h2><p>Manage your agent profile and share your onboarding link with members.</p>
      <a className="desk-primary credits-signin" href="/app/credits#agent-workspace">Open agent workspace</a>
      <AgentOnboardingShare status={data.onboarding} onRefresh={()=>setProbe(n=>n+1)}/>
     </>:data?.application?<>

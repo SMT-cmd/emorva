@@ -45,7 +45,7 @@ export async function onRequestGet({env,request}){
  const check=production && url.searchParams.get("telegram")==="1"&&env.TELEGRAM_BOT_TOKEN;
  return Response.json({ok:true,service:"emorva",environment:production?"production":"preview",
   paymentsEnabled:false,
-  creditCheckoutEnabled:guarded&&env.WEBSITE_CHECKOUT_ENABLED==="true"&&env.WEBSITE_CREDIT_RECEIPTS_ENABLED==="true",
+  creditCheckoutEnabled:env.EMORVA_DIRECT_CONNECTIONS_ENABLED!=="true"&&guarded&&env.WEBSITE_CHECKOUT_ENABLED==="true"&&env.WEBSITE_CREDIT_RECEIPTS_ENABLED==="true",
   contactSharingEnabled:guarded&&env.WEBSITE_CONTACT_RELEASE_ENABLED==="true",
   telegramAlbumsEnabled:telegramAlbumEnabled(env),
   ...(check?{telegram:await status(env)}:{}),checkedAt:new Date().toISOString()

@@ -1,3 +1,4 @@
+import {directConnectionsEnabled} from "../_lib/founder-direct-connections.js";
 import {websiteConnectionsTracked,websiteRow} from "../_lib/website-connections.js";
 import {interactionOpenSql,memberBlockingGuardEnabled,unblockedPairSql} from "../_lib/member-blocking.js";
 import {authenticate,ApiError,responseError} from "../_lib/auth.js";
@@ -15,6 +16,7 @@ export function describeBalance(balance,required){
 
 export async function onRequestGet({request,env}){
  try{
+  if(directConnectionsEnabled(env))throw new ApiError(404,"Credit checkout has been retired. Open your connection on Emorva.");
   const user=await authenticate(request,env);
   if(!env.DB)throw new ApiError(503,"Member database unavailable.");
   const params=new URL(request.url).searchParams;

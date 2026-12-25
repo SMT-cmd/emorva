@@ -3,7 +3,7 @@ import { agentSignupProvenanceEnabled } from "./agent-onboarding.js";
 import { agentMeasurementEnabled } from "./crown-agent-measurement.js";
 import { crownRules, crownStore, liveCrownConfig } from "./crown-build-wave.js";
 
-const maxRows=500,batchSize=75;
+const maxRows=1000,batchSize=75;
 const categories=new Set(["advertising","event_operations","verification","support","other_direct"]);
 const int=n=>Number.isSafeInteger(n)&&n>=0;
 const ref=s=>typeof s==="string"&&/^[A-Za-z][A-Za-z0-9._:-]{2,95}$/.test(s);

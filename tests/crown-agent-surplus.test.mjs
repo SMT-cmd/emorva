@@ -138,3 +138,14 @@ test("route defaults off and public or bearer management requests cannot reach p
  assert.equal((await onRequestGet({env:f.env,request:new Request(url,{headers:{authorization:"Bearer test"}})})).status,403);
  assert.equal((await onRequestPost({env:f.env,request:new Request(url,{method:"POST",headers:{authorization:"Bearer test"},body:"{}"})})).status,403);
 });
+
+test("1,000 complete reviewed orders and independently qualified entrants reconcile; 1,001 fail closed",()=>{
+ const orders=Array.from({length:1000},(_,i)=>makeOrder("order-"+i,"entry-"+i,"member-"+i));
+ const entrants=orders.map((o,i)=>({slug:o.slug,agentId:"agent-"+i,alias:i.toString(16).padStart(8,"0")}));
+ const plan=quote(orders,makeInput(orders),entrants);
+ assert.equal(plan.status,"provisional");assert.equal(plan.payable,false);
+ assert.equal(plan.totals.qualifiedEntrants,1000);assert.equal(plan.allocations.length,1000);
+ assert.equal(plan.allocations.reduce((n,x)=>n+x.rewardMinor,0),plan.totals.poolMinor);
+ const excess=[...orders,makeOrder("order-excess","a1","member-excess")];
+ assert.throws(()=>quote(excess,makeInput(excess),entrants),/No partial/);
+});

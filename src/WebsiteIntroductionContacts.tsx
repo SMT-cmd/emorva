@@ -66,8 +66,8 @@ function ContactForm({connectionId,completed}:{connectionId:string;completed?:bo
  const update=(key:keyof Contacts,value:string)=>setDraft(current=>({...current,[key]:value}));
  return <section className="website-contact-consent" aria-label="Private contact sharing">
   <h3>Exchange contact details</h3>
-  <p>Pick what to share with this person. You’ll see each other’s details only after payment is confirmed and you both choose to share.</p>
-  {result.own&&<p role="status">{peer?"Contact sharing is open for this connection.":result.state==="pending_payment"?"Your choice is saved. Contact details stay private until payment is confirmed.":"Your choice is saved. Check again after the other person chooses to share."}</p>}
+  <p>Pick what to share with this person. You’ll see each other’s details only after the connection is confirmed and you both choose to share.</p>
+  {result.own&&<p role="status">{peer?"Contact sharing is open for this connection.":result.state==="pending_payment"?"Your choice is saved. Contact details stay private until the connection is confirmed.":"Your choice is saved. Check again after the other person chooses to share."}</p>}
   {peer&&<ul>
    {peer.telegram&&<li>Telegram: <a href={"https://t.me/"+encodeURIComponent(peer.telegram)} target="_blank" rel="noreferrer">@{peer.telegram}</a></li>}
    {peer.whatsapp&&<li>WhatsApp: <a href={"https://wa.me/"+encodeURIComponent(peer.whatsapp.slice(1))} target="_blank" rel="noreferrer">{peer.whatsapp}</a></li>}
@@ -77,7 +77,7 @@ function ContactForm({connectionId,completed}:{connectionId:string;completed?:bo
    <label>Telegram username <input type="text" autoCapitalize="none" spellCheck={false} maxLength={33} placeholder="@username" value={draft.telegram} onChange={event=>update("telegram",event.target.value)}/></label>
    <label>WhatsApp number <input type="tel" maxLength={30} placeholder="Include the country code" value={draft.whatsapp} onChange={event=>update("whatsapp",event.target.value)}/></label>
    <label>Snapchat username <input type="text" autoCapitalize="none" spellCheck={false} maxLength={16} placeholder="@username" value={draft.snapchat} onChange={event=>update("snapchat",event.target.value)}/></label>
-   <label><input type="checkbox" required checked={agreed} onChange={event=>setAgreed(event.target.checked)}/> Share these details with this person once we’ve both opted in and payment is confirmed.</label>
+   <label><input type="checkbox" required checked={agreed} onChange={event=>setAgreed(event.target.checked)}/> Share these details with this person once we’ve both opted in and the connection is confirmed.</label>
    <div>
     <button className="member-secondary" type="submit" disabled={!agreed||checking||busy||!Object.values(draft).some(value=>value.trim())}>{busy?"Saving…":"Save sharing choice"}</button>{" "}
     <button type="button" disabled={busy} onClick={()=>{setEditing(false);setAgreed(false);setDraft(empty());}}>Cancel</button>

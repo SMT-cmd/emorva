@@ -3,6 +3,7 @@ import {TaskHeading,TaskProgress} from "./TaskJourney";
 import {allocationStage} from "../shared/task-journey";
 import {emailSigninHref} from "../shared/app-navigation";
 import {FounderApplications,FounderApplicationReview,type ApplicationRecord} from "./FounderApplications";
+import AgentPayoutSetup from "./AgentPayoutSetup";
 import {applicationReviewHash,applicationReviewId} from "../shared/founder-review";
 import {BootState,Ambient,AppHelp,ReconnectNotice} from "./AppChrome";
 import AccessDock from "./AccessDock";
@@ -18,7 +19,7 @@ import "./founder-desk.css";
 type GoogleApi={accounts:{id:{initialize(o:{client_id:string;nonce:string;callback:(reply:{credential?:string})=>void}):void;renderButton(el:HTMLElement,o:{theme:string;size:string;text:string}):void;disableAutoSelect():void}}};
 type Agent={id:string;name:string;state:string;stock:number;referralCode:string|null;agentState:string|null};
 type Issuance={id:string;agentId:string;agentName:string|null;reference:string;units:number;receivedKobo:number;issuedAt:string;kind?:"founder_fulfilment"|"stock"};
-type Workspace={founderCredits?:{founder:boolean;unlimited:boolean};funding?:{total:number;assigned:number};pendingCount?:number;firstPending?:ApplicationRecord|null;agents:Agent[];allocationAgents?:Agent[];issuance?:Issuance[];founderId:string;agencyEnabled:boolean;canIssue:boolean;issuedRateKobo?:number;founderDirect?:boolean};
+type Workspace={directConnections?:boolean;founderCredits?:{founder:boolean;unlimited:boolean};funding?:{total:number;assigned:number};pendingCount?:number;firstPending?:ApplicationRecord|null;agents:Agent[];allocationAgents?:Agent[];issuance?:Issuance[];founderId:string;agencyEnabled:boolean;canIssue:boolean;issuedRateKobo?:number;founderDirect?:boolean};
 type FundingRequest={id:string;units:number;agentId:string;agentName:string;memberName:string;stock:number;assignedToFounder:number;createdAt:string;receiptId:string|null;state:"pending"|"fulfilled"|"cancelled"|"unavailable"};
 type FundingPage={total:number;page:number;requests:FundingRequest[]};
 type Allocation={agent:Agent;units:number;requestId:string};
@@ -250,8 +251,8 @@ export default function FounderDesk(){
     {firstPending&&<a className="app-back-link" href="#founder-applications">View all applications</a>}
    </section>
    <nav className="founder-home-actions" aria-label="Founder tasks">
-    <a href="#founder-funding"><DockIcon name="fund"/>Funding</a><a href="/app/credits?from=founder#your-wallet">My wallet</a>
-    <a href="#founder-agents"><DockIcon name="team"/>Manage agents</a><a href="#founder-stock"><DockIcon name="allocate"/>Fund agents</a>
+    {!data.directConnections&&<><a href="#founder-funding"><DockIcon name="fund"/>Funding</a><a href="/app/credits?from=founder#your-wallet">My wallet</a></>}
+    <a href="#founder-agents"><DockIcon name="team"/>Manage agents</a>{!data.directConnections&&<a href="#founder-stock"><DockIcon name="allocate"/>Fund agents</a>}
     <a href="#founder-links">Onboarding links</a><a href="#founder-issuance">History</a><a href="#founder-staff">Staff access</a>
    </nav>
    <section className="founder-overview" aria-labelledby="founder-overview-title">
@@ -259,7 +260,7 @@ export default function FounderDesk(){
     <dl className="founder-metrics">
      <div><dt>Awaiting review</dt><dd>{pendingCount===null?"Unavailable":counts.format(pendingCount)}</dd></div>
      <div><dt>Active agents</dt><dd>{counts.format(activeAgents.length)}</dd></div>
-     <div className="founder-metric-status"><dt>Live stock issuance</dt><dd>{data.canIssue?"Enabled":"Off"}</dd></div>
+     <div className="founder-metric-status"><dt>{data.directConnections?"Connection billing":"Live stock issuance"}</dt><dd>{data.directConnections?"Direct checkout":data.canIssue?"Enabled":"Off"}</dd></div>
     </dl>
    </section>
    </section>
@@ -363,6 +364,7 @@ export default function FounderDesk(){
      </article>)}
     </div>
     <FounderRecordsPager count={managedAgents.length} page={currentAgentPage} onMove={setAgentPage} label="Agent pages"/>
+    {view==="founder-agents"&&<AgentPayoutSetup founder/>}
    </section>
    <section id="founder-issuance" hidden={view!=="founder-issuance"} className="desk-panel" tabIndex={-1} aria-labelledby="founder-issuance-title">
     <h2 id="founder-issuance-title">Recent stock issuance</h2>
@@ -388,7 +390,7 @@ export default function FounderDesk(){
    <a href="#founder-funding" aria-current={view==="founder-funding"||view==="founder-member-requests"?"page":undefined}><DockIcon name="fund"/>Fund</a>
    <a href="#founder-stock" aria-current={view==="founder-stock"?"page":undefined}><DockIcon name="allocate"/>Agents</a>
    <a href="#founder-applications" aria-current={teamView?"page":undefined}><DockIcon name="team"/>Team</a>
-   <a href="/app/credits?from=founder#your-wallet"><DockIcon name="fund"/>Wallet</a>
+   {!data.directConnections&&<a href="/app/credits?from=founder#your-wallet"><DockIcon name="fund"/>Wallet</a>}
   </nav>}
  </main>;
 }

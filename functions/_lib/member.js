@@ -1,5 +1,6 @@
 import {authenticate,ApiError} from "./auth.js";
 import {telegramMember} from "./telegram-web-session.js";
+import {directConnectionsEnabled} from "./founder-direct-connections.js";
 import {getWebsiteMember} from "./website-member.js";
 export async function memberSession(request,env){
  if(!env.DB)throw new ApiError(503,"Member database unavailable.");
@@ -8,6 +9,7 @@ export async function memberSession(request,env){
   const identity=await authenticate(request,env);
   member=await telegramMember(env,identity.telegramId,{onboardingCode:request.headers.get("X-Emorva-Onboarding")});
  }
+ if(directConnectionsEnabled(env))return member; // Preserve earlier balances, but do not issue new search credits.
  await env.DB.prepare("INSERT OR IGNORE INTO wallets (id,member_id,kind,currency,balance,reserved) VALUES (?,?,'search','SEARCH',100,0)").bind("search:"+member.id,member.id).run();
  const period=new Date().toISOString().slice(0,7);
  const grant=await env.DB.prepare("INSERT OR IGNORE INTO monthly_search_grants(member_id,period) VALUES (?,?)").bind(member.id,period).run();

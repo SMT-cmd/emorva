@@ -1,4 +1,5 @@
 import {founderCreditState,founderEntitledSql} from "../_lib/founder-credits.js";
+import {directConnectionsEnabled} from "../_lib/founder-direct-connections.js";
 import {memberBlockingGuardEnabled} from "../_lib/member-blocking.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
 import {bodyJson,ApiError,responseError} from "../_lib/auth.js";
@@ -37,13 +38,17 @@ export async function onRequestPost({request,env}){
   if(cached)return await replay(cached);
   const matches=await eligibleDiscovery(env.DB,filters);
   const resultsJson=discoveryReceiptJson(matches,pool);
-  const {unlimited}=await founderCreditState(env,m.id);
+  const direct=directConnectionsEnabled(env);
+  const {unlimited}=direct?{unlimited:false}:await founderCreditState(env,m.id);
   const nominal=matches.length?5:0;
-  const cost=unlimited?0:nominal;
-  const wallet=await env.DB.prepare("SELECT balance FROM wallets WHERE member_id=? AND kind='search'").bind(m.id).first();
-  if(!unlimited&&Number(wallet?.balance||0)<cost)throw new ApiError(402,"No free search credits remaining this month.");
+  const cost=direct||unlimited?0:nominal;
+  const wallet=direct?null:await env.DB.prepare("SELECT balance FROM wallets WHERE member_id=? AND kind='search'").bind(m.id).first();
+  if(!direct&&!unlimited&&Number(wallet?.balance||0)<cost)throw new ApiError(402,"No free search credits remaining this month.");
   try{
-    if(unlimited){
+    if(direct){
+     const written=await env.DB.prepare("INSERT INTO search_requests(id,member_id,intent_id,units,results_json) SELECT ?,m.id,?,0,? FROM members m WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed'").bind(key,intent,resultsJson,m.id).run();
+     if(written.meta?.changes!==1)throw new ApiError(403,"Adult-age assurance is required before matching.");
+    }else if(unlimited){
      // The search receipt is retained at zero debit, with eligibility checked
      // again at the actual write. No synthetic wallet top-up is issued.
      const written=await env.DB.prepare(`INSERT INTO search_requests(id,member_id,intent_id,units,results_json)
@@ -66,6 +71,6 @@ export async function onRequestPost({request,env}){
   // A block may have committed during the receipt write. Re-check current
   // availability and reciprocal permission before showing any captured row.
   const safe=(filters.blocking||pool==="own_agent")?await eligibleDiscovery(env.DB,{...filters,now:new Date().toISOString()},matches.map(m=>m.id)):matches;
-  return reply({matches:await showPhotos(safe),creditsUsed:cost,message:safe.length?"Only opted-in adults appear in matching.":cost?"Some matches are no longer available.":"No compatible profiles found; no credits charged."});
+  return reply({matches:await showPhotos(safe),creditsUsed:cost,message:safe.length?"Only opted-in adults appear in matching.":cost?"Some matches are no longer available.":direct?"No compatible profiles found.":"No compatible profiles found; no credits charged."});
  }catch(e){return responseError(e)}
 }

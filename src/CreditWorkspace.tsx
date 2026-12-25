@@ -11,6 +11,7 @@ import "./credits-workspace.css";
 import {checkoutConnectionReturn,checkoutWalletContext} from "./CheckoutWalletLink";
 import {AgentOnboardingShare,referralSignin,referralToken} from "./ReferralLink";
 import AgentContactFields from "./AgentContactFields";
+import AgentPayoutSetup from "./AgentPayoutSetup";
 import {CompactDock,Pager,useWorkspacePage} from "./CompactWorkspace";
 import "./compact-workspace.css";
 
@@ -19,6 +20,7 @@ type TopUp={id:string;memberName?:string;createdAt?:string;units:number;state:"r
 type Charge={state:"charged"|"credits_restored"|"needs_review";receipt:{id:string;units:number;chargedAt:string;founderSponsored?:boolean}};
 import type {OnboardingStatus} from "../shared/onboarding-link-status";
 type Workspace={
+ directConnections?:boolean;
  onboarding?:OnboardingStatus|null;
  founderCredits?:{founder:boolean;unlimited:boolean};
  application:{name:string;state:"pending"|"approved"|"declined"}|null;
@@ -218,7 +220,7 @@ export default function CreditWorkspace(){
  );
  const sharePanel=data?.currentAgent&&<section id="agent-sharing" className="desk-panel compact-pane" tabIndex={-1} hidden={active!=="agent-sharing"}>
      <a className="app-back-link" href="#agent-workspace" onClick={e=>navigate(e,"agent-workspace")}>← Back to agent Home</a><h2>Share your onboarding link</h2>
-     {active==="agent-sharing"&&<AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/>}
+     {active==="agent-sharing"&&<><AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/><AgentPayoutSetup/></> }
      <nav className="task-menu" aria-label="Agent settings"><a href="#agent-contacts" onClick={e=>navigate(e,"agent-contacts")}>Edit contact details</a></nav>
    </section>;
  const contactPanel=data?.currentAgent&&<section id="agent-contacts" className="desk-panel compact-pane" tabIndex={-1} hidden={active!=="agent-contacts"}>
@@ -230,6 +232,22 @@ export default function CreditWorkspace(){
       <button className="desk-primary" disabled={locked}>Save contact details</button>
      </form>
    </section>;
+ if(data?.directConnections)return <main className="connection-desk credits-workspace flagship-workspace compact-workspace">
+  <Ambient/><NetworkNotice/><ReconnectNotice/>
+  <header className="credits-masthead"><a href="/app" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href={originReturn.href}>{originReturn.label}</a><AppHelp/></header>
+  <div className="desk-hero credits-intro"><h1>My agent</h1></div>
+  <section className="desk-panel"><p>Connections are paid directly after mutual agreement. There are no new credit top-ups. Your earlier records stay intact.</p>
+   {data.selected?<p>{data.selected.active?"Your assigned agent is "+data.selected.name+".":"Your assigned agent is unavailable."}</p>:data.agents.length>0?<form onSubmit={event=>{event.preventDefault();void submit({action:"select",agentId:agent},"Agent selected.");}}>
+    <label>Verified agent<select value={agent} onChange={event=>setAgent(event.target.value)} required><option value="">Choose an agent</option>{data.agents.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+    <button className="desk-primary" disabled={locked}>Select agent</button>
+   </form>:<Notice kind="empty" title="No agents are available."/>}
+   {!data.application&&!data.currentAgent&&<a className="desk-primary" href="/agents/apply">Apply to become an agent</a>}
+   {data.application&&!data.currentAgent&&<p>Agent application: {data.application.state}</p>}
+   {(data.application?.state==="approved"||data.currentAgent)&&<AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/>}
+   {data.currentAgent&&<form aria-label="Agent contact details" onSubmit={event=>{event.preventDefault();void submit({action:"set_agent_contacts",...contacts},"Contact details saved.");}}><AgentContactFields value={contacts} onChange={setContacts} disabled={locked}/><button className="desk-primary" disabled={locked}>Save contact details</button></form>}
+   {notice&&<p role="status">{notice.title}</p>}{error&&<FailureNotice error={error} onRetry={()=>void refresh()}/>}
+  </section>
+ </main>;
  return <main className="connection-desk credits-workspace flagship-workspace compact-workspace">
   <Ambient/><NetworkNotice/><ReconnectNotice/>
   <header className="credits-masthead"><a href={founderOrigin?originReturn.href:showAgentFirst?"#agent-workspace":"/app"} aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href={originReturn.href}>{originReturn.label}</a><AppHelp homeHref={founderOrigin?originReturn.href:showAgentFirst?"/app/credits#agent-workspace":"/app"}/></header>

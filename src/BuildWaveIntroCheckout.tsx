@@ -14,7 +14,7 @@ const labels:Record<string,string>={
  refunded:"This payment was refunded. Contact details are no longer available through this payment."
 };
 
-export function BuildWaveIntroCheckout({id,completed,onChanged}:{id:string;completed:boolean;onChanged:()=>void|Promise<void>}){
+export function BuildWaveIntroCheckout({id,completed,onChanged,direct=false}:{id:string;completed:boolean;onChanged:()=>void|Promise<void>;direct?:boolean}){
  const [quote,setQuote]=useState<Quote|null>(null),[checking,check]=useState(false),[busy,setBusy]=useState(false);
  const [email,setEmail]=useState(""),[agree,setAgree]=useState(false),[error,setError]=useState("");
  const [revision,retry]=useState(0);
@@ -36,7 +36,8 @@ export function BuildWaveIntroCheckout({id,completed,onChanged}:{id:string;compl
     method:"POST",headers:{"content-type":"application/json"},cache:"no-store",referrerPolicy:"no-referrer",
     body:JSON.stringify({action:"checkout",id,amountMinor:quote.amountMinor,confirmed:true,email})
    });
-   if(!/^https:\/\/buildwave\.slttradehub\.trade\/open\/[a-f0-9-]{72}$/.test(out.checkoutUrl))throw new Error();
+   const url=new URL(out.checkoutUrl);
+   if(direct?url.origin!=="https://checkout.paystack.com"||!/^\/[A-Za-z0-9_-]{4,120}$/.test(url.pathname)||!!url.username||!!url.password||!!url.search||!!url.hash:!/^https:\/\/buildwave\.slttradehub\.trade\/open\/[a-f0-9-]{72}$/.test(out.checkoutUrl))throw new Error();
    window.location.assign(out.checkoutUrl);
   }catch {
    setError("Checkout could not open. Check this payment before trying another way.");
@@ -54,16 +55,16 @@ export function BuildWaveIntroCheckout({id,completed,onChanged}:{id:string;compl
   finally{setBusy(false);}
  }
  if(completed&&!quote?.reserved&&!error)return null;
- return <section className="website-contact-consent" aria-label="Build Wave checkout">
-  <h3>Checkout with Build Wave</h3>
+ return <section className="website-contact-consent" aria-label={direct?"Paystack checkout":"Build Wave checkout"}>
+  <h3>Checkout with {direct?"Paystack":"Build Wave"}</h3>
   {checking&&<p role="status">Checking payment availability…</p>}
   {quote?.state&&<p role="status">{labels[quote.state]}</p>}
   {quote?.reference&&<p>Reference: {quote.reference}</p>}
   {quote?.amountMinor&&!completed&&<form className="member-form" onSubmit={event=>void start(event)}>
    <p>Introduction fee: <strong>{money(quote.amountMinor)}</strong></p>
    <label>Receipt email <input type="email" autoComplete="email" required maxLength={254} value={email} onChange={event=>setEmail(event.target.value)}/></label>
-   <label><input type="checkbox" required checked={agree} onChange={event=>setAgree(event.target.checked)}/> I confirm this fee and agree to send my receipt email, Emorva display name and order details to Build Wave for payment.</label>
-   <button type="submit" className="member-primary" disabled={busy||!agree}>Checkout with Build Wave</button>
+   <label><input type="checkbox" required checked={agree} onChange={event=>setAgree(event.target.checked)}/> I confirm this fee and agree to send my receipt email, Emorva display name and order details to {direct?"Paystack":"Build Wave"} for payment.</label>
+   <button type="submit" className="member-primary" disabled={busy||!agree}>Checkout with {direct?"Paystack":"Build Wave"}</button>
   </form>}
   {quote?.reserved?<button type="button" className="member-secondary" disabled={busy} onClick={()=>void checkStatus()}>Check payment status</button>:
    !checking&&!completed&&quote?.amountMinor==null&&<><p>Payment becomes available after both of you save your sharing choices and this checkout is enabled.</p>

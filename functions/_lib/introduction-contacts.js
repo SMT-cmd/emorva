@@ -50,9 +50,11 @@ const legacySettled="i.state='completed' AND "+unreversed+" AND EXISTS("+
 // A verified external receipt is separate from the legacy credit ledger.
 function paidSql(env){
  const buildWaveReads=env.EMORVA_BW_INTRO_CHECKOUT==="enabled"||env.EMORVA_BW_INTRO_READS==="enabled";
- return buildWaveReads?"(("+legacySettled+") OR (i.state='completed' AND EXISTS("+
-  "SELECT 1 FROM staged_intro_build_wave_orders o WHERE o.connection_id=i.id AND o.payer_id=i.requester_id "+
-  "AND o.state='success' AND o.order_id IS NOT NULL AND o.released_at IS NOT NULL)))":legacySettled;
+ const proofs=[legacySettled];
+ if(buildWaveReads)proofs.push("i.state='completed' AND EXISTS(SELECT 1 FROM staged_intro_build_wave_orders o WHERE o.connection_id=i.id AND o.payer_id=i.requester_id AND o.state='success' AND o.order_id IS NOT NULL AND o.released_at IS NOT NULL)");
+ if(env.EMORVA_PAYSTACK_INTRO_SCHEMA==="ready")proofs.push("i.state='completed' AND EXISTS(SELECT 1 FROM staged_intro_paystack_orders o WHERE o.connection_id=i.id AND o.payer_id=i.requester_id AND o.state='success' AND o.provider_transaction_id IS NOT NULL AND o.paid_ms IS NOT NULL AND o.verified_ms IS NOT NULL AND o.released_at IS NOT NULL)");
+ if(env.EMORVA_DIRECT_FOUNDER_SCHEMA==="ready")proofs.push("i.state='completed' AND EXISTS(SELECT 1 FROM staged_intro_direct_founder_releases r WHERE r.connection_id=i.id AND r.payer_id=i.requester_id AND r.released_at IS NOT NULL)");
+ return "("+proofs.map(p=>"("+p+")").join(" OR ")+")";
 }
 const participant="i.id=? AND ? IN (i.requester_id,i.recipient_id)";
 const table="staged_intro_contact_bundles";
