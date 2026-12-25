@@ -238,12 +238,13 @@ export default function Crown() {
               Emorva <i>Crown</i>
             </h1>
             {prizePartner && <small className="cr-prize-partner">Prize partner: Global Web Stores</small>}
-            <p>
+            <p className="cr-hero-tagline">Own the spotlight.</p>
+            <p className="cr-hero-prize">
               {!round ? "Community competition · 18+" : round.practice
                 ? "Free practice round · No cash prize"
-                : round.liveRules || round.sandbox
-                  ? "₦100,000 grand prize"
-                  : "Community competition · 18+"}
+                : round.liveRules
+                  ? <>₦100,000 cash grand prize{open && <span className="cr-hero-entry"> · Free entry (18+)</span>}</>
+                  : round.sandbox ? "Competition preview · No live payments" : "Community competition · 18+"}
             </p>
           </div>
         </aside>

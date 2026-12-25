@@ -90,7 +90,7 @@ export async function onRequestGet({ env, params, request }) {
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:540px;background:#24101d;color:#fff4ec;font:16px/1.5 system-ui;padding:24px}
 body{overflow-wrap:anywhere}header,form,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
-header,b{color:#f5cc88}header{margin-bottom:24px}img{width:100%;height:36vh;object-fit:contain;object-position:50% 25%;border-radius:18px}
+header,b{color:#f5cc88}header{position:sticky;top:0;z-index:10;background:#24101d;padding:12px 0;margin-bottom:16px;border-bottom:1px solid #654059}header a{color:#f5cc88;text-decoration:none;font-size:14px}header .brand{display:flex;align-items:center;gap:8px;font-weight:700}header .brand img{width:27px;height:27px;object-fit:contain;border-radius:0}img{width:100%;height:36vh;object-fit:contain;object-position:50% 25%;border-radius:18px}
 h1,h2{font:normal 2.6rem Georgia;margin:16px 0 6px}h2{font-size:1.6rem}
 section{background:#412237;padding:18px;border-radius:16px;margin:20px 0}
 input,button{font:inherit;padding:10px;border:0;border-radius:8px;width:100%;min-width:0}button{background:#f5cc88;color:#24101d;font-weight:bold}
@@ -100,7 +100,7 @@ ol{padding:0}li{padding:10px 0;border-bottom:1px solid #654059}small{color:#ecd7
 .packs button[aria-pressed=true]{background:#f5cc88;color:#24101d}
 small{display:block}button{cursor:pointer}button:disabled{opacity:.55}#cost{font-size:14px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}.actions a,.vote-cta{color:#24101d;background:#f5cc88;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:700;display:inline-block}.actions a{background:transparent;color:#fff4ec;border:1px solid #af8a89;font-weight:500}a:focus-visible,button:focus-visible{outline:2px solid #fff4ec;outline-offset:4px}
 </style>
-<header><strong>Emorva Crown</strong><small>${trial ? "Practice" : live ? "Competition" : "Preview"} · 18+</small></header>
+<header><a class="brand" href="/crown"><img src="/assets/emorva-mark.png" alt="">Emorva Crown</a>${!live?`<small>${trial?"Practice":"Preview"} · 18+</small>`:'<a href="/app">Member space</a>'}</header>
 <img alt="Contest portrait of ${name}" src="${photo}"><h1>${name}</h1>
 ${receipt ? `<p role="status" style="color:#b9f5cc">Counted ${format(receipt.votes)} test votes. You paid ₦0.</p>` : ""}<b>${format(entry.votes)} ${entry.votes===1?"vote":"votes"}</b>
 ${
