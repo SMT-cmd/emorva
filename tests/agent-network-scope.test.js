@@ -59,3 +59,32 @@ test("request scope immutable, target and consent proof mandatory, suspended age
  raw.prepare("UPDATE search_requests SET created_at=datetime('now','-31 minutes') WHERE id=?").run(own.searchReceipt);
  assert.equal((await invite(same,{searchReceipt:own.searchReceipt,searchPool:"own_agent"})).status,404);
 });
+
+test("approved recruiter networks can include verified-account pending agents without granting payment privileges",async t=>{
+ const {raw,find}=await fixture(t);
+ raw.exec(readFileSync(new URL("../database/staged/website-topups.sql",import.meta.url),"utf8"));
+ raw.exec(readFileSync(new URL("../database/staged/website-agent-recruiter-network-eligibility.sql",import.meta.url),"utf8"));
+ raw.exec("UPDATE members SET status='pending',adult_assurance_status='unverified' WHERE id='agent-a'");
+ assert.equal(raw.prepare("SELECT count(*) n FROM website_verified_credit_agents WHERE agent_id='agent-a'").get().n,0);
+ const own=await find();
+ assert.equal(own.status,200,await own.clone().text());
+ assert.deepEqual((await own.json()).matches.map(x=>x.id),[same]);
+ assert.equal(raw.prepare("SELECT status FROM members WHERE id='agent-a'").get().status,"pending");
+ raw.exec("UPDATE members SET adult_assurance_status='failed' WHERE id='agent-a'");
+ assert.equal(raw.prepare("SELECT count(*) n FROM staged_agent_network_assignments WHERE agent_id='agent-a'").get().n,0);
+});
+
+test("gender preference filters both same-agent and cross-agent searches without bypassing age, scope or receipt replay",async t=>{
+ const {raw,find}=await fixture(t);
+ raw.prepare("UPDATE member_profiles SET gender='female' WHERE member_id=?").run(same);
+ raw.prepare("UPDATE member_profiles SET gender='male' WHERE member_id=?").run(cross);
+ const own=await find({gender:"female"});
+ assert.equal(own.status,200,await own.clone().text());
+ assert.deepEqual((await own.json()).matches.map(x=>x.id),[same]);
+ assert.equal((await find({gender:"male"})).status,409);
+ assert.equal((await find({gender:"unknown"},"network-search-fixture-invalid")).status,400);
+ const outside=await find({gender:"male",pool:"cross_agent",confirmCrossNetwork:true},"network-search-fixture-gender-male");
+ assert.deepEqual((await outside.json()).matches.map(x=>x.id),[cross]);
+ const none=await find({gender:"female",pool:"cross_agent",confirmCrossNetwork:true},"network-search-fixture-gender-none");
+ assert.deepEqual((await none.json()).matches,[]);
+});

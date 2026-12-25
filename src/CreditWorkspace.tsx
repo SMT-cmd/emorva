@@ -154,13 +154,14 @@ export default function CreditWorkspace(){
  const waitingCount=data?.queue.filter(item=>item.state==="requested").length??0;
  const showAgentFirst=Boolean(data?.currentAgent)&&!checkout&&!isFounder;
  const agentLanding=showAgentFirst&&!directIssue;
+ const approvedAgent=Boolean(data?.currentAgent||data?.application?.state==="approved");
  const pages=[
   {id:"agent-workspace",label:showAgentFirst?"Home":directIssue?"Fund members":"Agent",icon:showAgentFirst?"home" as const:"people" as const},
   {id:"your-wallet",label:"Wallet",icon:"wallet" as const},
   {id:"credit-receipts",label:"Receipts",icon:"receipt" as const},
-  ...(data?.currentAgent?[{id:"agent-sharing",label:"Share",icon:"share" as const}]:[]),
+  ...(approvedAgent?[{id:"agent-sharing",label:"Share",icon:"share" as const}]:[]),
  ];
- const taskPages=[...pages,{id:"wallet-topup",label:"Request top-up",icon:"wallet" as const},{id:"wallet-history",label:"Top-up history",icon:"receipt" as const},...(data?.currentAgent?[{id:"agent-contacts",label:"Contact details",icon:"people" as const}]:[])];
+ const taskPages=[...pages,{id:"wallet-topup",label:"Request top-up",icon:"wallet" as const},{id:"wallet-history",label:"Top-up history",icon:"receipt" as const},...(approvedAgent?[{id:"agent-contacts",label:"Contact details",icon:"people" as const},{id:"agent-settings",label:"Settings",icon:"people" as const},{id:"agent-payout",label:"Payout",icon:"wallet" as const}]:[])];
  const {active,navigate}=useWorkspacePage(taskPages,showAgentFirst?"agent-workspace":"your-wallet");
  useEffect(()=>{
   if(active==="wallet-history"){setSearchArea("wallet");setSearch("");}
@@ -168,7 +169,7 @@ export default function CreditWorkspace(){
  },[active]);
  const priorActive=useRef(active);
  useEffect(()=>{setNotice(null);if(priorActive.current==="agent-workspace"&&active!=="agent-workspace")clearReview();priorActive.current=active;},[active]);
- const dockActive=active==="wallet-topup"||active==="wallet-history"?"your-wallet":active==="agent-contacts"?"agent-sharing":active;
+ const dockActive=active==="wallet-topup"||active==="wallet-history"?"your-wallet":["agent-contacts","agent-settings","agent-payout"].includes(active)?"agent-sharing":active;
  const founderOrigin=originReturn.href.startsWith("/founder");
  const dockPages=isFounder?[{id:"founder-home",label:"Home",icon:"home" as const,href:"/founder#founder-today"},{...pages[0],label:"Members",icon:"people" as const},{id:"founder-stock",label:"Agents",icon:"people" as const,href:"/founder#founder-stock"},pages[1],pages[2]]:founderOrigin?[{id:"founder-home",label:"Home",icon:"home" as const,href:originReturn.href},{...pages[0],label:"Fund",icon:"people" as const},pages[1],pages[2]]:showAgentFirst?pages:[{id:"member-home",label:"Home",icon:"home" as const,href:"/app"},pages[1],pages[2],pages[0]];
  const [queuePage,setQueuePage]=useState(0),[walletPage,setWalletPage]=useState(0),[receiptPage,setReceiptPage]=useState(0);
@@ -221,8 +222,8 @@ export default function CreditWorkspace(){
  );
  const sharePanel=data?.currentAgent&&<section id="agent-sharing" className="desk-panel compact-pane" tabIndex={-1} hidden={active!=="agent-sharing"}>
      <a className="app-back-link" href="#agent-workspace" onClick={e=>navigate(e,"agent-workspace")}>← Back to agent Home</a><h2>Share your onboarding link</h2>
-     {active==="agent-sharing"&&<><AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/><AgentPayoutSetup/><AgentRoster/></> }
-     <nav className="task-menu" aria-label="Agent settings"><a href="#agent-contacts" onClick={e=>navigate(e,"agent-contacts")}>Edit contact details</a></nav>
+     {active==="agent-sharing"&&<><AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/><AgentRoster/></> }
+     <nav className="task-menu" aria-label="Agent settings"><a href="#agent-settings" onClick={e=>navigate(e,"agent-settings")}>Settings</a></nav>
    </section>;
  const contactPanel=data?.currentAgent&&<section id="agent-contacts" className="desk-panel compact-pane" tabIndex={-1} hidden={active!=="agent-contacts"}>
      <a className="app-back-link" href="#agent-sharing" onClick={e=>navigate(e,"agent-sharing")}>← Back to Share</a><h2>Agent contact details</h2>
@@ -236,18 +237,21 @@ export default function CreditWorkspace(){
  if(data?.directConnections)return <main className="connection-desk credits-workspace flagship-workspace compact-workspace">
   <Ambient/><NetworkNotice/><ReconnectNotice/>
   <header className="credits-masthead"><a href="/app" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href={originReturn.href}>{originReturn.label}</a><AppHelp/></header>
-  <div className="desk-hero credits-intro"><h1>My agent</h1></div>
-  <section className="desk-panel"><p>Connections are paid directly after mutual agreement. There are no new credit top-ups. Your earlier records stay intact.</p>
+  <div className="desk-hero credits-intro"><h1>{data.application?.state==="approved"||data.currentAgent?"Agent dashboard":"My agent"}</h1></div>
+  {approvedAgent&&<CompactDock name="Agent dashboard" items={[{id:"agent-sharing",label:"My links",icon:"share"},{id:"agent-settings",label:"Settings",icon:"people"}]} active={["agent-payout","agent-settings"].includes(active)?"agent-settings":"agent-sharing"} navigate={navigate}/>}
+  <section className="desk-panel" hidden={approvedAgent&&(active==="agent-settings"||active==="agent-payout")}><p>Connections are paid directly after mutual agreement.</p>
    {data.selected?<p>{data.selected.active?"Your assigned agent is "+data.selected.name+".":"Your assigned agent is unavailable."}</p>:data.agents.length>0?<form onSubmit={event=>{event.preventDefault();void submit({action:"select",agentId:agent},"Agent selected.");}}>
     <label>Verified agent<select value={agent} onChange={event=>setAgent(event.target.value)} required><option value="">Choose an agent</option>{data.agents.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
     <button className="desk-primary" disabled={locked}>Select agent</button>
    </form>:<Notice kind="empty" title="No agents are available."/>}
    {!data.application&&!data.currentAgent&&<a className="desk-primary" href="/agents/apply">Apply to become an agent</a>}
    {data.application&&!data.currentAgent&&<p>Agent application: {data.application.state}</p>}
-   {(data.application?.state==="approved"||data.currentAgent)&&<AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/>}
+   {(data.application?.state==="approved"||data.currentAgent)&&<section id="agent-sharing" className="task-fields" aria-label="Agent Sharing"><h2>Invitation links</h2><AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/>{data.currentAgent&&<AgentRoster/>}<a className="founder-light-action" href="#agent-settings" onClick={e=>navigate(e,"agent-settings")}>Settings</a></section>}
    {data.currentAgent&&<form aria-label="Agent contact details" onSubmit={event=>{event.preventDefault();void submit({action:"set_agent_contacts",...contacts},"Contact details saved.");}}><AgentContactFields value={contacts} onChange={setContacts} disabled={locked}/><button className="desk-primary" disabled={locked}>Save contact details</button></form>}
    {notice&&<p role="status">{notice.title}</p>}{error&&<FailureNotice error={error} onRetry={()=>void refresh()}/>}
   </section>
+  {approvedAgent&&active==="agent-settings"&&<section id="agent-settings" className="desk-panel" tabIndex={-1}><h2>Settings</h2><nav className="task-menu" aria-label="Settings"><a href="#agent-payout" onClick={e=>navigate(e,"agent-payout")}>Payout</a></nav></section>}
+  {approvedAgent&&active==="agent-payout"&&<section id="agent-payout" className="desk-panel" tabIndex={-1}><a className="app-back-link" href="#agent-settings" onClick={e=>navigate(e,"agent-settings")}>Back to Settings</a><h2>Payout</h2><AgentPayoutSetup/></section>}
  </main>;
  return <main className="connection-desk credits-workspace flagship-workspace compact-workspace">
   <Ambient/><NetworkNotice/><ReconnectNotice/>
@@ -315,6 +319,8 @@ export default function CreditWorkspace(){
    </section>
    {!showAgentFirst&&agentWorkspace}
    {sharePanel}
+   {data.currentAgent&&<section id="agent-settings" className="desk-panel compact-pane" hidden={active!=="agent-settings"}><h2>Settings</h2><nav className="task-menu"><a href="#agent-payout" onClick={e=>navigate(e,"agent-payout")}>Payout</a><a href="#agent-contacts" onClick={e=>navigate(e,"agent-contacts")}>Contact details</a></nav></section>}
+   {data.currentAgent&&<section id="agent-payout" className="desk-panel compact-pane" hidden={active!=="agent-payout"}><a href="#agent-settings" onClick={e=>navigate(e,"agent-settings")}>Back to Settings</a><h2>Payout</h2>{active==="agent-payout"&&<AgentPayoutSetup/>}</section>}
    {contactPanel}
   </>}
  </main>;

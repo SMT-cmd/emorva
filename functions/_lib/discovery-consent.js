@@ -23,8 +23,9 @@ function areaFilter(column,key){
  if(key.length<4)return {q:text+"=?",args:[key]};
  return {q:"("+text+"=? OR instr(' '||"+text+"||' ',' '||?||' ')>0 OR (length("+text+")>=4 AND instr(' '||?||' ',' '||"+text+"||' ')>0))",args:[key,key,key]};
 }
-export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",lga="",area="",minAge,maxAge,freeAvailability=false,blocking=false,pool="explore",telegramRequired=false,network=false},receiptIds){
+export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",lga="",area="",minAge,maxAge,gender="any",freeAvailability=false,blocking=false,pool="explore",telegramRequired=false,network=false},receiptIds){
  if(receiptIds&&receiptIds.length===0)return [];
+ if(!["any","female","male","nonbinary"].includes(gender))return [];
  // Old installs may not yet have the referral ledger. An own-agent search
  // must fail closed, never fall back to the wider pool.
  let agency="";
@@ -50,9 +51,9 @@ export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",lga=
  const location=(city?" AND "+normalized("p.city")+"=?":"")+
   (region?" AND "+normalized("p.state_region")+" IN ("+legacyNames.map(()=>"?").join(",")+")":"")+
   (lgaKey?" AND ("+normalized("p.local_government")+"=? OR (COALESCE(p.local_government,'')='' AND ("+normalized("p.area")+"=? OR "+normalized("p.city")+"=?)))":"")+
-  (areaFields.length?" AND ("+areaFields.map(x=>x.q).join(" OR ")+")":"");
+  (areaFields.length?" AND ("+areaFields.map(x=>x.q).join(" OR ")+")":"")+(gender==="any"?"":" AND p.gender=?");
  const args=[intent,viewer,minAge,maxAge,...(city?[locationKey(city)]:[]),...legacyNames,...(lgaKey?[lgaKey,lgaKey,lgaKey]:[]),
-  ...areaFields.flatMap(x=>x.args),...availability.args,...(blocking?[viewer]:[]),...(agency?[viewer]:[])];
+  ...areaFields.flatMap(x=>x.args),...(gender==="any"?[]:[gender]),...availability.args,...(blocking?[viewer]:[]),...(agency?[viewer]:[])];
  const where=receiptIds?" AND p.member_id IN ("+receiptIds.map(()=>"?").join(",")+")":"";
  const found=(await db.prepare(visibleSql+location+" AND "+availability.sql+pair+agency+(telegramRequired?" AND "+introTelegramSql("m"):"")+where+" ORDER BY p.updated_at DESC LIMIT 5").bind(...args,...(receiptIds||[])).all()).results||[];
  if(!receiptIds)return found.map(fields);
@@ -76,7 +77,11 @@ export function discoveryReceiptPool(value){
   return Array.isArray(items)&&["own_agent","cross_agent"].includes(items.at(-1)?.searchPool)?items.at(-1).searchPool:"explore";
  }catch{return "explore";}
 }
-export function discoveryReceiptJson(matches,pool,network=false){
+export function discoveryReceiptGender(value){
+ try{const gender=JSON.parse(value).at(-1)?.gender;return ["female","male","nonbinary"].includes(gender)?gender:"any";}catch{return "any";}
+}
+export function discoveryReceiptJson(matches,pool,network=false,gender="any"){
  const ids=matches.map(match=>match.id);
- return JSON.stringify(network?[...ids,{searchPool:pool,networkVersion:1}]:pool==="own_agent"?[...ids,{searchPool:"own_agent"}]:ids);
+ const extras=gender==="any"?{}:{gender};
+ return JSON.stringify(network?[...ids,{searchPool:pool,networkVersion:1,...extras}]:pool==="own_agent"||gender!=="any"?[...ids,{searchPool:pool,...extras}]:ids);
 }

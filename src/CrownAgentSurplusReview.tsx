@@ -4,7 +4,7 @@ type ReviewOrder={reference:string;state:string;amountMinor:number;provider:stri
 type View={round:string;rulesDigest:string;rulesContent:string;sourceDigest:string;orders:ReviewOrder[];previous:null|{id:string;stale:boolean;status:string}};
 type Result={status:string;reasons:string[];totals:Record<string,number|null>;allocations:{alias:string;qualifying:number;rewardMinor:number}[];payable:false;id:string};
 const money=(n:number)=>"₦"+(n/100).toLocaleString("en-NG",{minimumFractionDigits:2,maximumFractionDigits:2});
-const labels:Record<string,string>={grossMinor:"Reconciled gross",refundMinor:"Refunds",feeMinor:"Provider fees",prizeMinor:"Fixed organizer prize",directCostsMinor:"Documented direct costs",disputeReserveMinor:"Dispute reserve",surplusMinor:"Campaign surplus",positiveSurplusMinor:"Positive surplus",poolMinor:"Shared 15% pool",qualifiedEntrants:"Qualified entrants",unallocatedMinor:"Unallocated pool"};
+const labels:Record<string,string>={grossMinor:"Reconciled gross",refundMinor:"Refunds",feeMinor:"Provider fees",prizeMinor:"Fixed organizer prize",directCostsMinor:"Documented direct costs",disputeReserveMinor:"Dispute reserve",surplusMinor:"Contest surplus",positiveSurplusMinor:"Positive surplus",poolMinor:"Shared 15% pool",qualifiedEntrants:"Qualified entrants",unallocatedMinor:"Unallocated pool"};
 export default function CrownAgentSurplusReview({round}:{round:string}){
  const [data,setData]=useState<View|null>(null),[draft,setDraft]=useState(""),[result,setResult]=useState<Result|null>(null),[note,setNote]=useState(""),[busy,setBusy]=useState(false);
  const path="/api/crown-agent-surplus";
@@ -33,14 +33,14 @@ export default function CrownAgentSurplusReview({round}:{round:string}){
   finally{setBusy(false)}
  };
  return <section>
-  <h3>Private campaign surplus review</h3>
+  <h3>Private contest surplus review</h3>
   <p>One shared 15% pool, after reconciled fees, refunds, the fixed prize, direct costs and dispute reserve. No payout is available here.</p>
-  <button type="button" className="member-secondary" disabled={busy} onClick={()=>void load()}>{data?"Refresh campaign review":"Load campaign review"}</button>
+  <button type="button" className="member-secondary" disabled={busy} onClick={()=>void load()}>{data?"Refresh contest review":"Load contest review"}</button>
   {note&&<p role="status">{note}</p>}
   {data&&<>
-    {data.previous&&<p>Last saved review: {data.previous.status}. {data.previous.stale?"New campaign evidence or consent changes require a fresh review.":"Revalidate all evidence before any future reward process."}</p>}
-    <details><summary>Published campaign rules</summary><p style={{whiteSpace:"pre-wrap"}}>{data.rulesContent}</p></details>
-    <details><summary>Campaign order references ({data.orders.length})</summary>
+    {data.previous&&<p>Last saved review: {data.previous.status}. {data.previous.stale?"New contest evidence or consent changes require a fresh review.":"Revalidate all evidence before any future reward process."}</p>}
+    <details><summary>Published contest rules</summary><p style={{whiteSpace:"pre-wrap"}}>{data.rulesContent}</p></details>
+    <details><summary>Contest order references ({data.orders.length})</summary>
       {data.orders.map(o=><p key={o.reference}>{o.reference} · {o.state} · {money(o.amountMinor)} · {o.providerReference||"No provider reference"}</p>)}
     </details>
     <p><strong>Review file.</strong> Enter all amounts in integer kobo, with unique opaque financial evidence references, not bank statements, names, account numbers or private details. Direct cost categories: advertising, event_operations, verification, support or other_direct. For each order record the reconciled gross, refund and fee, together with a reviewed supporter result. A missing, unverified, suspicious or self-funded order prevents a proposed allocation. Confirm both the owner review and complete reconciliation only when these checks are done.</p>

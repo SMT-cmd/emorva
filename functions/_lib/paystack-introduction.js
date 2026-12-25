@@ -1,3 +1,4 @@
+import {payoutRecruiterReady} from "./paystack-agent-bindings.js";
 import {agentNetworkEnabled,scopedConnection,outsideSurchargeMinor} from "./agent-network.js";
 import {ApiError} from "./auth.js";
 import {approvedCashPrice} from "./intro-cash-pricing.js";
@@ -46,9 +47,12 @@ async function emailHash(env,reference,email){
  return hex(await crypto.subtle.sign("HMAC",k,encoder.encode("emorva-direct-receipt\n"+reference+"\n"+email.trim().toLowerCase())));
 }
 export function createPaystackIntroduction(env,fetcher=fetch){
+ const recruiterSplit=payoutRecruiterReady(env);
+ const eligibleView=recruiterSplit?"staged_intro_paystack_split_eligible":"staged_intro_build_wave_split_eligible";
+ const currentMapping=recruiterSplit?" AND s.requester_subaccount=o.requester_subaccount AND s.recipient_subaccount IS o.recipient_subaccount":"";
  const q=(s,...a)=>env.DB.prepare(s).bind(...a);
  const row=(id,m)=>q("SELECT o.* FROM "+table+" o JOIN members m ON m.id=o.payer_id WHERE o.connection_id=? AND o.payer_id=? AND m.status='active' AND m.adult_assurance_status='passed'",id,m).first();
- const eligible=(id,m)=>q("SELECT s.*,i.expires_at FROM staged_intro_build_wave_split_eligible s JOIN introduction_requests i ON i.id=s.id WHERE s.id=? AND s.requester_id=? AND NOT EXISTS(SELECT 1 FROM staged_intro_build_wave_orders o WHERE o.connection_id=s.id)",id,m).first();
+ const eligible=(id,m)=>q("SELECT s.*,i.expires_at FROM "+eligibleView+" s JOIN introduction_requests i ON i.id=s.id WHERE s.id=? AND s.requester_id=? AND NOT EXISTS(SELECT 1 FROM staged_intro_build_wave_orders o WHERE o.connection_id=s.id)",id,m).first();
  const offer=async (id,m)=>{
   if(!directIntroOpen(env)||await isDirectConnectionFounder(env,m))return null;
   const e=await eligible(id,m),terms=await approvedCashPrice(env,e);
@@ -75,7 +79,7 @@ export function createPaystackIntroduction(env,fetcher=fetch){
   // Atomically bind capture to exact reservation before making a disclosure.
   // The release trigger re-checks the currently active consent, blocking, agents and expiry.
   try{
-   await q("UPDATE "+table+" AS o SET provider_transaction_id=?,paid_ms=?,verified_ms=?,fees_minor=?,state=CASE WHEN o.state='review' OR o.invalidated=1 OR ?<o.created_ms OR ?>=o.expires_ms OR NOT EXISTS(SELECT 1 FROM staged_intro_build_wave_split_eligible s WHERE s.id=o.connection_id AND s.requester_id=o.payer_id AND s.requester_agent=o.requester_agent AND s.recipient_agent=o.recipient_agent) THEN 'review' ELSE 'success' END,review_reason=CASE WHEN o.state='review' THEN o.review_reason ELSE NULL END WHERE reference=? AND state IN ('initializing','pending','created','review') AND (provider_transaction_id IS NULL OR provider_transaction_id=?)",
+   await q("UPDATE "+table+" AS o SET provider_transaction_id=?,paid_ms=?,verified_ms=?,fees_minor=?,state=CASE WHEN o.state='review' OR o.invalidated=1 OR ?<o.created_ms OR ?>=o.expires_ms OR NOT EXISTS(SELECT 1 FROM "+eligibleView+" s WHERE s.id=o.connection_id AND s.requester_id=o.payer_id AND s.requester_agent=o.requester_agent AND s.recipient_agent=o.recipient_agent"+currentMapping+") THEN 'review' ELSE 'success' END,review_reason=CASE WHEN o.state='review' THEN o.review_reason ELSE NULL END WHERE reference=? AND state IN ('initializing','pending','created','review') AND (provider_transaction_id IS NULL OR provider_transaction_id=?)",
     proof.transactionId,proof.paidMs,proof.verifiedMs,proof.feesMinor,proof.paidMs,proof.paidMs,o.reference,proof.transactionId).run();
    await q("UPDATE "+table+" SET released_at=datetime('now') WHERE reference=? AND state='success' AND released_at IS NULL",o.reference).run();
   }catch{await hold(o,"release_conflict");throw no();}
@@ -115,7 +119,7 @@ export function createPaystackIntroduction(env,fetcher=fetch){
    // One initialization claim only. A network-ambiguous attempt cannot create a second charge.
    if(o.state==="pending"&&o.checkout_url)return {checkoutUrl:o.checkout_url};
    const claim=crypto.randomUUID();
-   const claimed=await q("UPDATE "+table+" SET state='initializing',processor_claim=? WHERE reference=? AND state='created' AND invalidated=0 AND EXISTS(SELECT 1 FROM staged_intro_build_wave_split_eligible s WHERE s.id=? AND s.requester_id=?)",claim,o.reference,id,m).run();
+   const claimed=await q("UPDATE "+table+" AS o SET state='initializing',processor_claim=? WHERE reference=? AND state='created' AND invalidated=0 AND EXISTS(SELECT 1 FROM "+eligibleView+" s WHERE s.id=? AND s.requester_id=? AND s.requester_agent=o.requester_agent AND s.recipient_agent=o.recipient_agent"+currentMapping+")",claim,o.reference,id,m).run();
    if(claimed.meta?.changes!==1)throw no();
    const initialized=await initializePaystack(env,{reference:o.reference,amount:o.amount_minor,email,callbackUrl:callback,split:split(o)},fetcher);
    const bound=await q("UPDATE "+table+" SET checkout_url=?,state='pending' WHERE reference=? AND processor_claim=? AND state='initializing' AND invalidated=0",initialized.checkoutUrl,o.reference,claim).run();

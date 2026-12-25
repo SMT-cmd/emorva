@@ -2,8 +2,8 @@ import {validPublicAgentSlug} from "./agent-public-slug.js";
 export type OnboardingStatus=({state:"ready";alias:string}|{state:"disabled"|"not-approved"|"verification-required"|"unavailable"|"missing-link"|"service-unavailable"})&{recruitmentSlug?:string};
 export const officialOrigin="https://emorva.afrinethub.com.ng";
 export const validOnboardingAlias=(value:unknown):value is string=>typeof value==="string"&&/^(?:[0-9a-f]{8}|[0-9a-f]{10}|[0-9a-f]{12}|[0-9a-f]{16})$/.test(value);
-export function namedCrownReferral(search:string){const v=new URLSearchParams(search).getAll("agentInvite");return v.length===1&&validPublicAgentSlug(v[0])?v[0]:null;}
-export function confirmedRecruitmentHref(value:OnboardingStatus|null|undefined){return validPublicAgentSlug(value?.recruitmentSlug)?officialOrigin+"/"+value!.recruitmentSlug:null;}
+export function namedCrownReferral(search:string){const v=new URLSearchParams(search).getAll("agentInvite");return v.length===1&&(v[0]==="emorva-network"||validPublicAgentSlug(v[0]))?v[0]:null;}
+export function confirmedRecruitmentHref(value:OnboardingStatus|null|undefined){return (value?.recruitmentSlug==="emorva-network"||validPublicAgentSlug(value?.recruitmentSlug))?officialOrigin+"/"+value!.recruitmentSlug:null;}
 export function crownReferralAlias(search:string){const values=new URLSearchParams(search).getAll("via");return values.length===1&&validOnboardingAlias(values[0])?values[0]:null;}
 export function confirmedOnboardingHref(value:OnboardingStatus|null|undefined){return value?.state==="ready"&&validOnboardingAlias(value.alias)?officialOrigin+"/a/"+value.alias:null;}
 export function confirmedCrownOnboardingHref(value:OnboardingStatus|null|undefined){const href=confirmedOnboardingHref(value);return href?href+"/crown":null;}

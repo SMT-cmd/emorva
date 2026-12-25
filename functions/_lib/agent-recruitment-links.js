@@ -12,24 +12,32 @@ export const recruitAgentEligibleSql=`a.state='active' AND p.state='approved'
       OR m.telegram_user_id IS NOT NULL
       OR EXISTS(SELECT 1 FROM website_verified_credit_agents v WHERE v.agent_id=a.agent_id))`;
 export const namedRecruitmentEnabled=env=>!!env&&env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true"&&agentReleaseEnv(env,"AGENT_PUBLIC_SLUG_SCHEMA")==="ready"&&agentReleaseEnv(env,"AGENT_PUBLIC_PAGES")==="approved";
+export const platformRecruiterSlug="emorva-network";
+export const validRecruitmentSlug=value=>value===platformRecruiterSlug||validPublicAgentSlug(value);
 export const recruiterSlugSql="lower(replace(trim(p.display_name),' ','-'))";
 export const recruiterSourceSql=`FROM referral_credit_agents a JOIN staged_agent_applications p ON p.member_id=a.agent_id
  JOIN members m ON m.id=a.agent_id WHERE ${recruitAgentEligibleSql}`;
 export async function recruiterByName(env,slug){
- if(!namedRecruitmentEnabled(env)||!validPublicAgentSlug(slug))return null;
+ if(!namedRecruitmentEnabled(env)||!validRecruitmentSlug(slug))return null;
+ if(slug===platformRecruiterSlug){
+  const q=await env.DB.prepare(`SELECT a.agent_id AS agentId,a.referral_code AS code ${recruiterSourceSql} AND EXISTS(SELECT 1 FROM staged_founder_roles f WHERE f.member_id=a.agent_id) LIMIT 2`).bind().all();
+  return q.results.length===1&&validAgentOnboardingCode(q.results[0].code)?q.results[0]:null;
+ }
  const q=await env.DB.prepare(`SELECT a.agent_id AS agentId,a.referral_code AS code ${recruiterSourceSql}
  AND ${recruiterSlugSql}=?1 AND NOT EXISTS(SELECT 1 FROM agent_public_slugs s WHERE s.slug=?1 AND s.agent_id<>a.agent_id) LIMIT 2`).bind(slug).all();
  return q.results.length===1&&validAgentOnboardingCode(q.results[0].code)?q.results[0]:null;
 }
 export async function agentRecruitmentName(env,id){
  if(!namedRecruitmentEnabled(env))return null;
+ const platform=await recruiterByName(env,platformRecruiterSlug);
+ if(platform?.agentId===id)return platformRecruiterSlug;
  const row=await env.DB.prepare(`SELECT ${recruiterSlugSql} AS slug ${recruiterSourceSql} AND a.agent_id=?`).bind(id).first();
  if(!validPublicAgentSlug(row?.slug))return null;
  const resolved=await recruiterByName(env,row.slug);
  return resolved?.agentId===id?row.slug:null;
 }
 export async function namedRecruitmentResponse({env,request},slug,crownLanding=false){
- if(!["GET","HEAD"].includes(request.method)||!validPublicAgentSlug(slug))return null;
+ if(!["GET","HEAD"].includes(request.method)||!validRecruitmentSlug(slug))return null;
  let recruiter;try{recruiter=await recruiterByName(env,slug);}catch{return null;}
  if(!recruiter)return null;
  if(crownLanding)return new Response(null,{status:302,headers:{...onboardingLinkHeaders,location:"/crown?agentInvite="+slug}});

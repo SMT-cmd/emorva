@@ -119,3 +119,20 @@ test("approved email-verified recruiter with pending adult check can share named
  assert.equal(await recruiterByName(f.env,"north-connect"),null);
  assert.equal(await agentRecruitmentName(f.env,"pending-agent"),null);
 });
+
+test("Emorva-owned direct network uses one approved founder agent, not a fake member or separate subaccount",async t=>{
+ const f=fixture(t,true);
+ f.raw.exec("INSERT INTO staged_agent_applications(member_id,display_name) VALUES('founder','Founder brand'); UPDATE staged_agent_applications SET state='approved',referral_code='platform-owned-agent-fixture',decided_by='founder',decided_at=datetime('now') WHERE member_id='founder'");
+ const {recruiterByName,agentRecruitmentName}=await import("../functions/_lib/agent-recruitment-links.js");
+ assert.equal((await recruiterByName(f.env,"emorva-network")).agentId,"founder");
+ assert.equal(await agentRecruitmentName(f.env,"founder"),"emorva-network");
+ const next=()=>new Response("missing",{headers:{"content-type":"text/html"}});
+ const handle=path=>middleware({env:f.env,request:new Request(origin+path),next});
+ assert.equal((await handle("/emorva-network/crown")).headers.get("location"),"/crown?agentInvite=emorva-network");
+ assert.equal((await handle("/emorva-network?return=%2Fcrown")).headers.get("location"),"/sign-in/email?join=platform-owned-agent-fixture&mode=signup&agentInvite=emorva-network&return=%2Fcrown");
+ await emailSession(f.env,confirmed(first),{enroll:true,onboardingCode:"platform-owned-agent-fixture",namedRecruiterSlug:"emorva-network",recruitmentConsent:true});
+ assert.equal(f.assigned(first),"founder");
+ assert.equal(f.provenance(first),"founder");
+ f.raw.exec("INSERT INTO staged_founder_roles(member_id) VALUES ('a-one')");
+ assert.equal(await recruiterByName(f.env,"emorva-network"),null);
+});

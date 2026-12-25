@@ -82,7 +82,7 @@ export default function CrownShare({
         disabled={working}
         onClick={save}
       >
-        {working ? "Preparing flyer…" : "Download campaign flyer"}
+        {working ? "Preparing flyer…" : "Download contest flyer"}
       </button>
       {error && (
         <p role="alert">

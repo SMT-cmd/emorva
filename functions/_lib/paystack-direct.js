@@ -139,3 +139,30 @@ export async function verifyPaystackSubaccount(env,code,fetcher=fetch,beneficiar
   (v.managed_by_integration==null||String(v.managed_by_integration)==="2159180")&&
   v.active===true&&v.is_verified===true&&v.currency==="NGN";
 }
+
+// Agent provisioning calls never store or log a full bank account number.
+const bankCodeOK=x=>typeof x==="string"&&/^\d{2,12}$/.test(x);
+const bankNumberOK=x=>typeof x==="string"&&/^\d{10}$/.test(x);
+export async function listPaystackBanks(env,fetcher=fetch){
+ if(!paystackAvailable(env))throw invalid();
+ const banks=await call(env,"/bank?country=nigeria&currency=NGN",null,fetcher);
+ if(!Array.isArray(banks)||banks.length>1000)throw invalid();
+ return banks.filter(b=>bankCodeOK(b.code)&&typeof b.name==="string"&&b.name.length<=120&&b.name.trim()&&b.active!==false)
+  .map(b=>({code:b.code,name:b.name.trim()}));
+}
+export async function resolvePaystackAgentAccount(env,bank,number,fetcher=fetch){
+ if(!paystackAvailable(env)||!bankCodeOK(bank)||!bankNumberOK(number))throw new ApiError(400,"Choose a bank and enter ten account digits.");
+ const banks=await listPaystackBanks(env,fetcher),matches=banks.filter(b=>b.code===bank);
+ if(matches.length!==1)throw invalid();
+ const v=await call(env,"/bank/resolve?account_number="+encodeURIComponent(number)+"&bank_code="+encodeURIComponent(bank),null,fetcher);
+ if(v.account_number!==number||typeof v.account_name!=="string"||v.account_name.trim().length<3||v.account_name.length>120)throw invalid();
+ return {bankCode:bank,bankName:matches[0].name,accountName:v.account_name.trim(),lastFour:number.slice(-4)};
+}
+export async function createPaystackAgentCandidate(env,bank,number,name,fetcher=fetch){
+ if(!paystackAvailable(env)||!bankCodeOK(bank)||!bankNumberOK(number)||typeof name!=="string"||name.length<3||name.length>120)throw invalid();
+ // Default percentage retains the entire amount in the main account. Only
+ // the existing independently-approved flat split can allocate to partners.
+ const v=await call(env,"/subaccount",{business_name:name,settlement_bank:bank,account_number:number,percentage_charge:100},fetcher);
+ if(!codeOK(v.subaccount_code))throw invalid();
+ return {subaccount:v.subaccount_code};
+}

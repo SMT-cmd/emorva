@@ -1,4 +1,4 @@
-import {namedRecruitmentEnabled,recruitAgentEligibleSql,recruiterSlugSql,recruiterSourceSql} from "./agent-recruitment-links.js";
+import {namedRecruitmentEnabled,recruitAgentEligibleSql,recruiterSlugSql,recruiterSourceSql,platformRecruiterSlug,validRecruitmentSlug} from "./agent-recruitment-links.js";
 import {agentReleaseEnv} from "./agent-release-config.js";
 import {validPublicAgentSlug} from "../../shared/agent-public-slug.js";
 const codePattern=/^[A-Za-z0-9_-]{3,65}$/;
@@ -22,7 +22,8 @@ export function newMemberAgentBinding(env,memberId,code){
 // A named recruiter still has to be eligible at the moment of new member
 // creation; the slug, code and collision state must all agree.
 export function newNamedMemberAgentBinding(env,memberId,code,slug){
- if(!namedRecruitmentEnabled(env)||!validAgentOnboardingCode(code)||!validPublicAgentSlug(slug))return null;
+ if(!namedRecruitmentEnabled(env)||!validAgentOnboardingCode(code)||!validRecruitmentSlug(slug))return null;
+ if(slug===platformRecruiterSlug)return env.DB.prepare(`INSERT INTO referral_credit_members(member_id,agent_id) SELECT ?1,a.agent_id ${recruiterSourceSql} AND a.referral_code=?2 AND a.agent_id<>?1 AND changes()=1 AND EXISTS(SELECT 1 FROM members target WHERE target.id=?1) AND EXISTS(SELECT 1 FROM staged_founder_roles f WHERE f.member_id=a.agent_id) AND (SELECT count(*) ${recruiterSourceSql} AND EXISTS(SELECT 1 FROM staged_founder_roles f WHERE f.member_id=a.agent_id))=1 ON CONFLICT(member_id) DO NOTHING`).bind(memberId,code);
  return env.DB.prepare(`INSERT INTO referral_credit_members(member_id,agent_id)
  SELECT ?1,a.agent_id ${recruiterSourceSql}
  AND a.referral_code=?2 AND ${recruiterSlugSql}=?3 AND a.agent_id<>?1

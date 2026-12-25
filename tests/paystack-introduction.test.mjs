@@ -7,7 +7,7 @@ import {confirmIntroExchange} from "../functions/_lib/intro-exchange.js";
 import {createIntroductionContacts} from "../functions/_lib/introduction-contacts.js";
 const id="e9809079-2bf3-40db-98d5-7876a245244f",price="a8cdb93c-bddb-4e83-aa6e-a3fe79efbd66";
 const apiKey="rk_live_fixture_000000000000000000000000";
-async function setup(t,{same=false,refund=false}={}){
+async function setup(t,{same=false,refund=false,recruiter=false}={}){
  const {raw,env}=boot();t.after(()=>raw.close());
  for(const file of ["website-intro-exchange","website-introduction-contacts","website-cash-pricing","website-build-wave-introductions","website-paystack-introductions","email-web-session","founder-signin","website-founder-direct-connections"])
   raw.exec(readFileSync(new URL("../database/staged/"+file+".sql",import.meta.url),"utf8"));
@@ -34,11 +34,16 @@ async function setup(t,{same=false,refund=false}={}){
  await confirmIntroExchange(env.DB,id,"finder");await confirmIntroExchange(env.DB,id,"peer");
  const contacts=createIntroductionContacts(env);await contacts.set("finder",id,true,{telegram:"FixtureFinder"});await contacts.set("peer",id,true,{telegram:"FixturePeer"});
  const order=()=>raw.prepare("SELECT * FROM staged_intro_paystack_orders WHERE connection_id=?").get(id);
+ if(recruiter){
+  for(const n of ["website-paystack-agent-bindings","website-agent-payout-recruitment","website-paystack-recruiter-split"])raw.exec(readFileSync(new URL("../database/staged/"+n+".sql",import.meta.url),"utf8"));
+  Object.assign(env,{EMORVA_PAYSTACK_AGENT_BINDINGS_SCHEMA:"ready",EMORVA_AGENT_PAYOUT_RECRUITER_SCHEMA:"ready"});
+  raw.exec("UPDATE members SET status='pending',adult_assurance_status='unverified' WHERE id IN ('agent-a','agent-b')");
+ }
  let payload,initializations=0,failInit=false,override={};
  const handler=createPaystackIntroduction(env,async(url,o)=>{
   assert.equal(new URL(url).origin,"https://api.paystack.co");
   const p=new URL(url).pathname;
-  if(p.startsWith("/subaccount/"))return Response.json({status:true,data:{subaccount_code:p.split("/").at(-1),domain:"live",integration:2159180,active:true,is_verified:true,currency:"NGN"}});
+  if(p.startsWith("/subaccount/"))return Response.json({status:true,data:{subaccount_code:p.split("/").at(-1),domain:"live",integration:2159180,active:true,is_verified:true,currency:"NGN",...(recruiter?{account_name:p.endsWith("fixtureA")?"Fixture Agent A":"Fixture Agent B",settlement_bank:"Fixture Bank",account_number:p.endsWith("fixtureA")?"0000001234":"0000005678"}:{})}});
   if(p==="/transaction/initialize"){
    initializations++;payload=JSON.parse(o.body);
    assert.equal(payload.reference,order().reference);assert.equal(payload.amount,same?500000:700000);
@@ -116,4 +121,67 @@ test("agent private consent, exact independently matched bank, immutable founder
  assert.equal(f.raw.prepare("SELECT count(*) n FROM staged_paystack_agent_verified").get().n,0);
  assert.equal((await f.handler.quote("finder",id)).amountMinor,null);
  assert.ok(f.raw.prepare("SELECT revoked_at FROM staged_paystack_agent_bindings").get().revoked_at);
+});
+
+test("approved pending recruiter can self-provision a candidate; verified KYC binding is separate and retries cannot duplicate",async t=>{
+ const f=await setup(t);
+ for(const n of ["website-paystack-agent-bindings","website-agent-payout-recruitment"])f.raw.exec(readFileSync(new URL("../database/staged/"+n+".sql",import.meta.url),"utf8"));
+ Object.assign(f.env,{EMORVA_PAYSTACK_AGENT_BINDINGS_SCHEMA:"ready",EMORVA_AGENT_PAYOUT_RECRUITER_SCHEMA:"ready",EMORVA_AGENT_PAYOUT_PROVISIONING:"approved"});
+ f.raw.exec("UPDATE members SET status='pending',adult_assurance_status='unverified' WHERE id='agent-a'");
+ const {agentBindingService}=await import("../functions/_lib/paystack-agent-bindings.js");
+ let creates=0;
+ const service=agentBindingService(f.env,async(url,options)=>{
+  const p=new URL(url);
+  if(p.pathname==="/bank")return Response.json({status:true,data:[{code:"999",name:"Fixture Bank",active:true}]});
+  if(p.pathname==="/bank/resolve")return Response.json({status:true,data:{account_number:p.searchParams.get("account_number"),account_name:"Fixture Agent A"}});
+  if(p.pathname==="/subaccount"){
+   creates++;const data=JSON.parse(options.body);assert.equal(data.settlement_bank,"999");assert.equal(data.account_number,"0000001234");assert.equal(data.percentage_charge,100);
+   return Response.json({status:true,data:{subaccount_code:"ACCT_createdFixture"}});
+  }
+  if(p.pathname==="/subaccount/ACCT_createdFixture")return Response.json({status:true,data:{subaccount_code:"ACCT_createdFixture",domain:"live",integration:2159180,active:true,is_verified:true,currency:"NGN",account_name:"Fixture Agent A",settlement_bank:"Fixture Bank",account_number:"0000001234"}});
+  throw Error("unexpected provider action");
+ });
+ const input={bankCode:"999",accountNumber:"0000001234",accountName:"Fixture Agent A",confirmed:true,consent:true};
+ await assert.rejects(service.provision("agent-a",{...input,consent:false}));
+ await assert.rejects(service.provision("agent-a",{...input,accountName:"Wrong name"}));
+ const r=await service.provision("agent-a",input);
+ assert.equal(creates,1);assert.equal(r.candidate_subaccount,"ACCT_createdFixture");assert.equal(r.subaccount,null);
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM staged_paystack_agent_verified").get().n,0);
+ assert.ok(!JSON.stringify(f.raw.prepare("SELECT * FROM staged_paystack_agent_provisioning").all()).includes("0000001234"));
+ await assert.rejects(service.provision("agent-a",input));assert.equal(creates,1);
+ await assert.rejects(service.bind("staff-founder",{requestId:r.id,subaccount:"ACCT_createdFixture",approvalReference:"fixture-case",reviewed:false}));
+ const bound=await service.bind("staff-founder",{requestId:r.id,subaccount:"ACCT_createdFixture",approvalReference:"fixture-case",reviewed:true});
+ assert.equal(bound.subaccount,"ACCT_createdFixture");
+ assert.equal(f.raw.prepare("SELECT status FROM members WHERE id='agent-a'").get().status,"pending");
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM staged_paystack_agent_verified").get().n,1);
+ await service.withdraw("agent-a");
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM staged_paystack_agent_verified").get().n,0);
+});
+test("ambiguous provision outcome is review-only and never repeats a provider creation",async t=>{
+ const f=await setup(t);
+ for(const n of ["website-paystack-agent-bindings","website-agent-payout-recruitment"])f.raw.exec(readFileSync(new URL("../database/staged/"+n+".sql",import.meta.url),"utf8"));
+ Object.assign(f.env,{EMORVA_PAYSTACK_AGENT_BINDINGS_SCHEMA:"ready",EMORVA_AGENT_PAYOUT_RECRUITER_SCHEMA:"ready",EMORVA_AGENT_PAYOUT_PROVISIONING:"approved"});
+ const {agentBindingService}=await import("../functions/_lib/paystack-agent-bindings.js");let creates=0;
+ const service=agentBindingService(f.env,async url=>{const p=new URL(url);if(p.pathname==="/bank")return Response.json({status:true,data:[{code:"999",name:"Fixture Bank",active:true}]});if(p.pathname==="/bank/resolve")return Response.json({status:true,data:{account_number:"0000001234",account_name:"Fixture Agent A"}});if(p.pathname==="/subaccount"){creates++;throw Error("synthetic provider timeout");}throw Error("unexpected");});
+ const input={bankCode:"999",accountNumber:"0000001234",accountName:"Fixture Agent A",confirmed:true,consent:true};
+ const r=await service.provision("agent-a",input);assert.equal(r.provisioning_state,"review");assert.equal(r.subaccount,null);
+ await assert.rejects(service.provision("agent-a",input));assert.equal(creates,1);
+});
+
+test("verified pending recruiters qualify for direct split only; revoked binding blocks payment",async t=>{
+ const f=await setup(t,{recruiter:true});
+ assert.equal((await f.handler.quote("finder",id)).amountMinor,null);
+ const {agentBindingService}=await import("../functions/_lib/paystack-agent-bindings.js");
+ const service=agentBindingService(f.env,async url=>{const k=new URL(url).pathname.split("/").at(-1);return Response.json({status:true,data:{subaccount_code:k,domain:"live",integration:2159180,active:true,is_verified:true,currency:"NGN",account_name:k.endsWith("fixtureA")?"Fixture Agent A":"Fixture Agent B",settlement_bank:"Fixture Bank",account_number:k.endsWith("fixtureA")?"0000001234":"0000005678"}});});
+ for(const [agent,letter,digits] of [["agent-a","A","1234"],["agent-b","B","5678"]]){
+  const r=await service.request(agent,{beneficiaryName:"Fixture Agent "+letter,bankName:"Fixture Bank",lastFour:digits,consent:true});
+  await service.bind("staff-founder",{requestId:r.id,subaccount:"ACCT_fixture"+letter,approvalReference:"fixture-case",reviewed:true});
+ }
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM staged_intro_build_wave_split_eligible").get().n,0);
+ assert.equal((await f.handler.quote("finder",id)).amountMinor,700000);
+ await f.open();assert.equal(f.order().state,"pending");
+ await service.withdraw("agent-b");
+ await new Promise(r=>setTimeout(r,5));
+ assert.equal((await f.handler.refresh("finder",id)).state,"review");
+ assert.equal(f.order().released_at,null);
 });

@@ -36,7 +36,7 @@ export default function AgentApplication(){
  async function apply(e:FormEvent){
   e.preventDefault();
   if(writing.current||busy||state!=="ready"||data?.application||uncertain)return;
-  if(step<2){if(step===0&&name.trim().length<2){setFeedback(new ExperienceError("Enter at least two characters for your agent name.",400));return;}setFeedback(null);setStep(step+1);return;}
+  if(step<2){if(step===0&&name.trim().length<2){setFeedback(new ExperienceError("Enter at least two characters for your matchmaking name.",400));return;}setFeedback(null);setStep(step+1);return;}
   if(!online)return;
   writing.current=true;setBusy(true);setFeedback(null);setSubmitted(false);
   try{
@@ -62,20 +62,20 @@ export default function AgentApplication(){
     state==="error"?<Notice kind="error" title="Couldn’t load your application." detail="No changes were made. Try again when you’re connected." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:
     data?.currentAgent?<>
      <h2>Your agent account is ready</h2><p>Manage your agent profile and share your onboarding link with members.</p>
-     <a className="desk-primary credits-signin" href="/app/credits#agent-workspace">Open agent workspace</a>
-     <AgentOnboardingShare status={data.onboarding} onRefresh={()=>setProbe(n=>n+1)}/>
+     <a className="desk-primary credits-signin" href="/app/credits?from=agent#agent-sharing">Open agent dashboard</a>
+     <AgentOnboardingShare status={data.onboarding} onRefresh={()=>setProbe(n=>n+1)}/><a className="founder-light-action" href="/app/credits?from=agent#agent-settings">Settings → Payout</a>
     </>:data?.application?<>
      <h2>Application status</h2>
      {data.application.state==="pending"?<><Notice kind="info" title="Awaiting review" detail="Return here to check the decision." onRetry={()=>setProbe(n=>n+1)} retryLabel="Check application status" disabled={!online}/>{!busy&&submitted&&<CompletionDialog title="Application received" detail="The Emorva team will review your application." onDismiss={()=>setSubmitted(false)}/>}</>:
       data.application.state==="declined"?<Notice kind="locked" title="Application not approved" detail="You can still use your member account."/>:
-      <AgentOnboardingShare status={data.onboarding} onRefresh={()=>setProbe(n=>n+1)}/>}
+      <><a className="desk-primary credits-signin" href="/app/credits?from=agent#agent-sharing">Open agent dashboard</a><AgentOnboardingShare status={data.onboarding} onRefresh={()=>setProbe(n=>n+1)}/><a className="founder-light-action" href="/app/credits?from=agent#agent-settings">Settings → Payout</a></>}
     </>:<form className="task-form" onSubmit={e=>void apply(e)} aria-busy={busy}>
      <TaskProgress current={step+1} total={3} label="Agent application progress"/>
      <TaskHeading stage={step} id="agent-application-question">{["What should members call you?","How can members reach you?","Review your application"][step]}</TaskHeading>
      <div className="task-fields" key={step}>
-      {step===0&&<><p>Approved agents get a workspace and a member onboarding link. Applying is free.</p><label>Agent display name<input required value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={60} autoComplete="organization" readOnly={busy}/></label><p>This is the name assigned members will see.</p></>}
+      {step===0&&<><p>Approved agents get a workspace and a member onboarding link. Applying is free.</p><label>Matchmaking name<input required value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={60} autoComplete="organization" readOnly={busy}/></label><p>This is the name assigned members will see.</p></>}
       {step===1&&<><p>Both contact methods are optional. We share these only with assigned members once your agent account is active.</p><AgentContactFields value={contacts} onChange={setContacts} disabled={busy}/></>}
-      {step===2&&<><dl className="task-summary"><div><dt>Agent display name</dt><dd>{name}</dd></div><div><dt>WhatsApp</dt><dd>{contacts.whatsapp||"Not provided"}</dd></div><div><dt>Telegram</dt><dd>{contacts.telegram||"Not provided"}</dd></div></dl><p>Submitting sends this application for Founder review. It does not activate an agent account.</p></>}
+      {step===2&&<><dl className="task-summary"><div><dt>Matchmaking name</dt><dd>{name}</dd></div><div><dt>WhatsApp</dt><dd>{contacts.whatsapp||"Not provided"}</dd></div><div><dt>Telegram</dt><dd>{contacts.telegram||"Not provided"}</dd></div></dl><p>Submitting sends this application for Founder review. It does not activate an agent account.</p></>}
      </div>
      {feedback!=null&&<FailureNotice error={feedback}/>}
      {uncertain&&<Notice kind="info" title="Check your application status before submitting again." detail="Your draft is still here."/>}
