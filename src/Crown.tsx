@@ -1,3 +1,5 @@
+import {crownCommunityEligible,crownCommunityUrl} from "../shared/crown-community";
+import {CompletionDialog} from "./CompletionDialog";
 import {crownReferralAlias,namedCrownReferral} from "../shared/onboarding-link-status";
 import { CrownGallery } from "./CrownGallery";
 import CrownAgentSurplusReview from "./CrownAgentSurplusReview";
@@ -18,6 +20,7 @@ type Entry = {
   needed: number;
 };
 type Round = {
+  community?: string;
   practice?: boolean;
   memberEntry?: boolean;
   receipt?: { votes: number; amount: number; status: string; confirmed?:boolean; slug?:string; round?:string };
@@ -108,6 +111,15 @@ export default function Crown() {
   const [qty, amount] = useState(query.get("votes") || "100"),
     [confirm, ask] = useState(false),
     [now, tick] = useState(Date.now());
+  const [communityPrompt,setCommunityPrompt]=useState(false);
+  const communityHref=crownCommunityUrl(round?.community);
+  const communityEligible=!manage&&Boolean(round&&crownCommunityEligible(round));
+  useEffect(()=>{
+    if(!communityEligible||!round?.round||round.liveCheckout){setCommunityPrompt(false);return;}
+    const key="emorva-crown-community:"+round.round;
+    try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"shown");}catch{}
+    setCommunityPrompt(true);
+  },[communityEligible,round?.round,round?.liveCheckout]);
   const [opening,setOpening]=useState(""),[closing,setClosing]=useState(""),[futureRules,setFutureRules]=useState(""),[votingStart,setVotingStart]=useState("");
   const [id, setId] = useState(""),
     [date, setDate] = useState("");
@@ -232,6 +244,7 @@ export default function Crown() {
   const expandedPrizes = Boolean(!manage && !round?.practice && !round?.sandbox && round?.campaignSchedule && hasExpandedCrownPrizeRules(round.liveRules?.content));
   return (
     <main className="crown">
+      {communityPrompt&&communityEligible&&communityHref&&<CompletionDialog title={round?.mine==="pending"?"Entry received":"You’re in!"} detail="While you wait for voting to begin, join the Emorva Crown community for contest updates and announcements." primary={{label:"Join Telegram community",href:communityHref}} secondary={{label:"Not now"}} onDismiss={()=>setCommunityPrompt(false)}/>}
       <header>
         <a href="/" className="cr-logo">
           <img src="/assets/emorva-mark.png" width="31" height="31" alt="" />
@@ -538,7 +551,7 @@ export default function Crown() {
                     <h3>
                       {round.practice
                         ? "Register for practice"
-                        : "Enter the competition"}
+                        : "Enter the contest"}
                     </h3>
                     <p>
                       {round.practice
@@ -629,6 +642,7 @@ export default function Crown() {
                       }[round.mine]
                     }
                   </h3>
+                  {communityEligible&&communityHref&&<div className="cr-community"><p>Stay up to date with the contest.</p><a className="cr-cta cr-secondary" href={communityHref} target="_blank" rel="noopener noreferrer">Join Telegram community</a></div>}
                   {url && (
                     <>
                       <a className="cr-cta" href={url}>
@@ -719,7 +733,7 @@ export default function Crown() {
                     ))}
                 </section>
               )}
-              {round.liveRules&&!visibleVoteForm&&<details id="crown-rules"><summary>Competition rules</summary><p style={{whiteSpace:"pre-wrap"}}>{round.liveRules.content}</p></details>}
+              {round.liveRules&&!visibleVoteForm&&<details id="crown-rules"><summary>Contest rules</summary><p style={{whiteSpace:"pre-wrap"}}>{round.liveRules.content}</p></details>}
               {manage&&<details><summary>How it works</summary><p>Reach {format(qualifier)} votes to qualify. Only confirmed valid votes count.</p><p>Supporters receive no prize. Matchmaking requires mutual consent.</p></details>}
             </>
           )}

@@ -1,3 +1,4 @@
+import {crownCommunityUrl,crownCommunityEligible} from "../../shared/crown-community.ts";
 import {crownScheduleEnv,scheduleFlag,isScheduledCrown,createCrownSchedule,readCrownSchedule,selectCrownVotingStart,crownVotingWindow,crownContestantReady} from "../_lib/crown-onboarding-schedule.js";
 import { startDirectCrownOrder } from "../_lib/crown-paystack.js";
 import { rewardConsentInstalled,rewardReviewEnabled,publishedRewardPolicy,ownRewardConsent,setRewardConsent } from "../_lib/crown-agent-surplus.js";
@@ -246,7 +247,10 @@ async function handle({ request, env }) {
   const ownAgentReward=live && rewardConsentInstalled(env) && member && mine && mine.withdrawn_ms==null
     ? {available:open&&!!ownAgentMeasurement?.optedIn&&rewardReviewEnabled(env)&&publishedRewardPolicy(rules),
        optedIn:await ownRewardConsent(db,id,member.id)} : undefined;
+  const community=crownCommunityUrl(crownScheduleEnv(env,"CROWN_COMMUNITY_TELEGRAM_URL"));
+  const communityEligible=live&&future&&!admin&&crownCommunityEligible({round:id,phase:open?"open":"closed",signedIn:!!member,mine:entryState(mine),community});
   return reply({
+    ...(communityEligible?{community}:{}),
     receipt,
     agentMeasurement,
     ownAgentMeasurement,

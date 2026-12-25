@@ -2,7 +2,7 @@ import {ApiError} from "./auth.js";
 import {slugOK} from "./crown-entries.js";
 import {hasExpandedCrownPrizeRules,hasOriginalCrownPrizeRules} from "../../shared/crown-prizes.ts";
 // One compact, non-secret binding avoids exceeding Pages environment limits.
-const crownScheduleKeys=new Set(["CROWN_SCHEDULE_SCHEMA","CROWN_SCHEDULE_ENABLED","CROWN_SCHEDULED_ROUND_ID","CROWN_SCHEDULED_RULES_SHA256","CROWN_SCHEDULED_OWNER_RULES","CROWN_SCHEDULED_PRIZE_FUNDED","CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL"]);
+const crownScheduleKeys=new Set(["CROWN_SCHEDULE_SCHEMA","CROWN_SCHEDULE_ENABLED","CROWN_SCHEDULED_ROUND_ID","CROWN_SCHEDULED_RULES_SHA256","CROWN_SCHEDULED_OWNER_RULES","CROWN_SCHEDULED_PRIZE_FUNDED","CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL","CROWN_COMMUNITY_TELEGRAM_URL"]);
 export function crownScheduleEnv(env,key){
  if(!env||!crownScheduleKeys.has(key))return undefined;
  if(env[key]!==undefined)return typeof env[key]==="string"?env[key]:undefined;
