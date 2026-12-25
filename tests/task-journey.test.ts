@@ -25,3 +25,12 @@ test("account task deep links are explicit, not arbitrary redirect destinations"
  assert.equal(safeAppDestination("/app?view=profile&section=../../founder"),null);
  assert.equal(safeAppDestination("/app?view=profile&section=privacy&section=telegram"),null);
 });
+
+test("Crown onboarding can safely resume the specific verified member step",()=>{
+ for(const section of ["age","details","telegram","media"]){
+  const path=`/app?view=profile&section=${section}&from=crown`;
+  assert.equal(safeAppDestination(path),path);
+ }
+ assert.equal(safeAppDestination("/app?view=profile&from=https://evil.test"),null);
+ assert.equal(safeAppDestination("/app?view=profile&from=crown&from=crown"),null);
+});

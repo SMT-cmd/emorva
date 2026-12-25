@@ -219,6 +219,12 @@ export default function Crown() {
       : "";
   const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty) && (!round?.liveRules || Number(qty)>=2);
   const joinHref = round?.signedIn ? "#join-crown" : "/sign-in/email?mode=signup&return=/crown";
+  const onboardingStep = round?.contestantReady?.next;
+  const onboardingTask = onboardingStep === "age" ? {title:"Verify your age",section:"age",detail:"Crown is for women aged 18 or older. Complete the secure age check first."}
+    : onboardingStep === "telegram" ? {title:"Link Telegram",section:"telegram",detail:"Connect your Telegram account once, then return to Crown."}
+    : onboardingStep === "media" ? {title:"Add your private photo",section:"media",detail:"Add a photo to your private member album. Your Crown portrait is selected separately."}
+    : {title:"Complete your profile",section:"details",detail:"Add your name, age and location to your Emorva account. Entry is free."};
+
   const visibleVoteForm = Boolean(!manage && !round?.practice && contestant && open && (round?.liveCheckout || round?.sandbox));
   const prizePartner = Boolean(round?.campaignSchedule && round.liveRules?.content.split(/\r?\n/).includes("Prize partner: Global Web Stores."));
   const expandedPrizes = Boolean(!manage && !round?.practice && !round?.sandbox && round?.campaignSchedule && hasExpandedCrownPrizeRules(round.liveRules?.content));
@@ -608,7 +614,7 @@ export default function Crown() {
                     </button>
                   </form>
                 ) : (
-                  round.signedIn ? <div><h3>Finish your Emorva account before joining Crown</h3><p>Complete your member profile, adult verification, Telegram linking and private photo setup. Entering Crown is still free.</p><a className="cr-cta" href="/app?view=profile">Complete member onboarding</a></div> : null
+                  round.signedIn ? <div><h3>{onboardingTask.title}</h3><p>{onboardingTask.detail}</p><a className="cr-cta" href={`/app?view=profile&section=${onboardingTask.section}&from=crown`}>{onboardingTask.title}</a></div> : null
                 ))}
               {round.mine && (
                 <section>

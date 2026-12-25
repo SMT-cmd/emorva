@@ -11,7 +11,7 @@ export function safeAppDestination(raw:string|null|undefined):string|null{
  if(u.origin!=="https://app.invalid"||u.username||u.password)return null;
  const q=u.searchParams,h=u.hash.slice(1),p=u.pathname;
  if(p==="/app"){
-  if([...q.keys()].some(k=>!['view','section','intent'].includes(k))||q.getAll('view').length>1||q.getAll('section').length>1||q.getAll('intent').length>1||q.has('intent')&&!/^[A-Za-z0-9_-]{1,40}$/.test(q.get('intent')!))return null;
+  if([...q.keys()].some(k=>!['view','section','intent','from'].includes(k))||q.getAll('view').length>1||q.getAll('section').length>1||q.getAll('intent').length>1||q.getAll('from').length>1||(q.has('from')&&q.get('from')!=='crown')||q.has('intent')&&!/^[A-Za-z0-9_-]{1,40}$/.test(q.get('intent')!))return null;
   const view=q.get('view'),section=q.get('section');if(view&&!memberViews.has(view)||section&&(!profileSections.has(section)||view!=="profile"))return null;
   if(h&&!(["age-verification","private-details","profile-media"].includes(h)||h.startsWith("connection-")&&uuid.test(h.slice(11))))return null;
  }else if(p==="/app/credits"){
