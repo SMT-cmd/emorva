@@ -1,3 +1,4 @@
+import {crownReferralAlias} from "../shared/onboarding-link-status";
 import {AgentPublicJoin} from "./AgentPublicReferral";
 import {validPublicAgentSlug} from "../shared/agent-public-slug.js";
 import {CompletionDialog,PendingMoment} from "./CompletionDialog";
@@ -55,8 +56,8 @@ export default function EmailSignin(){
  const signInStep=emailJourney(mode,part);
  const stageKey=mode+"-"+part;
  const telegramLink=onboardingCode?telegramOnboardingLink(onboardingCode):telegramSigninLink;
- const destination=!agent&&!founder&&!onboardingCode&&query.get("return")==="/crown"?"/crown":emailSigninDestination(new URLSearchParams(location.search).get("return"),founder?"/founder":agent?"/agents/apply":"/app"),view=emailFirst?loginStart:signupFirst?signupStart:resetFirst?resetStart:views[mode];
- const backDestination=(()=>{const url=new URL(destination,location.origin);if(onboardingCode&&url.pathname==="/app")url.searchParams.set("join",onboardingCode);return url.pathname+url.search+url.hash;})();
+ const destination=!agent&&!founder&&query.getAll("return").length===1&&query.get("return")==="/crown"?"/crown":emailSigninDestination(new URLSearchParams(location.search).get("return"),founder?"/founder":agent?"/agents/apply":"/app"),view=emailFirst?loginStart:signupFirst?signupStart:resetFirst?resetStart:views[mode];
+ const backDestination=(()=>{const url=new URL(destination,location.origin);if(onboardingCode&&url.pathname==="/app")url.searchParams.set("join",onboardingCode);if(onboardingCode&&url.pathname==="/crown"){const alias=crownReferralAlias(location.search);if(alias)url.searchParams.set("via",alias);}return url.pathname+url.search+url.hash;})();
  const online=useOnline();
  useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;telegramSignedIn?:boolean;signupEnabled?:boolean;agentSignupProvenance?:boolean}>("/api/email-signin")
   .then(v=>{if(keep){

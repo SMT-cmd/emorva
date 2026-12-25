@@ -1,7 +1,9 @@
 export type OnboardingStatus={state:"ready";alias:string}|{state:"disabled"|"not-approved"|"verification-required"|"unavailable"|"missing-link"|"service-unavailable"};
 export const officialOrigin="https://emorva.afrinethub.com.ng";
 export const validOnboardingAlias=(value:unknown):value is string=>typeof value==="string"&&/^(?:[0-9a-f]{8}|[0-9a-f]{10}|[0-9a-f]{12}|[0-9a-f]{16})$/.test(value);
+export function crownReferralAlias(search:string){const values=new URLSearchParams(search).getAll("via");return values.length===1&&validOnboardingAlias(values[0])?values[0]:null;}
 export function confirmedOnboardingHref(value:OnboardingStatus|null|undefined){return value?.state==="ready"&&validOnboardingAlias(value.alias)?officialOrigin+"/a/"+value.alias:null;}
+export function confirmedCrownOnboardingHref(value:OnboardingStatus|null|undefined){const href=confirmedOnboardingHref(value);return href?href+"/crown":null;}
 export function onboardingMessage(value:OnboardingStatus|null|undefined){
  switch(value?.state){
   case "verification-required":return {title:"Application approved. Verification still needed",detail:"The agent needs to complete the existing account verification before inviting members. No further approval is needed."};

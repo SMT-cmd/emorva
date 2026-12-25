@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import {binding} from "./helpers/d1-sqlite.js";
+import {onRequestGet as crownLanding} from "../functions/a/[alias]/crown.js";
 import {onRequestGet as resolve} from "../functions/a/[alias].js";
 import {onRequestPost as lookup} from "../functions/api/agent-onboarding-link.js";
 
@@ -42,12 +43,22 @@ test("short onboarding aliases backfill and are generated for new approved agent
   assert.equal(response.headers.get("cache-control"),"no-store");
   assert.equal(response.headers.get("referrer-policy"),"no-referrer");
   assert.equal(response.headers.get("location"),"/sign-in/email?join="+code);
+  const crown=await crownLanding({env,params:{alias}});
+  assert.equal(crown.status,302);
+  assert.equal(crown.headers.get("location"),"/crown?via="+alias);
+  assert.ok(!crown.headers.get("location").includes(code));
+  const signup=await resolve({env,params:{alias},request:new Request("https://emorva.example/a/"+alias+"?return=%2Fcrown")});
+  assert.equal(signup.headers.get("location"),"/sign-in/email?join="+code+"&mode=signup&return=%2Fcrown&via="+alias);
+  const injected=await resolve({env,params:{alias},request:new Request("https://emorva.example/a/"+alias+"?return=https://evil.test")});
+  assert.equal(injected.headers.get("location"),"/sign-in/email?join="+code);
+
  }
  for(const value of ["https://others.example","nonhexhh","0000","bad/token","aaa126f"])
   assert.equal((await resolve({env,params:{alias:value}})).status,404);
  assert.equal((await share("identifying-agent-id")).status,404);
  sql.exec("UPDATE referral_credit_agents SET state='suspended' WHERE agent_id='old'");
  assert.equal((await resolve({env,params:{alias:old}})).status,404);
+ assert.equal((await crownLanding({env,params:{alias:old}})).status,404);
  assert.equal((await share("agent-a-onboarding-code")).status,404);
  sql.exec("UPDATE members SET status='suspended' WHERE id='new'");
  assert.equal((await resolve({env,params:{alias:fresh}})).status,404);

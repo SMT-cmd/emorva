@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {safeAppDestination,emailSigninHref,emailSigninDestination,walletReturn} from "../shared/app-navigation.ts";
 import {applicationReviewHash,applicationReviewId,confirmedApplicationDecision} from "../shared/founder-review.ts";
-import {confirmedOnboardingHref,onboardingMessage} from "../shared/onboarding-link-status.ts";
+import {confirmedCrownOnboardingHref,crownReferralAlias,confirmedOnboardingHref,onboardingMessage} from "../shared/onboarding-link-status.ts";
 
 test("Founder application route round-trips and rejects an injected or invalid ID",()=>{
  for(const id of ["fixture-member","agent:123","abc_12"]){assert.equal(applicationReviewId(applicationReviewHash(id)),id);}
@@ -44,4 +44,12 @@ test("Founder funding routes keep the exact request and never accept external or
  assert.equal(safeAppDestination(route.replace(id,"bad")),null);
  assert.equal(safeAppDestination(route.replace("from=founder","from=home")),null);
  assert.equal(safeAppDestination(route.replace("#agent-workspace","#your-wallet")),null);
+});
+
+test("Crown referral sharing makes only verified eligible aliases shareable and rejects ambiguous inputs",()=>{
+ assert.equal(confirmedCrownOnboardingHref({state:"ready",alias:"12345678"}),"https://emorva.afrinethub.com.ng/a/12345678/crown");
+ assert.equal(confirmedCrownOnboardingHref({state:"verification-required"}),null);
+ assert.equal(confirmedCrownOnboardingHref({state:"ready",alias:"bad/token"}),null);
+ assert.equal(crownReferralAlias("?via=12345678"),"12345678");
+ for(const search of ["?via=12345678&via=abcd9876","?via=https://evil.test","?via=bad/token","?via=abc"])assert.equal(crownReferralAlias(search),null);
 });
