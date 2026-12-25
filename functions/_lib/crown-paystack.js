@@ -1,3 +1,4 @@
+import {crownVotingWindow} from "./crown-onboarding-schedule.js";
 import {ApiError} from "./auth.js";
 import {slugOK} from "./crown-entries.js";
 import {CROWN_ORIGIN,crownCollecting,crownRules,crownSign,crownStore,directCrownConfig,
@@ -25,26 +26,28 @@ export async function startDirectCrownOrder({env,origin,round,member,body,now=Da
   if(!round||now<round.opens_ms||now>=round.closes_ms)
     throw new ApiError(403,"Voting is closed.");
   const db=await crownStore(config),rules=await crownRules(db,round,env,now);
+  const window=await crownVotingWindow(db,env,round,now);
+  if(!window.open)throw new ApiError(403,"Voting has not opened.");
   if(!rules||!body.acceptRules||body.acceptRules!==true||body.rulesDigest!==rules.digest)
     throw new ApiError(409,"Read and accept the published rules before paying.");
   const reference="crown-direct-"+body.purchaseId, amount=body.votes*5000,email=body.email.toLowerCase();
   const emailHash=await crownSign(config.emailSecret,"crown-direct-receipt-email:"+reference+"\n"+email);
   await sql(db,`INSERT OR IGNORE INTO crown_live_orders
     (reference,buyer,round_id,slug,votes,amount_minor,created_ms,email_hash,rules_digest,provider,account,merchant,opens_ms,closes_ms)
-    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,r.opens_ms,r.closes_ms FROM crown_rounds r JOIN crown_entries e ON e.round_id=r.id
+    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,r.closes_ms FROM crown_rounds r JOIN crown_entries e ON e.round_id=r.id
     WHERE r.id=? AND e.slug=? AND r.enabled=1 AND r.opens_ms=? AND r.closes_ms=? AND r.opens_ms<=? AND ?<r.closes_ms
     AND e.consent_ms<=? AND e.approved_ms<=? AND e.withdrawn_ms IS NULL AND e.member_id<>?
     AND EXISTS(SELECT 1 FROM crown_direct_entry_consents c WHERE c.round_id=e.round_id AND c.slug=e.slug AND c.rules_digest=?)`,
-    reference,member.id,round.id,body.slug,body.votes,amount,now,emailHash,rules.digest,"paystack",config.account,config.merchant,
+    reference,member.id,round.id,body.slug,body.votes,amount,now,emailHash,rules.digest,"paystack",config.account,config.merchant,window.opensMs,
     round.id,body.slug,round.opens_ms,round.closes_ms,now,now,now,now,member.id,rules.digest).run();
   const local=await sql(db,`SELECT o.state,o.created_ms FROM crown_live_orders o JOIN crown_rounds r ON r.id=o.round_id
     JOIN crown_entries e ON e.round_id=o.round_id AND e.slug=o.slug
     WHERE o.reference=? AND o.buyer=? AND o.round_id=? AND o.slug=? AND o.votes=? AND o.amount_minor=?
     AND o.email_hash=? AND o.rules_digest=? AND o.provider='paystack' AND o.account=? AND o.merchant=?
-    AND o.opens_ms=r.opens_ms AND o.closes_ms=r.closes_ms AND r.enabled=1 AND r.opens_ms<=? AND ?<r.closes_ms
+    AND o.opens_ms=? AND o.closes_ms=r.closes_ms AND r.enabled=1 AND r.opens_ms<=? AND ?<r.closes_ms
     AND e.consent_ms<=? AND e.approved_ms<=? AND e.withdrawn_ms IS NULL AND e.member_id<>?
     AND EXISTS(SELECT 1 FROM crown_direct_entry_consents c WHERE c.round_id=e.round_id AND c.slug=e.slug AND c.rules_digest=o.rules_digest)`,
-    reference,member.id,round.id,body.slug,body.votes,amount,emailHash,rules.digest,config.account,config.merchant,
+    reference,member.id,round.id,body.slug,body.votes,amount,emailHash,rules.digest,config.account,config.merchant,window.opensMs,
     now,now,now,now,member.id).first();
   if(!local||!["created","pending"].includes(local.state))
     throw new ApiError(409,"Checkout unavailable. Check your existing order before paying again.");

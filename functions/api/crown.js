@@ -1,3 +1,4 @@
+import {scheduleFlag,isScheduledCrown,createCrownSchedule,readCrownSchedule,selectCrownVotingStart,crownVotingWindow,crownContestantReady} from "../_lib/crown-onboarding-schedule.js";
 import { startDirectCrownOrder } from "../_lib/crown-paystack.js";
 import { rewardConsentInstalled,rewardReviewEnabled,publishedRewardPolicy,ownRewardConsent,setRewardConsent } from "../_lib/crown-agent-surplus.js";
 import { agentSignupProvenanceEnabled } from "../_lib/agent-onboarding.js";
@@ -53,6 +54,10 @@ async function handle({ request, env }) {
       : null;
   if (admin && !founder?.memberId)
     throw new ApiError(403, "Sign in to the founder desk first.");
+  if(admin&&live&&body.action==="schedule_future"){
+    await createCrownSchedule({db,env,actor:founder.memberId,body,now});
+    return reply({ok:true});
+  }
   if (admin && body.action === "schedule") {
     if (live) throw new ApiError(403,"Live rounds require separately approved, published rules.");
     if (
@@ -85,15 +90,23 @@ async function handle({ request, env }) {
   if (!round) {
     if (post || url.searchParams.has("photo"))
       throw new ApiError(404, "No active competition.");
-    return reply({ phase: "upcoming", entries: [], admin });
+    return reply({ phase: "upcoming", entries: [], admin,...(admin&&live&&scheduleFlag(env)?{futureScheduleId:env.CROWN_SCHEDULED_ROUND_ID}:{}) });
   }
   const rules=live ? await crownRules(db,round,env,now) : null;
   if (live && !rules) {
     if (post || url.searchParams.has("photo")) throw new ApiError(404,"Competition unavailable.");
-    return reply({phase:"unavailable",entries:[]});
+    return reply({phase:"unavailable",entries:[],admin,...(admin&&now>=round.closes_ms&&scheduleFlag(env)?{futureScheduleId:env.CROWN_SCHEDULED_ROUND_ID}:{})});
   }
   const id = round.id,
     open = now < round.closes_ms;
+  const future=live&&isScheduledCrown(env,round);
+  const schedule=future?await readCrownSchedule(db,env,round):null;
+  const voting=future?await crownVotingWindow(db,env,round,now):null;
+  if(admin&&future&&body.action==="select_voting_start"){
+    if(!crownCollecting(env,config))throw new ApiError(403,"Voting start awaits provider approval and operational clearance.");
+    await selectCrownVotingStart({db,env,round,actor:founder.memberId,body,now});
+    return reply({ok:true});
+  }
   const directDigest=live&&config.mode==="paystack-direct"?rules.digest:null;
   if (url.searchParams.has("photo") && !post) {
     const key = url.searchParams.get("photo");
@@ -118,6 +131,7 @@ async function handle({ request, env }) {
     throw new ApiError(409, "The round changed. Refresh the page.");
   if (post && body.action === "checkout") {
     if (live && !admin && open) {
+      if(future&&!voting.open)throw new ApiError(403,"Voting has not opened.");
       const member=await getWebsiteMember(request,env);
       return reply({url:await (config.mode==="paystack-direct"?startDirectCrownOrder:startCrownOrder)({env,origin:url.origin,round,member,body,now})});
     }
@@ -126,6 +140,7 @@ async function handle({ request, env }) {
     return reply({ url: await initialize(env, url.origin, body) });
   }
   const member = admin ? null : await getWebsiteMember(request, env);
+  const contestantReady=future&&!admin&&open?await crownContestantReady(env,member):null;
   const measurementInstalled=live && agentMeasurementInstalled(env);
   const measurementEnabled=measurementInstalled && agentMeasurementEnabled(env);
   if (post && live && body.action==="agent_reward_measurement") {
@@ -149,6 +164,7 @@ async function handle({ request, env }) {
     } else if (member && body.action === "withdraw") {
       await moderate(db, id, body.slug, "withdraw", member.id, now);
     } else if (member && open && body.action === "enter") {
+      if(future&&!contestantReady?.ready)throw new ApiError(403,"Complete Emorva member onboarding before entering Crown.");
       const profile = await env.DB.prepare(
         "SELECT gender,age_years FROM member_profiles WHERE member_id=?",
       )
@@ -193,9 +209,10 @@ async function handle({ request, env }) {
   const reference = url.searchParams.get("reference");
   let receipt;
   if (live && member) {
-    const order=await db.prepare(`SELECT votes,amount_minor,state FROM crown_live_orders
+    const order=await db.prepare(`SELECT votes,amount_minor,state,slug,round_id FROM crown_live_orders
     WHERE round_id=? AND buyer=? AND (? IS NULL OR reference=?) ORDER BY created_ms DESC LIMIT 1`).bind(id,member.id,reference,reference).first();
     if (order) receipt={votes:order.votes,amount:order.amount_minor/100,
+      ...(order.state==="success"?{confirmed:true,slug:order.slug,round:order.round_id}:{}),
       status:{success:"Votes confirmed",refunded:"Refund recorded",review:"Payment under review",
         failed:"Payment failed",cancelled:"Payment cancelled"}[order.state]||"Awaiting confirmation"};
   }
@@ -236,7 +253,9 @@ async function handle({ request, env }) {
     ownAgentReward,
     rewardReviewAvailable:live && admin && !open && rewardReviewEnabled(env) ? true : undefined,
     liveRules: rules,
-    liveCheckout: live && open && crownCollecting(env,config),
+    liveCheckout: live && open && (!future||voting.open) && crownCollecting(env,config),
+    ...(future?{campaignSchedule:{onboardingOpens:schedule.onboarding_opens_ms,votingOpens:schedule.voting_opens_ms,registrationOpen:open},contestantReady,...(admin?{canSelectVotingStart:crownCollecting(env,config)&&env.CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL==="approved"}:{})}:{}),
+    ...(admin&&live&&!open&&scheduleFlag(env)&&!future?{futureScheduleId:env.CROWN_SCHEDULED_ROUND_ID}:{}),
     ...(live&&config.mode==="paystack-direct"?{checkoutProvider:"paystack"}:{}),
     sandbox: sandbox(env, url.origin),
     phase: open ? "open" : "closed",

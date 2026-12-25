@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {binding} from "./helpers/d1-sqlite.js";
+import {createCrownSchedule,selectCrownVotingStart,readCrownSchedule,crownVotingWindow,crownContestantReady,minimumOnboardingMs} from "../functions/_lib/crown-onboarding-schedule.js";
+import {CROWN_ORIGIN,crownRules} from "../functions/_lib/crown-build-wave.js";
+import {startDirectCrownOrder,receiveCrownPaystackEvent} from "../functions/_lib/crown-paystack.js";
+const open=Date.parse("2027-02-01T00:00:00+01:00"),start=open+minimumOnboardingMs,close=start+86400000;
+const round={id:"future-round-2027",opens_ms:open,closes_ms:close};
+const rules=[
+ "Contestant onboarding opens: "+new Date(open).toISOString()+".",
+ "Entries and voting close: "+new Date(close).toISOString()+" (exclusive).",
+ "Voting start will be announced separately after at least 72 hours of free onboarding. Registration remains open through closing.",
+ "Voting price: NGN 50.00 per vote; 2 to 1,000 whole votes per checkout.",
+ "Contest qualification: 1500 confirmed on-time votes.",
+ "Organizer-funded fixed prize: NGN 100000.00."
+].join("\n");
+const digest=createHash("sha256").update(rules).digest("hex");
+const body={id:round.id,opensMs:open,closesMs:close,rules,confirmSchedule:true};
+const purchaseId="c1fa1d17-faae-4be0-9d2f-53955db25c1c",ref="crown-direct-"+purchaseId;
+function fixture(t){
+ const raw=new DatabaseSync(":memory:");t.after(()=>raw.close());
+ for(const f of ["crown-build-wave-live.sql","crown-direct-paystack.sql","crown-onboarding-schedule.sql"])
+  raw.exec(readFileSync(new URL("../database/staged/"+f,import.meta.url),"utf8"));
+ const db=binding(raw),env={CROWN_BUILD_WAVE_DB:db,CROWN_PAYMENT_ROUTE:"paystack-direct",
+ CROWN_SCHEDULE_SCHEMA:"ready",CROWN_SCHEDULE_ENABLED:"approved",CROWN_SCHEDULED_ROUND_ID:round.id,CROWN_SCHEDULED_RULES_SHA256:digest,
+ CROWN_SCHEDULED_OWNER_RULES:"approved",CROWN_SCHEDULED_PRIZE_FUNDED:"approved",CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL:"approved",EMORVA_PAYSTACK_MERCHANT_ID:"2159180",EMORVA_PAYSTACK_SECRET_KEY:"sk_live_fixture-only-never-real-payment",EMORVA_PAYSTACK_ENABLED:"approved",
+ CROWN_DIRECT_PAYSTACK_SCHEMA:"ready",CROWN_DIRECT_PAYSTACK_PUBLIC:"approved",CROWN_DIRECT_PAYSTACK_OWNER_RULES:"approved",
+ CROWN_DIRECT_PAYSTACK_PRIZE_FUNDED:"approved",CROWN_DIRECT_PAYSTACK_COLLECTION:"approved",CROWN_DIRECT_PAYSTACK_PROVIDER_APPROVAL:"approved",
+ CROWN_DIRECT_PAYSTACK_RISK_OPERATIONS:"approved",CROWN_DIRECT_PAYSTACK_EMAIL_SECRET:"fixture-email-secret-never-real-12345"};
+ const create=(changes={})=>createCrownSchedule({db,env,actor:"founder",body,now:open-1000,...changes});
+ const select=(votingOpensMs=start,changes={})=>selectCrownVotingStart({db,env,actor:"founder",round,body:{confirmVotingStart:true,votingOpensMs},now:open,...changes});
+ const seed=()=>{raw.prepare("INSERT INTO crown_entries VALUES(?,?,?,?,?,?,?,NULL)").run(round.id,"entrant","entry-member","Contestant","fixture.jpg",open,open);
+ raw.prepare("INSERT INTO crown_direct_entry_consents VALUES(?,?,?,?)").run(round.id,"entrant",digest,open)};
+ const buyer={id:"buyer",status:"active",adult_assurance_status:"passed"},orderBody={slug:"entrant",votes:2,purchaseId,email:"fixture@example.test",acceptRules:true,rulesDigest:digest};
+ let calls=0;
+ const buy=(now,changes={})=>startDirectCrownOrder({env,origin:CROWN_ORIGIN,round,member:buyer,body:orderBody,now,
+  fetcher:async()=>{calls++;return Response.json({status:true,data:{reference:ref,authorization_url:"https://checkout.paystack.com/fixture-payment"}})},...changes});
+ return {raw,db,env,create,select,seed,buy,calls:()=>calls};
+}
+test("future onboarding starts only from exact founder-selected published rules and never overwrites an overlapping legacy contest",async t=>{
+ const f=fixture(t);
+ await assert.rejects(f.create({actor:null}),/unavailable/);
+ await assert.rejects(f.create({env:{...f.env,CROWN_SCHEDULED_PRIZE_FUNDED:undefined}}),/unavailable/);
+ await assert.rejects(f.create({env:{...f.env,CROWN_SCHEDULED_OWNER_RULES:undefined}}),/unavailable/);
+ await assert.rejects(f.create({body:{...body,rules:rules+"\nchanged"}}),/approved/);
+ f.raw.prepare("INSERT INTO crown_rounds VALUES(?,?,?,1)").run("christmas-2026",open-10000,open+1000);
+ await assert.rejects(f.create(),/overlaps/);
+ assert.equal(f.raw.prepare("SELECT COUNT(*) n FROM crown_onboarding_schedule").get().n,0);
+ f.raw.exec("UPDATE crown_rounds SET enabled=0 WHERE id='christmas-2026'");
+ await f.create();
+ assert.deepEqual(await crownRules(f.db,round,f.env,open),{content:rules,digest});
+ assert.equal((await readCrownSchedule(f.db,f.env,round)).voting_opens_ms,null);
+ assert.equal((await crownVotingWindow(f.db,f.env,round,start)).open,false);
+ await assert.rejects(f.create(),/already exists/);
+ assert.equal(f.raw.prepare("SELECT COUNT(*) n FROM crown_rounds").get().n,2);
+});
+test("voting date is unannounced until explicit selection after onboarding starts, at least 72 hours later; cannot reschedule",async t=>{
+ const f=fixture(t);await f.create();
+ await assert.rejects(f.select(start,{now:open-1}),/72 hours/);
+ await assert.rejects(f.select(start-1),/72 hours/);
+ await assert.rejects(f.select(close),/72 hours/);
+ await assert.rejects(f.select(start,{env:{...f.env,CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL:undefined}}),/approval/);
+ await f.select();
+ assert.equal((await crownVotingWindow(f.db,f.env,round,start-1)).open,false);
+ assert.equal((await crownVotingWindow(f.db,f.env,round,start)).open,true);
+ assert.equal((await crownVotingWindow(f.db,f.env,round,close)).open,false);
+ await assert.rejects(f.select(start+1000),/already selected/);
+ assert.throws(()=>f.raw.exec("UPDATE crown_onboarding_schedule SET voting_opens_ms=NULL"),/immutable|constraint/);
+});
+test("checkout cannot reach provider during onboarding or before exact campaign approval; verified payment window begins at announced voting date",async t=>{
+ const f=fixture(t);await f.create();f.seed();
+ await assert.rejects(f.buy(start),/not opened/);assert.equal(f.calls(),0);
+ await f.select();
+ await assert.rejects(f.buy(start-1),/not opened/);assert.equal(f.calls(),0);
+ await assert.rejects(f.buy(start,{env:{...f.env,CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL:undefined}}),/not opened/);
+ assert.equal(f.calls(),0);
+ await f.buy(start);assert.equal(f.calls(),1);
+ const row=f.raw.prepare("SELECT opens_ms FROM crown_live_orders").get();
+ assert.equal(row.opens_ms,start);
+ await assert.rejects(receiveCrownPaystackEvent({env:f.env,event:{event:"charge.success",data:{reference:ref,id:12345}},now:start+1000,fetcher:async()=>Response.json({status:true,data:{reference:ref,id:12345,status:"success",domain:"live",currency:"NGN",amount:10000,fees:100,paid_at:new Date(start-1).toISOString()}})}),/confirmed/);
+ assert.notEqual(f.raw.prepare("SELECT state FROM crown_live_orders").get().state,"success");
+ assert.equal(f.raw.prepare("SELECT votes FROM crown_live_results").get().votes,0);
+});
+test("member onboarding requires normal active verified profile, profile location, Telegram link and consented photo; no public matchmaking opt-in",async t=>{
+ const raw=new DatabaseSync(":memory:");t.after(()=>raw.close());
+ raw.exec("CREATE TABLE member_profiles(member_id TEXT,gender TEXT,age_years INTEGER,public_name TEXT,city TEXT); CREATE TABLE staged_telegram_album_upload_consent(member_id TEXT,telegram_user_id TEXT,accepted_at TEXT,accepted_after_message_id INTEGER); CREATE TABLE telegram_profile_album_files(member_id TEXT,telegram_user_id TEXT,media_type TEXT,telegram_message_id INTEGER)");
+ const env={DB:binding(raw)},m={id:"member",status:"active",adult_assurance_status:"passed"};
+ assert.deepEqual(await crownContestantReady(env,null),{ready:false,next:"signup"});
+ assert.deepEqual(await crownContestantReady(env,{...m,status:"pending"}),{ready:false,next:"age"});
+ assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"profile"});
+ raw.exec("INSERT INTO member_profiles VALUES('member','female',22,'Name','Lagos')");
+ assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"telegram"});
+ m.telegram_user_id="123";
+ assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"media"});
+ raw.exec("INSERT INTO staged_telegram_album_upload_consent VALUES('member','123','approved',10); INSERT INTO telegram_profile_album_files VALUES('member','123','photo',11)");
+ assert.deepEqual(await crownContestantReady(env,m),{ready:true});
+});

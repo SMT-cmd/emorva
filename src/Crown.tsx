@@ -16,7 +16,11 @@ type Entry = {
 type Round = {
   practice?: boolean;
   memberEntry?: boolean;
-  receipt?: { votes: number; amount: number; status: string };
+  receipt?: { votes: number; amount: number; status: string; confirmed?:boolean; slug?:string; round?:string };
+  campaignSchedule?:{onboardingOpens:number;votingOpens:number|null;registrationOpen:boolean};
+  contestantReady?:{ready:boolean;next?:"signup"|"age"|"profile"|"telegram"|"media"};
+  futureScheduleId?:string;
+  canSelectVotingStart?:boolean;
   sandbox?: boolean;
   liveCheckout?: boolean;
   checkoutProvider?: "paystack";
@@ -100,6 +104,7 @@ export default function Crown() {
   const [qty, amount] = useState(query.get("votes") || "100"),
     [confirm, ask] = useState(false),
     [now, tick] = useState(Date.now());
+  const [opening,setOpening]=useState(""),[closing,setClosing]=useState(""),[futureRules,setFutureRules]=useState(""),[votingStart,setVotingStart]=useState("");
   const [id, setId] = useState(""),
     [date, setDate] = useState("");
   const refresh = async (data?: object, message = "") => {
@@ -289,6 +294,12 @@ export default function Crown() {
                     {format(round.receipt.amount)}
                   </p>
                   <small>{reference}</small>
+                  {round.receipt.confirmed&&round.liveRules&&<div>
+                    <p>Your payment was independently verified and your votes were counted.</p>
+                    {round.liveCheckout&&round.receipt.slug&&round.receipt.round===round.round&&<a className="cr-cta" href={"/vote/"+round.receipt.round+"/"+round.receipt.slug}>Vote again for this contestant</a>}
+                    {round.liveCheckout&&<a className="cr-cta" href="/crown#leaderboard">Choose another contestant</a>}
+                    <a href="/app?view=discover">Explore Emorva connections (optional)</a>
+                  </div>}
                 </section>
               )}
               {manage && round.rewardReviewAvailable && !open && round.round && <CrownAgentSurplusReview round={round.round}/>}
@@ -384,10 +395,13 @@ export default function Crown() {
                 </p>
               )}
               {open && round.checkoutProvider==="paystack" && !round.liveCheckout && <p role="status">Free contestant entries are open. Paid voting is not yet available.</p>}
+              {round.campaignSchedule&&<section><h3>Contestant registration</h3><p>{open?"Registration remains open, including during voting. Entry is free.":"Registration is closed."}</p><p>{round.campaignSchedule.votingOpens===null?"Voting start will be announced separately.": "Voting start: "+new Date(round.campaignSchedule.votingOpens).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT."}</p></section>}
+              {manage&&round.futureScheduleId&&<form onSubmit={e=>{e.preventDefault();void refresh({action:"schedule_future",id:round.futureScheduleId,opensMs:Date.parse(opening+":00+01:00"),closesMs:Date.parse(closing+":00+01:00"),rules:futureRules,confirmSchedule:true},"Future onboarding scheduled.")}}><h3>Schedule approved future round</h3><p>{round.futureScheduleId} · Do not change existing published rules. Only the independently pinned future rules can be submitted.</p><label>Onboarding opens (WAT)<input type="datetime-local" required value={opening} onChange={e=>setOpening(e.target.value)}/></label><label>Registration and voting close (WAT)<input type="datetime-local" required value={closing} onChange={e=>setClosing(e.target.value)}/></label><label>Exact approved published rules<textarea required value={futureRules} onChange={e=>setFutureRules(e.target.value)}/></label><button disabled={busy}>Confirm future round</button></form>}
+              {manage&&round.campaignSchedule&&open&&round.campaignSchedule.votingOpens===null&&<section><h3>Voting start</h3>{round.canSelectVotingStart?<form onSubmit={e=>{e.preventDefault();void refresh({action:"select_voting_start",votingOpensMs:Date.parse(votingStart+":00+01:00"),confirmVotingStart:true},"Voting start selected.")}}><label>Voting opens (WAT, at least 72 hours after onboarding opens)<input type="datetime-local" required value={votingStart} onChange={e=>setVotingStart(e.target.value)}/></label><button disabled={busy}>Confirm voting start</button></form>:<p>Separate paid Crown approval and operational clearance are required before scheduling voting.</p>}</section>}
               {manage && round.phase === "unavailable" && (
                 <p>No competition is available. Entries and payments are closed.</p>
               )}
-              {round.admin && !open && !round.liveRules && (
+              {round.admin && !open && !round.liveRules && !round.futureScheduleId && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -462,7 +476,7 @@ export default function Crown() {
               {!manage &&
                 open &&
                 !round.mine &&
-                (round.signedIn ? (
+                (round.signedIn && (!round.campaignSchedule||round.contestantReady?.ready) ? (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -555,9 +569,7 @@ export default function Crown() {
                     </button>
                   </form>
                 ) : (
-                  <a className="cr-cta" href="/sign-in/email?return=/crown">
-                    Sign in to enter
-                  </a>
+                  round.signedIn ? <div><h3>Finish your Emorva account before joining Crown</h3><p>Complete your member profile, adult verification, Telegram linking and private photo setup. Entering Crown is still free.</p><a className="cr-cta" href="/app?view=profile">Complete member onboarding</a></div> : <div><a className="cr-cta" href="/sign-in/email?mode=signup&return=/crown">Create your account to Join Crown</a><a href="/sign-in/email?return=/crown">Already a member? Sign in</a></div>
                 ))}
               {round.mine && (
                 <section>
@@ -573,7 +585,7 @@ export default function Crown() {
                   {url && (
                     <>
                       <a className="cr-cta" href={url}>
-                        View my page and vote
+                        View my contestant page
                       </a>
                       <label>
                         Your public link
@@ -660,7 +672,7 @@ export default function Crown() {
                     ))}
                 </section>
               )}
-              <section>
+              <section id="leaderboard">
                 <h3>Leaderboard</h3>
                 <p>{format(round.entries.filter(e=>e.qualified).length)} qualified · {format(qualifier)} votes to qualify</p>
                 {round.practice && round.entries.length > 0 && (
@@ -700,7 +712,8 @@ export default function Crown() {
                   </a>
                 ))}
               </section>
-              {!manage && !round.practice && (
+              {!manage&&round.campaignSchedule&&!round.liveCheckout&&contestant&&<section id="votes"><h3>Meet {contestant.display_name}</h3><img className="cr-preview" src={photo(contestant.photo_key)} alt={contestant.display_name}/><p>{round.campaignSchedule.votingOpens===null?"Voting start will be announced separately.":"Voting is not currently open."}</p>{round.liveRules&&<details id="crown-rules"><summary>Published contest rules</summary><p style={{whiteSpace:"pre-wrap"}}>{round.liveRules.content}</p></details>}</section>}
+              {!manage && !round.practice && (!round.campaignSchedule||round.liveCheckout) && (
                 <section id="votes">
                   <h3>
                     {contestant
