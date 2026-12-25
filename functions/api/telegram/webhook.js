@@ -1,3 +1,4 @@
+import {telegramCommunityInvite} from "../../_lib/telegram-community.js";
 import {ApiError,boundedBody} from "../../_lib/auth.js";
 import {requiresTelegramUploadConsent,uploadConsentStatus,openUploadConsent,pendingUploadConsent,acceptUploadConsent} from "../../_lib/telegram-upload-consent.js";
 import {telegramLinkTransport} from "../telegram-account-link.js";
@@ -58,6 +59,7 @@ async function handleCallback(env,callback){
  if(!chatId||callback.message?.chat?.type!=="private"||callback.from?.id!==chatId||callback.from?.is_bot)return;
  await telegram(env,"answerCallbackQuery",{callback_query_id:callback.id});
  const data=callback.data||"";
+ if(data==="community-check"){await offerCommunity(env,{chat:callback.message.chat,from:callback.from,message_id:callback.message.message_id},true);return;}
  const agree=/^album-agree:([a-f0-9-]{36})$/.exec(data);
  if(agree&&telegramAlbumEnabled(env)&&requiresTelegramUploadConsent(env)){
   const sender=String(chatId);
@@ -103,6 +105,9 @@ async function askAlbumAgreement(env,chatId){
  return send(env,chatId,"Before you upload: Emorva will save a reference to each photo or video in your private album. Nothing is shared unless you agree to share it with someone you show interest in. Tap Agree, then send your media.",keyboard([[btn("Agree","album-agree:"+nonce)]]));
 }
 
+async function offerCommunity(env,message,manual=false){
+ try{const invite=await telegramCommunityInvite(env,message,{manual});if(invite)await send(env,message.chat.id,invite.text,invite.keyboard);}catch{console.error(JSON.stringify({event:"telegram_community_check_unavailable"}));}
+}
 async function handleAlbum(env,message,text){
  if(!telegramAlbumEnabled(env)||!privateBotSender(message))return false;
  const chatId=message.chat.id;
@@ -110,6 +115,7 @@ async function handleAlbum(env,message,text){
   const status=await saveTelegramAlbumUpload(env,message);
   if(status==="needs_agreement"){await askAlbumAgreement(env,chatId);return true;}
   await send(env,chatId,status==="resend"?"That file was sent before you agreed. Please send it again now.":albumReplies[status]);
+  if(status==="saved")await offerCommunity(env,message);
   return true;
  }
  const command=/^\/(album|sharealbum|privatealbum|clearalbum)(?:@EmorvaBot)?$/i.exec(text)?.[1]?.toLowerCase()||(/^\/start(?:@EmorvaBot)?\s+album$/i.test(text)?"album":"");
@@ -163,6 +169,7 @@ export async function onRequestPost({request,env}){
    const chatId=data.message.chat.id;const userText=typeof data.message.text==="string"?data.message.text.trim():"";
    const link=await handleAccountLink(env,data.message,userText);
    if(link!==null)return new Response(link?"OK":"Temporary error",{status:link?200:503});
+   if(/^\/community(?:@EmorvaBot)?$/i.test(userText)){await offerCommunity(env,data.message,true);return new Response("OK",{status:200});}
    if(await handleAlbum(env,data.message,userText))return new Response("OK",{status:200});
    const availabilityCommand=/^\/(available|pause|availability)(?:@EmorvaBot)?$/i.exec(userText)?.[1]?.toLowerCase();
    const startSignin=/^\/start(?:@EmorvaBot)?\s+(?:signin|join_([A-Za-z0-9_-]{3,59})|ref_([A-Za-z0-9_-]{3,60}))$/i.exec(userText);
