@@ -1,3 +1,4 @@
+import {scopedConnection} from "./agent-network.js";
 import {ApiError} from "./auth.js";
 import {introExchangeEnabled,validIntroId} from "./intro-exchange.js";
 import {introductionContactsEnabled} from "./introduction-contacts.js";
@@ -25,6 +26,7 @@ export async function completeDirectFounderConnection(env,memberId,id){
  const read=()=>env.DB.prepare("SELECT r.connection_id AS id,i.state FROM staged_intro_direct_founder_releases r JOIN introduction_requests i ON i.id=r.connection_id WHERE r.connection_id=? AND r.payer_id=?").bind(id,memberId).first();
  const prior=await read();
  if(prior?.state==="completed")return {state:"completed",founderComplimentary:true,replayed:true};
+ if(!await scopedConnection(env,id,memberId))throw unavailable();
  try{
   const created=await env.DB.prepare("INSERT INTO staged_intro_direct_founder_releases(connection_id,payer_id) SELECT q.id,q.requester_id FROM staged_intro_build_wave_eligible q WHERE q.id=? AND q.requester_id=? AND "+directFounderEligible("q.requester_id")+" ON CONFLICT(connection_id) DO NOTHING").bind(id,memberId).run();
   const saved=await read();

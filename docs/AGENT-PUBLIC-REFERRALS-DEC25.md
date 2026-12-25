@@ -1,0 +1,11 @@
+# Public agent referral pages: staged release
+
+Each active, already approved and verified agent may choose one permanent lowercase ASCII slug through the authenticated Agent Sharing screen. No automatic aliases are replaced, no public identities are invented, and no member roster or contact details are shown. Existing /a aliases keep their original behavior.
+
+Apply database/staged/agent-public-slugs.sql only to the main member database after the existing staged agent-onboarding-aliases and agent-signup-provenance migrations. Update the migration inventory; do not apply to Crown DB, and do not backfill or create claims for real agents. Verify that agent_signup_provenance and its immutability trigger exist before setting AGENT_SIGNUP_PROVENANCE_SCHEMA=ready; existing reviewed AGENT_SIGNUP_PROVENANCE=approved and WEBSITE_AGENT_WORKSPACE_ENABLED=true are required.
+
+After isolated test and hosted route acceptance: set AGENT_PUBLIC_SLUG_SCHEMA=ready and AGENT_PUBLIC_PAGES=approved. AGENT_PUBLIC_ORIGIN defaults to https://emorva.afrinethub.com.ng. A future canonical domain must be explicitly configured after DNS/TLS and application origin authorization are verified; no browser-supplied host can control generated links. Disable AGENT_PUBLIC_PAGES to pause public pages and claiming without altering any assignment or slug.
+
+Public pages only render a verified, active slug. A revoked or inactive agent no longer resolves. Guests can create a normal verified email account, accepting the exact agent assignment and private first-signup attribution during confirmation; those records are atomic with the first member creation. Existing users retain their original agent. Existing unassigned users can deliberately select the linked active agent after sign-in, but no first-signup proof is created. No finance, vote, or agent reward is granted by either flow. Consent can be declined without blocking registration. Existing Telegram and legacy alias flows remain unchanged.
+
+The public slug is not a secret or authentication factor. No public roster lookup is supported. Requests are no-store and no-referrer; the public page uses only local brand assets and CSS, and never displays unconsented names. Slug collisions and protected routes fail closed.

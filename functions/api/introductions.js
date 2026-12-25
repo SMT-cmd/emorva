@@ -1,3 +1,4 @@
+import {agentNetworkEnabled,requireAgentNetwork,requestScopeSql} from "../_lib/agent-network.js";
 import {directConnectionsEnabled,directFounderReady,isDirectConnectionFounder} from "../_lib/founder-direct-connections.js";
 import {interactionOpenSql,memberBlockingGuardEnabled,unblockedPairSql} from "../_lib/member-blocking.js";
 import {memberSession,requireAssured} from "../_lib/member.js";
@@ -54,6 +55,10 @@ export async function onRequestPost({request,env,waitUntil}){
   const website=isWebsiteCandidate(request,env)||linkedRequests(request,env,m);
   if(tracked)requireWebsiteConnectionGuards(env);
   const early=website&&introExchangeEnabled(env);
+  const network=agentNetworkEnabled(env);requireAgentNetwork(env);
+  const scope=data.searchPool,receipt=data.searchReceipt;
+  if(network&&(!early||!["own_agent","cross_agent"].includes(scope)||typeof receipt!=="string"||!/^[a-zA-Z0-9-]{16,80}$/.test(receipt)||(scope==="cross_agent"&&data.confirmCrossNetwork!==true)))
+    throw new ApiError(409,"Choose a person from a current search in your selected agent network.");
   if(directConnectionsEnabled(env)&&!early)throw new ApiError(503,"Open the website to use secure mutual introductions.");
   if(early&&data.confirmIntroduction!==true)throw new ApiError(400,"Confirm what you want to share in this introduction.");
   const telegramRequired=introTelegramRequired(env);
@@ -61,18 +66,18 @@ export async function onRequestPost({request,env,waitUntil}){
   const matching=(at)=>{
    const availability=matchingAvailability(env.FREE_AVAILABILITY_ENABLED==="true",intent,at);
    return {
-    sql:"SELECT m.id FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents i ON i.member_id=m.id AND i.intent_id=? AND i.enabled=1 WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed' AND p.visibility='discovery' AND p.permits_invites=1 AND "+availability.sql+(telegramRequired?" AND "+introTelegramSql("m"):"")+(blocking?" AND "+unblockedPairSql(true,"?","m.id"):""),
-    args:[intent,target,...availability.args,...(blocking?[m.id]:[])]
+    sql:"SELECT m.id FROM members m JOIN member_profiles p ON p.member_id=m.id JOIN member_intents i ON i.member_id=m.id AND i.intent_id=? AND i.enabled=1 WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed' AND p.visibility='discovery' AND p.permits_invites=1 AND "+availability.sql+(telegramRequired?" AND "+introTelegramSql("m"):"")+(blocking?" AND "+unblockedPairSql(true,"?","m.id"):"")+(network?" AND "+requestScopeSql():""),
+    args:[intent,target,...availability.args,...(blocking?[m.id]:[]),...(network?[receipt,m.id,intent,scope,scope,scope]:[])]
    };
   };
   const open="state IN ('requested','recipient_accepted','both_accepted','pending_payment') AND julianday(expires_at)>julianday('now')";
-  const previous=()=>env.DB.prepare("SELECT i.id,i.state FROM introduction_requests i WHERE requester_id=? AND recipient_id=? AND intent_id=? AND "+open+" AND "+interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id")+sameChannel("i")+" LIMIT 1").bind(m.id,target,intent).first();
+  const previous=()=>env.DB.prepare("SELECT i.id,i.state"+(network?",EXISTS(SELECT 1 FROM staged_agent_network_scope_valid n WHERE n.connection_id=i.id) AS scoped":"")+" FROM introduction_requests i WHERE requester_id=? AND recipient_id=? AND intent_id=? AND "+open+" AND "+interactionOpenSql(blocking,"i.id")+" AND "+unblockedPairSql(blocking,"i.requester_id","i.recipient_id")+sameChannel("i")+" LIMIT 1").bind(m.id,target,intent).first();
   const now=new Date();
   const possible=matching(now.toISOString());
   const candidate=await env.DB.prepare(possible.sql).bind(...possible.args).first();
   if(!candidate)throw new ApiError(404,"Recipient is not accepting invitations.");
   const prev=await previous();
-  if(prev){return reply({ok:true,...prev,replayed:true,websiteCheckout:website});}
+  if(prev){if(network&&!prev.scoped)throw new ApiError(409,"Cancel the earlier unscoped request before sending a new one.");const {scoped,...prior}=prev;return reply({ok:true,...prior,replayed:true,websiteCheckout:website});}
   const id=crypto.randomUUID(),expiry=new Date(now.getTime()+24*3600*1000).toISOString();
   const current=matching(new Date().toISOString());
   const insert=env.DB.prepare(
@@ -85,6 +90,7 @@ export async function onRequestPost({request,env,waitUntil}){
   let result;
   if(website){
    const batch=[insert,env.DB.prepare("INSERT INTO staged_website_connections(id) SELECT id FROM introduction_requests WHERE id=?").bind(id)];
+   if(network)batch.push(env.DB.prepare("INSERT INTO staged_agent_network_scopes(connection_id,search_receipt,requester_agent,recipient_agent,pool) SELECT i.id,?,a.agent_id,b.agent_id,? FROM introduction_requests i JOIN staged_agent_network_assignments a ON a.member_id=i.requester_id JOIN staged_agent_network_assignments b ON b.member_id=i.recipient_id WHERE i.id=?").bind(receipt,scope,id));
    if(twoPayerEnabled(env))batch.push(env.DB.prepare("INSERT INTO staged_website_joint_checkout(connection_id) SELECT id FROM staged_website_connections WHERE id=?").bind(id));
    if(early)batch.push(env.DB.prepare("INSERT INTO staged_intro_exchanges(connection_id) SELECT id FROM staged_website_connections WHERE id=?").bind(id));
    const album=!early||data.shareIntroMedia===true?queueTelegramAlbum(env,{connectionId:id,scope:"preview",early}):null;
@@ -95,7 +101,7 @@ export async function onRequestPost({request,env,waitUntil}){
   }
   if(result.meta?.changes!==1){
    const replay=await previous();
-   if(replay){return reply({ok:true,...replay,replayed:true,websiteCheckout:website});}
+   if(replay){if(network&&!replay.scoped)throw new ApiError(409,"Cancel the earlier unscoped request before sending a new one.");const {scoped,...prior}=replay;return reply({ok:true,...prior,replayed:true,websiteCheckout:website});}
    throw new ApiError(404,"Recipient is not accepting invitations.");
   }
 

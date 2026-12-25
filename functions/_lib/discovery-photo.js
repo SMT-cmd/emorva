@@ -1,6 +1,8 @@
 import {ApiError} from "./auth.js";
 import {memberMediaEnabled,validMediaId} from "./member-media.js";
+import {agentNetworkEnabled,requireAgentNetwork,networkReceipt} from "./agent-network.js";
 import {eligibleDiscovery,receiptMemberIds,discoveryReceiptPool} from "./discovery-consent.js";
+import {introTelegramRequired} from "./intro-telegram.js";
 import {getIntent} from "./catalog.js";
 
 const limit=4*1024*1024;
@@ -144,11 +146,12 @@ export async function withDiscoveryPhotos(env,matches,receiptId){
 
 export async function readDiscoveryPhoto(env,viewer,{receiptId,memberId,id}){
  if(!receiptPattern.test(receiptId||"")||typeof memberId!=="string"||memberId.length>120||!validMediaId(id))throw unavailable();
+ const network=agentNetworkEnabled(env);requireAgentNetwork(env);
  const receipt=await env.DB.prepare("SELECT intent_id,results_json FROM search_requests WHERE id=? AND member_id=? AND julianday(created_at)>=julianday('now','-30 minutes')").bind(receiptId,viewer).first();
- if(!receipt||!getIntent(receipt.intent_id)||!receiptMemberIds(receipt.results_json).includes(memberId))throw unavailable();
+ if(!receipt||!getIntent(receipt.intent_id)||!receiptMemberIds(receipt.results_json).includes(memberId)||(network&&!networkReceipt(receipt.results_json)))throw unavailable();
  const current=async()=>{
   const visible=await eligibleDiscovery(env.DB,{intent:receipt.intent_id,viewer,now:new Date().toISOString(),city:"",minAge:18,maxAge:99,
-   freeAvailability:env.FREE_AVAILABILITY_ENABLED==="true",blocking:true,pool:discoveryReceiptPool(receipt.results_json)},[memberId]);
+   freeAvailability:env.FREE_AVAILABILITY_ENABLED==="true",blocking:true,pool:discoveryReceiptPool(receipt.results_json),network,telegramRequired:introTelegramRequired(env)},[memberId]);
   return visible.length?env.DB.prepare(query+" AND c.member_id=? AND p.id=? AND EXISTS (SELECT 1 FROM members WHERE id=? AND status='active' AND adult_assurance_status='passed')").bind(memberId,id,viewer).first():null;
  };
  const row=await current();

@@ -1,3 +1,4 @@
+import {publicAgentDocument} from "./_lib/agent-public-document.js";
 // Match declared automated clients, not browser names, traffic fingerprints, or IP guesses.
 // No extra asset fetches. Preserve checkout, webhooks, onboarding and user sessions.
 const aiCrawler=/(?:^|[^a-z0-9_-])(?:GPTBot|OAI-SearchBot|ChatGPT-User|ClaudeBot|Claude-SearchBot|Claude-User|Google-Extended|CCBot|Bytespider|PerplexityBot|Perplexity-User|Amazonbot|Applebot-Extended|Meta-ExternalAgent|Meta-ExternalFetcher|cohere-ai|YouBot|Diffbot|ImagesiftBot|Webz\.io-Extended)(?=$|[^a-z0-9_-])/i;
@@ -19,7 +20,10 @@ for(const name of ["catalog","connection-quote","connection-receipt","health","o
 for(const name of ["agent-onboarding-link","early-access","intro-decision","intro-build-wave","intro-build-wave-events","introduction-decision","search","telegram/webhook","website-checkout"])apiMethods.set("/api/"+name,"POST");
 apiMethods.set("/api/member-invitations","POST");
 apiMethods.set("/api/paystack-events","POST");
+apiMethods.set("/api/agent-public-page","GET, HEAD, POST");
+apiMethods.set("/api/agent-public-join","GET, HEAD, POST");
 apiMethods.set("/api/agent-payout","GET, HEAD, POST");
+apiMethods.set("/api/agent-roster","GET, HEAD, POST");
 apiMethods.set("/api/crown-notify","POST");
 apiMethods.set("/api/crown-build-wave-events","POST");
 apiMethods.set("/api/crown","GET, HEAD, POST");
@@ -47,6 +51,10 @@ export async function onRequest(context){
   return new Response(request.method==="HEAD"?null:json?JSON.stringify({error:"Method not allowed."}):"Method not allowed",{status:405,headers});
  }
  if(!read&&documentPaths.has(canonical))return pageMethodNotAllowed(canonical);
+ if(!pageRoutes.has(canonical)&&/^\/[a-z][a-z0-9-]{2,39}$/.test(pathname)){
+  const agentPage=await publicAgentDocument(context,pathname.slice(1));
+  if(agentPage)return agentPage;
+ }
  const next=await context.next();
  // Pages' default SPA fallback may return the app shell with 200. The shell
  // already renders the branded missing-page UI, so correct only its status

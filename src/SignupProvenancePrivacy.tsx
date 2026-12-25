@@ -25,7 +25,7 @@ export default function SignupProvenancePrivacy(){
  if(!recorded&&!note)return null;
  return <section>
   {recorded&&<><h3>Signup-link record</h3>
-   <p>Remove your optional signup-link record from private referral measurement. This won’t change your agent or Crown entry.</p>
+   <p>Remove your optional signup-link record from private referral measurement and your original agent’s anonymous signup total. This won’t change your agent or Crown entry.</p>
    <button type="button" className="member-secondary" disabled={busy} onClick={()=>void erase()}>{busy?"Removing…":"Remove optional signup-link record"}</button></>}
   {note&&<p role="status">{note}</p>}
  </section>;

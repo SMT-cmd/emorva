@@ -23,12 +23,15 @@ function areaFilter(column,key){
  if(key.length<4)return {q:text+"=?",args:[key]};
  return {q:"("+text+"=? OR instr(' '||"+text+"||' ',' '||?||' ')>0 OR (length("+text+")>=4 AND instr(' '||?||' ',' '||"+text+"||' ')>0))",args:[key,key,key]};
 }
-export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",lga="",area="",minAge,maxAge,freeAvailability=false,blocking=false,pool="explore",telegramRequired=false},receiptIds){
+export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",lga="",area="",minAge,maxAge,freeAvailability=false,blocking=false,pool="explore",telegramRequired=false,network=false},receiptIds){
  if(receiptIds&&receiptIds.length===0)return [];
  // Old installs may not yet have the referral ledger. An own-agent search
  // must fail closed, never fall back to the wider pool.
  let agency="";
- if(pool==="own_agent"){
+ if(network){
+  if(!["own_agent","cross_agent"].includes(pool))return [];
+  agency=" AND EXISTS(SELECT 1 FROM staged_agent_network_assignments a JOIN staged_agent_network_assignments b ON b.member_id=p.member_id WHERE a.member_id=? AND a.agent_id"+(pool==="own_agent"?"=":"<>")+"b.agent_id)";
+ }else if(pool==="own_agent"){
   const installed=await db.prepare("SELECT count(*) n FROM sqlite_master WHERE type='table' AND name IN ('referral_credit_members','referral_credit_agents')").bind().first();
   if(installed?.n!==2)return [];
   agency=` AND EXISTS (SELECT 1 FROM referral_credit_members viewer_link
@@ -70,10 +73,10 @@ export function receiptMemberIds(value){
 export function discoveryReceiptPool(value){
  try{
   const items=JSON.parse(value);
-  return Array.isArray(items)&&items.at(-1)?.searchPool==="own_agent"?"own_agent":"explore";
+  return Array.isArray(items)&&["own_agent","cross_agent"].includes(items.at(-1)?.searchPool)?items.at(-1).searchPool:"explore";
  }catch{return "explore";}
 }
-export function discoveryReceiptJson(matches,pool){
+export function discoveryReceiptJson(matches,pool,network=false){
  const ids=matches.map(match=>match.id);
- return JSON.stringify(pool==="own_agent"?[...ids,{searchPool:"own_agent"}]:ids);
+ return JSON.stringify(network?[...ids,{searchPool:pool,networkVersion:1}]:pool==="own_agent"?[...ids,{searchPool:"own_agent"}]:ids);
 }

@@ -1,3 +1,4 @@
+import {AgentPublicClaim} from "./AgentPublicReferral";
 import {useEffect,useState} from "react";
 import "./referral-link.css";
 import {confirmedOnboardingHref,officialOrigin,onboardingMessage,type OnboardingStatus} from "../shared/onboarding-link-status";
@@ -59,7 +60,7 @@ export function AgentOnboardingShare({status,founderMemberId,onRefresh}:{status:
    setUpdated(result.onboarding);
   }catch(e){setError(e);}finally{setBusy(false);}
  }
- if(href)return <ShareLink href={href} label="Member onboarding link" description="Members who register through this link are assigned automatically. They do not need to enter a referral code."/>;
+ if(href)return <><ShareLink href={href} label="Member onboarding link" description="Members who register through this link are assigned automatically. They do not need to enter a referral code."/>{!founderMemberId&&<AgentPublicClaim/>}</>;
  return <div className="referral-share">
   <Notice kind={current?.state==="missing-link"?"info":"locked"} title={message.title} detail={message.detail}/>
   {error!=null&&<FailureNotice error={error} onRetry={()=>void onRefresh()} disabled={!online||busy}/>}

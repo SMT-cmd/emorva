@@ -1,3 +1,4 @@
+import {agentNetworkEnabled,scopedConnection,outsideSurchargeMinor} from "./agent-network.js";
 import {ApiError} from "./auth.js";
 import {approvedCashPrice} from "./intro-cash-pricing.js";
 import {introExchangeEnabled,validIntroId} from "./intro-exchange.js";
@@ -51,7 +52,11 @@ export function createPaystackIntroduction(env,fetcher=fetch){
  const offer=async (id,m)=>{
   if(!directIntroOpen(env)||await isDirectConnectionFounder(env,m))return null;
   const e=await eligible(id,m),terms=await approvedCashPrice(env,e);
-  if(!terms||!e)return null;
+  if(!terms||!e||!await scopedConnection(env,id,m))return null;
+  if(agentNetworkEnabled(env)){
+   const pricing=await q("SELECT cross_total_minor-same_total_minor AS surcharge FROM staged_intro_cash_pricing_versions WHERE id=?",terms.pricingVersion).first();
+   if(pricing?.surcharge!==outsideSurchargeMinor)return null;
+  }
   const map=await mapping(env,e);
   if(!map)return null;
   return {...terms,...map,requesterAgent:e.requester_agent,recipientAgent:e.recipient_agent,expiresMs:Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(e.expires_at)?e.expires_at.replace(" ","T")+"Z":e.expires_at)};

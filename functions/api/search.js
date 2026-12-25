@@ -1,3 +1,4 @@
+import {agentNetworkEnabled,requireAgentNetwork,networkAssignment,networkReceipt,outsideSurchargeMinor} from "../_lib/agent-network.js";
 import {founderCreditState,founderEntitledSql} from "../_lib/founder-credits.js";
 import {directConnectionsEnabled} from "../_lib/founder-direct-connections.js";
 import {memberBlockingGuardEnabled} from "../_lib/member-blocking.js";
@@ -14,8 +15,11 @@ export async function onRequestPost({request,env}){
  try{
   const m=await memberSession(request,env);requireAssured(m);requireIntroTelegram(env,m);
   const data=await bodyJson(request),intent=String(data.intent||""),city=String(data.city||"").trim(),minAge=Number(data.minAge||18),maxAge=Number(data.maxAge||80);
-  const pool=data.pool===undefined?"explore":data.pool;
-  if(pool!=="explore"&&pool!=="own_agent")throw new ApiError(400,"Choose a valid search pool.");
+  const network=agentNetworkEnabled(env);requireAgentNetwork(env);
+  const pool=data.pool===undefined?(network?"own_agent":"explore"):data.pool;
+  if(!(network?["own_agent","cross_agent"]:["explore","own_agent"]).includes(pool))throw new ApiError(400,"Choose a valid search pool.");
+  if(network&&pool==="cross_agent"&&data.confirmCrossNetwork!==true)throw new ApiError(400,"Confirm that an outside-network connection costs ₦2,000 extra. Search is free.");
+  if(network&&!await networkAssignment(env,m.id))throw new ApiError(409,"Choose your original agent before discovering people.");
   const optionalText=(value)=>value===undefined?"":typeof value==="string"?value.trim():null;
   const suppliedState=optionalText(data.state),suppliedLga=optionalText(data.lga),area=optionalText(data.area);
   const state=suppliedState?canonicalState(suppliedState):"";
@@ -26,18 +30,18 @@ export async function onRequestPost({request,env}){
    !getIntent(intent)||city.length>60||!Number.isInteger(minAge)||!Number.isInteger(maxAge)||minAge<18||maxAge>99||minAge>maxAge)throw new ApiError(400,"Invalid search filters.");
   const key=String(request.headers.get("idempotency-key")||"");
   if(!/^[a-zA-Z0-9-]{16,80}$/.test(key))throw new ApiError(400,"Search request ID required.");
-  const filters={intent,viewer:m.id,now:new Date().toISOString(),city,state,lga,area,minAge,maxAge,pool,freeAvailability:env.FREE_AVAILABILITY_ENABLED==="true",blocking:memberBlockingGuardEnabled(env),telegramRequired:introTelegramRequired(env)};
+  const filters={intent,viewer:m.id,now:new Date().toISOString(),city,state,lga,area,minAge,maxAge,pool,freeAvailability:env.FREE_AVAILABILITY_ENABLED==="true",blocking:memberBlockingGuardEnabled(env),telegramRequired:introTelegramRequired(env),network};
   const findReceipt=()=>env.DB.prepare("SELECT intent_id,results_json,units FROM search_requests WHERE id=? AND member_id=?").bind(key,m.id).first();
   const showPhotos=matches=>isStandalone(request)?withDiscoveryPhotos(env,matches,key):matches;
   const replay=async(receipt)=>{
-   if(receipt.intent_id!==intent||discoveryReceiptPool(receipt.results_json)!==pool)throw new ApiError(409,"Use a new search request when changing the connection type or search pool.");
+   if(receipt.intent_id!==intent||discoveryReceiptPool(receipt.results_json)!==pool||(network&&networkReceipt(receipt.results_json)!==pool))throw new ApiError(409,"Use a new search request when changing the connection type or search pool.");
    const matches=await eligibleDiscovery(env.DB,{...filters,now:new Date().toISOString()},receiptMemberIds(receipt.results_json));
-   return reply({matches:await showPhotos(matches),creditsUsed:receipt.units,replayed:true});
+   return reply({matches:await showPhotos(matches),creditsUsed:network?0:receipt.units,replayed:true,...(network?{searchReceipt:key,searchPool:pool,outsideSurchargeMinor:pool==="cross_agent"?outsideSurchargeMinor:0}:{})});
   };
   const cached=await findReceipt();
   if(cached)return await replay(cached);
   const matches=await eligibleDiscovery(env.DB,filters);
-  const resultsJson=discoveryReceiptJson(matches,pool);
+  const resultsJson=discoveryReceiptJson(matches,pool,network);
   const direct=directConnectionsEnabled(env);
   const {unlimited}=direct?{unlimited:false}:await founderCreditState(env,m.id);
   const nominal=matches.length?5:0;
@@ -70,7 +74,7 @@ export async function onRequestPost({request,env}){
   }
   // A block may have committed during the receipt write. Re-check current
   // availability and reciprocal permission before showing any captured row.
-  const safe=(filters.blocking||pool==="own_agent")?await eligibleDiscovery(env.DB,{...filters,now:new Date().toISOString()},matches.map(m=>m.id)):matches;
-  return reply({matches:await showPhotos(safe),creditsUsed:cost,message:safe.length?"Only opted-in adults appear in matching.":cost?"Some matches are no longer available.":direct?"No compatible profiles found.":"No compatible profiles found; no credits charged."});
+  const safe=(filters.blocking||network||pool==="own_agent")?await eligibleDiscovery(env.DB,{...filters,now:new Date().toISOString()},matches.map(m=>m.id)):matches;
+  return reply({matches:await showPhotos(safe),creditsUsed:cost,...(network?{searchReceipt:key,searchPool:pool,outsideSurchargeMinor:pool==="cross_agent"?outsideSurchargeMinor:0}:{}),message:safe.length?"Only opted-in adults appear in matching.":cost?"Some matches are no longer available.":direct?"No compatible profiles found.":"No compatible profiles found; no credits charged."});
  }catch(e){return responseError(e)}
 }

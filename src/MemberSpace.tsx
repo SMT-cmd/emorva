@@ -1,4 +1,5 @@
 import SignupProvenancePrivacy from "./SignupProvenancePrivacy";
+import {AgentRosterConsent} from "./AgentRoster";
 import {IntroSharingConsent,type IntroPermission} from "./IntroSharingConsent";
 import {DiscoveryPhoto} from "./DiscoveryPhoto";
 import {WebsiteIntroductionContacts} from "./WebsiteIntroductionContacts";
@@ -32,12 +33,12 @@ import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactCons
 import WebsiteCheckout from "./WebsiteCheckout";
 import {checkoutConnectionTarget} from "./CheckoutWalletLink";
 import AgeAssurance,{AgeDeclaration,isAgeCheckReturn} from "./AgeAssurance";
-type Member={id:string;directConnections?:boolean;founderFreeConnections?:boolean;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;introExchangeAvailable?:boolean;telegramOnboarding?:{linked:boolean};profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
+type Member={id:string;agentNetwork?:boolean;agentNetworkAssignment?:"active"|"unassigned"|"unavailable";directConnections?:boolean;founderFreeConnections?:boolean;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;introExchangeAvailable?:boolean;telegramOnboarding?:{linked:boolean};profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string;photoUrl?:string};
 type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;introExchange?:boolean;buildWaveCheckout?:boolean;buildWaveReserved?:boolean;directCheckout?:boolean;founderFreeConnection?:boolean;checkoutMode?:"two_payer"|"requester_only"};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void;openLink?:(url:string)=>void}}}}
 type Availability={available:boolean;endsAt:number|null};
-type SearchPool="explore"|"own_agent";
+type SearchPool="explore"|"own_agent"|"cross_agent";
 type MemberTab="home"|"profile"|"discover"|"requests";
 const memberTabs:ReadonlyArray<{id:MemberTab;label:string}>=[
  {id:"home",label:"Home"},{id:"discover",label:"Discover"},{id:"requests",label:"Requests"}
@@ -209,7 +210,9 @@ export default function MemberSpace(){
   return ()=>window.clearTimeout(timer);
  },[tab,requests,requestTime]);
  const [targetIntent,setTargetIntent]=useState<string>(requestedIntent?.id||"casual"),[searchCity,setSearchCity]=useState(""),[searchStateRegion,setSearchStateRegion]=useState(""),[searchLga,setSearchLga]=useState(""),[searchArea,setSearchArea]=useState(""),[minAge,setMinAge]=useState(22),[maxAge,setMaxAge]=useState(40),[busy,setBusy]=useState(false);
- const [searchPool,setSearchPool]=useState<SearchPool>("explore"),[resultPool,setResultPool]=useState<SearchPool>("explore");
+ const [searchPool,setSearchPool]=useState<SearchPool>("own_agent"),[resultPool,setResultPool]=useState<SearchPool>("own_agent");
+ const [crossNetworkConsent,setCrossNetworkConsent]=useState(false),[resultReceipt,setResultReceipt]=useState<string|null>(null);
+ useEffect(()=>{if(member?.agentNetwork&&searchPool==="explore")setSearchPool("own_agent");},[member?.agentNetwork,searchPool]);
  const [searchState,setSearchState]=useState<"idle"|"loading"|"ready"|"error">("idle");
  const [searchEditing,setSearchEditing]=useState(true),[searchStep,setSearchStep]=useState(0);
  const [searchDraftError,setSearchDraftError]=useState("");
@@ -228,7 +231,7 @@ export default function MemberSpace(){
  const ageVerified=member?.ageAssurance==="passed";
  const canMatch=member?.status==="active"&&ageVerified;
  const needsTelegram=member?.telegramOnboarding?.linked===false;
- const canDiscover=canMatch&&!needsTelegram;
+ const canDiscover=canMatch&&!needsTelegram&&(!member?.agentNetwork||member.agentNetworkAssignment==="active");
  const memberId=member?.id;
  useEffect(()=>{
   if(!signedIn||!online||accountState!=="ready"||!memberId||canMatch)return;
@@ -380,18 +383,19 @@ export default function MemberSpace(){
   }finally{setupWrite.current=false;setBusy(false);}
  }
  const search=async(e:FormEvent)=>{e.preventDefault();if(!canDiscover||busy||searchWrite.current)return;
+  if(searchStep===0&&member?.agentNetwork&&searchPool==="cross_agent"&&!crossNetworkConsent){setSearchDraftError("Confirm the outside-network connection surcharge first.");return;}
   if(searchStep<2){if(searchStep===1&&!searchCity.trim()&&!searchStateRegion.trim()){setSearchDraftError("Choose a state or enter a city to search.");return;}setSearchDraftError("");setSearchStep(searchStep+1);return;}
   if(!online)return;
   if(minAge>maxAge){setSearchDraftError("Choose an ending age that is not below the starting age.");return;}
   if(!searchCity.trim()&&!searchStateRegion.trim()){setSearchDraftError("Choose a state or enter a city to search.");setSearchStep(1);return;}
-  searchWrite.current=true;setSearchEditing(false);setSearchDraftError("");setBusy(true);setStatus("");setSearchState("loading");setSearchFailure(null);setResults([]);setResultIndex(0);setResultIntent(null);
-  try{const data=await readAccountJson<{matches?:Result[];creditsUsed?:number;message?:string}>("/api/search",{method:"POST",headers:{...authHeaders(init),"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({intent:targetIntent,pool:searchPool,city:searchCity,state:searchStateRegion,lga:searchLga,area:searchArea,minAge,maxAge})},20000);
-   if(!Array.isArray(data.matches))throw new Error("Search results could not be confirmed. Check your balance before trying again.");setResults(data.matches);setResultIntent(targetIntent);setResultPool(searchPool);
+  searchWrite.current=true;setSearchEditing(false);setSearchDraftError("");setBusy(true);setStatus("");setSearchState("loading");setSearchFailure(null);setResults([]);setResultIndex(0);setResultIntent(null);setResultReceipt(null);
+  try{const data=await readAccountJson<{matches?:Result[];creditsUsed?:number;message?:string;searchReceipt?:string;searchPool?:SearchPool}>("/api/search",{method:"POST",headers:{...authHeaders(init),"Idempotency-Key":crypto.randomUUID()},body:JSON.stringify({intent:targetIntent,pool:searchPool,...(member?.agentNetwork&&searchPool==="cross_agent"?{confirmCrossNetwork:crossNetworkConsent}:{}),city:searchCity,state:searchStateRegion,lga:searchLga,area:searchArea,minAge,maxAge})},20000);
+   if(!Array.isArray(data.matches))throw new Error("Search results could not be confirmed. Check your balance before trying again.");if(member?.agentNetwork&&(!data.searchReceipt||data.searchPool!==searchPool))throw new Error("The search network could not be confirmed. Please search again.");setResults(data.matches);setResultIntent(targetIntent);setResultPool(searchPool);setResultReceipt(data.searchReceipt||null);
    setSearchState("ready");setStatus(data.message||"Search complete");void load(false).catch(()=>{});}
   catch(e){setSearchFailure(e);setSearchState("error");setStatus("")}finally{searchWrite.current=false;setBusy(false)}
  };
  const requestIntro=async(candidate:Result,permission?:IntroPermission)=>{if(member?.introExchangeAvailable&&permission?.confirmIntroduction!==true)return;if(!canDiscover||busy||!online||!resultIntent||sentInterest.includes(candidate.id+"|"+resultIntent))return;setBusy(true);
-  try{const r=await fetch("/api/introductions",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({recipientId:candidate.id,intent:resultIntent,...(member?.introExchangeAvailable?permission:{})})});
+  try{const r=await fetch("/api/introductions",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({recipientId:candidate.id,intent:resultIntent,...(member?.agentNetwork?{searchReceipt:resultReceipt,searchPool:resultPool,confirmCrossNetwork:resultPool==="cross_agent"}:{}),...(member?.introExchangeAvailable?permission:{})})});
    const data=await r.json() as {ok?:boolean;id?:string;error?:string};if(!r.ok||data.ok!==true||!data.id)throw new Error(data.error||"Interest request could not be confirmed. Check Requests before trying again.");
    setSentInterest(items=>[...items,candidate.id+"|"+resultIntent]);
    setStatus("");if(currentTab()==="discover")setMemberCompletion({title:"Interest sent",detail:"No one was charged. Contact details stay private until both agree and any required payment clears.",view:"discover"});}
@@ -552,7 +556,7 @@ export default function MemberSpace(){
    }}>{signingOut?"Signing out…":"Sign out"}</button>}
   </section>}
   {tab==="profile"&&profileSection==="notifications"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Notifications</h2><NotificationPreference init={init}/>{standalone&&emailWeb.signedIn&&<button className="member-secondary" type="button" onClick={()=>openProfileSection("telegram")}>Manage Telegram account</button>}</section>}
-  {tab==="profile"&&profileSection==="privacy"&&<section className="member-panel task-surface" id="private-details"><h2 id="profile-section-heading" tabIndex={-1}>Privacy and blocked accounts</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>} {standalone&&canMatch&&<PrivateContactSettings/>}{standalone&&<SignupProvenancePrivacy/>}<nav className="task-menu" aria-label="Privacy and safety"><a href="/privacy">Privacy policy</a><a href="/safety">Safety</a></nav></section>}
+  {tab==="profile"&&profileSection==="privacy"&&<section className="member-panel task-surface" id="private-details"><h2 id="profile-section-heading" tabIndex={-1}>Privacy and blocked accounts</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>} {standalone&&canMatch&&<PrivateContactSettings/>}{standalone&&<><SignupProvenancePrivacy/><AgentRosterConsent/></>}<nav className="task-menu" aria-label="Privacy and safety"><a href="/privacy">Privacy policy</a><a href="/safety">Safety</a></nav></section>}
   {tab==="profile"&&profileSection==="support"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Help and support</h2><MemberSupport init={init}/><nav className="task-menu" aria-label="Help and legal"><a href="/safety">Safety and support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></section>}
   {tab==="profile"&&profileSection==="telegram"&&<section className="member-panel task-surface">
    <h2 id="profile-section-heading" tabIndex={-1}>{member?.telegramOnboarding?"Telegram setup":"Telegram account"}</h2>
@@ -578,11 +582,12 @@ export default function MemberSpace(){
   </>}
   </section>}
   {tab==="discover"&&<section className="member-panel experience-enter"><h2 className="member-screen-title">Discover</h2>{needsTelegram?<div className="app-centered-task"><div className="app-system-art"><StateGlyph kind="locked"/></div><h3>Link Telegram before discovering people</h3><p>You only need to do this once.</p><button type="button" className="member-primary" onClick={()=>navigate("profile","telegram")}>Link Telegram</button></div>:!canMatch&&<div className="app-centered-task"><div className="app-system-art"><StateGlyph kind="locked"/></div><h3>Finish your age check first</h3><p>A verification provider confirms you’re 18 or older. A checkbox or profile photo can’t unlock search.</p><button type="button" className="member-primary" onClick={()=>navigate("profile","age")}>Go to profile</button></div>}
+   {canMatch&&!needsTelegram&&member?.agentNetwork&&member.agentNetworkAssignment!=="active"&&<div className="app-centered-task"><div className="app-system-art"><StateGlyph kind="locked"/></div><h3>{member.agentNetworkAssignment==="unassigned"?"Choose your agent":"Your agent network is temporarily unavailable"}</h3><p>{member.agentNetworkAssignment==="unassigned"?"Your chosen approved agent becomes your original network. It cannot be changed by using a different invitation link.":"Your original agent assignment is protected. Contact support to restore access."}</p>{member.agentNetworkAssignment==="unassigned"&&<a className="member-primary" href="/app/credits?from=discover#your-wallet">Choose an agent</a>}</div>}
    {canDiscover&&searchEditing&&<form className="member-form task-form" onSubmit={search} aria-busy={busy}>
     <TaskProgress current={searchStep+1} total={3} label="Search preferences progress"/>
     <TaskHeading stage={searchStep} id="discover-search-question">{["What are you looking for?","Where would you like to meet?","Choose an age range"][searchStep]}</TaskHeading>
     <div className="task-fields" key={searchStep}>
-     {searchStep===0&&<><label>Connection type<select value={targetIntent} onChange={e=>setTargetIntent(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.label}>{INTENTS.filter(i=>i.group===g.id).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</select></label><label><span id="discover-search-pool-label">Where to search</span><select aria-labelledby="discover-search-pool-label" value={searchPool} onChange={e=>setSearchPool(e.target.value==="own_agent"?"own_agent":"explore")}><option value="explore">Explore · Wider pool</option><option value="own_agent">My agent</option></select></label><p className="member-note">{searchPool==="own_agent"?"Only people with the same agent.":"Search a wider pool in your chosen location."}</p></>}
+     {searchStep===0&&<><label>Connection type<select value={targetIntent} onChange={e=>setTargetIntent(e.target.value)}>{GROUPS.map(g=><optgroup key={g.id} label={g.label}>{INTENTS.filter(i=>i.group===g.id).map(i=><option key={i.id} value={i.id}>{i.label}</option>)}</optgroup>)}</select></label><label><span id="discover-search-pool-label">Where to search</span><select aria-labelledby="discover-search-pool-label" value={searchPool} onChange={e=>{setSearchPool(e.target.value as SearchPool);setCrossNetworkConsent(false);setSearchDraftError("");}}><option value="own_agent">My agent</option>{member?.agentNetwork?<option value="cross_agent">Outside my agent network</option>:<option value="explore">Explore · Wider pool</option>}</select></label><p className="member-note">{searchPool==="own_agent"?"Only people with the same approved agent.":searchPool==="cross_agent"?"Search other approved agent networks. Browsing is free.":"Search a wider pool in your chosen location."}</p>{member?.agentNetwork&&searchPool==="cross_agent"&&<label><input type="checkbox" checked={crossNetworkConsent} onChange={e=>setCrossNetworkConsent(e.target.checked)}/><span>{member.founderFreeConnections?"I understand that other members pay ₦2,000 extra for an outside-network connection; my complimentary entitlement still applies.":"I understand that an outside-network connection costs ₦2,000 extra, only after mutual consent and checkout. Searching is free."}</span></label>}</>}
      {searchStep===1&&<><LocationFields search state={searchStateRegion} lga={searchLga} onState={value=>{setSearchStateRegion(value);setSearchLga("");}} onLga={setSearchLga}/>
    <label>Town or city (optional)<input value={searchCity} onChange={e=>setSearchCity(e.target.value)} maxLength={60}/></label><details className="member-location-options"><summary>Add a neighbourhood or area (optional)</summary><label>Neighborhood or area (optional)<input value={searchArea} onChange={e=>setSearchArea(e.target.value)} maxLength={60}/></label></details></>}
      {searchStep===2&&<><div className="member-two"><label>Age from<input type="number" min={18} max={99} value={minAge} onChange={e=>setMinAge(Number(e.target.value))}/></label><label>Age to<input type="number" min={18} max={99} value={maxAge} onChange={e=>setMaxAge(Number(e.target.value))}/></label></div>{member?.directConnections?<p className="member-note">Browsing is free. A connection is completed only after mutual consent and the fee is confirmed.</p>:<p className="member-note">Search credits: <strong>{founderUnlimited?"Unlimited":credit}</strong>. {founderUnlimited?"Your Founder entitlement covers searches.":"A search uses 5 free credits only if it finds matches. No payment is due when you search."}</p>}</>}
@@ -593,11 +598,11 @@ export default function MemberSpace(){
    </form>}
    {canDiscover&&!searchEditing&&searchState!=="loading"&&<button className="member-secondary" type="button" onClick={()=>{setSearchEditing(true);setSearchStep(0);setSearchDraftError("");}}>Edit search preferences</button>}
 
-   {canDiscover&&!searchEditing&&searchState==="ready"&&!results.length&&<Notice kind="no-results" title="No matching profiles yet" detail={resultPool==="own_agent"?"Try Explore to search a wider pool.":"Try a nearby city or a wider age range."}/>}
+   {canDiscover&&!searchEditing&&searchState==="ready"&&!results.length&&<Notice kind="no-results" title="No matching profiles yet" detail={resultPool==="own_agent"?(member?.agentNetwork?"You can opt in to search outside your agent network.":"Try Explore to search a wider pool."):"Try a nearby city or a wider age range."}/>}
    {canDiscover&&!searchEditing&&searchState==="error"&&<><FailureNotice error={searchFailure}/>{!(searchFailure instanceof ExperienceError&&searchFailure.kind==="validation")&&<p className="member-note">No search was repeated automatically. {member?.directConnections?"Check your internet connection before trying again.":"Check your connection and credit balance before trying again."}</p>}</>}
    {canDiscover&&!searchEditing&&result&&<section className="member-results member-spotlight" aria-label="Search results">
     <article key={result.id} aria-labelledby="discover-result-title">
-     <p className="member-kicker">PROFILE {shownResultIndex+1} OF {results.length}</p>
+     <p className="member-kicker">PROFILE {shownResultIndex+1} OF {results.length}</p>{member?.agentNetwork&&resultPool==="cross_agent"&&<p className="member-note">{member.founderFreeConnections?"Outside your agent network · complimentary connection":"Outside your agent network · ₦2,000 extra on a completed connection"}</p>}
      {result.photoUrl&&result.photoUrl.startsWith("/api/discovery-photo?")&&<img className="member-discovery-photo" src={result.photoUrl} alt={result.name+"’s Discover photo"} referrerPolicy="no-referrer" decoding="async"/>}
      <h3 id="discover-result-title" tabIndex={-1}>{result.name}, {result.age}</h3>
      <p>{[result.city,result.identityStatus==="verified"?"Identity verified":"Identity not verified"].filter(Boolean).join(" · ")}</p>{result.bio&&<p>{result.bio}</p>}

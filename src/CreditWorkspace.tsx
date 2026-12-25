@@ -12,6 +12,7 @@ import {checkoutConnectionReturn,checkoutWalletContext} from "./CheckoutWalletLi
 import {AgentOnboardingShare,referralSignin,referralToken} from "./ReferralLink";
 import AgentContactFields from "./AgentContactFields";
 import AgentPayoutSetup from "./AgentPayoutSetup";
+import AgentRoster from "./AgentRoster";
 import {CompactDock,Pager,useWorkspacePage} from "./CompactWorkspace";
 import "./compact-workspace.css";
 
@@ -220,7 +221,7 @@ export default function CreditWorkspace(){
  );
  const sharePanel=data?.currentAgent&&<section id="agent-sharing" className="desk-panel compact-pane" tabIndex={-1} hidden={active!=="agent-sharing"}>
      <a className="app-back-link" href="#agent-workspace" onClick={e=>navigate(e,"agent-workspace")}>← Back to agent Home</a><h2>Share your onboarding link</h2>
-     {active==="agent-sharing"&&<><AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/><AgentPayoutSetup/></> }
+     {active==="agent-sharing"&&<><AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/><AgentPayoutSetup/><AgentRoster/></> }
      <nav className="task-menu" aria-label="Agent settings"><a href="#agent-contacts" onClick={e=>navigate(e,"agent-contacts")}>Edit contact details</a></nav>
    </section>;
  const contactPanel=data?.currentAgent&&<section id="agent-contacts" className="desk-panel compact-pane" tabIndex={-1} hidden={active!=="agent-contacts"}>
