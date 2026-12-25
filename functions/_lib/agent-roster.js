@@ -1,5 +1,6 @@
+import {agentReleaseEnv} from "./agent-release-config.js";
 import {ApiError} from "./auth.js";
-export const rosterEnabled=env=>env.EMORVA_AGENT_ROSTER_SCHEMA==="ready"&&env.EMORVA_AGENT_ROSTER_ENABLED==="true"&&env.AGENT_SIGNUP_PROVENANCE_SCHEMA==="ready";
+export const rosterEnabled=env=>agentReleaseEnv(env,"EMORVA_AGENT_ROSTER_SCHEMA")==="ready"&&agentReleaseEnv(env,"EMORVA_AGENT_ROSTER_ENABLED")==="true"&&agentReleaseEnv(env,"AGENT_SIGNUP_PROVENANCE_SCHEMA")==="ready";
 const pageSize=25;
 const no=()=>new ApiError(409,"Roster sharing is unavailable for this account.");
 function labelValue(input){

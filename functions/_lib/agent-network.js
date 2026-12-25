@@ -1,6 +1,7 @@
+import {agentReleaseEnv} from "./agent-release-config.js";
 import {ApiError} from "./auth.js";
-export const agentNetworkEnabled=env=>env.EMORVA_AGENT_NETWORK_ENABLED==="true";
-export const agentNetworkReady=env=>env.EMORVA_AGENT_NETWORK_SCHEMA==="ready";
+export const agentNetworkEnabled=env=>agentReleaseEnv(env,"EMORVA_AGENT_NETWORK_ENABLED")==="true";
+export const agentNetworkReady=env=>agentReleaseEnv(env,"EMORVA_AGENT_NETWORK_SCHEMA")==="ready";
 export const outsideSurchargeMinor=200000;
 export function requireAgentNetwork(env){
  if(agentNetworkEnabled(env)&&(!agentNetworkReady(env)||env.EMORVA_DIRECT_CONNECTIONS_ENABLED!=="true"))throw new ApiError(503,"Agent-network discovery is being prepared.");

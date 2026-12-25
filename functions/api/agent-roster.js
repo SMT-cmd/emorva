@@ -1,3 +1,4 @@
+import {agentReleaseEnv} from "../_lib/agent-release-config.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
@@ -6,7 +7,7 @@ const headers={"cache-control":"private, no-store, max-age=0","vary":"Cookie","r
 const reply=data=>Response.json(data,{headers});
 const failed=e=>{const response=responseError(e);for(const [k,v] of Object.entries(headers))response.headers.set(k,v);return response;};
 async function principal(request,env){
- if(env.EMORVA_AGENT_ROSTER_SCHEMA!=="ready")throw new ApiError(404,"Roster sharing is unavailable.");
+ if(agentReleaseEnv(env,"EMORVA_AGENT_ROSTER_SCHEMA")!=="ready")throw new ApiError(404,"Roster sharing is unavailable.");
  if(request.headers.has("authorization"))throw new ApiError(401,"Sign in on the website.");
  const member=await getWebsiteMember(request,env);
  if(!member?.id)throw new ApiError(401,"Sign in on the website.");

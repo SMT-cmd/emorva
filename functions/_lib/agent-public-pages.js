@@ -1,3 +1,4 @@
+import {agentReleaseEnv} from "./agent-release-config.js";
 import {validPublicAgentSlug} from "../../shared/agent-public-slug.js";
 import {ApiError} from "./auth.js";
 import {agentSignupProvenanceEnabled} from "./agent-onboarding.js";
@@ -6,7 +7,7 @@ export const canonicalReferralOrigin=env=>{
  const configured=env.AGENT_PUBLIC_ORIGIN??"https://emorva.afrinethub.com.ng";
  return /^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/.test(configured)?configured:null;
 };
-export const publicAgentPageEnabled=env=>!!env&&agentSignupProvenanceEnabled(env)&&env.AGENT_PUBLIC_SLUG_SCHEMA==="ready"&&env.AGENT_PUBLIC_PAGES==="approved"&&!!canonicalReferralOrigin(env);
+export const publicAgentPageEnabled=env=>!!env&&agentSignupProvenanceEnabled(env)&&agentReleaseEnv(env,"AGENT_PUBLIC_SLUG_SCHEMA")==="ready"&&agentReleaseEnv(env,"AGENT_PUBLIC_PAGES")==="approved"&&!!canonicalReferralOrigin(env);
 export const privateAgentClaimEnabled=publicAgentPageEnabled;
 const sql=(db,q,...args)=>db.prepare(q).bind(...args);
 const eligible=" FROM website_verified_credit_agents v JOIN members m ON m.id=v.agent_id JOIN agent_onboarding_aliases l ON l.agent_id=v.agent_id WHERE m.status='active'";

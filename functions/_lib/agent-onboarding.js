@@ -1,3 +1,4 @@
+import {agentReleaseEnv} from "./agent-release-config.js";
 import {validPublicAgentSlug} from "../../shared/agent-public-slug.js";
 const codePattern=/^[A-Za-z0-9_-]{3,65}$/;
 export const validAgentOnboardingCode=code=>typeof code==="string"&&codePattern.test(code);
@@ -19,8 +20,8 @@ export function newMemberAgentBinding(env,memberId,code){
 
 export const agentSignupProvenanceEnabled=env=>
  env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true" &&
- env.AGENT_SIGNUP_PROVENANCE_SCHEMA==="ready" &&
- env.AGENT_SIGNUP_PROVENANCE==="approved";
+ agentReleaseEnv(env,"AGENT_SIGNUP_PROVENANCE_SCHEMA")==="ready" &&
+ agentReleaseEnv(env,"AGENT_SIGNUP_PROVENANCE")==="approved";
 
 // Run immediately after the reviewed first-signup agent binding in the same
 // batch. changes()=1 means the association was actually created by that
@@ -40,7 +41,7 @@ export function newMemberAgentProvenance(env,memberId,code,consent){
 // Only a verified email signup confirmation, explicit consent and a genuinely new
 // member insertion may create the pair. No login/replay can reassign an account.
 export function newBrandedMemberAgentBinding(env,memberId,slug,consent){
- if(!agentSignupProvenanceEnabled(env)||env.AGENT_PUBLIC_SLUG_SCHEMA!=="ready"||env.AGENT_PUBLIC_PAGES!=="approved"||!validPublicAgentSlug(slug)||consent!==true)return null;
+ if(!agentSignupProvenanceEnabled(env)||agentReleaseEnv(env,"AGENT_PUBLIC_SLUG_SCHEMA")!=="ready"||agentReleaseEnv(env,"AGENT_PUBLIC_PAGES")!=="approved"||!validPublicAgentSlug(slug)||consent!==true)return null;
  return env.DB.prepare(`
   INSERT INTO referral_credit_members(member_id,agent_id)
   SELECT m.id,v.agent_id FROM members m CROSS JOIN website_verified_credit_agents v

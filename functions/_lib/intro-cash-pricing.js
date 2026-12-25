@@ -1,3 +1,4 @@
+import {agentReleaseEnv} from "./agent-release-config.js";
 import {CATALOG} from "./catalog.js";
 import {ApiError} from "./auth.js";
 
@@ -5,8 +6,8 @@ const versionPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{
 export const cashCategories=CATALOG.filter(i=>i.group!=="Adult Connections").map(({id,label})=>({id,label}));
 const allowed=new Set(cashCategories.map(x=>x.id));
 export const draftEnabled=env=>env.EMORVA_CASH_PRICING_DRAFTS_ENABLED==="true";
-export const directPriceSelectionReady=env=>env.EMORVA_DIRECT_PRICE_SELECTION_SCHEMA==="ready";
-export const directPriceSelectionEnabled=env=>directPriceSelectionReady(env)&&env.EMORVA_DIRECT_PRICE_SELECTION_ENABLED==="true"&&env.EMORVA_DIRECT_CONNECTIONS_ENABLED==="true"&&env.EMORVA_PAYSTACK_INTRO_COLLECTION==="approved";
+export const directPriceSelectionReady=env=>agentReleaseEnv(env,"EMORVA_DIRECT_PRICE_SELECTION_SCHEMA")==="ready";
+export const directPriceSelectionEnabled=env=>directPriceSelectionReady(env)&&agentReleaseEnv(env,"EMORVA_DIRECT_PRICE_SELECTION_ENABLED")==="true"&&env.EMORVA_DIRECT_CONNECTIONS_ENABLED==="true"&&env.EMORVA_PAYSTACK_INTRO_COLLECTION==="approved";
 const amount=x=>Number.isSafeInteger(x)&&x>0&&x<=1000000000;
 export function validateDraft(data){
  const {id,intents,sameTotalMinor,sameAgentMinor,crossTotalMinor,crossRequesterMinor,crossRecipientMinor}=data??{};

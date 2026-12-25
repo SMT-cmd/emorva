@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';import test from 'node:test';
+import {agentReleaseEnv} from '../functions/_lib/agent-release-config.js';
+import {agentNetworkEnabled,agentNetworkReady} from '../functions/_lib/agent-network.js';
+import {publicAgentPageEnabled} from '../functions/_lib/agent-public-pages.js';
+import {rosterEnabled} from '../functions/_lib/agent-roster.js';
+import {directPriceSelectionEnabled} from '../functions/_lib/intro-cash-pricing.js';
+const config={EMORVA_AGENT_NETWORK_ENABLED:'true',EMORVA_AGENT_NETWORK_SCHEMA:'ready',EMORVA_AGENT_ROSTER_SCHEMA:'ready',EMORVA_AGENT_ROSTER_ENABLED:'true',AGENT_SIGNUP_PROVENANCE_SCHEMA:'ready',AGENT_SIGNUP_PROVENANCE:'approved',AGENT_PUBLIC_SLUG_SCHEMA:'ready',AGENT_PUBLIC_PAGES:'approved',EMORVA_DIRECT_PRICE_SELECTION_SCHEMA:'ready',EMORVA_DIRECT_PRICE_SELECTION_ENABLED:'true'};
+const env={EMORVA_AGENT_RELEASE_CONFIG:JSON.stringify(config),WEBSITE_AGENT_WORKSPACE_ENABLED:'true',EMORVA_DIRECT_CONNECTIONS_ENABLED:'true',EMORVA_PAYSTACK_INTRO_COLLECTION:'approved'};
+test('compact nonsecret flags enable the same independently checked agent features',()=>{for(const [k,v] of Object.entries(config))assert.equal(agentReleaseEnv(env,k),v);assert.equal(agentNetworkEnabled(env),true);assert.equal(agentNetworkReady(env),true);assert.equal(publicAgentPageEnabled(env),true);assert.equal(rosterEnabled(env),true);assert.equal(directPriceSelectionEnabled(env),true);});
+test('malformed or unauthorized keys fail closed, individual explicit overrides win',()=>{assert.equal(agentNetworkEnabled({...env,EMORVA_AGENT_RELEASE_CONFIG:'{'}),false);assert.equal(agentNetworkEnabled({...env,EMORVA_AGENT_RELEASE_CONFIG:JSON.stringify({...config,CROWN_DIRECT_PAYSTACK_COLLECTION:'approved'})}),false);assert.equal(agentReleaseEnv(env,'CROWN_DIRECT_PAYSTACK_COLLECTION'),undefined);assert.equal(agentNetworkEnabled({...env,EMORVA_AGENT_NETWORK_ENABLED:'false'}),false);assert.equal(directPriceSelectionEnabled({...env,EMORVA_PAYSTACK_INTRO_COLLECTION:'disabled'}),false);assert.equal(publicAgentPageEnabled({...env,AGENT_PUBLIC_PAGES:'disabled'}),false);});
