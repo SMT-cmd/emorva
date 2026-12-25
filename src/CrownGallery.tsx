@@ -1,0 +1,12 @@
+export type PublicContestant = {slug:string;display_name:string;photo_key:string;votes:number};
+export function CrownGallery({entries,round,search,onSearch,photo,canVote,open}:{entries:PublicContestant[];round:string;search:string;onSearch:(s:string)=>void;photo:(key:string)=>string;canVote:boolean;open:boolean}){
+ const shown=entries.filter(e=>e.display_name.toLowerCase().includes(search.trim().toLowerCase()));
+ return <section className="cr-gallery" id="leaderboard" aria-labelledby="cr-contestants-title">
+  <div className="cr-gallery-header"><h2 id="cr-contestants-title">Contestants</h2>{entries.length>0&&<span>{entries.length.toLocaleString('en-NG')} participating</span>}</div>
+  {entries.length>0&&<input type="search" aria-label="Find a contestant" placeholder="Find a contestant" value={search} onChange={e=>onSearch(e.target.value)}/>}
+  {!entries.length&&open&&<div className="cr-empty"><p>Be the first to join.</p></div>}
+  {!entries.length&&!open&&<div className="cr-empty"><p>Check back for the next line-up.</p></div>}
+  {entries.length>0&&!shown.length&&<div className="cr-empty"><p>No matches.</p><button className="cr-text" onClick={()=>onSearch('')}>Clear search</button></div>}
+  <div className="cr-contestant-grid">{shown.map(e=><a className="cr-contestant" key={e.slug} href={'/vote/'+encodeURIComponent(round)+'/'+encodeURIComponent(e.slug)}><img src={photo(e.photo_key)} alt={'Contest portrait of '+e.display_name} loading="lazy"/><div><strong>{e.display_name}</strong><small>{e.votes.toLocaleString('en-NG')} {e.votes===1?'vote':'votes'}</small><span>{canVote?'Vote':'View contestant'}</span></div></a>)}</div>
+ </section>;
+}

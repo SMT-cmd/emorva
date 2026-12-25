@@ -164,3 +164,12 @@ test("direct leaderboard cannot expose an imported approved entry without pinned
  f.raw.prepare("DELETE FROM crown_direct_entry_consents").run();
  assert.equal((await liveLeaderboard(f.db,round.id,digest)).length,0);
 });
+
+import { onRequestGet as contestantPage } from "../functions/vote/[round]/[slug].js";
+test("public contestant profile exposes voting only when the approved collection is open",async t=>{
+ const f=fixture(t);t.mock.method(Date,"now",()=>created);
+ const args={params:{round:round.id,slug:body.slug},request:new Request(CROWN_ORIGIN+"/vote/"+round.id+"/"+body.slug)};
+ const blocked=await contestantPage({...args,env:{...f.env,CROWN_DIRECT_PAYSTACK_COLLECTION:"disabled"}});
+ assert.equal(blocked.status,200);const html=await blocked.text();assert.match(html,/Contestant/);assert.match(html,/0 votes/);assert.match(html,/Voting is not open/);assert.match(html,/Share on WhatsApp/);assert.doesNotMatch(html,/Calculate support|Leaderboard|Qualification|Crown\?round=/);
+ const open=await contestantPage({...args,env:f.env});assert.equal(open.status,200);const paid=await open.text();assert.match(paid,/Vote for Contestant/);assert.match(paid,/\/crown\?round=christmas-2026&amp;entry=entrant/);assert.doesNotMatch(paid,/Calculate support|Qualification|Leaderboard/);
+});

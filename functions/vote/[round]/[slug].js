@@ -1,5 +1,6 @@
+import { crownVotingWindow } from "../../_lib/crown-onboarding-schedule.js";
 import { crownProductionHost } from "../../_lib/crown-environment.js";
-import { amounts, qualifier } from "../../../shared/crown-rules.ts";
+import { amounts } from "../../../shared/crown-rules.ts";
 import { practice, standings } from "../../_lib/crown-practice.js";
 import { sandbox } from "../../_lib/crown-checkout.js";
 import { leaderboard, quote } from "../../_lib/crown.js";
@@ -43,14 +44,15 @@ export async function onRequestGet({ env, params, request }) {
       )
         .bind(now)
         .first();
-  if (liveRound?.id !== round || (live && !await crownRules(db,liveRound,env,now))) return unavailable();
-  const paid=live && liveRound.closes_ms>now && crownCollecting(env,config);
+  const rules=live ? await crownRules(db,liveRound,env,now) : null;
+  if (liveRound?.id !== round || (live && !rules)) return unavailable();
+  const paid=live && (await crownVotingWindow(db,env,liveRound,now)).open && crownCollecting(env,config);
   const test =
     sandbox(env, new URL(request.url).origin) &&
     liveRound.closes_ms > Date.now();
   const entries = trial
     ? await standings(env.DB, Date.now())
-    : live ? await liveLeaderboard(db,round) : await leaderboard(db, round);
+    : live ? await liveLeaderboard(db,round,config.mode==="paystack-direct"?rules.digest:null) : await leaderboard(db, round);
   const entry = entries.find((e) => e.slug === slug);
   if (!entry || !/^[a-z0-9_-]+\.(jpg|webp|png)$/i.test(entry.photo_key))
     return unavailable();
@@ -61,7 +63,11 @@ export async function onRequestGet({ env, params, request }) {
   const raw = url.searchParams.get("votes") ?? "100";
   if (!/^(?:[1-9][0-9]{0,2}|1000)$/.test(raw) || (live && Number(raw)<2))
     return new Response(live?"Choose 2 to 1,000 votes.":"Choose 1 to 1,000 votes.", { status: 400 });
-  const { amount, votes } = quote(Number(raw));
+  const { votes } = quote(Number(raw));
+  const shareUrl=new URL("/vote/"+round+"/"+slug,url.origin).href;
+  const shareText="Support "+entry.display_name+" on Emorva Crown";
+  const whatsApp=escape("https://wa.me/?text="+encodeURIComponent(shareText+" "+shareUrl));
+  const xShare=escape("https://twitter.com/intent/tweet?text="+encodeURIComponent(shareText)+"&url="+encodeURIComponent(shareUrl));
   const format = (n) => n.toLocaleString("en-NG");
   const nonce = crypto.randomUUID();
   const title = trial
@@ -80,7 +86,7 @@ export async function onRequestGet({ env, params, request }) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>${title}</title>
 <meta property="og:title" content="${title}"><meta property="og:image" content="${photo}">
-<meta property="og:description" content="${trial ? "Free test votes · No payments or prize" : live ? "Emorva Crown • ₦50 per vote." : "Contest preview • ₦50 per vote."}">
+<meta property="og:description" content="${trial ? "Free test votes · No payments or prize" : live ? "Meet this Emorva Crown contestant." : "Emorva Crown preview"}">
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:540px;background:#24101d;color:#fff4ec;font:16px/1.5 system-ui;padding:24px}
 body{overflow-wrap:anywhere}header,form,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -92,14 +98,11 @@ ol{padding:0}li{padding:10px 0;border-bottom:1px solid #654059}small{color:#ecd7
 .packs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:16px 0}
 .packs button{font-size:14px;padding:12px 0;border:1px solid #af8a89;background:none;color:#fff}
 .packs button[aria-pressed=true]{background:#f5cc88;color:#24101d}
-progress{width:100%;height:10px;accent-color:#f5cc88}
-small{display:block}button{cursor:pointer}button:disabled{opacity:.55}#cost{font-size:14px}
+small{display:block}button{cursor:pointer}button:disabled{opacity:.55}#cost{font-size:14px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}.actions a,.vote-cta{color:#24101d;background:#f5cc88;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:700;display:inline-block}.actions a{background:transparent;color:#fff4ec;border:1px solid #af8a89;font-weight:500}a:focus-visible,button:focus-visible{outline:2px solid #fff4ec;outline-offset:4px}
 </style>
 <header><strong>Emorva Crown</strong><small>${trial ? "Practice" : live ? "Competition" : "Preview"} · 18+</small></header>
 <img alt="Contest portrait of ${name}" src="${photo}"><h1>${name}</h1>
-${receipt ? `<p role="status" style="color:#b9f5cc">Counted ${format(receipt.votes)} test votes. You paid ₦0.</p>` : ""}<b>#${entry.position} · ${format(entry.votes)} ${entry.votes===1?"vote":"votes"}</b>
-<progress aria-label="Qualification" max="${qualifier}" value="${Math.min(qualifier,entry.votes)}"></progress>
-<small>${entry.qualified?"Qualified":"Needs "+format(entry.needed)+" more to qualify"} · Target ${format(qualifier)}</small>
+${receipt ? `<p role="status" style="color:#b9f5cc">Counted ${format(receipt.votes)} test votes. You paid ₦0.</p>` : ""}<b>${format(entry.votes)} ${entry.votes===1?"vote":"votes"}</b>
 ${
   trial
     ? `<section><strong>Cast free test votes</strong><p>Up to 1,000 votes at a time. You can vote again. No charge or cash prize.</p><div class="packs" role="group" aria-label="Quick choices">${amounts.map(n=>`<button type="button" data-count="${n}">${format(n)}</button>`).join("")}</div><label for="qty">Number of votes</label><form id="support"><input id="qty" required inputmode="numeric" type="number" min="1" max="1000" value="${votes}"><button>${receipt?"Vote again":"Vote"}</button></form><p id="cost"></p><strong role="status" id="result"></strong></section>
@@ -121,20 +124,10 @@ const next=new URL(location.href);next.search="?receipt="+token+"&votes="+qty.va
 finally{button.disabled=qty.disabled=false}
 };
 </script>`
-    : `<section><label for="votes">Calculate support at ₦50 per vote</label>
-<form><input id="votes" type="number" name="votes" required min="${live?2:1}" max="1000" value="${votes}"><button>Calculate</button></form>
-<p>${format(votes)} votes · <b>₦${format(amount)}</b></p>
-${test || paid ? '<a style="display:block;color:#f5cc88;padding:12px 0" href="/crown?round=' + round + "&amp;entry=" + slug + "&amp;votes=" + votes + '#votes">' +(paid?"Read rules and support this entry":"Try test checkout")+'</a>' : ""}
-<small>${paid?"":"Live voting is closed. No payment will be taken. "}Votes never grant contact access or a prize for voters.</small></section>`
+    : `${paid||test?'<section><a class="vote-cta" href="/crown?round='+round+'&amp;entry='+slug+'&amp;votes='+votes+'#votes">'+(paid?"Vote for "+name:"Try test checkout")+'</a></section>':"<p>Voting is not open.</p>"}`
 }
-<h2>Leaderboard</h2><ol>${entries
-      .slice(0, 10)
-      .map(
-        (e) =>
-          `<li><span>#${e.position} · ${escape(e.display_name)}<small>${e.qualified?"Qualified":format(e.needed)+" to go"}</small></span><b>${format(e.votes)}</b></li>`,
-      )
-      .join("")}</ol>
-<p><a style="color:#f5cc88" href="/crown">${trial ? "Register or view all entries" : "All contestants"}</a></p><p>Emorva is an adult matchmaking platform. Participation in Crown is optional.</p></html>`,
+<div class="actions"><a href="${whatsApp}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a><a href="${xShare}" target="_blank" rel="noopener noreferrer">Share on X</a></div>
+<p><a style="color:#f5cc88" href="/crown#leaderboard">All contestants</a> · <a style="color:#f5cc88" href="/sign-in/email?mode=signup&amp;return=/crown">Join Crown</a></p><p><a style="color:#f5cc88" href="/crown#crown-rules">Competition rules</a></p></html>`,
     {
       headers: {
         "Content-Type": "text/html; charset=utf-8",

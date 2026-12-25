@@ -110,7 +110,9 @@ test("isolated preview requires opt-in and only displays approved public fields"
     },
   };
   const page = await (await onRequestGet(args)).text();
-  assert.match(page, /₦50,000/);
+  assert.doesNotMatch(page, /₦50,000|Calculate support|Qualification|Leaderboard/);
+  assert.match(page, /Share on WhatsApp/);
+  assert.match(page, /All contestants/);
   assert.match(page, /og:image/);
   assert.doesNotMatch(page, /<script>|member_id/);
   args.params.slug = "c";

@@ -1,3 +1,4 @@
+import { CrownGallery } from "./CrownGallery";
 import CrownAgentSurplusReview from "./CrownAgentSurplusReview";
 import { amounts, qualifier } from "../shared/crown-rules";
 import CrownShare from "./CrownShare";
@@ -206,7 +207,6 @@ export default function Crown() {
   }
   const open =
     round?.phase === "open" && (round.practice || Number(round.end) > now);
-  const remaining = Math.max(0, Math.floor(((round?.end || 0) - now) / 1000));
   useEffect(() => {
     if (contestant && location.hash === "#votes")
       document.getElementById("votes")?.scrollIntoView();
@@ -215,10 +215,9 @@ export default function Crown() {
     round?.mine === "approved"
       ? location.origin + "/vote/" + round.round + "/" + round.slug
       : "";
-  const shown = round?.entries.filter((e) =>
-    e.display_name.toLowerCase().includes(search.trim().toLowerCase()),
-  );
   const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty) && (!round?.liveRules || Number(qty)>=2);
+  const joinHref = round?.signedIn ? "#join-crown" : "/sign-in/email?mode=signup&return=/crown";
+  const visibleVoteForm = Boolean(!manage && !round?.practice && contestant && open && (round?.liveCheckout || round?.sandbox));
   const prizePartner = Boolean(round?.campaignSchedule && round.liveRules?.content.split(/\r?\n/).includes("Prize partner: Global Web Stores."));
   return (
     <main className="crown">
@@ -235,7 +234,6 @@ export default function Crown() {
         <aside>
           <img src="/assets/portrait.jpg" alt="" className="cr-cover" />
           <div>
-            <span>Face of Emorva</span>
             <h1>
               Emorva <i>Crown</i>
             </h1>
@@ -245,12 +243,12 @@ export default function Crown() {
                 ? "Free practice round · No cash prize"
                 : round.liveRules || round.sandbox
                   ? "₦100,000 grand prize"
-                  : "Paid voting is not open."}
+                  : "Community competition · 18+"}
             </p>
           </div>
         </aside>
         <article>
-          <div className="cr-top">
+          {manage && <div className="cr-top">
             <strong>
               {!round ? (manage ? "Contest management" : "Emorva Crown") : round.practice
                 ? "Practice · 18+"
@@ -265,7 +263,7 @@ export default function Crown() {
             >
               Refresh
             </button>
-          </div>
+          </div>}
           {busy && (
             <p role="status">{round ? "Updating…" : "Loading competition…"}</p>
           )}
@@ -354,50 +352,8 @@ export default function Crown() {
                   That entry is no longer listed. Choose a contestant below.
                 </p>
               )}
-              <h2>
-                {open
-                  ? "Entries are open"
-                  : round.end
-                    ? "This round has ended"
-                    : "No active round"}
-              </h2>
-              {round.practice ? (
-                <p>
-                  Try Crown for free. Reach 1,500 votes to qualify. Test votes won’t carry over to the
-                  ₦100,000 competition.{" "}
-                  {round.end
-                    ? "Your entry expires on " +
-                      new Date(round.end).toLocaleDateString("en-GB", {
-                        timeZone: "Africa/Lagos",
-                      }) +
-                      "."
-                    : "Entries stay up for 30 days unless you remove them."}
-                </p>
-              ) : round.end ? (
-                <p>
-                  {open ? "Closes" : "Closed"}{" "}
-                  {new Date(round.end).toLocaleString("en-GB", {
-                    timeZone: "Africa/Lagos",
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}{" "}
-                  WAT
-                  {open && (
-                    <strong className="cr-time">
-                      {Math.floor(remaining / 86400)}d{" "}
-                      {Math.floor(remaining / 3600) % 24}h{" "}
-                      {Math.floor(remaining / 60) % 60}m {remaining % 60}s
-                    </strong>
-                  )}
-                </p>
-              ) : (
-                <p>
-                  We’ll post the opening date and final rules here. Entry is
-                  free for women aged 18 and over.
-                </p>
-              )}
-              {open && round.checkoutProvider==="paystack" && !round.liveCheckout && <p role="status">Free contestant entries are open. Paid voting is not yet available.</p>}
-              {round.campaignSchedule&&<section><h3>Contestant registration</h3><p>{open?"Registration remains open, including during voting. Entry is free.":"Registration is closed."}</p><p>{round.campaignSchedule.votingOpens===null?"Voting start will be announced separately.": "Voting start: "+new Date(round.campaignSchedule.votingOpens).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT."}</p></section>}
+              {manage && <section><h2>{open?"Entries are open":round.end?"This round has ended":"No active round"}</h2>{round.end&&<p>{open?"Closes":"Closed"} {new Date(round.end).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</p>}{round.campaignSchedule&&<p>{round.campaignSchedule.votingOpens===null?"Voting start remains unannounced.":"Voting opens "+new Date(round.campaignSchedule.votingOpens).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT"}</p>}</section>}
+              {!manage && !contestant && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">View contestants</a>{open&&!round.mine&&<a className="cr-cta" href={joinHref}>Join Crown</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href="/sign-in/email?return=/crown">Already a member? Sign in</a>}</div>}
               {manage&&round.futureScheduleId&&<form onSubmit={e=>{e.preventDefault();void refresh({action:"schedule_future",id:round.futureScheduleId,opensMs:Date.parse(opening+":00+01:00"),closesMs:Date.parse(closing+":00+01:00"),rules:futureRules,confirmSchedule:true},"Future onboarding scheduled.")}}><h3>Schedule approved future round</h3><p>{round.futureScheduleId} · Do not change existing published rules. Only the independently pinned future rules can be submitted.</p><label>Onboarding opens (WAT)<input type="datetime-local" required value={opening} onChange={e=>setOpening(e.target.value)}/></label><label>Registration and voting close (WAT)<input type="datetime-local" required value={closing} onChange={e=>setClosing(e.target.value)}/></label><label>Exact approved published rules<textarea required value={futureRules} onChange={e=>setFutureRules(e.target.value)}/></label><button disabled={busy}>Confirm future round</button></form>}
               {manage&&round.campaignSchedule&&open&&round.campaignSchedule.votingOpens===null&&<section><h3>Voting start</h3>{round.canSelectVotingStart?<form onSubmit={e=>{e.preventDefault();void refresh({action:"select_voting_start",votingOpensMs:Date.parse(votingStart+":00+01:00"),confirmVotingStart:true},"Voting start selected.")}}><label>Voting opens (WAT, at least 72 hours after onboarding opens)<input type="datetime-local" required value={votingStart} onChange={e=>setVotingStart(e.target.value)}/></label><button disabled={busy}>Confirm voting start</button></form>:<p>Separate paid Crown approval and operational clearance are required before scheduling voting.</p>}</section>}
               {manage && round.phase === "unavailable" && (
@@ -475,6 +431,82 @@ export default function Crown() {
                   ))}
                 </section>
               )}
+              {!manage&&contestant&&!visibleVoteForm&&<section id="votes"><h3>{contestant.display_name}</h3><img className="cr-preview" src={photo(contestant.photo_key)} alt={contestant.display_name}/><p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p><p>Voting is not open.</p><a href="#leaderboard">View contestants</a></section>}
+              {visibleVoteForm && contestant && (
+                <section id="votes">
+                  <h3>Vote for {contestant.display_name}</h3>
+                  <img className="cr-preview" src={photo(contestant.photo_key)} alt={contestant.display_name}/>
+                  <p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p>
+                  <p>
+                    ₦50 per vote.{" "}
+                    {round.liveCheckout ? "Minimum: two votes for ₦100." : round.sandbox && open
+                      ? "Test mode only. No real payments."
+                      : "Payments are closed."}
+                  </p>
+                  <div className="cr-options">
+                    {(round.liveRules ? [2,...amounts.slice(1)] : amounts).map((n) => (
+                      <button
+                        key={n}
+                        aria-pressed={String(n) === qty}
+                        onClick={() => amount(String(n))}
+                      >
+                        {format(n)}
+                      </button>
+                    ))}
+                  </div>
+                  <label>
+                    Number of votes
+                    <input
+                      inputMode="numeric"
+                      value={qty}
+                      onChange={(e) => amount(e.target.value)}
+                      maxLength={6}
+                    />
+                  </label>
+                  <output aria-live="polite">
+                    {valid
+                      ? "₦" + format(Number(qty) * 50)
+                      : (round.liveRules ? "Enter 2 to 1,000 whole votes." : "Enter 1 to 1,000 whole votes.")}
+                  </output>
+                  {round.liveRules && <details id="crown-rules">
+                    <summary>Published contest rules</summary>
+                    <p style={{whiteSpace:"pre-wrap"}}>{round.liveRules.content}</p>
+                  </details>}
+                  {contestant && round.liveCheckout && !round.signedIn &&
+                    <a className="cr-cta" href={"/sign-in/email?return=" + encodeURIComponent(location.pathname+location.search+location.hash)}>Sign in to support this entry</a>}
+                  {contestant && (round.sandbox || (round.liveCheckout && round.signedIn)) && open && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void checkout();
+                      }}
+                    >
+                      <label>
+                        {round.liveCheckout ? "Receipt email" : "Test receipt email"}
+                        <input
+                          type="email"
+                          required
+                          maxLength={254}
+                          value={email}
+                          onChange={(e) => mail(e.target.value)}
+                        />
+                      </label>
+                      {round.liveCheckout && <label>
+                        <input type="checkbox" required checked={acceptedRules}
+                          onChange={event=>acceptRules(event.target.checked)} />
+                        I have read and accept the published contest rules.
+                      </label>}
+                      <button disabled={!valid || busy || (round.liveCheckout && !acceptedRules)}>
+                        {busy ? "Connecting…" : round.liveCheckout
+                          ? (round.checkoutProvider==="paystack" ? "Continue to Paystack" : "Continue to Build Wave") : "Continue to Kora test checkout"}
+                      </button>
+                      {error && <p role="alert">{error}</p>}
+                    </form>
+                  )}
+                </section>
+              )}
+              <CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)}/>
+              <div id="join-crown" className="cr-join-anchor" />
               {!manage &&
                 open &&
                 !round.mine &&
@@ -571,7 +603,7 @@ export default function Crown() {
                     </button>
                   </form>
                 ) : (
-                  round.signedIn ? <div><h3>Finish your Emorva account before joining Crown</h3><p>Complete your member profile, adult verification, Telegram linking and private photo setup. Entering Crown is still free.</p><a className="cr-cta" href="/app?view=profile">Complete member onboarding</a></div> : <div><a className="cr-cta" href="/sign-in/email?mode=signup&return=/crown">Create your account to Join Crown</a><a href="/sign-in/email?return=/crown">Already a member? Sign in</a></div>
+                  round.signedIn ? <div><h3>Finish your Emorva account before joining Crown</h3><p>Complete your member profile, adult verification, Telegram linking and private photo setup. Entering Crown is still free.</p><a className="cr-cta" href="/app?view=profile">Complete member onboarding</a></div> : null
                 ))}
               {round.mine && (
                 <section>
@@ -674,133 +706,8 @@ export default function Crown() {
                     ))}
                 </section>
               )}
-              <section id="leaderboard">
-                <h3>Leaderboard</h3>
-                <p>{format(round.entries.filter(e=>e.qualified).length)} qualified · {format(qualifier)} votes to qualify</p>
-                {round.practice && round.entries.length > 0 && (
-                  <p>Choose a name to cast free test votes.</p>
-                )}
-                {round.entries.length > 0 && (
-                  <input
-                    aria-label="Find a contestant"
-                    placeholder="Find a contestant"
-                    type="search"
-                    value={search}
-                    onChange={(e) => find(e.target.value)}
-                  />
-                )}
-                {!shown?.length && (
-                  <p>
-                    {round.entries.length
-                      ? "No matching entries."
-                      : "No entries yet."}{" "}
-                    {round.entries.length > 0 && (
-                      <button className="cr-text" onClick={() => find("")}>
-                        Clear search
-                      </button>
-                    )}
-                  </p>
-                )}
-                {shown?.map((e) => (
-                  <a
-                    key={e.slug}
-                    className="cr-rank"
-                    href={"/vote/" + round.round + "/" + e.slug}
-                  >
-                    <b>{e.position}</b>
-                    <img alt="" loading="lazy" src={photo(e.photo_key)} />
-                    <strong>{e.display_name}<small className={e.qualified?"cr-qualified":""}>{e.qualified?"Qualified":format(e.needed)+" to go"}</small></strong>
-                    <span>{format(e.votes)} {e.votes===1?"vote":"votes"}</span>
-                  </a>
-                ))}
-              </section>
-              {!manage&&round.campaignSchedule&&!round.liveCheckout&&contestant&&<section id="votes"><h3>Meet {contestant.display_name}</h3><img className="cr-preview" src={photo(contestant.photo_key)} alt={contestant.display_name}/><p>{round.campaignSchedule.votingOpens===null?"Voting start will be announced separately.":"Voting is not currently open."}</p>{round.liveRules&&<details id="crown-rules"><summary>Published contest rules</summary><p style={{whiteSpace:"pre-wrap"}}>{round.liveRules.content}</p></details>}</section>}
-              {!manage && !round.practice && (!round.campaignSchedule||round.liveCheckout) && (
-                <section id="votes">
-                  <h3>
-                    {contestant
-                      ? "Support " + contestant.display_name
-                      : "Vote calculator"}
-                  </h3>
-                  <p>
-                    ₦50 per vote.{" "}
-                    {round.liveCheckout ? "Minimum: two votes for ₦100." : round.sandbox && open
-                      ? "Test mode only. No real payments."
-                      : "Payments are closed."}
-                  </p>
-                  <div className="cr-options">
-                    {(round.liveRules ? [2,...amounts.slice(1)] : amounts).map((n) => (
-                      <button
-                        key={n}
-                        aria-pressed={String(n) === qty}
-                        onClick={() => amount(String(n))}
-                      >
-                        {format(n)}
-                      </button>
-                    ))}
-                  </div>
-                  <label>
-                    Number of votes
-                    <input
-                      inputMode="numeric"
-                      value={qty}
-                      onChange={(e) => amount(e.target.value)}
-                      maxLength={6}
-                    />
-                  </label>
-                  <output aria-live="polite">
-                    {valid
-                      ? "₦" + format(Number(qty) * 50)
-                      : (round.liveRules ? "Enter 2 to 1,000 whole votes." : "Enter 1 to 1,000 whole votes.")}
-                  </output>
-                  {round.liveRules && <details id="crown-rules">
-                    <summary>Published contest rules</summary>
-                    <p style={{whiteSpace:"pre-wrap"}}>{round.liveRules.content}</p>
-                  </details>}
-                  {contestant && round.liveCheckout && !round.signedIn &&
-                    <a className="cr-cta" href={"/sign-in/email?return=" + encodeURIComponent(location.pathname+location.search+location.hash)}>Sign in to support this entry</a>}
-                  {contestant && (round.sandbox || (round.liveCheckout && round.signedIn)) && open && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void checkout();
-                      }}
-                    >
-                      <label>
-                        {round.liveCheckout ? "Receipt email" : "Test receipt email"}
-                        <input
-                          type="email"
-                          required
-                          maxLength={254}
-                          value={email}
-                          onChange={(e) => mail(e.target.value)}
-                        />
-                      </label>
-                      {round.liveCheckout && <label>
-                        <input type="checkbox" required checked={acceptedRules}
-                          onChange={event=>acceptRules(event.target.checked)} />
-                        I have read and accept the published contest rules.
-                      </label>}
-                      <button disabled={!valid || busy || (round.liveCheckout && !acceptedRules)}>
-                        {busy ? "Connecting…" : round.liveCheckout
-                          ? (round.checkoutProvider==="paystack" ? "Continue to Paystack" : "Continue to Build Wave") : "Continue to Kora test checkout"}
-                      </button>
-                      {error && <p role="alert">{error}</p>}
-                    </form>
-                  )}
-                </section>
-              )}
-              <details>
-                <summary>How it works</summary>
-                <p>
-                  Reach {format(qualifier)} votes to qualify. Supporters can vote again, up to 1,000 votes each time. Only qualified entries compete for first place. Ties share a rank. Practice votes have no cash value and won’t count in a paid round.
-                </p>
-                <p>
-                  Voting gives no access to a contestant’s contact details.
-                  Supporters receive no prize. Matchmaking is separate and
-                  always requires mutual consent.
-                </p>
-              </details>
+              {round.liveRules&&!visibleVoteForm&&<details id="crown-rules"><summary>Competition rules</summary><p style={{whiteSpace:"pre-wrap"}}>{round.liveRules.content}</p></details>}
+              {manage&&<details><summary>How it works</summary><p>Reach {format(qualifier)} votes to qualify. Only confirmed valid votes count.</p><p>Supporters receive no prize. Matchmaking requires mutual consent.</p></details>}
             </>
           )}
           <footer>
