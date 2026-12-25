@@ -21,3 +21,5 @@ Organizer-funded fixed prize: NGN 100000.00.
 Owner must independently approve complete terms, funded prize evidence, actual date, final tie, cancellation/no-qualifier/refund and support policies, separate provider approval, required member media schema and operational safeguards. Do not publish or activate on the strength of this patch alone.
 
 Branding: main title Emorva Crown; footer An Emorva initiative. Include the exact optional rules line `Prize partner: Global Web Stores.` only after confirmed GWS placements and benefits have been approved; then the header displays subtle secondary attribution. Do not claim unapproved benefits or change the active Christmas round.
+
+Production binding limit: the seven non-secret Crown schedule settings may instead be stored in the validated `CROWN_SCHEDULE_CONFIG` JSON string; the exact keys are the individual CROWN_SCHEDULE* names described above. Explicit individual values override the bundle (including a disabling value). Unknown/non-string fields and malformed bundles fail closed; do not include keys or secrets. Leave the future paid-provider gate disabled until specific approval.

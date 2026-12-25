@@ -1,4 +1,4 @@
-import {scheduleFlag,isScheduledCrown,createCrownSchedule,readCrownSchedule,selectCrownVotingStart,crownVotingWindow,crownContestantReady} from "../_lib/crown-onboarding-schedule.js";
+import {crownScheduleEnv,scheduleFlag,isScheduledCrown,createCrownSchedule,readCrownSchedule,selectCrownVotingStart,crownVotingWindow,crownContestantReady} from "../_lib/crown-onboarding-schedule.js";
 import { startDirectCrownOrder } from "../_lib/crown-paystack.js";
 import { rewardConsentInstalled,rewardReviewEnabled,publishedRewardPolicy,ownRewardConsent,setRewardConsent } from "../_lib/crown-agent-surplus.js";
 import { agentSignupProvenanceEnabled } from "../_lib/agent-onboarding.js";
@@ -90,12 +90,12 @@ async function handle({ request, env }) {
   if (!round) {
     if (post || url.searchParams.has("photo"))
       throw new ApiError(404, "No active competition.");
-    return reply({ phase: "upcoming", entries: [], admin,...(admin&&live&&scheduleFlag(env)?{futureScheduleId:env.CROWN_SCHEDULED_ROUND_ID}:{}) });
+    return reply({ phase: "upcoming", entries: [], admin,...(admin&&live&&scheduleFlag(env)?{futureScheduleId:crownScheduleEnv(env,"CROWN_SCHEDULED_ROUND_ID")}:{}) });
   }
   const rules=live ? await crownRules(db,round,env,now) : null;
   if (live && !rules) {
     if (post || url.searchParams.has("photo")) throw new ApiError(404,"Competition unavailable.");
-    return reply({phase:"unavailable",entries:[],admin,...(admin&&now>=round.closes_ms&&scheduleFlag(env)?{futureScheduleId:env.CROWN_SCHEDULED_ROUND_ID}:{})});
+    return reply({phase:"unavailable",entries:[],admin,...(admin&&now>=round.closes_ms&&scheduleFlag(env)?{futureScheduleId:crownScheduleEnv(env,"CROWN_SCHEDULED_ROUND_ID")}:{})});
   }
   const id = round.id,
     open = now < round.closes_ms;
@@ -254,8 +254,8 @@ async function handle({ request, env }) {
     rewardReviewAvailable:live && admin && !open && rewardReviewEnabled(env) ? true : undefined,
     liveRules: rules,
     liveCheckout: live && open && (!future||voting.open) && crownCollecting(env,config),
-    ...(future?{campaignSchedule:{onboardingOpens:schedule.onboarding_opens_ms,votingOpens:schedule.voting_opens_ms,registrationOpen:open},contestantReady,...(admin?{canSelectVotingStart:crownCollecting(env,config)&&env.CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL==="approved"}:{})}:{}),
-    ...(admin&&live&&!open&&scheduleFlag(env)&&!future?{futureScheduleId:env.CROWN_SCHEDULED_ROUND_ID}:{}),
+    ...(future?{campaignSchedule:{onboardingOpens:schedule.onboarding_opens_ms,votingOpens:schedule.voting_opens_ms,registrationOpen:open},contestantReady,...(admin?{canSelectVotingStart:crownCollecting(env,config)&&crownScheduleEnv(env,"CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL")==="approved"}:{})}:{}),
+    ...(admin&&live&&!open&&scheduleFlag(env)&&!future?{futureScheduleId:crownScheduleEnv(env,"CROWN_SCHEDULED_ROUND_ID")}:{}),
     ...(live&&config.mode==="paystack-direct"?{checkoutProvider:"paystack"}:{}),
     sandbox: sandbox(env, url.origin),
     phase: open ? "open" : "closed",

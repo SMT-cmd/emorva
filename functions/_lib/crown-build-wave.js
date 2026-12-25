@@ -1,4 +1,4 @@
-import {isScheduledCrown,approvedFutureRules,readCrownSchedule} from "./crown-onboarding-schedule.js";
+import {crownScheduleEnv,isScheduledCrown,approvedFutureRules,readCrownSchedule} from "./crown-onboarding-schedule.js";
 import { ApiError } from "./auth.js";
 import { slugOK } from "./crown-entries.js";
 import { qualifier } from "../../shared/crown-rules.ts";
@@ -80,8 +80,8 @@ export function liveCrownPublic(env, config) {
 export async function crownRules(db, round, env, now) {
   const direct=env.CROWN_PAYMENT_ROUTE==="paystack-direct";
   const future=isScheduledCrown(env,round);
-  if(round&&round.id===env.CROWN_SCHEDULED_ROUND_ID&&round.id!=="christmas-2026"&&(!future||!direct))return null;
-  const pinned=future?env.CROWN_SCHEDULED_RULES_SHA256:direct?env.CROWN_DIRECT_PAYSTACK_RULES_SHA256:env.CROWN_BW_RULES_SHA256;
+  if(round&&round.id===crownScheduleEnv(env,"CROWN_SCHEDULED_ROUND_ID")&&round.id!=="christmas-2026"&&(!future||!direct))return null;
+  const pinned=future?crownScheduleEnv(env,"CROWN_SCHEDULED_RULES_SHA256"):direct?env.CROWN_DIRECT_PAYSTACK_RULES_SHA256:env.CROWN_BW_RULES_SHA256;
   if (!round || !slugOK(round.id) || !/^[a-f0-9]{64}$/.test(pinned || "")||(direct&&!future&&!decemberCrownWindow(round))) return null;
   const rules = await sql(db,`SELECT content, digest FROM crown_live_rules WHERE round_id=?
     AND opens_ms=? AND closes_ms=? AND published_ms<=?`,round.id,round.opens_ms,round.closes_ms,now).first();

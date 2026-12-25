@@ -98,3 +98,17 @@ test("member onboarding requires normal active verified profile, profile locatio
  raw.exec("INSERT INTO staged_telegram_album_upload_consent VALUES('member','123','approved',10); INSERT INTO telegram_profile_album_files VALUES('member','123','photo',11)");
  assert.deepEqual(await crownContestantReady(env,m),{ready:true});
 });
+
+test("compact schedule config preserves exact digest gates and explicit disabled override",async t=>{
+ const f=fixture(t),env={...f.env},bundle={};
+ for(const key of Object.keys(env).filter(k=>k.startsWith("CROWN_SCHEDULE"))){bundle[key]=env[key];delete env[key];}
+ env.CROWN_SCHEDULE_CONFIG=JSON.stringify(bundle);
+ await assert.rejects(f.create({env:{...env,CROWN_SCHEDULE_CONFIG:'{"unknown":"approved"}'}}),/unavailable/);
+ await assert.rejects(f.create({env:{...env,CROWN_SCHEDULED_OWNER_RULES:"disabled"}}),/unavailable/);
+ await f.create({env});
+ assert.deepEqual(await crownRules(f.db,round,env,open),{content:rules,digest});
+ await assert.rejects(f.select(start,{env:{...env,CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL:"disabled"}}),/approval/);
+ await f.select(start,{env});
+ assert.equal((await crownVotingWindow(f.db,{...env,CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL:"disabled"},round,start)).open,false);
+ assert.equal((await crownVotingWindow(f.db,env,round,start)).open,true);
+});
