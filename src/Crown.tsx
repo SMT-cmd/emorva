@@ -153,6 +153,7 @@ export default function Crown() {
   };
   useEffect(() => {
     document.title = "Emorva Crown";
+    try{sessionStorage.removeItem("emorva-crown-journey");}catch{}
     void refresh();
     const t = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(t);

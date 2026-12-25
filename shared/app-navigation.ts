@@ -1,7 +1,7 @@
 /** Only explicit first-party app destinations; routing hints never grant access. */
 const memberViews=new Set(["home","profile","discover","requests"]);
 const profileSections=new Set(["details","availability","media","account","age","notifications","privacy","support","telegram","install"]);
-const walletSections=new Set(["agent-workspace","your-wallet","credit-receipts","agent-sharing","wallet-topup","wallet-history","agent-contacts"]);
+const walletSections=new Set(["agent-workspace","your-wallet","credit-receipts","agent-sharing","wallet-topup","wallet-history","agent-contacts","agent-settings","agent-payout"]);
 const founderSections=new Set(["founder-today","founder-funding","founder-member-requests","founder-applications","founder-agents","founder-stock","founder-links","founder-issuance","founder-staff","founder-own-agent"]);
 const staffSections=new Set(["staff-home","trust-safety-queue","media-queue","support-queue","finance-queue"]);
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;

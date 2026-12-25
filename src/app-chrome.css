@@ -215,3 +215,23 @@
 
 /* The candlelit glow is a static layer; the short SVG draw never delays entry. */
 .app-brand-opening .app-boot-art::before{content:"";position:absolute;inset:8%;border-radius:50%;background:radial-gradient(circle,#f29bbb36,transparent 70%);pointer-events:none}
+
+/* Calm mobile welcome: full-bleed hero anchored to the top with one primary action. */
+.app-welcome-screen.app-access-screen .app-access-stage {justify-content:flex-start;padding:0 0 16px;min-width:0;}
+.app-welcome-screen .welcome-photo {height:clamp(190px,34svh,350px);border-radius:0;flex-shrink:0;}
+.app-welcome-screen .welcome-photo>img {object-fit:cover;object-position:65% 35%;}
+.app-welcome-screen .welcome-photo::after {background:linear-gradient(180deg,transparent 50%,#17061a 100%);}
+.app-welcome-screen .member-welcome .member-header {margin:0 auto 12px;padding:8px 22px 0;}
+.app-welcome-screen .member-entry-branding {flex-direction:row;gap:12px;}
+.app-welcome-screen .member-age-label {font-size:11px;letter-spacing:0;border:1px solid #dfb4c9;border-radius:4px;padding:2px 6px;}
+.app-welcome-screen .member-entry-branding .member-brand {min-height:42px;font-size:30px;gap:6px;}
+.app-welcome-screen .welcome-main {gap:14px;padding:0 max(24px,env(safe-area-inset-left),env(safe-area-inset-right)) 14px;}
+.app-welcome-screen .welcome-main h1 {max-width:15ch;line-height:1.1;font-size:clamp(28px,8vw,40px);}
+.app-welcome-screen .welcome-auth-actions {gap:12px;}
+.app-welcome-screen .welcome-register {font-size:14px;line-height:1.5;text-align:center;max-width:none;}
+.app-welcome-screen .welcome-register a {font-weight:700;color:#ffd5e7;text-underline-offset:3px;}
+.app-welcome-screen .welcome-crown {font-size:14px;text-decoration:none;color:#f8c3d8;letter-spacing:.015em;}
+.member-interests summary {cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;}
+.member-interests[open] summary{margin-bottom:6px;}
+@media(max-height:650px){.app-welcome-screen .welcome-photo{height:clamp(128px,27svh,200px)}.app-welcome-screen .welcome-main{gap:9px}.app-welcome-screen .member-welcome .member-header{margin-bottom:7px;padding-top:4px}.app-welcome-screen .welcome-main h1{font-size:clamp(25px,7vw,33px)}}
+@media(min-width:768px){.app-welcome-screen.app-access-screen .app-access-stage{justify-content:center;padding-top:16px;padding-bottom:16px}.app-welcome-screen .welcome-photo{border-radius:20px 20px 0 0;}}

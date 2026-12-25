@@ -34,3 +34,8 @@ test("Crown onboarding can safely resume the specific verified member step",()=>
  assert.equal(safeAppDestination("/app?view=profile&from=https://evil.test"),null);
  assert.equal(safeAppDestination("/app?view=profile&from=crown&from=crown"),null);
 });
+
+test("agent payout settings are a permitted local sign-in return",()=>{
+ for(const section of ["agent-settings","agent-payout"])assert.equal(safeAppDestination("/app/credits?from=agent#"+section),"/app/credits?from=agent#"+section);
+ assert.equal(safeAppDestination("//evil.test/app/credits?from=agent#agent-payout"),null);
+});

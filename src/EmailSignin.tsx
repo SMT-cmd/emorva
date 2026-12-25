@@ -126,7 +126,7 @@ export default function EmailSignin(){
  </div>
  </header>}
  {enabled===null?<BootState title="Checking email access…"/>:unavailable?<Notice kind="error" title="Couldn’t check email access." detail="Try again, or open Emorva in Telegram." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:signedIn?
- <>{publicAgentSlug&&<AgentPublicJoin slug={publicAgentSlug}/>} {!busy&&justConfirmed&&<CompletionDialog title="Your email is confirmed." detail="Your account is ready." primary={{label:founder?"Continue to founder workspace":agent?"Continue to agent application":"Continue to your account",href:destination}} onDismiss={()=>setJustConfirmed(false)}/>}{!justConfirmed&&<a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":agent?"Continue to agent application":"Continue to your account"}</a>}</>:!enabled?<Notice kind="locked" title="Email sign-in isn’t open yet."/>:<>
+ <>{publicAgentSlug&&<AgentPublicJoin slug={publicAgentSlug}/>} {!busy&&justConfirmed&&<CompletionDialog title="Your email is confirmed." detail="Your account is ready." primary={{label:founder?"Continue to founder workspace":agent?"Continue to agent application":destination==="/crown"?"Continue to Crown":"Continue to your account",href:destination}} onDismiss={()=>setJustConfirmed(false)}/>}{!justConfirmed&&<a className="member-primary email-primary" href={destination}>{founder?"Continue to founder workspace":agent?"Continue to agent application":destination==="/crown"?"Continue to Crown":"Continue to your account"}</a>}</>:!enabled?<Notice kind="locked" title="Email sign-in isn’t open yet."/>:<>
  {!busy&&message?.kind==="success"?<CompletionDialog title="Password updated. Sign in with your new password." onDismiss={()=>setMessage(null)}/>:message&&<Notice kind={message.kind} title={message.text} alert={message.kind!=="info"}/>}
  {busy&&<PendingMoment title={view.busy}/>}
  <form key={stageKey} className="member-form email-form email-fields" onSubmit={submit} aria-busy={busy}>
@@ -163,6 +163,6 @@ export default function EmailSignin(){
  </>}
  </div>
  </>}
- <div className="email-alt">{!signedIn&&!agent&&!publicAgentSlug&&telegramEnabled&&telegramLink&&<a className="email-telegram" href={telegramLink}>Continue with Telegram</a>}</div>
+ <div className="email-alt">{!signedIn&&!agent&&!publicAgentSlug&&telegramEnabled&&telegramLink&&(!enabled||unavailable?<a className="email-telegram" href={telegramLink}>Sign in</a>:mode==="login"&&destination!=="/crown"&&<details><summary>Need help signing in?</summary><a className="email-link" href={telegramLink}>Access an existing Telegram account</a></details>)}</div>
  </section></div><AccessDock/></main>;
 }

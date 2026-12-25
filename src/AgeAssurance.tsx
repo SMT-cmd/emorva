@@ -298,7 +298,9 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
     {enabled===true&&state!=="passed"&&!link&&!canonicalStart&&<button className="member-secondary" type="button" disabled={locked||waiting} onClick={()=>void run("begin")}>{startLabel}</button>}
     {link&&online&&!busy&&<a className="member-secondary" href={link} rel="noreferrer" referrerPolicy="no-referrer" onClick={()=>{
      resume.current=true;readReturn.current=true;
-     history.replaceState(history.state,"","/app?view=profile&age-check=return#age-verification");
+     const fromCrown=new URLSearchParams(location.search).get("from")==="crown";
+     if(fromCrown)try{sessionStorage.setItem("emorva-crown-journey","1");}catch{}
+     history.replaceState(history.state,"","/app?view=profile&age-check=return"+(fromCrown?"&from=crown":"")+"#age-verification");
     }}>Open verification provider</a>}
     {enabled===true&&(state==="pending"||syncNeeded)&&<button className="member-secondary" type="button" disabled={locked} onClick={()=>void run("check")}>Check verification</button>}
    </div>
