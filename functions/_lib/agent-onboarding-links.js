@@ -1,3 +1,4 @@
+import {agentRecruitmentName} from "./agent-recruitment-links.js";
 export const onboardingAliasPattern=/^(?:[0-9a-f]{8}|[0-9a-f]{10}|[0-9a-f]{12}|[0-9a-f]{16})$/;
 export const onboardingLinkHeaders={
  "cache-control":"no-store",
@@ -22,10 +23,11 @@ export async function agentOnboardingStatus(env,agentId){
    LEFT JOIN referral_credit_agents a ON a.agent_id=p.member_id
    LEFT JOIN website_verified_credit_agents v ON v.agent_id=p.member_id WHERE p.member_id=?`).bind(agentId).first();
  if(!record||record.applicationState!=="approved")return {state:"not-approved"};
- if(!record.verifiedCode)return {state:record.agentState==="active"&&record.memberState==="pending"?"verification-required":"unavailable"};
+ const recruitmentSlug=await agentRecruitmentName(env,agentId);
+ if(!record.verifiedCode)return {state:record.agentState==="active"&&record.memberState==="pending"?"verification-required":"unavailable",...(recruitmentSlug?{recruitmentSlug}:{})};
  try{
   const link=await env.DB.prepare(onboardingLinkQuery.byCode).bind(record.verifiedCode).first();
-  return link&&onboardingAliasPattern.test(link.alias)?{state:"ready",alias:link.alias}:{state:"missing-link"};
+  return link&&onboardingAliasPattern.test(link.alias)?{state:"ready",alias:link.alias,...(recruitmentSlug?{recruitmentSlug}:{})}:{state:"missing-link",...(recruitmentSlug?{recruitmentSlug}:{})};
  }catch{return {state:"service-unavailable"};}
 }
 

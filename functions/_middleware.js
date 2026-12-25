@@ -1,3 +1,4 @@
+import {namedRecruitmentResponse} from "./_lib/agent-recruitment-links.js";
 import {publicAgentDocument} from "./_lib/agent-public-document.js";
 // Match declared automated clients, not browser names, traffic fingerprints, or IP guesses.
 // No extra asset fetches. Preserve checkout, webhooks, onboarding and user sessions.
@@ -51,9 +52,20 @@ export async function onRequest(context){
   return new Response(request.method==="HEAD"?null:json?JSON.stringify({error:"Method not allowed."}):"Method not allowed",{status:405,headers});
  }
  if(!read&&documentPaths.has(canonical))return pageMethodNotAllowed(canonical);
- if(!pageRoutes.has(canonical)&&/^\/[a-z][a-z0-9-]{2,39}$/.test(pathname)){
-  const agentPage=await publicAgentDocument(context,pathname.slice(1));
-  if(agentPage)return agentPage;
+ if(read){
+  const crownAgent=/^\/([a-z][a-z0-9-]{2,39})\/crown$/.exec(canonical);
+  if(crownAgent){
+   const invited=await namedRecruitmentResponse(context,crownAgent[1],true);
+   if(invited)return invited;
+  }
+  if(!pageRoutes.has(canonical)&&/^\/[a-z][a-z0-9-]{2,39}$/.test(pathname)){
+   const viaCrown=new URL(request.url).searchParams.get("return")==="/crown";
+   if(viaCrown){const invited=await namedRecruitmentResponse(context,pathname.slice(1));if(invited)return invited;}
+   const agentPage=await publicAgentDocument(context,pathname.slice(1));
+   if(agentPage)return agentPage;
+   const invited=await namedRecruitmentResponse(context,pathname.slice(1));
+   if(invited)return invited;
+  }
  }
  const next=await context.next();
  // Pages' default SPA fallback may return the app shell with 200. The shell

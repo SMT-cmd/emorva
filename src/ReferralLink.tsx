@@ -1,7 +1,7 @@
 import {AgentPublicClaim} from "./AgentPublicReferral";
 import {useEffect,useState} from "react";
 import "./referral-link.css";
-import {confirmedCrownOnboardingHref,confirmedOnboardingHref,officialOrigin,onboardingMessage,type OnboardingStatus} from "../shared/onboarding-link-status";
+import {confirmedRecruitmentHref,confirmedCrownOnboardingHref,confirmedOnboardingHref,officialOrigin,onboardingMessage,type OnboardingStatus} from "../shared/onboarding-link-status";
 import {Notice,FailureNotice,readAccountJson,useOnline} from "./ExperienceState";
 
 const tokenPattern=/^[A-Za-z0-9_-]{3,65}$/;
@@ -49,7 +49,7 @@ export function AgentOnboardingShare({status,founderMemberId,onRefresh}:{status:
  const online=useOnline();
  useEffect(()=>{setUpdated(null);setError(null);},[status,founderMemberId]);
  const current=updated??status;
- const href=confirmedOnboardingHref(current),crownHref=confirmedCrownOnboardingHref(current);
+ const href=confirmedOnboardingHref(current),crownHref=confirmedCrownOnboardingHref(current),recruitmentHref=confirmedRecruitmentHref(current);
  const message=onboardingMessage(current);
  async function prepare(){
   if(busy||!online||current?.state!=="missing-link")return;
@@ -60,7 +60,8 @@ export function AgentOnboardingShare({status,founderMemberId,onRefresh}:{status:
    setUpdated(result.onboarding);
   }catch(e){setError(e);}finally{setBusy(false);}
  }
- if(href)return <><ShareLink href={href} label="Member onboarding link" description="Members who register through this link are assigned automatically. They do not need to enter a referral code."/>{crownHref&&<ShareLink href={crownHref} label="Crown invitation link" description="Opens the Crown campaign before registration and keeps your agent referral linked to the signup flow."/>}{!founderMemberId&&<AgentPublicClaim/>}</>;
+ if(recruitmentHref&&!href)return <><ShareLink href={recruitmentHref} label="Member invitation link" description="Recruit new members under your approved agent name. Matchmaking, payments and private member access require their own account checks."/><ShareLink href={recruitmentHref+"/crown"} label="Crown invitation link" description="Invite contestants directly to Crown with your referral preserved."/><button type="button" className="referral-secondary" onClick={()=>void onRefresh()}>Refresh link status</button></>;
+ if(href)return <><ShareLink href={recruitmentHref||href} label="Member onboarding link" description="Members who register through this link are assigned automatically. They do not need to enter a referral code."/>{(recruitmentHref||crownHref)&&<ShareLink href={recruitmentHref?recruitmentHref+"/crown":crownHref!} label="Crown invitation link" description="Opens the Crown campaign before registration and keeps your agent referral linked to the signup flow."/>}{!founderMemberId&&<AgentPublicClaim/>}</>;
  return <div className="referral-share">
   <Notice kind={current?.state==="missing-link"?"info":"locked"} title={message.title} detail={message.detail}/>
   {error!=null&&<FailureNotice error={error} onRetry={()=>void onRefresh()} disabled={!online||busy}/>}

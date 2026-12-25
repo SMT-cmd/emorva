@@ -1,4 +1,4 @@
-import {crownReferralAlias} from "../shared/onboarding-link-status";
+import {crownReferralAlias,namedCrownReferral} from "../shared/onboarding-link-status";
 import {AgentPublicJoin} from "./AgentPublicReferral";
 import {validPublicAgentSlug} from "../shared/agent-public-slug.js";
 import {CompletionDialog,PendingMoment} from "./CompletionDialog";
@@ -27,7 +27,7 @@ const views:Record<Mode,{title:string;detail:string;action:string;busy:string}>=
 const signupStart={title:"Create your account",detail:"Enter the email address you want to use for Emorva.",action:"Continue",busy:"Continuing…"};
 const resetStart={title:"Enter your reset code",detail:"Use the six-digit code sent to your email.",action:"Continue",busy:"Continuing…"};
 const loginStart={title:"Sign in with email",detail:"Start with the email address you use for Emorva.",action:"Continue",busy:"Continuing…"};
-export async function emailAction(action:Mode|"logout",form?:{email:string;password:string;code:string;onboardingCode?:string;invite?:string;recruitmentConsent?:boolean;publicAgentSlug?:string;publicAgentConsent?:boolean}){
+export async function emailAction(action:Mode|"logout",form?:{email:string;password:string;code:string;onboardingCode?:string;namedRecruiterSlug?:string;invite?:string;recruitmentConsent?:boolean;publicAgentSlug?:string;publicAgentConsent?:boolean}){
  return readAccountJson<{signedIn?:boolean;checkEmail?:boolean;passwordUpdated?:boolean}>("/api/email-signin",{
   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,...form})
  },action==="reset"?35000:action==="logout"?9000:20000);
@@ -57,7 +57,7 @@ export default function EmailSignin(){
  const stageKey=mode+"-"+part;
  const telegramLink=onboardingCode?telegramOnboardingLink(onboardingCode):telegramSigninLink;
  const destination=!agent&&!founder&&query.getAll("return").length===1&&query.get("return")==="/crown"?"/crown":emailSigninDestination(new URLSearchParams(location.search).get("return"),founder?"/founder":agent?"/agents/apply":"/app"),view=emailFirst?loginStart:signupFirst?signupStart:resetFirst?resetStart:views[mode];
- const backDestination=(()=>{const url=new URL(destination,location.origin);if(onboardingCode&&url.pathname==="/app")url.searchParams.set("join",onboardingCode);if(onboardingCode&&url.pathname==="/crown"){const alias=crownReferralAlias(location.search);if(alias)url.searchParams.set("via",alias);}return url.pathname+url.search+url.hash;})();
+ const backDestination=(()=>{const url=new URL(destination,location.origin);if(onboardingCode&&url.pathname==="/app")url.searchParams.set("join",onboardingCode);if(onboardingCode&&url.pathname==="/crown"){const alias=crownReferralAlias(location.search);if(alias)url.searchParams.set("via",alias);const named=namedCrownReferral(location.search);if(named)url.searchParams.set("agentInvite",named);}return url.pathname+url.search+url.hash;})();
  const online=useOnline();
  useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;telegramSignedIn?:boolean;signupEnabled?:boolean;agentSignupProvenance?:boolean}>("/api/email-signin")
   .then(v=>{if(keep){
@@ -86,7 +86,7 @@ export default function EmailSignin(){
   if(localStep){moveFocus.current=true;setMessage(null);setPart(1);return;}
   if(!online)return;
   submitLock.current=true;setBusy(true);setMessage(null);
-  void emailAction(mode,{email,password,code,invite,onboardingCode:onboardingCode||undefined,recruitmentConsent:mode==="confirm"&&!!onboardingCode&&provenanceEnabled&&recruitmentConsent,publicAgentSlug:publicAgentSlug||undefined,publicAgentConsent:mode==="confirm"&&publicAgentConsent}).then(r=>{
+  void emailAction(mode,{email,password,code,invite,onboardingCode:onboardingCode||undefined,namedRecruiterSlug:onboardingCode?namedCrownReferral(location.search)??undefined:undefined,recruitmentConsent:mode==="confirm"&&!!onboardingCode&&provenanceEnabled&&recruitmentConsent,publicAgentSlug:publicAgentSlug||undefined,publicAgentConsent:mode==="confirm"&&publicAgentConsent}).then(r=>{
    if(r.signedIn===true){if(mode==="confirm"){setJustConfirmed(true);setSignedIn(true);setPassword("");setCode("");setMessage(null);return;}if(publicAgentSlug){setSignedIn(true);return;}location.replace(destination);return;}
    if(r.checkEmail===true&&(mode==="signup"||mode==="recover")){
     switchTo(mode==="signup"?"confirm":"reset");

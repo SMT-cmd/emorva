@@ -1,4 +1,4 @@
-import {crownReferralAlias} from "../shared/onboarding-link-status";
+import {crownReferralAlias,namedCrownReferral} from "../shared/onboarding-link-status";
 import { CrownGallery } from "./CrownGallery";
 import CrownAgentSurplusReview from "./CrownAgentSurplusReview";
 import { amounts, qualifier } from "../shared/crown-rules";
@@ -219,8 +219,8 @@ export default function Crown() {
       ? location.origin + "/vote/" + round.round + "/" + round.slug
       : "";
   const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty) && (!round?.liveRules || Number(qty)>=2);
-  const crownAlias=crownReferralAlias(location.search);
-  const joinHref = round?.signedIn ? "#join-crown" : crownAlias ? "/a/"+crownAlias+"?return=%2Fcrown" : "/sign-in/email?mode=signup&return=/crown";
+  const crownAlias=crownReferralAlias(location.search), namedInvite=namedCrownReferral(location.search);
+  const joinHref = round?.signedIn ? "#join-crown" : namedInvite?"/"+namedInvite+"?return=%2Fcrown":crownAlias ? "/a/"+crownAlias+"?return=%2Fcrown" : "/sign-in/email?mode=signup&return=/crown";
   const onboardingStep = round?.contestantReady?.next;
   const onboardingTask = onboardingStep === "age" ? {title:"Verify your age",section:"age",detail:"Crown is for women aged 18 or older. Complete the secure age check first."}
     : onboardingStep === "telegram" ? {title:"Link Telegram",section:"telegram",detail:"Connect your Telegram account once, then return to Crown."}

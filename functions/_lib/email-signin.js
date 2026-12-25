@@ -1,4 +1,4 @@
-import {newMemberAgentBinding,newMemberAgentProvenance,newBrandedMemberAgentBinding,newBrandedMemberAgentProvenance} from "./agent-onboarding.js";
+import {newNamedMemberAgentBinding,newMemberAgentBinding,newMemberAgentProvenance,newBrandedMemberAgentBinding,newBrandedMemberAgentProvenance} from "./agent-onboarding.js";
 import {ApiError} from "./auth.js";
 import {pilotAccessRestricted,sameOrigin} from "./telegram-web-session.js";
 
@@ -50,14 +50,14 @@ export async function provider(env,path,data,options={}){
  let out={};try{out=await r.json();}catch{}
  return {ok:r.ok,out};
 }
-export async function emailSession(env,user,{enroll=false,onboardingCode,invite,recruitmentConsent=false,publicAgentSlug,publicAgentConsent=false}={}){
+export async function emailSession(env,user,{enroll=false,onboardingCode,namedRecruiterSlug,invite,recruitmentConsent=false,publicAgentSlug,publicAgentConsent=false}={}){
  if(!subjectOk(user?.id)||typeof user.email_confirmed_at!=="string"||!user.email_confirmed_at)throw new ApiError(401,"Confirm your email before signing in.");
  const id="email:"+user.id;
  const t=time(),token=lex(crypto.getRandomValues(new Uint8Array(32))),hash=await digest(token);
  const registration=[];
  if(enroll){
   const branded=publicAgentSlug!==undefined;
-  const agent=branded?newBrandedMemberAgentBinding(env,id,publicAgentSlug,publicAgentConsent):newMemberAgentBinding(env,id,onboardingCode);
+  const agent=branded?newBrandedMemberAgentBinding(env,id,publicAgentSlug,publicAgentConsent):namedRecruiterSlug!==undefined?newNamedMemberAgentBinding(env,id,onboardingCode,namedRecruiterSlug):newMemberAgentBinding(env,id,onboardingCode);
   registration.push(env.DB.prepare("INSERT OR IGNORE INTO members(id) SELECT ? WHERE NOT EXISTS(SELECT 1 FROM email_member_identities WHERE provider_subject=?)").bind(id,user.id));
   if(agent){
    registration.push(agent);

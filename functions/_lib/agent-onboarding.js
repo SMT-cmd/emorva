@@ -1,3 +1,4 @@
+import {namedRecruitmentEnabled,recruitAgentEligibleSql,recruiterSlugSql,recruiterSourceSql} from "./agent-recruitment-links.js";
 import {agentReleaseEnv} from "./agent-release-config.js";
 import {validPublicAgentSlug} from "../../shared/agent-public-slug.js";
 const codePattern=/^[A-Za-z0-9_-]{3,65}$/;
@@ -18,6 +19,19 @@ export function newMemberAgentBinding(env,memberId,code){
 }
 
 
+// A named recruiter still has to be eligible at the moment of new member
+// creation; the slug, code and collision state must all agree.
+export function newNamedMemberAgentBinding(env,memberId,code,slug){
+ if(!namedRecruitmentEnabled(env)||!validAgentOnboardingCode(code)||!validPublicAgentSlug(slug))return null;
+ return env.DB.prepare(`INSERT INTO referral_credit_members(member_id,agent_id)
+ SELECT ?1,a.agent_id ${recruiterSourceSql}
+ AND a.referral_code=?2 AND ${recruiterSlugSql}=?3 AND a.agent_id<>?1
+ AND changes()=1 AND EXISTS(SELECT 1 FROM members target WHERE target.id=?1)
+ AND NOT EXISTS(SELECT 1 FROM agent_public_slugs s WHERE s.slug=?3 AND s.agent_id<>a.agent_id)
+ AND (SELECT count(*) ${recruiterSourceSql} AND ${recruiterSlugSql}=?3)=1
+ ON CONFLICT(member_id) DO NOTHING`).bind(memberId,code,slug);
+}
+
 export const agentSignupProvenanceEnabled=env=>
  env.WEBSITE_AGENT_WORKSPACE_ENABLED==="true" &&
  agentReleaseEnv(env,"AGENT_SIGNUP_PROVENANCE_SCHEMA")==="ready" &&
@@ -31,8 +45,10 @@ export function newMemberAgentProvenance(env,memberId,code,consent){
  return env.DB.prepare(`
    INSERT INTO agent_signup_provenance(member_id,agent_id,consent_version,source)
    SELECT l.member_id,l.agent_id,1,'verified_email_signup'
-   FROM referral_credit_members l JOIN website_verified_credit_agents a ON a.agent_id=l.agent_id
-   WHERE changes()=1 AND l.member_id=? AND a.referral_code=?
+   FROM referral_credit_members l JOIN referral_credit_agents a ON a.agent_id=l.agent_id
+   JOIN staged_agent_applications p ON p.member_id=a.agent_id JOIN members m ON m.id=a.agent_id
+   WHERE changes()=1 AND l.member_id=? AND a.referral_code=? AND
+   (EXISTS(SELECT 1 FROM website_verified_credit_agents v WHERE v.agent_id=a.agent_id)${namedRecruitmentEnabled(env)?' OR ('+recruitAgentEligibleSql+')':''})
    ON CONFLICT(member_id) DO NOTHING
  `).bind(memberId,code);
 }
