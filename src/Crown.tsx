@@ -1,6 +1,8 @@
 import { CrownGallery } from "./CrownGallery";
 import CrownAgentSurplusReview from "./CrownAgentSurplusReview";
 import { amounts, qualifier } from "../shared/crown-rules";
+import { expandedCrownValue, expandedCrownCash, hasExpandedCrownPrizeRules } from "../shared/crown-prizes";
+import CrownPrizePackage from "./CrownPrizePackage";
 import CrownShare from "./CrownShare";
 import { useEffect, useState } from "react";
 import "./crown.css";
@@ -219,6 +221,7 @@ export default function Crown() {
   const joinHref = round?.signedIn ? "#join-crown" : "/sign-in/email?mode=signup&return=/crown";
   const visibleVoteForm = Boolean(!manage && !round?.practice && contestant && open && (round?.liveCheckout || round?.sandbox));
   const prizePartner = Boolean(round?.campaignSchedule && round.liveRules?.content.split(/\r?\n/).includes("Prize partner: Global Web Stores."));
+  const expandedPrizes = Boolean(!manage && !round?.practice && !round?.sandbox && round?.campaignSchedule && hasExpandedCrownPrizeRules(round.liveRules?.content));
   return (
     <main className="crown">
       <header>
@@ -238,12 +241,12 @@ export default function Crown() {
               Emorva <i>Crown</i>
             </h1>
             {prizePartner && <small className="cr-prize-partner">Prize partner: Global Web Stores</small>}
-            <p className="cr-hero-tagline">Own the spotlight.</p>
+            <p className="cr-hero-tagline">{expandedPrizes ? "Become the Face of Emorva." : "Own the spotlight."}</p>
             <p className="cr-hero-prize">
               {!round ? "Community competition · 18+" : round.practice
                 ? "Free practice round · No cash prize"
                 : round.liveRules
-                  ? <>₦100,000 cash grand prize{open && <span className="cr-hero-entry"> · Free entry (18+)</span>}</>
+                  ? <>{expandedPrizes ? <>₦{format(expandedCrownValue)} in cash &amp; rewards <br/>₦{format(expandedCrownCash)} total cash prizes</> : "₦100,000 cash grand prize"}{open && <span className="cr-hero-entry"> · Free entry (18+)</span>}</>
                   : round.sandbox ? "Competition preview · No live payments" : "Community competition · 18+"}
             </p>
           </div>
@@ -355,6 +358,7 @@ export default function Crown() {
               )}
               {manage && <section><h2>{open?"Entries are open":round.end?"This round has ended":"No active round"}</h2>{round.end&&<p>{open?"Closes":"Closed"} {new Date(round.end).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</p>}{round.campaignSchedule&&<p>{round.campaignSchedule.votingOpens===null?"Voting start remains unannounced.":"Voting opens "+new Date(round.campaignSchedule.votingOpens).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT"}</p>}</section>}
               {!manage && !contestant && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">View contestants</a>{open&&!round.mine&&<a className="cr-cta" href={joinHref}>Join Crown</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href="/sign-in/email?return=/crown">Already a member? Sign in</a>}</div>}
+              {expandedPrizes && !contestant && <CrownPrizePackage/>}
               {manage&&round.futureScheduleId&&<form onSubmit={e=>{e.preventDefault();void refresh({action:"schedule_future",id:round.futureScheduleId,opensMs:Date.parse(opening+":00+01:00"),closesMs:Date.parse(closing+":00+01:00"),rules:futureRules,confirmSchedule:true},"Future onboarding scheduled.")}}><h3>Schedule approved future round</h3><p>{round.futureScheduleId} · Do not change existing published rules. Only the independently pinned future rules can be submitted.</p><label>Onboarding opens (WAT)<input type="datetime-local" required value={opening} onChange={e=>setOpening(e.target.value)}/></label><label>Registration and voting close (WAT)<input type="datetime-local" required value={closing} onChange={e=>setClosing(e.target.value)}/></label><label>Exact approved published rules<textarea required value={futureRules} onChange={e=>setFutureRules(e.target.value)}/></label><button disabled={busy}>Confirm future round</button></form>}
               {manage&&round.campaignSchedule&&open&&round.campaignSchedule.votingOpens===null&&<section><h3>Voting start</h3>{round.canSelectVotingStart?<form onSubmit={e=>{e.preventDefault();void refresh({action:"select_voting_start",votingOpensMs:Date.parse(votingStart+":00+01:00"),confirmVotingStart:true},"Voting start selected.")}}><label>Voting opens (WAT, at least 72 hours after onboarding opens)<input type="datetime-local" required value={votingStart} onChange={e=>setVotingStart(e.target.value)}/></label><button disabled={busy}>Confirm voting start</button></form>:<p>Separate paid Crown approval and operational clearance are required before scheduling voting.</p>}</section>}
               {manage && round.phase === "unavailable" && (

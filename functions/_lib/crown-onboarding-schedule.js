@@ -1,5 +1,6 @@
 import {ApiError} from "./auth.js";
 import {slugOK} from "./crown-entries.js";
+import {hasExpandedCrownPrizeRules,hasOriginalCrownPrizeRules} from "../../shared/crown-prizes.ts";
 export const minimumOnboardingMs=72*60*60*1000;
 export const isScheduledCrown=(env,round)=>env.CROWN_SCHEDULE_SCHEMA==="ready"&&env.CROWN_SCHEDULE_ENABLED==="approved"&&
  typeof env.CROWN_SCHEDULED_ROUND_ID==="string"&&env.CROWN_SCHEDULED_ROUND_ID!=="christmas-2026"&&round?.id===env.CROWN_SCHEDULED_ROUND_ID;
@@ -11,13 +12,13 @@ const lines=round=>[
  "Entries and voting close: "+new Date(round.closes_ms).toISOString()+" (exclusive).",
  "Voting start will be announced separately after at least 72 hours of free onboarding. Registration remains open through closing.",
  "Voting price: NGN 50.00 per vote; 2 to 1,000 whole votes per checkout.",
- "Contest qualification: 1500 confirmed on-time votes.",
- "Organizer-funded fixed prize: NGN 100000.00."
+ "Contest qualification: 1500 confirmed on-time votes."
 ];
 export function approvedFutureRules(env,round,content){
  return scheduleFlag(env)&&isScheduledCrown(env,round)&&Number.isSafeInteger(round.opens_ms)&&Number.isSafeInteger(round.closes_ms)&&
  round.closes_ms>round.opens_ms+minimumOnboardingMs&&typeof content==="string"&&content.length<=12000&&
- lines(round).every(line=>content.split(/\r?\n/).filter(x=>x===line).length===1);
+ lines(round).every(line=>content.split(/\r?\n/).filter(x=>x===line).length===1)&&
+ (hasOriginalCrownPrizeRules(content)||hasExpandedCrownPrizeRules(content));
 }
 export async function readCrownSchedule(db,env,round){
  if(round?.id==="christmas-2026"||!isScheduledCrown(env,round))return null;
