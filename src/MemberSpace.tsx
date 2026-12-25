@@ -33,7 +33,7 @@ import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactCons
 import WebsiteCheckout from "./WebsiteCheckout";
 import {checkoutConnectionTarget} from "./CheckoutWalletLink";
 import AgeAssurance,{AgeDeclaration,isAgeCheckReturn} from "./AgeAssurance";
-type Member={id:string;agentNetwork?:boolean;agentNetworkAssignment?:"active"|"unassigned"|"unavailable";directConnections?:boolean;founderFreeConnections?:boolean;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;introExchangeAvailable?:boolean;telegramOnboarding?:{linked:boolean};profile:{public_name?:string;age_years?:number;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
+type Member={id:string;agentNetwork?:boolean;agentNetworkAssignment?:"active"|"unassigned"|"unavailable";directConnections?:boolean;founderFreeConnections?:boolean;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;introExchangeAvailable?:boolean;telegramOnboarding?:{linked:boolean};profile:{public_name?:string;age_years?:number;gender?:string;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string;photoUrl?:string};
 type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;introExchange?:boolean;buildWaveCheckout?:boolean;buildWaveReserved?:boolean;directCheckout?:boolean;founderFreeConnection?:boolean;checkoutMode?:"two_payer"|"requester_only"};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void;openLink?:(url:string)=>void}}}}
@@ -153,6 +153,7 @@ export default function MemberSpace(){
  },[canCheckFounder,founderMemberId,probe]);
  const [accountFailure,setAccountFailure]=useState<unknown>(null),[requestFailure,setRequestFailure]=useState<unknown>(null);
  const [name,setName]=useState(""),[age,setAge]=useState(""),[city,setCity]=useState(""),[stateRegion,setStateRegion]=useState(""),[localGovernment,setLocalGovernment]=useState(""),[area,setArea]=useState(""),[bio,setBio]=useState("");
+ const [gender,setGender]=useState("");
  const [setupStep,setSetupStep]=useState(0);
  const [editStep,setEditStep]=useState(0);
  const editWrite=useRef(false);
@@ -165,7 +166,7 @@ export default function MemberSpace(){
  const [setupUnknown,setSetupUnknown]=useState(false);
  const setupWrite=useRef(false);
  const isFirstProfile=member!==null&&!member.profile?.public_name?.trim();
- const setupTitles=["What should we call you?","How old are you?","Where are you based?","Who can see your profile?"] as const;
+ const setupTitles=["What should we call you?","About you","Where are you based?","Tell us about yourself","Who can see your profile?"] as const;
  function changeSetupStep(next:number){
   setSetupIssue("");
   setSetupStep(next);
@@ -296,7 +297,7 @@ export default function MemberSpace(){
  const load=async(refreshProfile=true)=>{
   const body=await readAccountJson<Member>("/api/me",{headers:authHeaders(init)});
   setMember(body);
-  if(refreshProfile){setName(body.profile?.public_name||"");setAge(String(body.profile?.age_years||""));setCity(body.profile?.city||"");setStateRegion(canonicalState(body.profile?.state_region||""));setLocalGovernment(body.profile?.local_government||"");setArea(body.profile?.area||"");setBio(body.profile?.bio||"");
+  if(refreshProfile){setName(body.profile?.public_name||"");setAge(String(body.profile?.age_years||""));setGender(body.profile?.gender||"");setCity(body.profile?.city||"");setStateRegion(canonicalState(body.profile?.state_region||""));setLocalGovernment(body.profile?.local_government||"");setArea(body.profile?.area||"");setBio(body.profile?.bio||"");
   setSearchStateRegion(canonicalState(body.profile?.state_region||""));setSearchCity(body.profile?.state_region?"":body.profile?.city||"");setIntentIds(body.intents||[]);setDiscoverable(body.profile?.visibility==="discovery");}
   setAccountState("ready");
   if(returnedFromAgeCheck&&!announcedAgeReturn.current&&body.status==="active"&&body.ageAssurance==="passed"&&currentTab()==="profile"&&currentProfileSection()==="age"){
@@ -323,18 +324,19 @@ export default function MemberSpace(){
  const submit=async(e:FormEvent)=>{e.preventDefault();if(!signedIn||busy||editWrite.current)return;
   if(editStep<3){setEditStep(editStep+1);return;}
   if(!online)return;editWrite.current=true;setBusy(true);setProfileSaved(false);setStatus("Saving your profile…");
-  try{const r=await fetch("/api/me",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({name,age:Number(age),city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable:!needsTelegram&&discoverable})});
+  try{const r=await fetch("/api/me",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({name,age:Number(age),gender:gender||undefined,city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable:!needsTelegram&&discoverable})});
     const body=await r.json() as {ok?:boolean;error?:string};if(!r.ok||body.ok!==true)throw new Error(body.error||"Could not confirm the save. Refresh your profile before retrying.");
     await load();setEditStep(0);setProfileSaved(true);setStatus("");}
   catch(e){setStatus(e instanceof Error?e.message:"Unable to save")}finally{editWrite.current=false;setBusy(false)}
  };
- const setupInput=()=>({name:name.trim(),age:Number(age),city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable:!!canDiscover&&discoverable});
+ const setupInput=()=>({name:name.trim(),age:Number(age),gender:gender||undefined,city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable:!!canDiscover&&discoverable});
  const readSavedSetup=async()=>{
   const fresh=await readAccountJson<Member>("/api/me",{headers:authHeaders(init)});
   if(!fresh.profile?.public_name?.trim())return false;
   setMember(fresh);
   setName(fresh.profile.public_name);
   setAge(String(fresh.profile.age_years??""));
+  setGender(fresh.profile.gender??"");
   setCity(fresh.profile.city??"");
   setStateRegion(canonicalState(fresh.profile.state_region??""));
   setLocalGovernment(fresh.profile.local_government??"");
@@ -368,10 +370,12 @@ export default function MemberSpace(){
   if(setupStep===1&&(!/^[0-9]{2}$/.test(age)||Number(age)<18||Number(age)>99)){
    setSetupIssue("Enter your age in whole years, from 18 to 99.");document.getElementById("profile-setup-age")?.focus();return;
   }
+  if(setupStep===1&&!["female","male","nonbinary","prefer_not_to_say"].includes(gender)){setSetupIssue("Choose how you identify for your profile.");document.getElementById("profile-setup-gender")?.focus();return;}
   if(setupStep===2&&((city.trim().length>0&&city.trim().length<2)||(!stateRegion&&city.trim().length<2))){
    setSetupIssue("Choose a state or enter a town or city with at least 2 characters.");document.getElementById("profile-setup-city")?.focus();return;
   }
-  if(setupStep<3){changeSetupStep(setupStep+1);return;}
+  if(setupStep===3&&bio.trim().length<2){setSetupIssue("Write a short description of yourself.");document.getElementById("profile-setup-bio")?.focus();return;}
+  if(setupStep<4){changeSetupStep(setupStep+1);return;}
   if(!online)return;
   setupWrite.current=true;setBusy(true);setSetupIssue("");setStatus("");
   try{
@@ -502,10 +506,18 @@ export default function MemberSpace(){
    <TaskProgress current={setupStep+1} total={setupTitles.length} label="Profile setup progress" prefix="Profile setup · "/>
    <div className="task-fields profile-setup-fields" key={setupStep}><h3 id="profile-setup-title" tabIndex={-1}>{setupTitles[setupStep]}</h3>
    {setupStep===0&&<label>Display name<input id="profile-setup-name" value={name} maxLength={40} required aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setName(e.target.value);setSetupIssue("");}} placeholder="First name or nickname" autoComplete="nickname"/></label>}
-   {setupStep===1&&<><p className="member-note">This is for your profile. Only a verification provider can confirm that you’re 18 or older.</p><label>Age (years)<input id="profile-setup-age" value={age} maxLength={2} required inputMode="numeric" aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setAge(e.target.value);setSetupIssue("");}}/></label></>}
+   {setupStep===1&&<><p className="member-note">This is for your profile. Only a verification provider can confirm that you’re 18 or older.</p><label>Age (years)<input id="profile-setup-age" value={age} maxLength={2} required inputMode="numeric" aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setAge(e.target.value);setSetupIssue("");}}/></label><label>Gender<select id="profile-setup-gender" required value={gender} onChange={e=>{setGender(e.target.value);setSetupIssue("");}}><option value="">Select</option><option value="female">Woman</option><option value="male">Man</option><option value="nonbinary">Nonbinary</option><option value="prefer_not_to_say">Prefer not to say</option></select></label></>}
    {setupStep===2&&<><p className="member-note">Choose a state or enter your town or city. Don’t enter a street address.</p><LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");setSetupIssue("");}} onLga={setLocalGovernment}/>
     <label>Town or city<input id="profile-setup-city" value={city} maxLength={60} aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setCity(e.target.value);setSetupIssue("");}} placeholder="e.g. Lagos"/></label></>}
    {setupStep===3&&<>
+    <label>Describe yourself<textarea id="profile-setup-bio" required value={bio} maxLength={400} onChange={e=>{setBio(e.target.value);setSetupIssue("");}} placeholder="A little about your personality, hobbies or what brings you here. Please leave out contact details."/></label>
+    <small>{bio.length}/400</small>
+    <p className="member-note">What kind of connections interest you? Select up to 8, or skip if you’re only joining Crown. Your profile stays private unless you choose discovery.</p>
+    <div className="member-group-tabs" aria-label="Connection interests">{GROUPS.map(g=><button type="button" aria-pressed={group===g.id} className={group===g.id?"active":""} onClick={()=>setGroup(g.id)} key={g.id}>{g.label}</button>)}</div>
+    <div className="member-options">{INTENTS.filter(i=>i.group===group).map(i=><label key={i.id}><input type="checkbox" checked={intentIds.includes(i.id)} disabled={!intentIds.includes(i.id)&&intentIds.length>=8} onChange={e=>setIntentIds(old=>e.target.checked?[...old,i.id]:old.filter(x=>x!==i.id))}/><span>{i.label}</span></label>)}</div>
+    <small>{intentIds.length} selected</small>
+   </>}
+   {setupStep===4&&<>
     <p className="member-note">Review: {name.trim()}, {age} · {city.trim()||stateRegion}.</p>
     {needsTelegram?<p className="member-note">Your profile stays private until you link Telegram and choose to be discoverable.</p>:canMatch?<label className="member-discovery"><input type="checkbox" checked={discoverable} disabled={busy||setupUnknown} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults find my profile.</span></label>:
      <p className="member-note">Your profile will stay hidden. After age verification, you can choose to make it discoverable.</p>}
@@ -513,17 +525,17 @@ export default function MemberSpace(){
    </>}
    </div>
    {setupIssue&&<p id="profile-setup-issue" role="alert">{setupIssue}</p>}
-   {!online&&setupStep===3&&<p className="member-note">Your draft is still here. Reconnect to save it.</p>}
+   {!online&&setupStep===4&&<p className="member-note">Your draft is still here. Reconnect to save it.</p>}
    <div className="member-action-row">
     {setupStep>0&&!setupUnknown&&<button type="button" className="member-secondary" disabled={busy} onClick={()=>changeSetupStep(setupStep-1)}>Back</button>}
     {setupUnknown?<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void confirmSetupSave()}>{busy?"Checking…":"Check saved profile"}</button>:
-     <button type="submit" className="member-primary" disabled={busy||(!online&&setupStep===3)}>{setupStep<3?"Continue":busy?"Saving…":"Save profile"}</button>}
+     <button type="submit" className="member-primary" disabled={busy||(!online&&setupStep===4)}>{setupStep<4?"Continue":busy?"Saving…":"Save profile"}</button>}
    </div>
   </form>:<form onSubmit={submit} className="member-form task-form">
    <TaskProgress current={editStep+1} total={4} label="Edit profile progress"/>
    <TaskHeading stage={editStep} id="edit-profile-question">{["Your name and age","Where are you based?","Connection preferences","Visibility and save"][editStep]}</TaskHeading>
    <div className="task-fields" key={editStep}>
-    {editStep===0&&<><label>Display name<input required minLength={2} maxLength={40} value={name} onChange={e=>setName(e.target.value)} autoComplete="nickname"/></label><label>Age<input required type="number" min={18} max={99} value={age} onChange={e=>setAge(e.target.value)}/></label><label>About you (optional)<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={400}/></label></>}
+    {editStep===0&&<><label>Display name<input required minLength={2} maxLength={40} value={name} onChange={e=>setName(e.target.value)} autoComplete="nickname"/></label><label>Age<input required type="number" min={18} max={99} value={age} onChange={e=>setAge(e.target.value)}/></label><label>Gender<select value={gender} onChange={e=>setGender(e.target.value)}><option value="">Select</option><option value="female">Woman</option><option value="male">Man</option><option value="nonbinary">Nonbinary</option><option value="prefer_not_to_say">Prefer not to say</option></select></label><label>About you (optional)<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={400}/></label></>}
     {editStep===1&&<><LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");}} onLga={setLocalGovernment}/><label>Town or city (optional)<input value={city} maxLength={60} onChange={e=>setCity(e.target.value)}/></label><details className="member-location-options" open={area?true:undefined}><summary>Add a neighbourhood or area (optional)</summary><label>Neighborhood or area (optional)<input value={area} maxLength={60} onChange={e=>setArea(e.target.value)} placeholder="e.g. Ikeja, not a street address"/></label></details></>}
     {editStep===2&&<><div className="member-group-tabs" aria-label="Connection preference categories">{GROUPS.map(g=><button type="button" aria-pressed={group===g.id} className={group===g.id?"active":""} onClick={()=>setGroup(g.id)} key={g.id}>{g.label}</button>)}</div><div className="member-options">{INTENTS.filter(i=>i.group===group).map(i=><label key={i.id}><input type="checkbox" checked={intentIds.includes(i.id)} onChange={e=>setIntentIds(old=>e.target.checked?[...old,i.id]:old.filter(x=>x!==i.id))}/><span>{i.label}</span></label>)}</div></>}
     {editStep===3&&<><p className="member-note">Review: {name}, {age} · {city||stateRegion}</p><label className="member-discovery"><input type="checkbox" checked={discoverable&&!needsTelegram} disabled={needsTelegram} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults discover my profile after age assurance.</span></label><p className="member-note">Changes are saved together. Verification is still required for matching.</p></>}

@@ -7,7 +7,7 @@ import {binding} from "./helpers/d1-sqlite.js";
 import {postWith,onRequestGet} from "../functions/api/email-signin.js";
 import {onRequestGet as resolveOnboardingLink} from "../functions/a/[alias].js";
 import {issueHandoff,redeemHandoff,webCookie} from "../functions/_lib/telegram-web-session.js";
-import {onRequestGet as me} from "../functions/api/me.js";
+import {onRequestGet as me,onRequestPost as saveProfile} from "../functions/api/me.js";
 
 const origin="https://emorva.example";
 const email="person@example.test",password="Long Password Example",code="123456";
@@ -297,4 +297,22 @@ test("member invites apply at first signup only and never overwrite the original
  assert.equal((await write("confirm",{code,invite:"a".repeat(32)})).status,200);
  assert.equal((await write("login",{password,invite:"b".repeat(32)})).status,200);
  assert.deepEqual(sql.prepare("SELECT inviter_id FROM member_invitations").all().map(x=>x.inviter_id),["a"]);
+});
+
+test("new web members can save gender, biography and matching interests without activating discovery",async t=>{
+ const {sql,env,get,write}=setup();t.after(()=>sql.close());
+ const confirmed=await write("confirm",{code});
+ const cookie=confirmed.headers.get("set-cookie").split(";")[0];
+ const post=body=>saveProfile({env,request:new Request(origin+"/api/me",{method:"POST",headers:{cookie,origin,"content-type":"application/json"},body:JSON.stringify(body)})});
+ const data={name:"Fixture contestant",age:24,gender:"female",city:"Lagos",bio:"I enjoy books and meeting people.",intents:["friends"],discoverable:true};
+ assert.equal((await post({...data,gender:"invalid"})).status,400);
+ assert.equal((await post(data)).status,200);
+ const member=await (await me({env,request:get(cookie)})).json();
+ assert.equal(member.profile.gender,"female");
+ assert.equal(member.profile.bio,data.bio);
+ assert.deepEqual(member.intents,["friends"]);
+ assert.equal(member.profile.visibility,"hidden");
+ assert.equal(member.ageAssurance,"unverified");
+ assert.equal((await post({...data,gender:undefined,discoverable:false})).status,200);
+ assert.equal((await (await me({env,request:get(cookie)})).json()).profile.gender,"female");
 });
