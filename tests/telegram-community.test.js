@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {boot} from "./helpers/website-fixture.js";
 import {agentWorkspaceSql,makeAgentReferral} from "../functions/_lib/agent-workspace.js";
-import {telegramCommunityInvite,telegramMembershipState} from "../functions/_lib/telegram-community.js";
+import {telegramCommunityInvite,telegramMembershipState,hasConfirmedCommunityJoin} from "../functions/_lib/telegram-community.js";
 
 const time=Date.now();
 function fixture(t){
@@ -52,4 +52,21 @@ test("unknown provider state is not considered nonmembership; blocked until retr
  assert.equal(telegramMembershipState({status:"administrator"}),"joined");
  assert.equal(telegramMembershipState({status:"left"}),"offered");
  assert.equal(telegramMembershipState(null),"unknown");
+});
+
+test("website observes durable own-channel confirmation without querying Telegram",async t=>{
+ const f=fixture(t),url="https://t.me/EmorvaCrown";
+ assert.equal(await hasConfirmedCommunityJoin(f.env,"community-member",url),false);
+ await f.ask(123456);
+ assert.equal(await hasConfirmedCommunityJoin(f.env,"community-member",url),false);
+ f.setStatus("member");
+ await f.ask(123456,{manual:true,now:time+16000});
+ const calls=f.calls.length;
+ assert.equal(await hasConfirmedCommunityJoin(f.env,"community-member",url),true);
+ assert.equal(await hasConfirmedCommunityJoin(f.env,"community-agent",url),false);
+ assert.equal(await hasConfirmedCommunityJoin(f.env,"community-member","https://t.me/DifferentChannel"),false);
+ assert.equal(await hasConfirmedCommunityJoin(f.env,"community-member","https://t.me/+privateInvite123"),false);
+ assert.equal(await hasConfirmedCommunityJoin({...f.env,EMORVA_COMMUNITY_MEMBERSHIP_SCHEMA:"off"},"community-member",url),false);
+ assert.equal(await hasConfirmedCommunityJoin({...f.env,DB:{prepare(){throw Error("offline")}}},"community-member",url),false);
+ assert.equal(f.calls.length,calls);
 });

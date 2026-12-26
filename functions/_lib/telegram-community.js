@@ -12,6 +12,18 @@ const channel=(label,value)=>{
  // reveal a reliable chat ID and must not be used for membership lookups.
  return /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(path)?{label,href,id:"@"+path.toLowerCase()}:null;
 };
+// Read only the authenticated member's last confirmed join. Never contact
+// Telegram from a public page load, expose another member's state, or block
+// entry when the optional community storage is temporarily unavailable.
+export async function hasConfirmedCommunityJoin(env,memberId,url){
+ if(!ready(env)||!env.DB||!memberId)return false;
+ const c=channel("",url);
+ if(!c)return false;
+ try{
+  const row=await env.DB.prepare("SELECT state FROM staged_telegram_community_invitations WHERE member_id=? AND channel=?").bind(memberId,c.id).first();
+  return row?.state==="joined";
+ }catch{return false;}
+}
 export function telegramMembershipState(result){
  if(!result||typeof result!=="object")return "unknown";
  if(["creator","administrator","member"].includes(result.status)||(result.status==="restricted"&&result.is_member===true))return "joined";

@@ -357,3 +357,23 @@ test("founder wallet entitlement, paginated funding hub and direct request navig
   assert.equal(raw.prepare(websiteBalanceSql).get("ada").balance,0);
  }finally{raw.close();}
 });
+
+test("a duplicate named application returns a recoverable conflict without saving contacts or changing referral ownership",async()=>{
+ const {raw,call}=await fixture();
+ try{
+  withSql(raw,"agent-public-slugs");
+  const flags={AGENT_PUBLIC_SLUG_SCHEMA:"ready",AGENT_PUBLIC_PAGES:"approved"};
+  const post=(member,body)=>call(postCredits,workspacePath,member,body,{flags});
+  const existing=await post("outsider",{action:"apply",name:"Test Community",telegram:"@private_fixture"});
+  assert.equal(existing.status,409);
+  assert.match((await existing.json()).error,/matchmaking name/i);
+  assert.equal(raw.prepare("SELECT count(*) n FROM staged_agent_applications WHERE member_id='outsider'").get().n,0);
+  assert.equal(raw.prepare("SELECT count(*) n FROM website_agent_contact_channels WHERE member_id='outsider'").get().n,0);
+  assert.equal((await post("outsider",{action:"apply",name:"Crown"})).status,400);
+  const fresh=await post("outsider",{action:"apply",name:"Fresh Connect",telegram:"@private_fixture"});
+  assert.equal(fresh.status,200);
+  assert.equal((await fresh.json()).application.name,"Fresh Connect");
+  assert.equal((await post("tunde",{action:"apply",name:"FRESH CONNECT"})).status,409);
+  assert.equal(raw.prepare("SELECT count(*) n FROM staged_agent_applications WHERE member_id='tunde'").get().n,0);
+ }finally{raw.close();}
+});

@@ -1,3 +1,4 @@
+import {namedRecruitmentEnabled} from "./agent-recruitment-links.js";
 import {agentReleaseEnv} from "./agent-release-config.js";
 import {validPublicAgentSlug} from "../../shared/agent-public-slug.js";
 import {ApiError} from "./auth.js";
@@ -31,7 +32,8 @@ export async function claimAgentSlug(env,id,slug,consent){
   throw new ApiError(409,"Your existing public link is permanent.");
  }
  if(state.state!=="unclaimed")throw new ApiError(403,"Only an active approved agent may publish a link.");
- await sql(env.DB,"INSERT INTO agent_public_slugs(agent_id,slug,consent_version) SELECT v.agent_id,?,1"+eligible+" AND v.agent_id=? ON CONFLICT DO NOTHING",slug,id).run();
+ const reservation=namedRecruitmentEnabled(env)? " AND NOT EXISTS(SELECT 1 FROM staged_agent_applications p WHERE p.member_id<>?2 AND p.state IN ('pending','approved') AND lower(replace(trim(p.display_name),' ','-'))=?1)" : "";
+ await sql(env.DB,"INSERT INTO agent_public_slugs(agent_id,slug,consent_version) SELECT v.agent_id,?1,1"+eligible+" AND v.agent_id=?2"+reservation+" ON CONFLICT DO NOTHING",slug,id).run();
  const current=await agentSlugStatus(env,id);
  if(current.state==="ready"&&current.slug===slug)return current;
  throw new ApiError(409,"This public page name is unavailable. Choose another name.");

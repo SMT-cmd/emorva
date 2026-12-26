@@ -173,6 +173,6 @@ export default function EmailSignin(){
  </>}
  </div>
  </>}
- <div className="email-alt">{!signedIn&&!agent&&!publicAgentSlug&&telegramEnabled&&telegramLink&&(!enabled||unavailable?<a className="email-telegram" href={telegramLink}>Sign in</a>:mode==="login"&&destination!=="/crown"&&<details><summary>Need help signing in?</summary><a className="email-link" href={telegramLink}>Access an existing Telegram account</a></details>)}</div>
+ <div className="email-alt">{!signedIn&&!agent&&!publicAgentSlug&&telegramEnabled&&telegramLink&&(!enabled||unavailable?<a className="email-telegram" href={telegramLink}>Sign in</a>:mode==="login"&&<details><summary>Need help signing in?</summary><a className="email-link" href={telegramSigninLink}>Access an existing Telegram account</a>{destination==="/crown"&&<p>After signing in, return to Crown using the app.</p>}</details>)}</div>
  </section></div><AccessDock/></main>;
 }

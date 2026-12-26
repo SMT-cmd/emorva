@@ -1,3 +1,4 @@
+import {validPublicAgentSlug} from "../shared/agent-public-slug.js";
 import {CompletionDialog,PendingMoment} from "./CompletionDialog";
 import {confirmedCreditAction} from "../shared/credit-action-confirmation";
 import {TaskHeading,TaskProgress} from "./TaskJourney";
@@ -14,6 +15,7 @@ import "./agent-application.css";
 
 type Application={
  onboarding?:OnboardingStatus|null;
+ namedAgentLinks?:boolean;
  application:{name:string;state:"pending"|"approved"|"declined"}|null;
  currentAgent:{referralCode:string;stock:number}|null;
 };
@@ -35,7 +37,7 @@ export default function AgentApplication(){
  async function apply(e:FormEvent){
   e.preventDefault();
   if(writing.current||busy||state!=="ready"||data?.application||uncertain)return;
-  if(step<2){if(step===0&&name.trim().length<2){setFeedback(new ExperienceError("Enter at least two characters for your matchmaking name.",400));return;}setFeedback(null);setStep(step+1);return;}
+  if(step<2){if(step===0){const value=name.trim();if(data?.namedAgentLinks&&!validPublicAgentSlug(value.toLowerCase().replaceAll(" ","-"))){setFeedback(new ExperienceError("Choose a unique name using 3–40 letters, numbers, spaces or hyphens, starting with a letter.",400));return;}if(value.length<2){setFeedback(new ExperienceError("Enter at least two characters for your matchmaking name.",400));return;}}setFeedback(null);setStep(step+1);return;}
   if(!online)return;
   writing.current=true;setBusy(true);setFeedback(null);setSubmitted(false);
   try{
@@ -45,6 +47,7 @@ export default function AgentApplication(){
   }catch(error){
    if(error instanceof ExperienceError&&error.status===401){setState("signin");return;}
    setFeedback(error);
+   if(error instanceof ExperienceError&&(error.status===400||error.status===409)&&/matchmaking name/i.test(error.message))setStep(0);
    if(!(error instanceof ExperienceError)||error.status>=500||error.status===408||error.status===429)setUncertain(true);
   }finally{writing.current=false;setBusy(false);}
  }
@@ -72,7 +75,7 @@ export default function AgentApplication(){
      <TaskProgress current={step+1} total={3} label="Agent application progress"/>
      <TaskHeading stage={step} id="agent-application-question">{["What should members call you?","How can members reach you?","Review your application"][step]}</TaskHeading>
      <div className="task-fields" key={step}>
-      {step===0&&<><p>Approved agents get a workspace and a member onboarding link. Applying is free.</p><label>Matchmaking name<input required value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={60} autoComplete="organization" readOnly={busy}/></label><p>This is the name assigned members will see.</p></>}
+      {step===0&&<><p>Approved agents get a workspace and a member onboarding link. Applying is free.</p><label>Matchmaking name<input required value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={60} autoComplete="organization" readOnly={busy}/></label><p>Use a unique name for your personalised invitation links.</p></>}
       {step===1&&<><p>Both contact methods are optional. We share these only with assigned members once your agent account is active.</p><AgentContactFields value={contacts} onChange={setContacts} disabled={busy}/></>}
       {step===2&&<><dl className="task-summary"><div><dt>Matchmaking name</dt><dd>{name}</dd></div><div><dt>WhatsApp</dt><dd>{contacts.whatsapp||"Not provided"}</dd></div><div><dt>Telegram</dt><dd>{contacts.telegram||"Not provided"}</dd></div></dl><p>Submitting sends this application for Founder review. It does not activate an agent account.</p></>}
      </div>

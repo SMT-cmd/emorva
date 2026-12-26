@@ -1,3 +1,5 @@
+import {namedRecruitmentEnabled} from "../_lib/agent-recruitment-links.js";
+import {validPublicAgentSlug} from "../../shared/agent-public-slug.js";
 import {directConnectionsEnabled} from "../_lib/founder-direct-connections.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
@@ -54,7 +56,7 @@ async function readWorkspace(env,member,focusRequest="",search=""){
  const memberAgent=selected?{id:selected.id,name:selected.name,active:selected.active,
   contacts:canTopUp&&selected.active?contactLinks(selected):{whatsapp:null,telegram:null}}:null;
  const onboarding=application?.state==="approved"?await agentOnboardingStatus(env,id):null;
- return {application,onboarding,founderCredits,...(directConnectionsEnabled(env)?{directConnections:true}:{}),currentAgent:currentAgent?{...currentAgent,directIssue:founderStockEnabled(env)&&currentAgent.founder===1}:null,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
+ return {application,onboarding,namedAgentLinks:namedRecruitmentEnabled(env),founderCredits,...(directConnectionsEnabled(env)?{directConnections:true}:{}),currentAgent:currentAgent?{...currentAgent,directIssue:founderStockEnabled(env)&&currentAgent.founder===1}:null,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
 }
 export async function onRequestGet({request,env}){
  try{
@@ -76,12 +78,16 @@ export async function onRequestPost({request,env}){
    const name=typeof data.name==="string"?data.name.trim():"";
    if(name.length<2||name.length>60)throw new ApiError(400,"Enter an agent display name.");
    const {whatsapp,telegram}=contactInput(data);
-   const apply=query(env,agentWorkspaceSql.apply,name,member.id);
+   const named=namedRecruitmentEnabled(env),slug=name.toLowerCase().replaceAll(" ","-");
+   if(named&&!validPublicAgentSlug(slug))throw new ApiError(400,"Choose a matchmaking name of 3–40 letters, numbers or single spaces/hyphens, starting with a letter. Avoid reserved names.");
+   const apply=named?query(env,agentWorkspaceSql.applyNamed,name,member.id,slug):query(env,agentWorkspaceSql.apply,name,member.id);
    if(whatsapp||telegram)await env.DB.batch([apply,query(env,
     "INSERT INTO website_agent_contact_channels(member_id,whatsapp,telegram) SELECT member_id,?,? FROM staged_agent_applications WHERE member_id=? AND state='pending' AND changes()=1 ON CONFLICT(member_id) DO NOTHING",
     whatsapp,telegram,member.id)]);
    else await apply.run();
-   return reply(await readWorkspace(env,member));
+   const state=await readWorkspace(env,member);
+   if(named&&!state.application)throw new ApiError(409,"This matchmaking name is unavailable. Choose another name.");
+   return reply(state);
   }
   if(data.action==="set_agent_contacts"){
    const {whatsapp,telegram}=contactInput(data);

@@ -115,11 +115,11 @@ export default function Crown() {
   const communityHref=crownCommunityUrl(round?.community);
   const communityEligible=!manage&&Boolean(round&&crownCommunityEligible(round));
   useEffect(()=>{
-    if(!communityEligible||!round?.round||round.liveCheckout){setCommunityPrompt(false);return;}
-    const key="emorva-crown-community:"+round.round;
+    if(!communityEligible||!round?.round||!round.slug||round.liveCheckout){setCommunityPrompt(false);return;}
+    const key="emorva-crown-community:"+round.round+":"+round.slug;
     try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"shown");}catch{}
     setCommunityPrompt(true);
-  },[communityEligible,round?.round,round?.liveCheckout]);
+  },[communityEligible,round?.round,round?.slug,round?.liveCheckout]);
   const [opening,setOpening]=useState(""),[closing,setClosing]=useState(""),[futureRules,setFutureRules]=useState(""),[votingStart,setVotingStart]=useState("");
   const [id, setId] = useState(""),
     [date, setDate] = useState("");
