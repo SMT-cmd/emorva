@@ -1,3 +1,4 @@
+import {supportUrl} from "../shared/support-contact";
 import {crownReferralAlias,namedCrownReferral} from "../shared/onboarding-link-status";
 import {AgentPublicJoin} from "./AgentPublicReferral";
 import {validPublicAgentSlug} from "../shared/agent-public-slug.js";
@@ -173,6 +174,6 @@ export default function EmailSignin(){
  </>}
  </div>
  </>}
- <div className="email-alt">{!signedIn&&!agent&&!publicAgentSlug&&telegramEnabled&&telegramLink&&(!enabled||unavailable?<a className="email-telegram" href={telegramLink}>Sign in</a>:mode==="login"&&<details><summary>Need help signing in?</summary><a className="email-link" href={telegramSigninLink}>Access an existing Telegram account</a>{destination==="/crown"&&<p>After signing in, return to Crown using the app.</p>}</details>)}</div>
+ <div className="email-alt">{!signedIn&&(unavailable||(message&&!["success","info"].includes(message.kind)))&&<p><a className="email-link" href={supportUrl} target="_blank" rel="noopener noreferrer">Need help? Contact Emorva Support</a></p>}{!signedIn&&!agent&&!publicAgentSlug&&telegramEnabled&&telegramLink&&(!enabled||unavailable?<a className="email-telegram" href={telegramLink}>Sign in</a>:mode==="login"&&<details><summary>Need help signing in?</summary><a className="email-link" href={telegramSigninLink}>Access an existing Telegram account</a>{destination==="/crown"&&<p>After signing in, return to Crown using the app.</p>}</details>)}</div>
  </section></div><AccessDock/></main>;
 }

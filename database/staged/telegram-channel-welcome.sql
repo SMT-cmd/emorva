@@ -16,3 +16,9 @@ CREATE TABLE IF NOT EXISTS staged_telegram_channel_welcome_joins (
  digest TEXT NOT NULL UNIQUE CHECK(length(digest)=64),
  observed_ms INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS staged_telegram_support_notice (
+ key TEXT PRIMARY KEY CHECK(key='main'),
+ attempted_ms INTEGER NOT NULL,
+ message_id INTEGER
+);

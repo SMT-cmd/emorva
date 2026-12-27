@@ -1,4 +1,5 @@
 import {welcomeTelegram,postWelcome,welcomeChannel} from "./telegram-channel-welcome.js";
+export const supportText="💜 Need help getting started?\n\nIf you’re having trouble signing up, linking Telegram or joining Emorva Crown, message our support team directly: @EmorvaSupport.\n\nWe’re here to help you.";
 const url="https://emorva.pages.dev/api/telegram/welcome-setup";
 const allowedWebhooks=new Set(["https://emorva.pages.dev/api/telegram/webhook","https://emorva.afrinethub.com.ng/api/telegram/webhook"]);
 const out=(status,body)=>Response.json(body,{status,headers:{"cache-control":"no-store","x-robots-tag":"noindex"}});
@@ -17,7 +18,7 @@ export async function welcomeSetup(request,env,{now=Date.now(),transport=(url,op
    !/^[a-f0-9]{64}$/.test(publicKey)||now>=expiresAt*1000)return out(404,{error:"Not found."});
  const ts=request.headers.get("x-emorva-operator-time")||"",signature=request.headers.get("x-emorva-operator-proof")||"";
  const action=request.headers.get("x-emorva-operator-action")||"";
- if(!["status","activate"].includes(action)||!/^\d{10}$/.test(ts)||Math.abs(Number(ts)*1000-now)>60000||!/^[a-f0-9]{128}$/.test(signature))return out(403,{error:"Operator proof required."});
+ if(!["status","activate","support"].includes(action)||!/^\d{10}$/.test(ts)||Math.abs(Number(ts)*1000-now)>60000||!/^[a-f0-9]{128}$/.test(signature))return out(403,{error:"Operator proof required."});
  try{
   const key=await crypto.subtle.importKey("raw",bytes(publicKey),{name:"Ed25519"},false,["verify"]);
   const msg=["emorva-welcome-setup-v1","POST",url,action,ts].join("\n");
@@ -41,6 +42,19 @@ export async function welcomeSetup(request,env,{now=Date.now(),transport=(url,op
   step="storage";const row=await env.DB.prepare("SELECT enabled,initial_attempt_ms,initial_message_id,pinned FROM staged_telegram_channel_welcome WHERE key='main'").bind().first();
   const details={channel:"@Emorva",bot:"@EmorvaBot",subscribed:info.allowed_updates.includes("chat_member"),canPost,canPin,enabled:row?.enabled===1,initialMessageConfirmed:Number.isSafeInteger(row?.initial_message_id),pinned:row?.pinned===1};
   if(action==="status")return out(200,details);
+  if(action==="support"){
+   if(!canPost||row?.enabled!==1)return out(409,{error:"Main channel welcome is not enabled or posting is unavailable."});
+   step="support-claim";
+   const claim=await env.DB.prepare("INSERT INTO staged_telegram_support_notice(key,attempted_ms) VALUES('main',?) ON CONFLICT(key) DO NOTHING").bind(now).run();
+   if(claim.meta?.changes!==1){
+    const prior=await env.DB.prepare("SELECT message_id FROM staged_telegram_support_notice WHERE key='main'").bind().first();
+    return Number.isSafeInteger(prior?.message_id)&&prior.message_id>0?out(200,{messageId:prior.message_id,alreadyPosted:true}):out(409,{error:"Support post was attempted; do not replay blindly."});
+   }
+   step="support-post";const sent=await api("sendMessage",{chat_id:chat.id,text:supportText,disable_web_page_preview:true,disable_notification:true,reply_markup:{inline_keyboard:[[{text:"Contact Emorva Support",url:"https://t.me/EmorvaSupport"}]]}});
+   if(String(sent?.chat?.id)!==String(chat.id)||!Number.isSafeInteger(sent?.message_id)||sent.message_id<=0)throw Error("Support message was not confirmed.");
+   await env.DB.prepare("UPDATE staged_telegram_support_notice SET message_id=? WHERE key='main' AND message_id IS NULL").bind(sent.message_id).run();
+   return out(200,{messageId:sent.message_id,alreadyPosted:false});
+  }
   if(!canPost)return out(409,{...details,error:"Bot needs permission to post in the main channel."});
   if(row)return out(row.enabled===1?200:409,{...details,error:row.enabled===1?undefined:"Initial send was already attempted; do not repeat blindly."});
   step="subscribe";

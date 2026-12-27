@@ -56,6 +56,17 @@ test("signed operator verifies existing webhook, preserves updates, posts and pi
  assert.equal((await invoke("activate")).status,200);
  assert.equal(f.calls.filter(c=>c.method==="sendMessage").length,1);
  assert.equal(f.calls.filter(c=>c.method==="pinChatMessage").length,1);
+ assert.equal((await invoke("support",false)).status,403);
+ const support=await invoke("support");
+ assert.equal(support.status,200);
+ assert.deepEqual(await support.json(),{messageId:5,alreadyPosted:false});
+ assert.equal(f.calls.filter(c=>c.method==="sendMessage").length,2);
+ const post=f.calls.filter(c=>c.method==="sendMessage").at(-1).body;
+ assert.equal(post.chat_id,chat.id);
+ assert.equal(post.reply_markup.inline_keyboard[0][0].url,"https://t.me/EmorvaSupport");
+ assert.match(post.text,/@EmorvaSupport/);
+ assert.deepEqual(await (await invoke("support")).json(),{messageId:5,alreadyPosted:true});
+ assert.equal(f.calls.filter(c=>c.method==="sendMessage").length,2);
 });
 test("disabled or unconfigured channel performs no Telegram operation",async t=>{
  const f=fixture(t);assert.equal(await handleChannelJoin(f.env,event(100),{now,transport:f.transport}),false);assert.equal(f.calls.length,0);

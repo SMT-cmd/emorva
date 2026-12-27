@@ -153,7 +153,7 @@ async function handleAccountLink(env,message,text){
  // email/member information, and never put the secret in a Mini App URL.
  return reserved?send(env,message.chat.id,"Open Emorva to confirm this Telegram account. You’ll finish linking in the original browser tab.",
   keyboard([[{text:"Confirm Telegram account",web_app:{url:launch.miniApp.href}}]]))
-  :send(env,message.chat.id,"This link is unavailable. Start a fresh Telegram link from Account in your Emorva browser tab.");
+  :send(env,message.chat.id,"This link is unavailable. Start a fresh Telegram link from Account in your Emorva browser tab. Need help? Contact @EmorvaSupport.");
 }
 
 export async function onRequestPost({request,env}){
@@ -171,6 +171,9 @@ export async function onRequestPost({request,env}){
    const chatId=data.message.chat.id;const userText=typeof data.message.text==="string"?data.message.text.trim():"";
    const link=await handleAccountLink(env,data.message,userText);
    if(link!==null)return new Response(link?"OK":"Temporary error",{status:link?200:503});
+   if(/^\/(?:support|help)(?:@EmorvaBot)?$/i.test(userText)&&data.message.from?.id===chatId&&!data.message.from?.is_bot){
+    await send(env,chatId,"Need help signing up, linking Telegram or joining Emorva Crown? Contact our support team.",keyboard([[{text:"Contact Emorva Support",url:"https://t.me/EmorvaSupport"}],[{text:"Open Emorva",web_app:{url:env.MINI_APP_URL||"https://emorva.pages.dev/app"}}]]));return new Response("OK",{status:200});
+   }
    if(/^\/community(?:@EmorvaBot)?$/i.test(userText)){await offerCommunity(env,data.message,true);return new Response("OK",{status:200});}
    if(await handleAlbum(env,data.message,userText))return new Response("OK",{status:200});
    const availabilityCommand=/^\/(available|pause|availability)(?:@EmorvaBot)?$/i.exec(userText)?.[1]?.toLowerCase();
