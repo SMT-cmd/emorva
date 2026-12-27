@@ -25,7 +25,7 @@ type Round = {
   memberEntry?: boolean;
   receipt?: { votes: number; amount: number; status: string; confirmed?:boolean; slug?:string; round?:string };
   campaignSchedule?:{onboardingOpens:number;votingOpens:number|null;registrationOpen:boolean};
-  contestantReady?:{ready:boolean;next?:"signup"|"age"|"profile"|"telegram"|"media"};
+  contestantReady?:{ready:boolean;next?:"signup"|"age"|"profile"|"telegram"|"media"|"supporter"};
   futureScheduleId?:string;
   canSelectVotingStart?:boolean;
   sandbox?: boolean;
@@ -235,6 +235,14 @@ export default function Crown() {
   const crownAlias=crownReferralAlias(location.search), namedInvite=namedCrownReferral(location.search);
   const joinHref = round?.signedIn ? "#join-crown" : namedInvite?"/"+namedInvite+"?return=%2Fcrown":crownAlias ? "/a/"+crownAlias+"?return=%2Fcrown" : "/sign-in/email?mode=signup&return=/crown";
   const onboardingStep = round?.contestantReady?.next;
+  const supporterOnly = Boolean(round?.signedIn && onboardingStep === "supporter");
+  useEffect(() => {
+    if (!supporterOnly) return;
+    if (location.hash === "#join-crown") {
+      history.replaceState(history.state, "", location.pathname + location.search + "#leaderboard");
+    }
+    if (location.hash === "#leaderboard") document.getElementById("leaderboard")?.scrollIntoView();
+  }, [supporterOnly]);
   const onboardingTask = onboardingStep === "age" ? {title:"Verify your age",section:"age",detail:"Crown is for women aged 18 or older. Complete the secure age check first."}
     : onboardingStep === "telegram" ? {title:"Link Telegram",section:"telegram",detail:"Connect your Telegram account once, then return to Crown."}
     : onboardingStep === "media" ? {title:"Add your private photo",section:"media",detail:"Add a photo to your private member album. Your Crown portrait is selected separately."}
@@ -379,7 +387,7 @@ export default function Crown() {
                 </p>
               )}
               {manage && <section><h2>{open?"Entries are open":round.end?"This round has ended":"No active round"}</h2>{round.end&&<p>{open?"Closes":"Closed"} {new Date(round.end).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</p>}{round.campaignSchedule&&<p>{round.campaignSchedule.votingOpens===null?"Voting start remains unannounced.":"Voting opens "+new Date(round.campaignSchedule.votingOpens).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT"}</p>}</section>}
-              {!manage && !contestant && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">View contestants</a>{open&&!round.mine&&<a className="cr-cta" href={joinHref}>Join Crown</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href="/sign-in/email?return=/crown">Already a member? Sign in</a>}</div>}
+              {!manage && !contestant && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">View contestants</a>{open&&!round.mine&&!supporterOnly&&<a className="cr-cta" href={joinHref}>Join Crown</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href="/sign-in/email?return=/crown">Already a member? Sign in</a>}</div>}
               {expandedPrizes && !contestant && <CrownPrizePackage/>}
               {manage&&round.futureScheduleId&&<form onSubmit={e=>{e.preventDefault();void refresh({action:"schedule_future",id:round.futureScheduleId,opensMs:Date.parse(opening+":00+01:00"),closesMs:Date.parse(closing+":00+01:00"),rules:futureRules,confirmSchedule:true},"Future onboarding scheduled.")}}><h3>Schedule approved future round</h3><p>{round.futureScheduleId} · Do not change existing published rules. Only the independently pinned future rules can be submitted.</p><label>Onboarding opens (WAT)<input type="datetime-local" required value={opening} onChange={e=>setOpening(e.target.value)}/></label><label>Registration and voting close (WAT)<input type="datetime-local" required value={closing} onChange={e=>setClosing(e.target.value)}/></label><label>Exact approved published rules<textarea required value={futureRules} onChange={e=>setFutureRules(e.target.value)}/></label><button disabled={busy}>Confirm future round</button></form>}
               {manage&&round.campaignSchedule&&open&&round.campaignSchedule.votingOpens===null&&<section><h3>Voting start</h3>{round.canSelectVotingStart?<form onSubmit={e=>{e.preventDefault();void refresh({action:"select_voting_start",votingOpensMs:Date.parse(votingStart+":00+01:00"),confirmVotingStart:true},"Voting start selected.")}}><label>Voting opens (WAT, at least 72 hours after onboarding opens)<input type="datetime-local" required value={votingStart} onChange={e=>setVotingStart(e.target.value)}/></label><button disabled={busy}>Confirm voting start</button></form>:<p>Separate paid Crown approval and operational clearance are required before scheduling voting.</p>}</section>}
@@ -532,11 +540,12 @@ export default function Crown() {
                   )}
                 </section>
               )}
-              <CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)}/>
+              <CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)} supporterOnly={supporterOnly}/>
               <div id="join-crown" className="cr-join-anchor" />
               {!manage &&
                 open &&
                 !round.mine &&
+                !supporterOnly &&
                 (round.signedIn && (!round.campaignSchedule||round.contestantReady?.ready) ? (
                   <form
                     onSubmit={(e) => {

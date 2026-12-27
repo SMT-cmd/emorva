@@ -78,8 +78,10 @@ export async function selectCrownVotingStart({db,env,round,actor,body,now}){
 // private media sharing, or a separate purchase to enter.
 export async function crownContestantReady(env,member){
  if(!member)return {ready:false,next:"signup"};
- if(member.status!=="active"||member.adult_assurance_status!=="passed")return {ready:false,next:"age"};
  const p=await sql(env.DB,"SELECT gender,age_years,public_name,city FROM member_profiles WHERE member_id=?",member.id).first();
+ // A known male member is a supporter, not a contestant with incomplete onboarding.
+ if(p?.gender==="male")return {ready:false,next:"supporter"};
+ if(member.status!=="active"||member.adult_assurance_status!=="passed")return {ready:false,next:"age"};
  if(p?.gender!=="female"||!(p.age_years>=18&&p.age_years<=99)||typeof p.public_name!=="string"||p.public_name.trim().length<2||typeof p.city!=="string"||p.city.trim().length<2)
   return {ready:false,next:"profile"};
  if(!member.telegram_user_id)return {ready:false,next:"telegram"};

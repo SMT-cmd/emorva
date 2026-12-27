@@ -91,7 +91,12 @@ test("member onboarding requires normal active verified profile, profile locatio
  assert.deepEqual(await crownContestantReady(env,null),{ready:false,next:"signup"});
  assert.deepEqual(await crownContestantReady(env,{...m,status:"pending"}),{ready:false,next:"age"});
  assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"profile"});
- raw.exec("INSERT INTO member_profiles VALUES('member','female',22,'Name','Lagos')");
+ raw.exec("INSERT INTO member_profiles VALUES('member','male',22,'Name','Lagos')");
+ assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"supporter"});
+ assert.deepEqual(await crownContestantReady(env,{...m,status:"pending"}),{ready:false,next:"supporter"});
+ raw.exec("UPDATE member_profiles SET gender=NULL WHERE member_id='member'");
+ assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"profile"});
+ raw.exec("UPDATE member_profiles SET gender='female' WHERE member_id='member'");
  assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"telegram"});
  m.telegram_user_id="123";
  assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"media"});
