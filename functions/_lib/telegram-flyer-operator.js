@@ -7,7 +7,7 @@ const hex=x=>Array.from(new Uint8Array(x),b=>b.toString(16).padStart(2,"0")).joi
 const fromHex=x=>Uint8Array.from(x.match(/../g),s=>parseInt(s,16));
 const out=(status,body)=>Response.json(body,{status,headers:{"cache-control":"no-store","x-robots-tag":"noindex"}});
 export const flyerSlots=Object.freeze({
- general:Object.freeze({notBefore:Date.parse("2026-12-27T17:00:00Z"),len:1626986,digest:"b864bf5559e73fa9ab5093532685383c53fc793ebb896437671a8f7da7f5aea6",caption:"💜 EMORVA\nLooking for a relationship, FWB, F-mates or casual connections? Discover people who want the same things as you.\n\nCreate your free account: https://emorva.afrinethub.com.ng/app\n\nInvite your friends to our community: https://t.me/Emorva\n🔞 18+ only."}),
+ general:Object.freeze({notBefore:Date.parse("2026-12-27T17:00:00Z"),len:1715115,digest:"ffededceb3b8ad3e37ee7b2e187e0fef6194ba550b87437490caad85f548feaa",caption:"💜 FIND YOUR KIND OF CONNECTION.\nRelationships, friends with benefits, fuckmates and even more connection types. Discover like-minded adults, at your pace and with mutual consent.\n\nCreate your free account: https://emorva.afrinethub.com.ng/app\n\nInvite your friends to our community: https://t.me/Emorva\n🔞 18+ only."}),
  crown:Object.freeze({notBefore:Date.parse("2026-12-27T19:00:00Z"),len:577684,digest:"9c4bae49285b826da958332244cc1c901dd96ba719dd11294e71e68bd87f2fd1",caption:"👑 EMORVA CROWN\nLadies, your moment is here! Enter FREE and compete for ₦420,000 in cash and business benefits.\n\nJoin: https://emorva.afrinethub.com.ng/crown\nShare this flyer with your friends and invite them to join.\n\n18+ only. Minimum 1,500 valid votes per qualifying winner. Contest terms apply."})
 });
 function permittedKey(key){return key==="general"||key==="crown";}
