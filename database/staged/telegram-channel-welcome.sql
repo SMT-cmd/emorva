@@ -22,3 +22,9 @@ CREATE TABLE IF NOT EXISTS staged_telegram_support_notice (
  attempted_ms INTEGER NOT NULL,
  message_id INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS staged_telegram_flyer_posts (
+ key TEXT PRIMARY KEY CHECK(key IN ('general','crown')),
+ attempted_ms INTEGER NOT NULL,
+ message_id INTEGER
+);
