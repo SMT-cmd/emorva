@@ -10,18 +10,18 @@ async function digest(secret,id,chat){
  const b=await crypto.subtle.sign("HMAC",k,encoder.encode("emorva-welcome-v1:"+chat+":"+id));
  return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");
 }
-export async function welcomeTelegram(env,method,body={},transport=fetch){
+export async function welcomeTelegram(env,method,body={},transport=(url,options)=>globalThis.fetch(url,options)){
  const r=await transport("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(8500),redirect:"error"});
  const d=await r.json().catch(()=>null);
- if(!r.ok||d?.ok!==true)throw Error("Telegram "+method+" failed.");
+ if(!r.ok||d?.ok!==true){const err=Error("Telegram request failed.");err.providerStatus=r.status;err.providerMethod=method;throw err;}
  return d.result;
 }
-export async function postWelcome(env,chatId,transport=fetch){
+export async function postWelcome(env,chatId,transport=(url,options)=>globalThis.fetch(url,options)){
  const result=await welcomeTelegram(env,"sendMessage",{chat_id:chatId,text:welcomeText,parse_mode:"HTML",disable_web_page_preview:true,disable_notification:true},transport);
  if(String(result?.chat?.id)!==String(chatId)||!Number.isSafeInteger(result?.message_id)||result.message_id<=0)throw Error("Welcome response was not confirmed.");
  return result.message_id;
 }
-export async function handleChannelJoin(env,update,{now=Date.now(),transport=fetch}={}){
+export async function handleChannelJoin(env,update,{now=Date.now(),transport=(url,options)=>globalThis.fetch(url,options)}={}){
  const c=update?.chat_member,old=c?.old_chat_member,next=c?.new_chat_member,user=next?.user;
  // Only the explicitly configured main broadcast channel. No DMs, replies,
  // Crown channel, groups, bot accounts, leaves or role changes.

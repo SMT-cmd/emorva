@@ -5,7 +5,7 @@ const out=(status,body)=>Response.json(body,{status,headers:{"cache-control":"no
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>Number.parseInt(x,16));
 /** Temporary, signed, narrowly scoped release operator. The request cannot
  * choose a destination, message, webhook URL or arbitrary Telegram method. */
-export async function welcomeSetup(request,env,{now=Date.now(),transport=fetch,publicKey="",expiresAt=0}={}){
+export async function welcomeSetup(request,env,{now=Date.now(),transport=(url,options)=>globalThis.fetch(url,options),publicKey="",expiresAt=0}={}){
  if(request.method!=="POST"||request.url!==url||!env.DB||!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET||
    !/^[a-f0-9]{64}$/.test(publicKey)||now>=expiresAt*1000)return out(404,{error:"Not found."});
  const ts=request.headers.get("x-emorva-operator-time")||"",signature=request.headers.get("x-emorva-operator-proof")||"";
@@ -19,16 +19,18 @@ export async function welcomeSetup(request,env,{now=Date.now(),transport=fetch,p
  const api=(name,body={})=>welcomeTelegram(env,name,body,transport);
  let step="verify";
  try{
-  const [me,chat,info]=await Promise.all([api("getMe"),api("getChat",{chat_id:welcomeChannel}),api("getWebhookInfo")]);
+  step="getMe";const me=await api("getMe");
+  step="getChat";const chat=await api("getChat",{chat_id:welcomeChannel});
+  step="getWebhookInfo";const info=await api("getWebhookInfo");
   if(!me?.is_bot||String(me.username).toLowerCase()!=="emorvabot"||chat?.type!=="channel"||
     String(chat.username).toLowerCase()!=="emorva"||!Number.isSafeInteger(chat.id)||chat.id>=0||
     !allowedWebhooks.has(info?.url)||info.has_custom_certificate===true||
     !Array.isArray(info.allowed_updates)||!info.allowed_updates.length||
     !info.allowed_updates.every(x=>typeof x==="string"))return out(409,{error:"Bot, channel or existing webhook does not match."});
-  const member=await api("getChatMember",{chat_id:chat.id,user_id:me.id});
+  step="getChatMember";const member=await api("getChatMember",{chat_id:chat.id,user_id:me.id});
   const canPost=member?.status==="administrator"&&member.can_post_messages===true;
   const canPin=canPost&&member.can_edit_messages===true;
-  const row=await env.DB.prepare("SELECT enabled,initial_attempt_ms,initial_message_id,pinned FROM staged_telegram_channel_welcome WHERE key='main'").bind().first();
+  step="storage";const row=await env.DB.prepare("SELECT enabled,initial_attempt_ms,initial_message_id,pinned FROM staged_telegram_channel_welcome WHERE key='main'").bind().first();
   const details={channel:"@Emorva",bot:"@EmorvaBot",subscribed:info.allowed_updates.includes("chat_member"),canPost,canPin,enabled:row?.enabled===1,initialMessageConfirmed:Number.isSafeInteger(row?.initial_message_id),pinned:row?.pinned===1};
   if(action==="status")return out(200,details);
   if(!canPost)return out(409,{...details,error:"Bot needs permission to post in the main channel."});
@@ -56,5 +58,5 @@ export async function welcomeSetup(request,env,{now=Date.now(),transport=fetch,p
    }catch{/* Recurring welcomes still work if pinning fails. */}
   }
   return out(200,{...details,subscribed:true,enabled:true,initialMessageConfirmed:true,pinned});
- }catch{return out(502,{error:"Telegram or storage did not confirm the operation. Check status; do not repeat an ambiguous send.",step});}
+ }catch(e){return out(502,{error:"Telegram or storage did not confirm the operation. Check status; do not repeat an ambiguous send.",step,providerStatus:Number.isInteger(e?.providerStatus)?e.providerStatus:null,cause:/illegal invocation|incorrect this/i.test(String(e?.message))?"invocation":e?.name==="TimeoutError"||e?.name==="AbortError"?"timeout":"unconfirmed"});}
 }
