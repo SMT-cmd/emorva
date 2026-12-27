@@ -5,6 +5,13 @@ const out=(status,body)=>Response.json(body,{status,headers:{"cache-control":"no
 const bytes=h=>Uint8Array.from(h.match(/../g),x=>Number.parseInt(x,16));
 /** Temporary, signed, narrowly scoped release operator. The request cannot
  * choose a destination, message, webhook URL or arbitrary Telegram method. */
+function diagnostic(e){
+ const m=String(e?.message||"");
+ const rules=[[/illegal invocation|incorrect this/i,"invocation"],[/network|connection|dns|resolve|socket|TLS|certificate/i,"network"],[/fetch failed|fetch error/i,"fetch"],[/denied|forbidden|blocked|not allowed/i,"denied"],[/invalid URL|parse URL/i,"url"],[/unsupported|not implemented/i,"unsupported"],[/signal|AbortController/i,"signal"]];
+ if(e?.name==="TimeoutError"||e?.name==="AbortError")return "timeout";
+ for(const [rule,label] of rules)if(rule.test(m))return label;
+ return ["TypeError","ReferenceError","Error","RangeError"].includes(e?.name)?e.name:"unconfirmed";
+}
 export async function welcomeSetup(request,env,{now=Date.now(),transport=(url,options)=>globalThis.fetch(url,options),publicKey="",expiresAt=0}={}){
  if(request.method!=="POST"||request.url!==url||!env.DB||!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET||
    !/^[a-f0-9]{64}$/.test(publicKey)||now>=expiresAt*1000)return out(404,{error:"Not found."});
@@ -16,6 +23,7 @@ export async function welcomeSetup(request,env,{now=Date.now(),transport=(url,op
   const msg=["emorva-welcome-setup-v1","POST",url,action,ts].join("\n");
   if(!await crypto.subtle.verify("Ed25519",key,bytes(signature),new TextEncoder().encode(msg)))return out(403,{error:"Invalid operator proof."});
  }catch{return out(403,{error:"Invalid operator proof."});}
+ if(!/^[0-9]{5,20}:[A-Za-z0-9_-]{25,100}$/.test(env.TELEGRAM_BOT_TOKEN))return out(503,{error:"Bot binding is not a valid Telegram token format."});
  const api=(name,body={})=>welcomeTelegram(env,name,body,transport);
  let step="verify";
  try{
@@ -58,5 +66,5 @@ export async function welcomeSetup(request,env,{now=Date.now(),transport=(url,op
    }catch{/* Recurring welcomes still work if pinning fails. */}
   }
   return out(200,{...details,subscribed:true,enabled:true,initialMessageConfirmed:true,pinned});
- }catch(e){return out(502,{error:"Telegram or storage did not confirm the operation. Check status; do not repeat an ambiguous send.",step,providerStatus:Number.isInteger(e?.providerStatus)?e.providerStatus:null,cause:/illegal invocation|incorrect this/i.test(String(e?.message))?"invocation":e?.name==="TimeoutError"||e?.name==="AbortError"?"timeout":"unconfirmed"});}
+ }catch(e){return out(502,{error:"Telegram or storage did not confirm the operation. Check status; do not repeat an ambiguous send.",step,providerStatus:Number.isInteger(e?.providerStatus)?e.providerStatus:null,cause:diagnostic(e)});}
 }

@@ -11,7 +11,10 @@ async function digest(secret,id,chat){
  return Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");
 }
 export async function welcomeTelegram(env,method,body={},transport=(url,options)=>globalThis.fetch(url,options)){
- const r=await transport("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(8500),redirect:"error"});
+ const controller=new AbortController();
+ const timer=setTimeout(()=>controller.abort(),12000);
+ let r;
+ try {r=await transport("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body),signal:controller.signal,redirect:"manual"});}finally{clearTimeout(timer);}
  const d=await r.json().catch(()=>null);
  if(!r.ok||d?.ok!==true){const err=Error("Telegram request failed.");err.providerStatus=r.status;err.providerMethod=method;throw err;}
  return d.result;

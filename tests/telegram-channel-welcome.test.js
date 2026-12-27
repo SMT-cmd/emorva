@@ -10,7 +10,7 @@ const now=Date.now(),chat={type:"channel",id:-1001234567890,username:"Emorva"};
 function fixture(t){
  const raw=new DatabaseSync(":memory:");t.after(()=>raw.close());
  raw.exec(readFileSync(new URL("../database/staged/telegram-channel-welcome.sql",import.meta.url),"utf8"));
- const calls=[],env={DB:binding(raw),TELEGRAM_BOT_TOKEN:"mock",TELEGRAM_WEBHOOK_SECRET:"fixture-secret"};
+ const calls=[],env={DB:binding(raw),TELEGRAM_BOT_TOKEN:"123456789:abcdefghijklmnopqrstuvwxy123456789",TELEGRAM_WEBHOOK_SECRET:"fixture-secret"};
  let allowed=["message","callback_query"];
  const transport=async(url,o)=>{
   const method=url.split("/").pop(),body=JSON.parse(o.body);calls.push({method,body});
