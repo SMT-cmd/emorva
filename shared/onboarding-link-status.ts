@@ -9,9 +9,9 @@ export function confirmedOnboardingHref(value:OnboardingStatus|null|undefined){r
 export function confirmedCrownOnboardingHref(value:OnboardingStatus|null|undefined){const href=confirmedOnboardingHref(value);return href?href+"/crown":null;}
 export function onboardingMessage(value:OnboardingStatus|null|undefined){
  switch(value?.state){
-  case "verification-required":return {title:"Application approved. Verification still needed",detail:"The agent needs to complete the existing account verification before inviting members. No further approval is needed."};
+  case "verification-required":return {title:"Application approved. Invitation links unavailable",detail:"Your agent application is approved, but invitation links could not be confirmed. Contact support to check your account. Personal matchmaking verification is separate."};
   case "disabled":return {title:"Agent onboarding is unavailable",detail:"The agent workspace is currently switched off. Existing account and credit records have not changed."};
-  case "not-approved":return {title:"Agent application not approved",detail:"A member onboarding link is only available after approval and account verification."};
+  case "not-approved":return {title:"Agent application not approved",detail:"Agent invitation links are available once your application is approved and account eligibility is confirmed."};
   case "missing-link":return {title:"Member link not prepared",detail:"This agent is eligible. Prepare the existing account’s short link without allocating credits or changing permissions."};
   case "unavailable":return {title:"Agent account unavailable",detail:"The application is approved, but the account is not currently eligible to invite members. Check its account status."};
   default:return {title:"Member link could not be confirmed",detail:"Refresh the account status before sharing a link. No link has been generated or replaced."};

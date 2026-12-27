@@ -67,7 +67,7 @@ export function AgentOnboardingShare({status,founderMemberId,onRefresh,compact=f
   {error!=null&&<FailureNotice error={error} onRetry={()=>void onRefresh()} disabled={!online||busy}/>}
   {busy&&<Notice kind="saving" title="Preparing your link…"/>}
   {current?.state==="missing-link"&&<button type="button" className="desk-primary" disabled={busy||!online||error!=null} onClick={()=>void prepare()}>Prepare member link</button>}
-  {current?.state==="verification-required"&&!founderMemberId&&<a className="desk-primary" href="/app?view=profile#age-verification">Open account verification</a>}
+  {current?.state==="verification-required"&&!founderMemberId&&<a className="desk-primary" href="https://t.me/EmorvaSupport" target="_blank" rel="noopener noreferrer">Contact Emorva Support</a>}
   <button type="button" className="referral-secondary" disabled={!online||busy} onClick={()=>{setUpdated(null);setError(null);void onRefresh();}}>Refresh link status</button>
  </div>;
 }
