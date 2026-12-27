@@ -1,3 +1,4 @@
+import {handleChannelJoin} from "../../_lib/telegram-channel-welcome.js";
 import {telegramCommunityInvite} from "../../_lib/telegram-community.js";
 import {ApiError,boundedBody} from "../../_lib/auth.js";
 import {requiresTelegramUploadConsent,uploadConsentStatus,openUploadConsent,pendingUploadConsent,acceptUploadConsent} from "../../_lib/telegram-upload-consent.js";
@@ -164,7 +165,8 @@ export async function onRequestPost({request,env}){
  catch(error){return error instanceof ApiError?new Response("Too large",{status:error.status}):new Response("Invalid JSON",{status:400});}
  if(!data||typeof data!=="object"||Array.isArray(data))return new Response("Invalid JSON",{status:400});
  try{
-  if(data.callback_query)await handleCallback(env,data.callback_query);
+  if(data.chat_member)await handleChannelJoin(env,data);
+  else if(data.callback_query)await handleCallback(env,data.callback_query);
   else if(data.message?.chat?.type==="private"&&data.message.chat.id){
    const chatId=data.message.chat.id;const userText=typeof data.message.text==="string"?data.message.text.trim():"";
    const link=await handleAccountLink(env,data.message,userText);
