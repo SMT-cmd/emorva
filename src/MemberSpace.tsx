@@ -162,6 +162,8 @@ export default function MemberSpace(){
  const [setupStep,setSetupStep]=useState(0);
  const [editStep,setEditStep]=useState(0);
  const editWrite=useRef(false);
+ const [editIssue,setEditIssue]=useState("");
+ const [editSavedUnconfirmed,setEditSavedUnconfirmed]=useState(false);
  const [profileSaved,setProfileSaved]=useState(false);
  const [ageConfirmedHere,setAgeConfirmedHere]=useState(false);
  const announcedAgeReturn=useRef(false);
@@ -287,14 +289,14 @@ export default function MemberSpace(){
   else destination.searchParams.set("section",section);
   destination.hash="";
   history.pushState(history.state,"",destination);
-  setStatus("");setProfileSection(section);setAgeConfirmedHere(false);setProfileSaved(false);setAvailabilityCompletion(null);setMemberCompletion(null);
+  setStatus("");setEditIssue("");setProfileSection(section);setAgeConfirmedHere(false);setProfileSaved(false);setAvailabilityCompletion(null);setMemberCompletion(null);
   requestAnimationFrame(()=>{document.getElementById(section==="details"?"member-profile-title":"profile-section-heading")?.focus({preventScroll:true});window.scrollTo(0,0);});
  };
 
  const navigate=(view:MemberTab,section:ProfileSection="details")=>{
   if(view===tab&&!(view==="profile"&&profileSection!==section))return;
   const destination=new URL(location.href);destination.searchParams.set("view",view);destination.searchParams.delete("section");if(view==="profile"&&section!=="details")destination.searchParams.set("section",section);destination.hash="";history.pushState(null,"",destination);
-  setStatus("");setTab(view);setAgeConfirmedHere(false);setProfileSaved(false);setAvailabilityCompletion(null);setMemberCompletion(null);
+  setStatus("");setEditIssue("");setTab(view);setAgeConfirmedHere(false);setProfileSaved(false);setAvailabilityCompletion(null);setMemberCompletion(null);
   if(view!=="requests"){setRequestSelection(null);setCheckoutReturn(null);}
   if(view==="profile")setProfileSection(section);
   if(view==="requests"){setRequestSelection(null);setCheckoutReturn(null);}
@@ -329,14 +331,32 @@ export default function MemberSpace(){
  };
  const startAccount=async()=>{setAccountState("loading");setStatus("");setAccountFailure(null);try{await load();}catch(e){setAccountFailure(e);setAccountState(e instanceof ExperienceError&&e.status===401?"expired":e instanceof ExperienceError&&e.status===403?"locked":"error");setStatus(e instanceof Error?e.message:"Unable to load your account.");}};
  useEffect(()=>{if(!signedIn)return;window.Telegram?.WebApp?.ready?.();window.Telegram?.WebApp?.expand?.();void startAccount();},[init,signedIn]);
- const submit=async(e:FormEvent)=>{e.preventDefault();if(!signedIn||busy||editWrite.current)return;
-  if(editStep<3){setEditStep(editStep+1);return;}
-  if(!online)return;editWrite.current=true;setBusy(true);setProfileSaved(false);setStatus("Saving your profile…");
-  try{const r=await fetch("/api/me",{signal:AbortSignal.timeout(20000),method:"POST",headers:authHeaders(init),body:JSON.stringify({name,age:Number(age),gender:gender||undefined,city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable:!needsTelegram&&discoverable})});
-    const body=await r.json() as {ok?:boolean;error?:string};if(!r.ok||body.ok!==true)throw new Error(body.error||"Could not confirm the save. Refresh your profile before retrying.");
-    await load();setEditStep(0);setProfileSaved(true);setStatus("");}
-  catch(e){setStatus(e instanceof Error?e.message:"Unable to save")}finally{editWrite.current=false;setBusy(false)}
+ const submit=async(e:FormEvent)=>{e.preventDefault();if(!signedIn||busy||editWrite.current||editSavedUnconfirmed)return;
+  setEditIssue("");
+  if(editStep<3){
+   if(editStep===2&&intentIds.length>INTENTS.length){setEditIssue("Choose valid connection interests.");return;}
+   setEditStep(editStep+1);return;
+  }
+  if(!online){setEditIssue("You’re offline. Reconnect to save your profile.");return;}
+  editWrite.current=true;setBusy(true);setProfileSaved(false);setStatus("");
+  let saved=false;
+  try{
+   const body=await readAccountJson<{ok?:boolean}>("/api/me",{method:"POST",headers:authHeaders(init),body:JSON.stringify({name,age:Number(age),gender:gender||undefined,city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable:canMatch&&!needsTelegram&&discoverable})},20000);
+   if(body.ok!==true)throw new Error("Could not confirm the save. Check your profile before retrying.");
+   saved=true;
+   await load();setEditStep(0);setProfileSaved(true);
+  }catch(e){
+   if(saved){setEditSavedUnconfirmed(true);setEditIssue("Your save was accepted, but we couldn’t reload your profile. Check the saved profile before continuing.");}
+   else setEditIssue(e instanceof Error?e.message:"Unable to save your profile. Please try again.");
+  }finally{editWrite.current=false;setBusy(false);}
  };
+ async function checkEditedProfile(){
+  if(!online||busy||editWrite.current||!editSavedUnconfirmed)return;
+  editWrite.current=true;setBusy(true);setEditIssue("");
+  try{await load();setEditSavedUnconfirmed(false);setEditStep(0);setProfileSaved(true);}
+  catch{setEditIssue("We couldn’t reload your saved profile yet. Reconnect and check again.");}
+  finally{editWrite.current=false;setBusy(false);}
+ }
  const setupInput=()=>({name:name.trim(),age:Number(age),gender:gender||undefined,city,stateRegion,localGovernment,area,bio,intents:intentIds,discoverable:!!canDiscover&&discoverable});
  const readSavedSetup=async()=>{
   const fresh=await readAccountJson<Member>("/api/me",{headers:authHeaders(init)});
@@ -390,7 +410,7 @@ export default function MemberSpace(){
    const saved=await readAccountJson<{ok?:boolean}>("/api/me",{method:"POST",headers:authHeaders(init),body:JSON.stringify(setupInput())});
    if(saved?.ok!==true||!await readSavedSetup())throw new Error("Profile could not be confirmed.");
   }catch(error){
-   if(error instanceof ExperienceError&&error.status===400)setSetupIssue(error.message);
+   if(error instanceof ExperienceError&&(error.status===400||error.status===403))setSetupIssue(error.message);
    else {setSetupUnknown(true);setSetupIssue("We couldn’t confirm the save. Check your saved profile before you try again.");}
   }finally{setupWrite.current=false;setBusy(false);}
  }
@@ -522,9 +542,9 @@ export default function MemberSpace(){
    {setupStep===3&&<>
     <label>Describe yourself<textarea id="profile-setup-bio" required value={bio} maxLength={400} onChange={e=>{setBio(e.target.value);setSetupIssue("");}} placeholder="A little about your personality, hobbies or what brings you here. Please leave out contact details."/></label>
     <small>{bio.length}/400</small>
-    <details open={!crownJourney||undefined} className="member-interests"><summary>Connection interests (optional)</summary><p className="member-note">Choose up to 8 interests.</p>
+    <details open={!crownJourney||undefined} className="member-interests"><summary>Connection interests (optional)</summary><p className="member-note">Choose as many interests as you like.</p>
     <div className="member-group-tabs" aria-label="Connection interests">{GROUPS.map(g=><button type="button" aria-pressed={group===g.id} className={group===g.id?"active":""} onClick={()=>setGroup(g.id)} key={g.id}>{g.label}</button>)}</div>
-    <div className="member-options">{INTENTS.filter(i=>i.group===group).map(i=><label key={i.id}><input type="checkbox" checked={intentIds.includes(i.id)} disabled={!intentIds.includes(i.id)&&intentIds.length>=8} onChange={e=>setIntentIds(old=>e.target.checked?[...old,i.id]:old.filter(x=>x!==i.id))}/><span>{i.label}</span></label>)}</div>
+    <div className="member-options">{INTENTS.filter(i=>i.group===group).map(i=><label key={i.id}><input type="checkbox" checked={intentIds.includes(i.id)} onChange={e=>setIntentIds(old=>e.target.checked?[...old,i.id]:old.filter(x=>x!==i.id))}/><span>{i.label}</span></label>)}</div>
     <small>{intentIds.length} selected</small></details>
    </>}
    {setupStep===4&&<>
@@ -532,6 +552,7 @@ export default function MemberSpace(){
     {needsTelegram?<p className="member-note">Your profile stays private until you link Telegram and choose to be discoverable.</p>:canMatch?<label className="member-discovery"><input type="checkbox" checked={discoverable} disabled={busy||setupUnknown} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults find my profile.</span></label>:
      <p className="member-note">Your profile will stay hidden. After age verification, you can choose to make it discoverable.</p>}
     <p className="member-note">Nothing is saved until you choose Save profile. You can edit these details later.</p>
+    {standalone&&approvedAgent&&!crownJourney&&<a className="member-secondary" href={agentEntryHref}>Open agent dashboard instead</a>}
    </>}
    </div>
    {setupIssue&&<p id="profile-setup-issue" role="alert">{setupIssue}</p>}
@@ -547,10 +568,11 @@ export default function MemberSpace(){
    <div className="task-fields" key={editStep}>
     {editStep===0&&<><label>Display name<input required minLength={2} maxLength={40} value={name} onChange={e=>setName(e.target.value)} autoComplete="nickname"/></label><label>Age<input required type="number" min={18} max={99} value={age} onChange={e=>setAge(e.target.value)}/></label><label>Gender<select value={gender} onChange={e=>setGender(e.target.value)}><option value="">Select</option><option value="female">Woman</option><option value="male">Man</option><option value="nonbinary">Nonbinary</option><option value="prefer_not_to_say">Prefer not to say</option></select></label><label>About you (optional)<textarea value={bio} onChange={e=>setBio(e.target.value)} maxLength={400}/></label></>}
     {editStep===1&&<><LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");}} onLga={setLocalGovernment}/><label>Town or city (optional)<input value={city} maxLength={60} onChange={e=>setCity(e.target.value)}/></label><details className="member-location-options" open={area?true:undefined}><summary>Add a neighbourhood or area (optional)</summary><label>Neighborhood or area (optional)<input value={area} maxLength={60} onChange={e=>setArea(e.target.value)} placeholder="e.g. Ikeja, not a street address"/></label></details></>}
-    {editStep===2&&<><div className="member-group-tabs" aria-label="Connection preference categories">{GROUPS.map(g=><button type="button" aria-pressed={group===g.id} className={group===g.id?"active":""} onClick={()=>setGroup(g.id)} key={g.id}>{g.label}</button>)}</div><div className="member-options">{INTENTS.filter(i=>i.group===group).map(i=><label key={i.id}><input type="checkbox" checked={intentIds.includes(i.id)} onChange={e=>setIntentIds(old=>e.target.checked?[...old,i.id]:old.filter(x=>x!==i.id))}/><span>{i.label}</span></label>)}</div></>}
-    {editStep===3&&<><p className="member-note">Review: {name}, {age} · {city||stateRegion}</p><label className="member-discovery"><input type="checkbox" checked={discoverable&&!needsTelegram} disabled={needsTelegram} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults discover my profile after age assurance.</span></label><p className="member-note">Changes are saved together. Verification is still required for matching.</p></>}
+    {editStep===2&&<><div className="member-group-tabs" aria-label="Connection preference categories">{GROUPS.map(g=><button type="button" aria-pressed={group===g.id} className={group===g.id?"active":""} onClick={()=>setGroup(g.id)} key={g.id}>{g.label}</button>)}</div><p className="member-note">Choose as many interests as you like. {intentIds.length} of {INTENTS.length} selected.</p><div className="member-options">{INTENTS.filter(i=>i.group===group).map(i=><label key={i.id}><input type="checkbox" checked={intentIds.includes(i.id)} onChange={e=>{setEditIssue("");setIntentIds(old=>e.target.checked?[...old,i.id]:old.filter(x=>x!==i.id));}}/><span>{i.label}</span></label>)}</div></>}
+    {editStep===3&&<><p className="member-note">Review: {name}, {age} · {city||stateRegion}</p><label className="member-discovery"><input type="checkbox" checked={discoverable&&canMatch&&!needsTelegram} disabled={!canMatch||needsTelegram} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults discover my profile after age assurance.</span></label><p className="member-note">{!canMatch?"Your profile will stay private until age verification is complete.":needsTelegram?"Link Telegram before making your profile discoverable.":"Changes are saved together; you can return to Home afterward."}</p>{standalone&&approvedAgent&&!crownJourney&&<a className="member-secondary" href={agentEntryHref}>Open agent dashboard instead</a>}</>}
    </div>
-   <div className="task-actions">{editStep>0&&<button type="button" className="member-secondary" disabled={busy} onClick={()=>setEditStep(n=>n-1)}>Back</button>}<button className="member-primary" disabled={busy||editStep===3&&!online} type="submit">{editStep<3?"Continue":busy?"Saving…":"Save profile"}</button></div></form>}
+   {editIssue&&<p className="member-alert" role="alert">{editIssue}</p>}
+   <div className="task-actions">{editStep>0&&!editSavedUnconfirmed&&<button type="button" className="member-secondary" disabled={busy} onClick={()=>{setEditIssue("");setEditStep(n=>n-1);}}>Back</button>}{editSavedUnconfirmed?<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void checkEditedProfile()}>Check saved profile</button>:<button className="member-primary" disabled={busy||editStep===3&&!online} type="submit">{editStep<3?"Continue":busy?"Saving…":"Save profile"}</button>}</div></form>}
   </section>}
   {tab==="profile"&&profileSection==="age"&&<section className="member-panel member-profile-subview task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Member age verification</h2>{standalone&&!crownJourney&&<div className="member-next-card"><h3>Joining as a matchmaking agent?</h3><p>You can apply or manage your invitation links without completing personal matchmaking setup.</p><a className="member-primary" href={agentEntryHref}>{agentEntryLabel}</a></div>}<p className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</p>
    {canMatch?<div className="app-centered-task member-verified-state"><div className="member-static-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m5 12 4 4L19 6"/></svg></div><h3>{ageConfirmedHere?"Verification result":"Age verification complete"}</h3>{crownJourney?<><p>Your age check is complete.</p><a className="member-primary" href="/crown#join-crown">Continue Crown</a></>:<><p>You can discover other verified adults.</p><button type="button" className="member-primary" onClick={()=>navigate("discover")}>Open Discover</button><button type="button" className="member-secondary" onClick={()=>openProfileSection("details")}>Continue profile</button></>}</div>:<><p className="member-note">Matching stays locked until an approved provider confirms you’re 18 or older. Paying a fee can’t replace this check.</p>{standalone?<AgeAssurance onVerified={refreshAfterAgeCheck} returned={returnedFromAgeCheck}/>:<AgeDeclaration init={init}/>}<button type="button" className="member-secondary" onClick={()=>openProfileSection("details")}>Continue with private profile</button></>}
@@ -693,7 +715,7 @@ export default function MemberSpace(){
  {!entryScreen&&busy&&<PendingMoment title={tab==="discover"&&searchState==="loading"?"Looking for compatible profiles…":tab==="profile"&&profileSection==="details"?"Saving your profile…":"Working on your request…"}/>}
  {!entryScreen&&!busy&&memberCompletion?.view===tab&&<CompletionDialog title={memberCompletion.title} detail={memberCompletion.detail} onDismiss={()=>setMemberCompletion(null)}/>}
  {!entryScreen&&!busy&&tab==="profile"&&profileSection==="age"&&canMatch&&ageConfirmedHere&&<CompletionDialog title="Age verification complete" detail={crownJourney?"Your 18+ check passed. Continue your contest entry.":"Your 18+ check passed. You can discover other verified adults."} primary={crownJourney?{label:"Continue Crown",href:"/crown#join-crown"}:{label:"Continue profile",run:()=>openProfileSection("details")}} secondary={crownJourney?undefined:standalone?{label:agentEntryLabel,href:agentEntryHref}:{label:"Open Discover",run:()=>navigate("discover")}} onDismiss={()=>setAgeConfirmedHere(false)}/>}
- {!entryScreen&&!busy&&tab==="profile"&&profileSection==="details"&&profileSaved&&<CompletionDialog title="Profile saved." detail={member?.profile?.visibility==="discovery"?"Eligible adults can now find you.":"Your saved profile is hidden from discovery."} primary={crownJourney?{label:"Continue Crown",href:"/crown#join-crown"}:{label:"Back to Home",run:()=>navigate("home")}} secondary={{label:"Edit profile"}} onDismiss={()=>setProfileSaved(false)}/>}
+ {!entryScreen&&!busy&&tab==="profile"&&profileSection==="details"&&profileSaved&&<CompletionDialog title="Profile saved." detail={member?.profile?.visibility==="discovery"?"Eligible adults can now find you.":"Your saved profile is hidden from discovery."} primary={crownJourney?{label:"Continue Crown",href:"/crown#join-crown"}:standalone&&approvedAgent?{label:"Open agent dashboard",href:agentEntryHref}:{label:"Back to Home",run:()=>navigate("home")}} secondary={standalone&&approvedAgent&&!crownJourney?{label:"Back to Home",run:()=>navigate("home")}:{label:"Edit profile"}} onDismiss={()=>setProfileSaved(false)}/>}
  {!entryScreen&&!busy&&tab==="profile"&&profileSection==="availability"&&availabilityCompletion&&<CompletionDialog title={availabilityCompletion.available?"You’re available":"Availability paused"} detail={availabilityCompletion.available?"Available for 24 hours. No credits charged.":"You won’t appear in availability searches."} onDismiss={()=>setAvailabilityCompletion(null)}/>}
  </main>;
 }

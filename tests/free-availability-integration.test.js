@@ -257,6 +257,20 @@ test("the authenticated profile saves a canonical state and LGA without changing
  assert.equal(noResult.status,400);
 });
 
+test("pending agent can save all available interests privately, with invalid interests and publication gates enforced",async t=>{
+ const {raw,env,run,create,browser}=boot();t.after(()=>raw.close());
+ const member=randomUUID();create(member,"74");
+ raw.prepare("UPDATE members SET status='pending',adult_assurance_status='unverified' WHERE id=?").run(member);
+ const auth=await browser(74);
+ const fields={name:"Fixture Agent",age:28,gender:"male",city:"Lagos",stateRegion:"",localGovernment:"",area:"",bio:"Synthetic agent profile",intents:["friends","activity","study","gaming","casual","serious","private","marriage","fwb","noncommercial","sfmate","jog","gym","travel","event","creator"],discoverable:true};
+ assert.equal((await run(saveProfile,{...fields,intents:[...fields.intents,"not-a-real-interest"]},auth)).status,400);
+ assert.equal(raw.prepare("SELECT COUNT(*) n FROM member_profiles WHERE member_id=?").get(member).n,0);
+ const saved=await run(saveProfile,fields,auth);assert.equal(saved.status,200);
+ assert.deepEqual(await saved.json(),{ok:true,discoverable:false,needsAgeAssurance:true});
+ const result=await(await run(readProfile,undefined,auth)).json();
+ assert.equal(result.profile.visibility,"hidden");assert.equal(result.intents.length,16);assert.deepEqual(new Set(result.intents),new Set(fields.intents));assert.equal(result.ageAssurance,"unverified");
+});
+
 test("Telegram onboarding assigns the active agent at first authenticated access only",async t=>{
  const {raw,env,run,create,as}=boot();
  t.after(()=>raw.close());

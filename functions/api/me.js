@@ -45,7 +45,7 @@ export async function onRequestPost({request,env}){
   if(gender===false)throw new ApiError(400,"Choose a valid gender for your profile.");
   const name=String(data.name||"").trim(),city=String(data.city||"").trim()||stateRegion||"",area=String(data.area||"").trim(),bio=String(data.bio||"").trim(),age=Number(data.age);
   if(stateRegion===false||stateRegion?.length>60||(stateRegion&&stateRegion.length<2)||name.length<2||name.length>40||city.length<2||city.length>60||area.length>60||bio.length>400||!Number.isInteger(age)||age<18||age>99)throw new ApiError(400,"Enter a valid adult age, name and city.");
-  if(!Array.isArray(data.intents)||data.intents.length>8||data.intents.some(x=>typeof x!=="string"||!valid.has(x)))throw new ApiError(400,"Choose valid connection intentions.");
+  if(!Array.isArray(data.intents)||data.intents.length>valid.size||data.intents.some(x=>typeof x!=="string"||!valid.has(x)))throw new ApiError(400,"Choose valid connection intentions.");
   // Self-declared ages and purchased credits never count as verification.
   const publish=m.status==="active"&&m.adult_assurance_status==="passed"&&data.discoverable===true;
   if(publish)requireIntroTelegram(env,m);
