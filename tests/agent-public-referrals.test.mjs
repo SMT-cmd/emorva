@@ -142,12 +142,12 @@ test("new applications cannot collide with existing named or consented agent lin
  const {agentWorkspaceSql}=await import("../functions/_lib/agent-workspace.js");
  f.raw.exec("INSERT INTO members(id,status) VALUES ('new-agent','pending'),('other-agent','pending')");
  const apply=f.raw.prepare(agentWorkspaceSql.applyNamed);
- assert.equal(apply.run("NORTH CONNECT","new-agent","north-connect").changes,0);
- assert.equal(apply.run("Fresh Connect","new-agent","fresh-connect").changes,1);
- assert.equal(apply.run("Fresh Connect","other-agent","fresh-connect").changes,0);
+ assert.equal(apply.run({"?1":"NORTH CONNECT","?2":"new-agent","?3":"north-connect"}).changes,0);
+ assert.equal(apply.run({"?1":"Fresh Connect","?2":"new-agent","?3":"fresh-connect"}).changes,1);
+ assert.equal(apply.run({"?1":"Fresh Connect","?2":"other-agent","?3":"fresh-connect"}).changes,0);
  await assert.rejects(claimAgentSlug(f.env,"a-one","fresh-connect",true),/unavailable/);
  await assert.rejects(claimAgentSlug(f.env,"a-one","north-connect",true),/unavailable/);
  await claimAgentSlug(f.env,"a-one","separate-link",true);
- assert.equal(apply.run("Separate Link","other-agent","separate-link").changes,0);
- assert.equal(apply.run("Other Connect","other-agent","other-connect").changes,1);
+ assert.equal(apply.run({"?1":"Separate Link","?2":"other-agent","?3":"separate-link"}).changes,0);
+ assert.equal(apply.run({"?1":"Other Connect","?2":"other-agent","?3":"other-connect"}).changes,1);
 });

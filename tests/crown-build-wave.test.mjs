@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {DatabaseSync} from "node:sqlite";
+import {binding} from "./helpers/d1-sqlite.js";
 import {readFileSync} from "node:fs";
 import {CROWN_ORIGIN,CROWN_EVENTS,crownSign,startCrownOrder,receiveCrownOutcome,
   liveLeaderboard,liveCrownConfig} from "../functions/_lib/crown-build-wave.js";
@@ -26,9 +27,7 @@ function fixture(t,{enabled=1}={}){
   sqlite.prepare("INSERT INTO crown_rounds VALUES(?,?,?,?)").run(round.id,open,close,enabled);
   sqlite.prepare("INSERT INTO crown_entries VALUES(?,?,?,?,?,?,?,NULL)").run(round.id,body.slug,"entrant","Contestant","photo.jpg",open,open);
   sqlite.prepare("INSERT INTO crown_live_rules VALUES(?,?,?,?,?,?)").run(round.id,rules,digest,open,close,open-1000);
-  const db={prepare(q){const stmt=sqlite.prepare(q);return {bind(...a){return {
-    first:async()=>stmt.get(...a),all:async()=>({results:stmt.all(...a)}),run:async()=>({meta:stmt.run(...a)}),
-  }}}}};
+  const db=binding(sqlite);
   const env={...defaultEnv,CROWN_BUILD_WAVE_DB:db};
   const call=async (overrides={})=>startCrownOrder({env,origin:CROWN_ORIGIN,round,member:buyer,body,now:create,
     fetcher:async(url,req)=>{
