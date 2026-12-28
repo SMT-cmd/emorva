@@ -1,3 +1,4 @@
+import {requestAgeJourney,mayRefreshPendingAgeResult} from "../shared/age-verification-journey";
 import {PendingMoment} from "./CompletionDialog";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceState";
@@ -151,10 +152,10 @@ function canonicalVerificationUrl(value:unknown){
 
 const messages:Record<AssuranceState,{title:string;detail:string}>={
  unverified:{title:"Confirm you’re 18 or older",detail:"ProofAge checks a supported photo ID and a live selfie in its own secure window. Emorva uses the 18+ decision, not your ID image or date of birth. You don’t pay Emorva for this check."},
- pending:{title:"Age check in progress",detail:"Finish the check with the verification provider. When you return, Emorva will check the result."},
+ pending:{title:"Age check in progress",detail:"Finish your check with ProofAge and return to Emorva. We’ll check your result automatically."},
  passed:{title:"Your age check passed",detail:"Emorva is checking whether your account now has access to adult features."},
  failed:{title:"Age wasn’t confirmed",detail:"You can still sign in and edit your profile. Adult features stay locked. Try again when you’re ready."},
- expired:{title:"This age check expired",detail:"Start a new check when you’re ready."},
+ expired:{title:"Your verification session expired",detail:"A session lasts 20 minutes. You can start again; your existing account and profile are saved."},
  capacity:{title:"Free age checks are temporarily full",detail:"You don’t need to pay or send documents to an agent. Try again when free verification is available."},
 };
 
@@ -176,6 +177,14 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
  const latestState=useRef(state);
  const verifiedCallback=useRef(onVerified);
  const title=useRef<HTMLHeadingElement>(null);
+ const lastAutoCheck=useRef(0);
+ const openProvider=useCallback((url:string)=>{
+  resume.current=true;readReturn.current=true;
+  const fromCrown=new URLSearchParams(location.search).get("from")==="crown";
+  if(fromCrown)try{sessionStorage.setItem("emorva-crown-journey","1");}catch{}
+  history.replaceState(history.state,"","/app?view=profile&age-check=return"+(fromCrown?"&from=crown":"")+"#age-verification");
+  window.location.assign(url);
+ },[]);
  const alive=()=>active.current;
 
  useEffect(()=>{verifiedCallback.current=onVerified;},[onVerified]);
@@ -202,16 +211,20 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
    if(isAgeCheckReturn())history.replaceState(history.state,"","/app?view=profile#age-verification");
   }
   try{
-   let value=await request(action==="load"?undefined:action);
+   // Reconcile a pending result before reopening the same invitation. The
+   // server alone determines whether the attempt passed or expired.
+   let value=await requestAgeJourney(action,latestState.current,request);
    if(!alive())return;
    if(action==="load"){
     const showProvider=value.enabled===true&&value.mode!=="declaration";
     setEnabled(showProvider);
     setCanonicalStart(showProvider?canonicalVerificationUrl(value.canonicalStartUrl):"");
     if(!showProvider){clearReturn();return;}
-    // The return marker only requests a server check of the signed-in member's
-    // existing attempt. No query, referrer, URL token or storage entry is proof.
-    if(readReturn.current&&value.state==="pending"){
+    // Reopening the app or returning with a lost redirect marker must still
+    // reconcile the signed-in member's saved attempt. No client marker is proof.
+    if(value.state==="pending"){
+     latestState.current="pending";setState("pending");
+     lastAutoCheck.current=Date.now();
      setBusy("check");
      value=await request("check");
     }
@@ -228,6 +241,11 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
     const externalUrl=verificationUrl(value.url);
     setLink(externalUrl);
     if(!externalUrl)setError("The verification link couldn’t be opened. Get a new link or check your result.");
+    else{
+     // The member explicitly pressed Start. Open the provider in the same tab
+     // immediately instead of making them find and tap a second button.
+     try{openProvider(externalUrl);}catch{setError("Tap Continue to verification to open the secure provider.");}
+    }
    }
    if(next==="passed"){
     const synced=await verifiedCallback.current().catch(()=>false);
@@ -249,13 +267,15 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
    inFlight.current=false;
    if(alive())setBusy(null);
   }
- },[online]);
+ },[online,openProvider]);
 
  useEffect(()=>{if(online)void run("load");},[online,run]);
  useEffect(()=>{
   function checkOnReturn(){
-   if(document.visibilityState!=="visible"||latestState.current!=="pending"||!resume.current||inFlight.current)return;
-   resume.current=false;void run("check");
+   // A mobile browser can lose its in-memory navigation flag. Refresh on
+   // resume anyway, but coalesce focus/visibility/pageshow duplicate events.
+   if(!mayRefreshPendingAgeResult(document.visibilityState==="visible",latestState.current,inFlight.current,resume.current,Date.now()-lastAutoCheck.current))return;
+   resume.current=false;lastAutoCheck.current=Date.now();void run("check");
   }
   function visible(){
    if(document.visibilityState==="visible")checkOnReturn();
@@ -296,12 +316,9 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
      <a className="member-secondary" href={canonicalStart} rel="noreferrer">Open Emorva to verify</a>
     </div>}
     {enabled===true&&state!=="passed"&&!link&&!canonicalStart&&<button className="member-secondary" type="button" disabled={locked||waiting} onClick={()=>void run("begin")}>{startLabel}</button>}
-    {link&&online&&!busy&&<a className="member-secondary" href={link} rel="noreferrer" referrerPolicy="no-referrer" onClick={()=>{
-     resume.current=true;readReturn.current=true;
-     const fromCrown=new URLSearchParams(location.search).get("from")==="crown";
-     if(fromCrown)try{sessionStorage.setItem("emorva-crown-journey","1");}catch{}
-     history.replaceState(history.state,"","/app?view=profile&age-check=return"+(fromCrown?"&from=crown":"")+"#age-verification");
-    }}>Open verification provider</a>}
+    {link&&online&&!busy&&<a className="member-primary" href={link} rel="noreferrer" referrerPolicy="no-referrer" onClick={event=>{
+     event.preventDefault();openProvider(link);
+    }}>Continue to verification</a>}
     {enabled===true&&(state==="pending"||syncNeeded)&&<button className="member-secondary" type="button" disabled={locked} onClick={()=>void run("check")}>Check verification</button>}
    </div>
   </section>}
