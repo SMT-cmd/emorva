@@ -12,6 +12,8 @@ import {ShareLink,agentApplicationLink} from "./ReferralLink";
 import "./agent-application.css";
 import StaffAccessPanel from "./StaffAccessPanel";
 import FounderCashPricing from "./FounderCashPricing";
+import FounderMemberDirectory from "./FounderMemberDirectory";
+import {TelegramAccountLinkSettings} from "./TelegramAccountLink";
 import {NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import "./connection-desk.css";
@@ -59,7 +61,7 @@ async function api(path:string,body?:object,signal?:AbortSignal){
 const teamViews=[
  ["founder-applications","Applications"],["founder-agents","Agents"],["founder-links","Links"],["founder-issuance","History"],["founder-staff","Staff"],["founder-cash-pricing","Cash pricing"],["founder-own-agent","My agent"]
 ] as const;
-const founderViews=new Set(["founder-stock","founder-funding","founder-member-requests",...teamViews.map(([id])=>id)]);
+const founderViews=new Set(["founder-stock","founder-funding","founder-member-requests","founder-members","founder-account",...teamViews.map(([id])=>id)]);
 const getFounderView=()=>location.hash.startsWith("#founder-application=")?"founder-application":founderViews.has(location.hash.slice(1))?location.hash.slice(1):"founder-today";
 const pageSize=5;
 function FounderRecordsPager({count,page,onMove,label}:{count:number;page:number;onMove:(page:number)=>void;label:string}){
@@ -240,7 +242,7 @@ export default function FounderDesk(){
   <NetworkNotice/><ReconnectNotice/>
   <div className="desk-hero founder-heading founder-compact-heading">
    {view==="founder-today"&&<p className="desk-eyebrow">Private workspace</p>}
-   <h1>{view==="founder-today"?"Founder workspace":view==="founder-application"?"Agent review":view==="founder-stock"?"Fund agents":view==="founder-funding"?"Funding":view==="founder-member-requests"?"Member requests":teamViews.find(([id])=>id===view)?.[1]??"Founder workspace"}</h1>
+   <h1>{view==="founder-today"?"Founder workspace":view==="founder-application"?"Agent review":view==="founder-stock"?"Fund agents":view==="founder-funding"?"Funding":view==="founder-member-requests"?"Member requests":view==="founder-members"?"Members":view==="founder-account"?"Account":teamViews.find(([id])=>id===view)?.[1]??"Founder workspace"}</h1>
   </div>
    <section id="founder-today" className="founder-view" hidden={view!=="founder-today"} tabIndex={-1}>
    <section className="flagship-priority founder-pending-priority" aria-labelledby="founder-priority-heading">
@@ -252,7 +254,7 @@ export default function FounderDesk(){
    </section>
    <nav className="founder-home-actions" aria-label="Founder tasks">
     {!data.directConnections&&<><a href="#founder-funding"><DockIcon name="fund"/>Funding</a><a href="/app/credits?from=founder#your-wallet">My wallet</a></>}
-    <a href="#founder-agents"><DockIcon name="team"/>Manage agents</a>{!data.directConnections&&<a href="#founder-stock"><DockIcon name="allocate"/>Fund agents</a>}
+    <a href="#founder-members"><DockIcon name="team"/>Members</a><a href="#founder-account">Account</a><a href="#founder-agents"><DockIcon name="team"/>Manage agents</a>{!data.directConnections&&<a href="#founder-stock"><DockIcon name="allocate"/>Fund agents</a>}
     <a href="#founder-links">Onboarding links</a><a href="#founder-issuance">History</a><a href="#founder-staff">Staff access</a>
    </nav>
    <section className="founder-overview" aria-labelledby="founder-overview-title">
@@ -265,6 +267,8 @@ export default function FounderDesk(){
    </section>
    </section>
    {view!=="founder-today"&&view!=="founder-application"&&view!=="founder-applications"&&<a className="app-back-link" href="#founder-today">← Back to Home</a>}
+   {view==="founder-members"&&<FounderMemberDirectory/>}
+   {view==="founder-account"&&<section id="founder-account" className="task-surface" tabIndex={-1}><h2>Founder account</h2><p className="member-note">Manage your account independently of personal matchmaking verification.</p><TelegramAccountLinkSettings/></section>}
    {view==="founder-applications"&&<FounderApplications onRefresh={workspace}/>}
    {view==="founder-application"&&(reviewId?<FounderApplicationReview key={reviewId} id={reviewId} onRefresh={workspace}/>:<section className="desk-panel"><Notice kind="missing" title="Application not found"/><a className="desk-primary" href="#founder-applications">Back to applications</a></section>)}
    {teamView&&view!=="founder-application"&&view!=="founder-applications"&&<nav className="founder-team-tabs" aria-label="Team sections">

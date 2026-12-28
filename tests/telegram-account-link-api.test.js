@@ -208,6 +208,8 @@ test("bot fallback validates private webhook sender, signed Telegram consent, an
  assert.equal(db.prepare("SELECT count(*) n FROM members WHERE telegram_user_id='501'").get().n,1);
  assert.equal((await delivered(otherToken,501)).status,200);
  assert.equal(sends.at(-1).reply_markup,undefined,"an existing member cannot be taken over");
+ assert.match(sends.at(-1).text,/already linked to another Emorva account/);
+ assert.ok(!JSON.stringify(sends.at(-1)).includes(otherToken));
  env.FOUNDER_TELEGRAM_USER_ID="503";
  assert.equal((await delivered(otherToken,503)).status,200);
  assert.equal(sends.at(-1).reply_markup,undefined);

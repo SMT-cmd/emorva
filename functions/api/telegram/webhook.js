@@ -146,8 +146,17 @@ async function handleAccountLink(env,message,text){
  const launch=telegramLinkTransport(env);
  let reserved=false;
  if(launch?.mode==="bot"&&sender!==expectedFounderId(env)){
-  const permit=await env.DB.prepare(telegramBotLinkSql.reserve).bind(sender,await hashTelegramLinkToken(token)).run();
+  const tokenHash=await hashTelegramLinkToken(token);
+  const permit=await env.DB.prepare(telegramBotLinkSql.reserve).bind(sender,tokenHash).run();
   reserved=permit.meta?.changes===1;
+  // A genuine private sender may already own a different member record.
+  // Never transfer that identity or grant privileges automatically. Provide
+  // the actual reason only when the submitted invitation is still valid.
+  if(!reserved){
+   const conflict=await env.DB.prepare(`SELECT EXISTS(SELECT 1 FROM members WHERE telegram_user_id=?1) AS alreadyLinked,
+    EXISTS(SELECT 1 FROM staged_telegram_account_links WHERE token_hash=?2 AND expires_at>unixepoch() AND approved_at IS NULL) AS fresh`).bind(sender,tokenHash).first();
+   if(conflict?.fresh&&conflict?.alreadyLinked)return send(env,message.chat.id,"This Telegram account is already linked to another Emorva account. No account was changed. Contact @EmorvaSupport for help linking the correct account securely.");
+  }
  }
  // Both messages stay in the member's bot DM. Never echo the secret or any
  // email/member information, and never put the secret in a Mini App URL.

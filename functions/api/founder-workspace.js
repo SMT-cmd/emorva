@@ -19,6 +19,29 @@ export async function onRequestGet({request,env}){
   const founder=await owner(request,env);
   const params=new URL(request.url).searchParams;
   // These are read-only views behind the same founder session check as the workspace.
+  const memberPage=params.get("memberPage");
+  if(memberPage!==null){
+   const group=params.get("gender")??"all";
+   if(!/^\d{1,6}$/.test(memberPage)||!["all","female","male","nonbinary","undeclared"].includes(group))throw new ApiError(400,"Choose a valid member view.");
+   // Administrative directory only. Never return contact details, media,
+   // private descriptions, identity documents, or credentials. Member
+   // discovery and verification permissions remain unchanged.
+   const directory=`WITH directory AS (
+    SELECT m.id,COALESCE(NULLIF(TRIM(p.public_name),''),'Unnamed member') AS name,
+    CASE WHEN p.gender IN ('female','male','nonbinary') THEN p.gender ELSE 'undeclared' END AS gender,
+    m.status,m.created_at AS registeredAt,m.adult_assurance_status AS ageStatus,
+    (m.telegram_user_id IS NOT NULL) AS telegramLinked
+    FROM members m LEFT JOIN member_profiles p ON p.member_id=m.id
+    WHERE m.id<>?1 AND m.status<>'deleted'
+   )`;
+   const counts=await env.DB.prepare(directory+" SELECT gender,COUNT(*) AS n FROM directory GROUP BY gender").bind(founder).all();
+   const totals={female:0,male:0,nonbinary:0,undeclared:0};
+   for(const row of counts.results)totals[row.gender]=Number(row.n);
+   const total=group==="all"?Object.values(totals).reduce((a,b)=>a+b,0):totals[group];
+   const page=Math.min(Number(memberPage),Math.max(0,Math.ceil(total/20)-1));
+   const rows=await env.DB.prepare(directory+" SELECT name,gender,status,registeredAt,ageStatus,telegramLinked FROM directory WHERE (?2='all' OR gender=?2) ORDER BY registeredAt DESC,id LIMIT 20 OFFSET ?3").bind(founder,group,page*20).all();
+   return reply({total,page,totals,members:rows.results});
+  }
   const fundingPage=params.get("fundingPage");
   if(fundingPage!==null){
    if(!/^\d{1,7}$/.test(fundingPage))throw new ApiError(400,"Choose a valid funding page.");
