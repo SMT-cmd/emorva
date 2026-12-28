@@ -2,7 +2,7 @@
 const memberViews=new Set(["home","profile","discover","requests"]);
 const profileSections=new Set(["details","availability","media","account","age","notifications","privacy","support","telegram","install"]);
 const walletSections=new Set(["agent-workspace","your-wallet","credit-receipts","agent-sharing","wallet-topup","wallet-history","agent-contacts","agent-settings","agent-payout","agent-members"]);
-const founderSections=new Set(["founder-today","founder-funding","founder-member-requests","founder-applications","founder-agents","founder-stock","founder-links","founder-issuance","founder-staff","founder-own-agent","founder-cash-pricing"]);
+const founderSections=new Set(["founder-today","founder-funding","founder-member-requests","founder-applications","founder-agents","founder-stock","founder-links","founder-issuance","founder-staff","founder-own-agent","founder-cash-pricing","founder-members","founder-account"]);
 const staffSections=new Set(["staff-home","trust-safety-queue","media-queue","support-queue","finance-queue"]);
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export function safeAppDestination(raw:string|null|undefined):string|null{
@@ -14,6 +14,10 @@ export function safeAppDestination(raw:string|null|undefined):string|null{
   if([...q.keys()].some(k=>!['view','section','intent','from'].includes(k))||q.getAll('view').length>1||q.getAll('section').length>1||q.getAll('intent').length>1||q.getAll('from').length>1||(q.has('from')&&q.get('from')!=='crown')||q.has('intent')&&!/^[A-Za-z0-9_-]{1,40}$/.test(q.get('intent')!))return null;
   const view=q.get('view'),section=q.get('section');if(view&&!memberViews.has(view)||section&&(!profileSections.has(section)||view!=="profile"))return null;
   if(h&&!(["age-verification","private-details","profile-media"].includes(h)||h.startsWith("connection-")&&uuid.test(h.slice(11))))return null;
+ }else if(p==="/crown"){
+  // Preserve only the public contestant selection, never payment references or management routes.
+  if(h&&!["join-crown","leaderboard","crown-rules","votes"].includes(h)||[...q.keys()].some(k=>!["round","entry","votes"].includes(k))||[...q.keys()].some(k=>q.getAll(k).length!==1))return null;
+  if(q.size&&(!/^[a-z0-9-]{1,48}$/.test(q.get("round")??"")||!/^[a-z0-9-]{1,48}$/.test(q.get("entry")??"")||q.has("votes")&&!/^(?:[1-9]\d{0,2}|1000)$/.test(q.get("votes")??"")))return null;
  }else if(p==="/app/credits"){
   if([...q.keys()].some(k=>k!=="from"&&k!=="request")||q.getAll("request").length>1||(q.has("request")&&(q.get("from")!=="founder"||!uuid.test(q.get("request")??"")||h!=="agent-workspace"))||q.getAll("from").length>1||(q.has("from")&&!['founder','profile','discover','requests','home','agent'].includes(q.get("from")!)))return null;
   if(h&&!walletSections.has(h)){

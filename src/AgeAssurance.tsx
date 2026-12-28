@@ -1,4 +1,5 @@
-import {requestAgeJourney,mayRefreshPendingAgeResult} from "../shared/age-verification-journey";
+import {supportUrl} from "../shared/support-contact";
+import {requestAgeJourney,mayRefreshPendingAgeResult,mayPollAgeResult,ageJourneyReturnPath,isCrownAgeJourney} from "../shared/age-verification-journey";
 import {PendingMoment} from "./CompletionDialog";
 import {useCallback,useEffect,useRef,useState,type FormEvent} from "react";
 import {ExperienceError,Notice,readAccountJson,useOnline} from "./ExperienceState";
@@ -178,8 +179,9 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
  const verifiedCallback=useRef(onVerified);
  const title=useRef<HTMLHeadingElement>(null);
  const lastAutoCheck=useRef(0);
+ const reviewChecksRemaining=useRef(returned?4:0);
  const openProvider=useCallback((url:string)=>{
-  resume.current=true;readReturn.current=true;
+  resume.current=true;readReturn.current=true;reviewChecksRemaining.current=4;
   const fromCrown=new URLSearchParams(location.search).get("from")==="crown";
   if(fromCrown)try{sessionStorage.setItem("emorva-crown-journey","1");}catch{}
   history.replaceState(history.state,"","/app?view=profile&age-check=return"+(fromCrown?"&from=crown":"")+"#age-verification");
@@ -208,7 +210,7 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
   function clearReturn(){
    if(!readReturn.current)return;
    readReturn.current=false;
-   if(isAgeCheckReturn())history.replaceState(history.state,"","/app?view=profile#age-verification");
+   if(isAgeCheckReturn()){let saved=false;try{saved=sessionStorage.getItem("emorva-crown-journey")==="1";}catch{}history.replaceState(history.state,"",ageJourneyReturnPath(isCrownAgeJourney(location.search,saved)));}
   }
   try{
    // Reconcile a pending result before reopening the same invitation. The
@@ -284,15 +286,20 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
    if(event.persisted&&latestState.current==="pending")resume.current=true;
    checkOnReturn();
   }
+  const poll=window.setInterval(()=>{
+   if(!online||!mayPollAgeResult(document.visibilityState==="visible",latestState.current,inFlight.current,reviewChecksRemaining.current,Date.now()-lastAutoCheck.current))return;
+   reviewChecksRemaining.current--;lastAutoCheck.current=Date.now();void run("check");
+  },5000);
   document.addEventListener("visibilitychange",visible);
   window.addEventListener("focus",checkOnReturn);
   window.addEventListener("pageshow",pageShown);
   return ()=>{
+   window.clearInterval(poll);
    document.removeEventListener("visibilitychange",visible);
    window.removeEventListener("focus",checkOnReturn);
    window.removeEventListener("pageshow",pageShown);
   };
- },[run]);
+ },[run,online]);
 
  const locked=!!busy||!online;
  const show=enabled!==false&&(enabled===true||returned||!!error);
@@ -308,6 +315,7 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
    {enabled===true&&state!=="passed"&&<p className="member-note">You can keep using your account without starting this check. <a href="/privacy#age-check-privacy">How age-check data is handled</a>.</p>}
    {state==="capacity"&&waiting&&<p>Try again after <time dateTime={new Date(retryAt*1000).toISOString()}>{new Date(retryAt*1000).toLocaleString([], {dateStyle:"medium",timeStyle:"short"})}</time>.</p>}
    {error&&<Notice kind="error" title={error}/>}
+   {(error||state==="failed"||state==="expired"||state==="capacity")&&<p className="member-note"><a href={supportUrl} target="_blank" rel="noopener noreferrer">Need help? Contact Emorva Support</a>.</p>}
    {syncNeeded&&<Notice kind="info" title="Your account status hasn’t updated yet." detail="Check your result again. You don’t need to redo verification."/>}
    <div className="member-action-row">
     {enabled===null&&error&&<button className="member-secondary" type="button" disabled={locked} onClick={()=>void run("load")}>Try loading again</button>}

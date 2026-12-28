@@ -1,3 +1,4 @@
+import {ageJourneyReturnPath,isCrownAgeJourney} from "../shared/age-verification-journey";
 import SignupProvenancePrivacy from "./SignupProvenancePrivacy";
 import {AgentRosterConsent} from "./AgentRoster";
 import {IntroSharingConsent,type IntroPermission} from "./IntroSharingConsent";
@@ -87,7 +88,10 @@ export default function MemberSpace(){
  const standalone=!isTelegramMiniApp();
  const [returnedFromAgeCheck]=useState(()=>standalone&&isAgeCheckReturn());
  useEffect(()=>{
-  if(returnedFromAgeCheck&&isAgeCheckReturn())history.replaceState(history.state,"","/app?view=profile#age-verification");
+  if(returnedFromAgeCheck&&isAgeCheckReturn()){
+   let saved=false;try{saved=sessionStorage.getItem("emorva-crown-journey")==="1";}catch{}
+   history.replaceState(history.state,"",ageJourneyReturnPath(isCrownAgeJourney(location.search,saved)));
+  }
  },[returnedFromAgeCheck]);
  const online=useOnline();
  const [probe,setProbe]=useState(0);
@@ -466,7 +470,7 @@ export default function MemberSpace(){
   finally{setBusy(false);}
  };
  const entryScreen=!signedIn||accountState!=="ready";
- const entryDestination=safeAppDestination(location.pathname+location.search+location.hash)??"/app";
+ const entryDestination=returnedFromAgeCheck?ageJourneyReturnPath(crownJourney):safeAppDestination(location.pathname+location.search+location.hash)??"/app";
  const emailEntryHref=(()=>{const url=new URL(emailSigninHref(entryDestination),location.origin);const token=agentOnboardingToken(location.search);if(token)url.searchParams.set("join",token);return url.pathname+url.search;})();
  const telegramEntryHref=telegramOnboardingLink(agentOnboardingToken(location.search))||telegramSigninLink;
  const emailChoiceHref=(mode:"login"|"signup")=>{const url=new URL(emailEntryHref,location.origin);url.searchParams.set("mode",mode);return url.pathname+url.search;};

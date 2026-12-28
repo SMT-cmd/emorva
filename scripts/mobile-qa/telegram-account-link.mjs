@@ -20,7 +20,7 @@ try{
   if(url.pathname==="/api/telegram-account-link"){
    if(route.request().method()==="POST"){
     const {action,...data}=route.request().postDataJSON();actions.push(action);
-    if(action==="issue"){stage="issued";return route.fulfill({json:{url:"https://t.me/EmorvaBot?start="+start}});}
+    if(action==="issue"){stage="issued";return route.fulfill({json:{id:approvedId,url:"https://t.me/EmorvaBot?start="+start}});}
     if(action==="claimBot"){
      assert.equal(route.request().headers().authorization,"tma "+miniToken);
      assert.deepEqual(data,{});

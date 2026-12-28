@@ -1,11 +1,12 @@
-import {useEffect,useState} from "react";
+import {supportUrl} from "../shared/support-contact";
+import {useEffect,useRef,useState} from "react";
 import {NetworkNotice,Notice,readAccountJson,useOnline} from "./ExperienceState";
 import "./members.css";
 
 const endpoint="/api/telegram-account-link";
 type Pending={id:string;telegramAccount:string|null;expiresAt:number};
 type LinkState={enabled:boolean;linked?:boolean;pending?:Pending|null};
-type ActionResult={url?:string;linked?:boolean;telegramAccount?:string};
+type ActionResult={id?:string;url?:string;linked?:boolean;telegramAccount?:string};
 
 const initData=()=>window.Telegram?.WebApp?.initData||"";
 
@@ -57,41 +58,55 @@ export function TelegramAccountLinkClaim(){
 
 export function TelegramAccountLinkSettings({onLinked}:{onLinked?:()=>Promise<void>}={}){
  const online=useOnline();
- const [state,setState]=useState<LinkState|null>(null),[url,setUrl]=useState("");
+ const [state,setState]=useState<LinkState|null>(null),[invitation,setInvitation]=useState<{id:string;url:string}|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState("");
  const [probe,setProbe]=useState(0);
+ const actionInFlight=useRef(false),lastRefresh=useRef(0);
  useEffect(()=>{
+  if(!online||busy)return;
   let active=true;
   void readAccountJson<LinkState>(endpoint,{cache:"no-store"})
-   .then(result=>{if(active)setState(result);})
+   .then(result=>{if(active){setState(result);if(result.linked||!result.pending||result.pending.telegramAccount)setInvitation(null);}})
    .catch(error=>{if(active)setError(error.message);});
   return ()=>{active=false;};
- },[probe]);
+ },[probe,online,busy]);
  // Telegram opens outside this tab. When the member returns, fetch the signed
  // claim automatically, but still require their explicit approval in this tab.
  const waitingForTelegram=!!state?.pending&&!state.pending.telegramAccount;
  useEffect(()=>{
-  if(!waitingForTelegram||busy)return;
+  if(!waitingForTelegram||busy||!online)return;
   const refresh=()=>{
-   if(document.visibilityState==="visible"){setError("");setProbe(n=>n+1);}
+   const now=Date.now();
+   if(document.visibilityState==="visible"&&!actionInFlight.current&&now-lastRefresh.current>=3000){lastRefresh.current=now;setError("");setProbe(n=>n+1);}
   };
   document.addEventListener("visibilitychange",refresh);
-  return ()=>document.removeEventListener("visibilitychange",refresh);
- },[waitingForTelegram,busy]);
+  window.addEventListener("focus",refresh);
+  window.addEventListener("pageshow",refresh);
+  return ()=>{
+   document.removeEventListener("visibilitychange",refresh);
+   window.removeEventListener("focus",refresh);
+   window.removeEventListener("pageshow",refresh);
+  };
+ },[waitingForTelegram,busy,online]);
  if(state?.enabled===false)return onLinked?<Notice kind="locked" title="Telegram linking isn't available right now." detail="Check again later or contact Emorva support." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:null;
  async function act(action:"issue"|"confirm",pending?:Pending){
+  if(actionInFlight.current||!online)return;
+  actionInFlight.current=true;
+  if(action==="issue")setInvitation(null);
   setBusy(true);
   setError("");
   try{
    const result=await linkAction(action,pending?{id:pending.id,telegramAccount:pending.telegramAccount}:{});
-   if(result.url)setUrl(result.url);
-   if(result.linked)setUrl("");
-   setState(await readAccountJson<LinkState>(endpoint,{cache:"no-store"}));
+   const latest=await readAccountJson<LinkState>(endpoint,{cache:"no-store"});
+   if(result.url&&result.id&&latest.pending?.id===result.id&&!latest.pending.telegramAccount&&!latest.linked)setInvitation({id:result.id,url:result.url});
+   if(latest.linked||!latest.pending||latest.pending.telegramAccount)setInvitation(null);
+   setState(latest);
    if(result.linked&&onLinked)await onLinked();
   }catch(error){setError(error instanceof Error?error.message:"Telegram linking could not finish.");}
-  finally{setBusy(false);}
+  finally{actionInFlight.current=false;setBusy(false);}
  }
  const pending=state?.pending;
+ const url=invitation&&pending?.id===invitation.id?invitation.url:"";
  return <div>
   <h3>Telegram account</h3>
   {state?.linked?<><p role="status">Telegram is linked.{!onLinked&&" Open Telegram updates to choose what you receive."}</p>{onLinked&&<button className="member-primary" type="button" disabled={busy||!online} onClick={()=>void onLinked().catch(error=>setError(error instanceof Error?error.message:"Could not open the next step."))}>Continue to photos &amp; videos</button>}</>:state?.enabled?<>
@@ -101,6 +116,6 @@ export function TelegramAccountLinkSettings({onLinked}:{onLinked?:()=>Promise<vo
    {pending&&<button type="button" className="member-secondary" disabled={busy||!online} onClick={()=>{setError("");setProbe(n=>n+1);}}>Check link status</button>}
    <button type="button" className="member-secondary" disabled={busy||!online} onClick={()=>void act("issue")}>{busy?"Working…":pending?"Start a new link":"Link Telegram"}</button>
   </>:!error?<p role="status">Checking Telegram linking…</p>:null}
-  {error&&<Notice kind="error" title={error} disabled={busy||!online} onRetry={()=>{setError("");setProbe(n=>n+1);}}/>}
+  {error&&<><Notice kind="error" title={error} disabled={busy||!online} onRetry={()=>{setError("");setProbe(n=>n+1);}}/><p className="member-note"><a href={supportUrl} target="_blank" rel="noopener noreferrer">Need help? Contact Emorva Support</a>.</p></>}
  </div>;
 }

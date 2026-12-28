@@ -67,7 +67,7 @@ export async function onRequestPost({request,env}){
    if(result[1]?.meta?.changes!==1)throw denied();
    const destination=transport.start;
    destination.searchParams.set(transport.mode==="bot"?"start":"startapp",token);
-   return reply({url:destination.href});
+   return reply({url:destination.href,id});
   }
   if(input.action==="confirm"){
    const {id,telegramAccount}=input;

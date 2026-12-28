@@ -16,3 +16,18 @@ export async function requestAgeJourney<T extends AgeResponse>(
 export function mayRefreshPendingAgeResult(visible:boolean,state:string,inFlight:boolean,returning:boolean,elapsedMs:number){
  return visible&&state==="pending"&&!inFlight&&(returning||elapsedMs>=5000);
 }
+
+// Provider return URLs are not proof. Keep the contest context in a safe,
+// ordinary local application route that survives refresh and email re-login.
+export function ageJourneyReturnPath(fromCrown:boolean){
+ return "/app?view=profile"+(fromCrown?"&from=crown":"")+"#age-verification";
+}
+export function isCrownAgeJourney(search:string,saved:boolean){
+ const q=new URLSearchParams(search);
+ return q.get("from")==="crown"||(q.get("age-check")==="return"&&saved);
+}
+// Only recheck a pending result in the visible signed-in page. A provider may
+// finish reviewing after returning the browser; stop after four spaced checks.
+export function mayPollAgeResult(visible:boolean,state:string,inFlight:boolean,remaining:number,elapsedMs:number){
+ return visible&&state==="pending"&&!inFlight&&remaining>0&&elapsedMs>=15000;
+}

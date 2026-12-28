@@ -54,7 +54,9 @@ function fixture(){
  const issue=async cookie=>{
   const response=await write("issue",{headers:{cookie}});
   assert.equal(response.status,200);
-  const destination=new URL((await response.json()).url);
+  const result=await response.json();
+  assert.equal(result.id,(await read(cookie)).pending.id);
+  const destination=new URL(result.url);
   assert.equal(destination.origin+destination.pathname,env.TELEGRAM_ACCOUNT_LINK_MINI_APP_URL);
   return destination.searchParams.get("startapp");
  };
