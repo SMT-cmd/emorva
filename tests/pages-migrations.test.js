@@ -37,6 +37,7 @@ const stagedReview = [
   "staged/telegram-album-upload-consent.sql",
   "staged/telegram-community-invitations.sql",
   "staged/telegram-channel-welcome.sql",
+  "staged/telegram-channel-engagement.sql",
   "staged/website-two-payer-checkout.sql",
   "staged/website-intro-exchange.sql",
   "staged/website-introduction-contacts.sql",
