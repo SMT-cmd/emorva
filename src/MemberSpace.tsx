@@ -284,7 +284,7 @@ export default function MemberSpace(){
  },[standalone]);
  const openProfileSection=(section:ProfileSection)=>{
   if(section===profileSection)return;
-  const destination=new URL(location.href);destination.searchParams.set("view","profile");
+  const destination=new URL(location.href);destination.searchParams.delete("age-check");destination.searchParams.set("view","profile");
   if(section==="details")destination.searchParams.delete("section");
   else destination.searchParams.set("section",section);
   destination.hash="";
@@ -295,7 +295,7 @@ export default function MemberSpace(){
 
  const navigate=(view:MemberTab,section:ProfileSection="details")=>{
   if(view===tab&&!(view==="profile"&&profileSection!==section))return;
-  const destination=new URL(location.href);destination.searchParams.set("view",view);destination.searchParams.delete("section");if(view==="profile"&&section!=="details")destination.searchParams.set("section",section);destination.hash="";history.pushState(null,"",destination);
+  const destination=new URL(location.href);destination.searchParams.delete("age-check");destination.searchParams.set("view",view);destination.searchParams.delete("section");if(view==="profile"&&section!=="details")destination.searchParams.set("section",section);destination.hash="";history.pushState(null,"",destination);
   setStatus("");setEditIssue("");setTab(view);setAgeConfirmedHere(false);setProfileSaved(false);setAvailabilityCompletion(null);setMemberCompletion(null);
   if(view!=="requests"){setRequestSelection(null);setCheckoutReturn(null);}
   if(view==="profile")setProfileSection(section);

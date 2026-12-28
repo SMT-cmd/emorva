@@ -14,7 +14,7 @@ const confirmed=id=>({id,email_confirmed_at:"2026-12-25T10:00:00Z"});
 const first="d111e73e-8803-4a4b-a22b-8870bb676caa",second="d222e73e-8803-4a4b-a22b-8870bb676caa";
 function fixture(t,named=false){
  const raw=new DatabaseSync(":memory:");t.after(()=>raw.close());
- for(const file of ["schema.sql","staged/agent-credit-ledger.sql","staged/agent-applications.sql","staged/website-topups.sql","staged/agent-onboarding-aliases.sql","staged/agent-signup-provenance.sql","staged/agent-public-slugs.sql","staged/email-web-session.sql"])
+ for(const file of ["schema.sql","staged/agent-credit-ledger.sql","staged/agent-applications.sql","staged/website-topups.sql","staged/agent-onboarding-aliases.sql","staged/agent-signup-provenance.sql","staged/agent-public-slugs.sql","staged/agent-recruitment-clearances.sql","staged/email-web-session.sql"])
  raw.exec(readFileSync(new URL("../database/"+file,import.meta.url),"utf8"));
  raw.exec("INSERT INTO members(id,status) VALUES ('founder','active'); INSERT INTO staged_founder_roles(member_id) VALUES ('founder')");
  for(const id of ["a-one","a-two","pending-agent","unapproved"]){
@@ -109,12 +109,36 @@ test("approved email-verified recruiter with pending adult check can share named
  assert.equal(f.raw.prepare("SELECT adult_assurance_status FROM members WHERE id='pending-agent'").get().adult_assurance_status,"unverified");
  await emailSession(f.env,confirmed(first),{enroll:true,onboardingCode:"private-ref-fixture-a-one",namedRecruiterSlug:"south-connect",recruitmentConsent:true});
  assert.equal(f.assigned(first),"pending-agent");
+ f.raw.exec("UPDATE members SET adult_assurance_status='failed' WHERE id='pending-agent'");
+ assert.deepEqual(await agentOnboardingStatus(f.env,"pending-agent"),{state:"age-review-required"});
+ assert.equal(await recruiterByName(f.env,"north-connect"),null);
+ assert.equal((await handle("/north-connect/crown")).status,404);
+ assert.equal((await handle("/north-connect")).status,404);
+ const cleared={...f.env,AGENT_RECRUITMENT_CLEARANCES:"approved"};
+ f.raw.exec("INSERT INTO agent_recruitment_clearances(member_id,granted_by,attestation) VALUES('pending-agent','founder','founder-physical-verification')");
+ assert.equal(await recruiterByName(f.env,"north-connect"),null,"default off");
+ assert.equal((await recruiterByName(cleared,"north-connect"))?.agentId,"pending-agent");
+ f.raw.exec("UPDATE members SET adult_assurance_status='failed' WHERE id='a-one'");
+ assert.equal(await recruiterByName(cleared,"south-connect"),null,"no clearance for another failed agent");
+ f.raw.exec("UPDATE members SET adult_assurance_status='unverified' WHERE id='a-one'");
+ assert.throws(()=>f.raw.exec("INSERT INTO agent_recruitment_clearances(member_id,granted_by,attestation) VALUES('unapproved','founder','founder-physical-verification')"),/only an active approved recruiter/);
+ assert.deepEqual(await agentOnboardingStatus(cleared,"pending-agent"),{state:"verification-required",recruitmentSlug:"north-connect"});
+ assert.equal((await middleware({env:cleared,request:new Request(origin+"/north-connect/crown"),next})).status,302);
+ await emailSession(cleared,confirmed(second),{enroll:true,onboardingCode:"private-ref-fixture-pending-agent",namedRecruiterSlug:"north-connect",recruitmentConsent:true});
+ assert.equal(f.assigned(second),"pending-agent");
+ assert.equal(f.provenance(second),"pending-agent");
+ assert.equal(f.raw.prepare("SELECT adult_assurance_status FROM members WHERE id='pending-agent'").get().adult_assurance_status,"failed");
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM website_verified_credit_agents WHERE agent_id='pending-agent'").get().n,0);
+ f.raw.exec("UPDATE agent_recruitment_clearances SET revoked_at=datetime('now') WHERE member_id='pending-agent'");
+ assert.equal(await recruiterByName(cleared,"north-connect"),null,"revocation stops recruitment again");
+ const third="d333e73e-8803-4a4b-a22b-8870bb676caa";
+ f.raw.exec("UPDATE members SET adult_assurance_status='unverified' WHERE id='pending-agent'");
  f.raw.exec("INSERT INTO members(id,status) VALUES ('duplicate-agent','active'); INSERT INTO staged_agent_applications(member_id,display_name) VALUES ('duplicate-agent','North Connect'); UPDATE staged_agent_applications SET state='approved',referral_code='duplicate-code-fixture-12345',decided_by='founder',decided_at=datetime('now') WHERE member_id='duplicate-agent'");
  assert.equal(await recruiterByName(f.env,"north-connect"),null);
  assert.equal((await handle("/north-connect/crown")).status,404);
- await emailSession(f.env,confirmed(second),{enroll:true,onboardingCode:"private-ref-fixture-pending-agent",namedRecruiterSlug:"north-connect",recruitmentConsent:true});
- assert.equal(f.assigned(second),undefined);
- assert.equal(f.provenance(second),undefined);
+ await emailSession(f.env,confirmed(third),{enroll:true,onboardingCode:"private-ref-fixture-pending-agent",namedRecruiterSlug:"north-connect",recruitmentConsent:true});
+ assert.equal(f.assigned(third),undefined);
+ assert.equal(f.provenance(third),undefined);
  f.raw.exec("UPDATE referral_credit_agents SET state='suspended' WHERE agent_id IN ('pending-agent','duplicate-agent')");
  assert.equal(await recruiterByName(f.env,"north-connect"),null);
  assert.equal(await agentRecruitmentName(f.env,"pending-agent"),null);

@@ -23,13 +23,13 @@ export function newMemberAgentBinding(env,memberId,code){
 // creation; the slug, code and collision state must all agree.
 export function newNamedMemberAgentBinding(env,memberId,code,slug){
  if(!namedRecruitmentEnabled(env)||!validAgentOnboardingCode(code)||!validRecruitmentSlug(slug))return null;
- if(slug===platformRecruiterSlug)return env.DB.prepare(`INSERT INTO referral_credit_members(member_id,agent_id) SELECT ?1,a.agent_id ${recruiterSourceSql} AND a.referral_code=?2 AND a.agent_id<>?1 AND changes()=1 AND EXISTS(SELECT 1 FROM members target WHERE target.id=?1) AND EXISTS(SELECT 1 FROM staged_founder_roles f WHERE f.member_id=a.agent_id) AND (SELECT count(*) ${recruiterSourceSql} AND EXISTS(SELECT 1 FROM staged_founder_roles f WHERE f.member_id=a.agent_id))=1 ON CONFLICT(member_id) DO NOTHING`).bind(memberId,code);
+ if(slug===platformRecruiterSlug)return env.DB.prepare(`INSERT INTO referral_credit_members(member_id,agent_id) SELECT ?1,a.agent_id ${recruiterSourceSql(env)} AND a.referral_code=?2 AND a.agent_id<>?1 AND changes()=1 AND EXISTS(SELECT 1 FROM members target WHERE target.id=?1) AND EXISTS(SELECT 1 FROM staged_founder_roles f WHERE f.member_id=a.agent_id) AND (SELECT count(*) ${recruiterSourceSql(env)} AND EXISTS(SELECT 1 FROM staged_founder_roles f WHERE f.member_id=a.agent_id))=1 ON CONFLICT(member_id) DO NOTHING`).bind(memberId,code);
  return env.DB.prepare(`INSERT INTO referral_credit_members(member_id,agent_id)
- SELECT ?1,a.agent_id ${recruiterSourceSql}
+ SELECT ?1,a.agent_id ${recruiterSourceSql(env)}
  AND a.referral_code=?2 AND ${recruiterSlugSql}=?3 AND a.agent_id<>?1
  AND changes()=1 AND EXISTS(SELECT 1 FROM members target WHERE target.id=?1)
  AND NOT EXISTS(SELECT 1 FROM agent_public_slugs s WHERE s.slug=?3 AND s.agent_id<>a.agent_id)
- AND (SELECT count(*) ${recruiterSourceSql} AND ${recruiterSlugSql}=?3)=1
+ AND (SELECT count(*) ${recruiterSourceSql(env)} AND ${recruiterSlugSql}=?3)=1
  ON CONFLICT(member_id) DO NOTHING`).bind(memberId,code,slug);
 }
 
@@ -49,7 +49,7 @@ export function newMemberAgentProvenance(env,memberId,code,consent){
    FROM referral_credit_members l JOIN referral_credit_agents a ON a.agent_id=l.agent_id
    JOIN staged_agent_applications p ON p.member_id=a.agent_id JOIN members m ON m.id=a.agent_id
    WHERE changes()=1 AND l.member_id=? AND a.referral_code=? AND
-   (EXISTS(SELECT 1 FROM website_verified_credit_agents v WHERE v.agent_id=a.agent_id)${namedRecruitmentEnabled(env)?' OR ('+recruitAgentEligibleSql+')':''})
+   (EXISTS(SELECT 1 FROM website_verified_credit_agents v WHERE v.agent_id=a.agent_id)${namedRecruitmentEnabled(env)?' OR ('+recruitAgentEligibleSql(env)+')':''})
    ON CONFLICT(member_id) DO NOTHING
  `).bind(memberId,code);
 }

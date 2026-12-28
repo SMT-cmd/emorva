@@ -31,7 +31,7 @@ test("wallet return destinations are role and context specific",()=>{
 test("only an eligible confirmed short alias becomes a shareable link",()=>{
  assert.equal(confirmedOnboardingHref({state:"ready",alias:"12345678"}),"https://emorva.afrinethub.com.ng/a/12345678");
  assert.equal(confirmedOnboardingHref({state:"ready",alias:"bad/token"}),null);
- for(const state of ["disabled","not-approved","verification-required","unavailable","missing-link","service-unavailable"] as const){assert.equal(confirmedOnboardingHref({state}),null);assert.ok(onboardingMessage({state}).detail);}
+ for(const state of ["disabled","not-approved","verification-required","age-review-required","unavailable","missing-link","service-unavailable"] as const){assert.equal(confirmedOnboardingHref({state}),null);assert.ok(onboardingMessage({state}).detail);}
 });
 
 test("Founder funding routes keep the exact request and never accept external or malformed redirects",()=>{

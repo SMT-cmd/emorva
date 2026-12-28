@@ -169,6 +169,7 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
  const [retryAt,setRetryAt]=useState(0);
  const [waiting,setWaiting]=useState(false);
  const [busy,setBusy]=useState<"load"|"begin"|"check"|null>(null);
+ const [backgroundCheck,setBackgroundCheck]=useState(false);
  const [error,setError]=useState("");
  const [syncNeeded,setSyncNeeded]=useState(false);
  const readReturn=useRef(returned);
@@ -199,10 +200,10 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
  },[retryAt]);
  useEffect(()=>{if(returned&&enabled===true)title.current?.focus();},[returned,enabled]);
 
- const run=useCallback(async (action:"load"|"begin"|"check")=>{
+ const run=useCallback(async (action:"load"|"begin"|"check",background=false)=>{
   if(!online||inFlight.current)return;
   inFlight.current=true;
-  setBusy(action);setError("");
+  setBusy(action);setBackgroundCheck(background);setError("");
   const request=(operation?:"begin"|"check")=>readAccountJson<Assurance>(endpoint,{
    credentials:"same-origin",cache:"no-store",
    ...(operation?{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:operation})}:{}),
@@ -271,13 +272,13 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
   }
  },[online,openProvider]);
 
- useEffect(()=>{if(online)void run("load");},[online,run]);
+ useEffect(()=>{if(online)void run("load",true);},[online,run]);
  useEffect(()=>{
   function checkOnReturn(){
    // A mobile browser can lose its in-memory navigation flag. Refresh on
    // resume anyway, but coalesce focus/visibility/pageshow duplicate events.
    if(!mayRefreshPendingAgeResult(document.visibilityState==="visible",latestState.current,inFlight.current,resume.current,Date.now()-lastAutoCheck.current))return;
-   resume.current=false;lastAutoCheck.current=Date.now();void run("check");
+   resume.current=false;lastAutoCheck.current=Date.now();void run("check",true);
   }
   function visible(){
    if(document.visibilityState==="visible")checkOnReturn();
@@ -288,7 +289,7 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
   }
   const poll=window.setInterval(()=>{
    if(!online||!mayPollAgeResult(document.visibilityState==="visible",latestState.current,inFlight.current,reviewChecksRemaining.current,Date.now()-lastAutoCheck.current))return;
-   reviewChecksRemaining.current--;lastAutoCheck.current=Date.now();void run("check");
+   reviewChecksRemaining.current--;lastAutoCheck.current=Date.now();void run("check",true);
   },5000);
   document.addEventListener("visibilitychange",visible);
   window.addEventListener("focus",checkOnReturn);
@@ -309,7 +310,7 @@ export default function AgeAssurance({onVerified,returned=false}:{onVerified:()=
   {show&&<section id="age-verification" aria-label="Age verification" className="age-assurance remote-age-check">
    <h3 ref={title} tabIndex={-1}>Verify your age</h3>
    {!online&&<Notice kind="info" title="You’re offline." detail="Reconnect to start a check or see your result."/>}
-   {busy&&(busy==="begin"||busy==="check"||returned)?<PendingMoment title={busy==="begin"?"Preparing a secure age check…":"Checking with the verification provider…"} detail="Your age check must be confirmed by the provider."/>:busy?<Notice kind="loading" title="Checking with the verification provider…"/>:null}
+   {busy&&!backgroundCheck&&(busy==="begin"||busy==="check")?<PendingMoment title={busy==="begin"?"Preparing a secure age check…":"Checking with the verification provider…"} detail="Your age check must be confirmed by the provider."/>:busy?<Notice kind="loading" title="Checking with the verification provider…" detail="You can continue with your private profile while this checks."/>:null}
    {enabled===true&&
      <Notice kind={state==="passed"?"info":state==="capacity"?"locked":"info"} {...messages[state]}/>}
    {enabled===true&&state!=="passed"&&<p className="member-note">You can keep using your account without starting this check. <a href="/privacy#age-check-privacy">How age-check data is handled</a>.</p>}

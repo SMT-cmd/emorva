@@ -18,12 +18,13 @@ export const onboardingLinkQuery={
 // Approval is not the same as eligibility: keep the existing verified-agent view.
 export async function agentOnboardingStatus(env,agentId){
  if(env.WEBSITE_AGENT_WORKSPACE_ENABLED!=="true")return {state:"disabled"};
- const record=await env.DB.prepare(`SELECT p.state AS applicationState,m.status AS memberState,a.state AS agentState,
+ const record=await env.DB.prepare(`SELECT p.state AS applicationState,m.status AS memberState,m.adult_assurance_status AS ageAssurance,a.state AS agentState,
    v.referral_code AS verifiedCode FROM staged_agent_applications p JOIN members m ON m.id=p.member_id
    LEFT JOIN referral_credit_agents a ON a.agent_id=p.member_id
    LEFT JOIN website_verified_credit_agents v ON v.agent_id=p.member_id WHERE p.member_id=?`).bind(agentId).first();
  if(!record||record.applicationState!=="approved")return {state:"not-approved"};
  const recruitmentSlug=await agentRecruitmentName(env,agentId);
+ if(!recruitmentSlug&&record.agentState==="active"&&["pending","active"].includes(record.memberState)&&record.ageAssurance==="failed")return {state:"age-review-required"};
  if(!record.verifiedCode)return {state:record.agentState==="active"&&record.memberState==="pending"?"verification-required":"unavailable",...(recruitmentSlug?{recruitmentSlug}:{})};
  try{
   const link=await env.DB.prepare(onboardingLinkQuery.byCode).bind(record.verifiedCode).first();

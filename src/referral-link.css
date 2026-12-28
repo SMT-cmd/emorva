@@ -7,3 +7,6 @@
 .referral-secondary{background:transparent;color:#ffdbeb;border:1px solid #96647d;border-radius:10px;padding:8px 12px}
 .referral-url{color:#ffd3e5;overflow-wrap:anywhere;text-underline-offset:3px}
 .referral-share [role=status]:not(:empty){font-size:13px;color:#f4cedd}
+
+.referral-copy-field{box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:9px 10px;border:1px solid #96647d;border-radius:8px;background:#211420;color:#fff1f5;font:inherit;font-size:16px;user-select:text;-webkit-user-select:text}
+.referral-copy-field:focus{outline:2px solid #e5a5c5;outline-offset:2px}

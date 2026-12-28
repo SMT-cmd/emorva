@@ -1,5 +1,5 @@
 import {AgentPublicClaim} from "./AgentPublicReferral";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import "./referral-link.css";
 import {confirmedRecruitmentHref,confirmedCrownOnboardingHref,confirmedOnboardingHref,officialOrigin,onboardingMessage,type OnboardingStatus} from "../shared/onboarding-link-status";
 import {Notice,FailureNotice,readAccountJson,useOnline} from "./ExperienceState";
@@ -67,17 +67,25 @@ export function AgentOnboardingShare({status,founderMemberId,onRefresh,compact=f
   {error!=null&&<FailureNotice error={error} onRetry={()=>void onRefresh()} disabled={!online||busy}/>}
   {busy&&<Notice kind="saving" title="Preparing your link…"/>}
   {current?.state==="missing-link"&&<button type="button" className="desk-primary" disabled={busy||!online||error!=null} onClick={()=>void prepare()}>Prepare member link</button>}
-  {current?.state==="verification-required"&&!founderMemberId&&<a className="desk-primary" href="https://t.me/EmorvaSupport" target="_blank" rel="noopener noreferrer">Contact Emorva Support</a>}
+  {current?.state==="age-review-required"&&!founderMemberId&&<a className="desk-primary" href="/app?view=profile&section=age">Review age verification</a>}
+  {(current?.state==="verification-required"||current?.state==="age-review-required")&&!founderMemberId&&<a className="referral-secondary" href="https://t.me/EmorvaSupport" target="_blank" rel="noopener noreferrer">Contact Emorva Support</a>}
   <button type="button" className="referral-secondary" disabled={!online||busy} onClick={()=>{setUpdated(null);setError(null);void onRefresh();}}>Refresh link status</button>
  </div>;
 }
 export function ShareLink({href,label,description,compact=false}:{href:string;label:string;description:string;compact?:boolean}){
  const [status,setStatus]=useState("");
- const [show,setShow]=useState(false);
+ const urlField=useRef<HTMLInputElement>(null);
  const name=label.toLowerCase();
+ function selectLink(){
+  const field=urlField.current;
+  if(!field)return false;
+  field.focus({preventScroll:true});field.select();field.setSelectionRange(0,field.value.length);
+  return true;
+ }
  async function copy(){
-  try{await navigator.clipboard.writeText(href);setStatus(label+" copied.");}
-  catch{setShow(true);setStatus("Copy is unavailable here. Press and hold the link to copy it.");}
+  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(href);setStatus(label+" copied.");return;}}catch{/* WebViews may reject clipboard permissions. */}
+  try{if(selectLink()&&typeof document.execCommand==="function"&&document.execCommand("copy")){setStatus(label+" copied.");return;}}catch{/* Provide the manual selection below. */}
+  selectLink();setStatus("Select and copy the link manually. Press and hold the selected text, then tap Copy.");
  }
  async function share(){
   try{await navigator.share({title:"Emorva · "+label,url:href});}
@@ -85,12 +93,12 @@ export function ShareLink({href,label,description,compact=false}:{href:string;la
  }
  return <div className="referral-share">
   <div><strong>{label}</strong><p>{description}</p></div>
+  <input ref={urlField} type="text" readOnly value={href} aria-label={label+" URL"} className="referral-copy-field" onFocus={e=>e.currentTarget.select()}/>
   <div className="referral-share-actions">
    <button type="button" className="desk-primary" onClick={()=>void copy()}>{compact?"Copy link":"Copy "+name}</button>
    {typeof navigator.share==="function"&&<button type="button" className="referral-secondary" onClick={()=>void share()}>{compact?"Share":"Share "+name}</button>}
-   {!compact&&<button type="button" className="referral-secondary" onClick={()=>setShow(v=>!v)} aria-expanded={show}>{show?"Hide link":"Show link"}</button>}
+   <a href={href} className="referral-url" rel="noreferrer" target="_blank">Open link</a>
   </div>
-  {(show||compact)&&<a href={href} className="referral-url" rel="noreferrer">{href}</a>}
   <span role="status">{status}</span>
  </div>;
 }
