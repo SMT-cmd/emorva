@@ -12,7 +12,7 @@ const headers={
  "referrer-policy":"no-referrer","x-robots-tag":"noindex, nofollow","accept-ranges":"bytes"
 };
 const maxPhoto=8*1024*1024,maxVideo=20*1024*1024,maxWebsite=15*1024*1024;
-const eligible="m.status='active' AND m.adult_assurance_status='passed'";
+const eligible="m.status IN ('active','pending') AND m.adult_assurance_status<>'failed'";
 const order="(source='telegram') DESC,sequence ASC,createdAt ASC,id ASC";
 const flagKey=r=>"founder-media:"+r.source+":"+r.memberId+":"+r.id;
 
@@ -148,7 +148,7 @@ async function telegramFile(request,env,row,refresh){
  }catch{throw missing();}
  let size=result?.file_size;
  const path=result?.file_path;
- const part=typeof path==="string"?/^(?:photos|videos|documents)\/[A-Za-z0-9_-]{1,100}\.(jpe?g|png|webp|mp4|webm)$/i.exec(path):null;
+ const part=typeof path==="string"?/^(?:photos|videos|documents|profile_photos)\/[A-Za-z0-9_-]{1,100}\.(jpe?g|png|webp|mp4|webm)$/i.exec(path):null;
  if(!part||result.file_unique_id!==row.uniqueRef||size!=null&&(!Number.isSafeInteger(size)||size<1||size>max))throw missing();
  const mime=mediaExtension[part[1].toLowerCase()];
  if(acceptedMedia.get(mime)!==row.type)throw missing();
@@ -236,4 +236,35 @@ export async function setFounderMediaFlag(env,founder,{anchorSource,anchorId,sou
   if((prior?.action||"media:flag:clear")!==action)throw new ApiError(409,"The review changed. Open this media again.");
  }
  return {flag:reason==="clear"?null:reason};
+}
+
+export async function directoryPortrait(request,env,founder,ref,kind,reauthorize){
+ if(!/^[a-f0-9]{32}$/.test(ref)||!["profile","telegram"].includes(kind))throw missing();
+ const lookup=()=>env.DB.prepare(`SELECT m.telegram_user_id AS tg,d.consent_ms AS consent
+ FROM member_directory_portraits d JOIN members m ON m.id=d.member_id
+ WHERE d.ref=? AND m.id<>? AND m.status IN ('pending','active') AND m.adult_assurance_status<>'failed'`).bind(ref,founder).first();
+ const row=await lookup();
+ if(!row)throw missing();
+ const refresh=async()=>{
+  if(await reauthorize()!==founder)throw missing();
+  const fresh=await lookup();
+  if(!fresh||fresh.tg!==row.tg||fresh.consent!==row.consent)throw missing();
+ };
+ if(kind==="profile"){
+  if(!row.consent)throw missing();
+  const photo=await env.DB.prepare("SELECT jpeg FROM member_directory_portraits WHERE ref=? AND consent_ms=?").bind(ref,row.consent).first();
+  const bytes=new Uint8Array(photo?.jpeg||[]);
+  if(!matchesFormat("image/jpeg",bytes))throw missing();
+  await refresh();
+  return new Response(bytes,{headers:fileHeaders("image/jpeg",bytes.length)});
+ }
+ if(!telegramAlbumEnabled(env)||!row.tg||!Number.isSafeInteger(Number(row.tg)))throw missing();
+ let photo;
+ try{
+  const res=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/getUserProfilePhotos",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({user_id:Number(row.tg),limit:1}),redirect:"error",signal:AbortSignal.timeout(6000)});
+  const result=JSON.parse(new TextDecoder().decode(await boundedBody(res,32000)));
+  if(res.ok&&result.ok)photo=result.result?.photos?.[0]?.[0];
+ }catch{throw missing()}
+ if(!photo?.file_id||!photo.file_unique_id)throw missing();
+ return telegramFile(request,env,{fileRef:photo.file_id,uniqueRef:photo.file_unique_id,type:"photo"},refresh);
 }

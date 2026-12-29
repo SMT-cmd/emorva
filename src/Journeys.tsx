@@ -26,7 +26,7 @@ export function CrownAge({age,onDone,role}:{age:number;onDone:()=>Promise<boolea
  return <section className="journey-box">
  <h3>{role==="vote"?"Confirm your age to vote":"Finish your private age check"}</h3>
  <p>One adult check works across Emorva. No dating profile or Telegram account required.</p>
- {age?<AgeAssurance init="" age={age} linked={false} onVerified={onDone}/>:<form onSubmit={async e=>{e.preventDefault();wait(true);try{await progress({age:Number(value)});await onDone()}catch(err){fail(err instanceof Error?err.message:"Try again.")}finally{wait(false)}}}>
+ {age?<AgeAssurance init="" age={age} linked={false} onVerified={onDone} onSubmitted={()=>location.assign("/crown#leaderboard")}/>:<form onSubmit={async e=>{e.preventDefault();wait(true);try{await progress({age:Number(value)});await onDone()}catch(err){fail(err instanceof Error?err.message:"Try again.")}finally{wait(false)}}}>
  <label>Age in years<input type="number" required min={18} max={99} inputMode="numeric" value={value} onChange={e=>set(e.target.value)}/></label><button disabled={busy}>{busy?"Saving…":"Continue"}</button>{error&&<p role="alert">{error}</p>}</form>}
  <div className="journey-links"><a href="/crown#leaderboard" onClick={e=>{e.preventDefault();location.assign("/crown#leaderboard")}}>View contestants</a><a href="/app?view=profile&section=support">Get help</a></div>
  </section>

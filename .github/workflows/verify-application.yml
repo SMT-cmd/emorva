@@ -42,6 +42,7 @@ jobs:
           done
           curl --fail --silent "$EMORVA_QA_URL/crown" >/dev/null
           node scripts/mobile-qa/crown-portrait.mjs
+          node scripts/mobile-qa/manual-age-review.mjs
       - name: Verify built application in Chromium and WebKit
         if: github.event_name == 'pull_request'
         shell: bash

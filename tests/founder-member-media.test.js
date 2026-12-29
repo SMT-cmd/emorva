@@ -76,14 +76,14 @@ test("founder directory shows first legitimate profile photos, not IDs, unscanne
  const a=result.members.find(m=>m.name==="Fixture Ada"),b=result.members.find(m=>m.name==="Fixture Bayo");
  assert.deepEqual(a.media,{count:4,photo:{source:"telegram",id:ids.first},anchor:{source:"telegram",id:ids.first}});
  assert.deepEqual(b.media,{count:2,photo:{source:"website",id:ids.earliestWeb},anchor:{source:"website",id:ids.earliestWeb}});
- assert.ok(result.members.filter(m=>!m.name.startsWith("Fixture")).every(m=>m.media.count===0));
+ assert.ok(result.members.some(m=>m.media.photo?.id===ids.pending));
  assert.doesNotMatch(JSON.stringify(result),/profile-first-ref|unique-video|private bio|wrong-old-telegram|not-profile|email:|telegram_user_id|memberId/);
  assert.equal(f.accesses.length,0,"directory does not fetch any object until a browser opens its thumbnail");
  const media=await (await f.list()).json();
  assert.deepEqual(media.items.map(x=>x.id),[ids.first,ids.later,ids.video,ids.ownWeb]);
  assert.ok(media.items.every(x=>!x.flag));
  assert.doesNotMatch(JSON.stringify(media),/profile-first-ref|unique-first|storageKey|memberId|storageEtag/);
- assert.equal((await f.list(ids.pending)).status,404);
+ assert.equal((await f.list(ids.pending)).status,200);
  assert.equal((await f.list(ids.staleLink)).status,404);
  assert.equal((await f.list(ids.noScan,"website")).status,404);
  assert.equal((await f.list(ids.badKey,"website")).status,404);
@@ -183,4 +183,24 @@ test("flags are founder-only audited, same-owner, idempotent, reversible and nev
  assert.equal(f.sql.prepare("SELECT share_nonce FROM telegram_profile_album_files WHERE id=?").get(ids.first).share_nonce,null);
  assert.equal(f.sql.prepare("SELECT moderation_status FROM profile_media WHERE id=?").get(ids.ownWeb).moderation_status,"pending");
  assert.equal(f.sql.prepare("SELECT COUNT(*) AS n FROM staged_media_moderation_audit").get().n,0);
+});
+
+test("directory search and private profile pictures remain founder-only, separate from discovery and removable",async t=>{
+ const f=await setup();t.after(()=>f.sql.close());
+ f.sql.exec(readFileSync(new URL("../database/staged/member-directory-portraits.sql",import.meta.url),"utf8"));
+ f.sql.exec("UPDATE member_profiles SET age_years=28,city='Lagos',area='Ikeja',visibility='discovery' WHERE member_id='a'");
+ const bytes=new Uint8Array(180);bytes.set([255,216,255]);bytes.set([255,217],178);
+ f.sql.prepare("UPDATE member_directory_portraits SET jpeg=?,consent_ms=123 WHERE member_id='a'").run(bytes);
+ const list=await (await f.get("memberPage=0&q=ikeja&ready=1")).json();
+ assert.equal(list.total,1);
+ const m=list.members[0];
+ assert.equal(m.age,28);assert.equal(m.city,"Lagos");assert.equal(m.hasPortrait,true);
+ const query="portrait="+m.portraitRef+"&kind=profile";
+ assert.equal((await f.get(query,f.ordinary)).status,401);
+ assert.equal((await f.get(query,f.founder,{"sec-fetch-site":"cross-site"})).status,403);
+ assert.deepEqual(new Uint8Array(await (await f.get(query)).arrayBuffer()),bytes);
+ f.sql.exec("UPDATE member_directory_portraits SET jpeg=NULL,consent_ms=NULL");
+ assert.equal((await f.get(query)).status,404);
+ f.sql.exec("UPDATE member_profiles SET visibility='hidden'");
+ assert.equal((await (await f.get("memberPage=0&ready=1")).json()).total,0);
 });

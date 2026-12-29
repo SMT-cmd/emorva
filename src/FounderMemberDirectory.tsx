@@ -1,3 +1,4 @@
+import {INTENTS} from "../shared/catalog";
 import {useEffect,useState} from "react";
 import {Notice,readAccountJson,useOnline} from "./ExperienceState";
 import "./founder-member-directory.css";
@@ -7,7 +8,7 @@ type Gender=typeof groups[number][0];
 type MediaRef={source:"telegram"|"website";id:string};
 type Flag="policy_violation"|"wrong_person"|"other";
 type MediaItem=MediaRef&{type:"photo"|"video";moderation:string|null;flag:Flag|null};
-type Row={name:string;gender:Exclude<Gender,"all">;status:string;registeredAt:string;ageStatus:string;telegramLinked:number;media?:{count:number;anchor:MediaRef|null;photo:MediaRef|null}};
+type Row={age?:number;city?:string;area?:string;lga?:string;region?:string;visibility?:string;interests?:string;portraitRef?:string;hasPortrait?:boolean;crownPhoto?:string;name:string;gender:Exclude<Gender,"all">;status:string;registeredAt:string;ageStatus:string;telegramLinked:number;media?:{count:number;anchor:MediaRef|null;photo:MediaRef|null}};
 type Directory={total:number;page:number;mediaUnavailable?:boolean;totals:Record<Exclude<Gender,"all">,number>;members:Row[]};
 type MediaList={total:number;page:number;items:MediaItem[]};
 const count=new Intl.NumberFormat("en-NG");
@@ -18,11 +19,20 @@ const route="/api/founder-workspace";
 const keyFor=(ref:MediaRef)=>ref.source+":"+ref.id;
 const memberPath=(anchor:MediaRef,extra:Record<string,string>={})=>route+"?"+new URLSearchParams({memberMedia:anchor.id,anchorSource:anchor.source,...extra});
 const previewPath=(anchor:MediaRef,item:MediaRef)=>memberPath(anchor,{item:item.id,itemSource:item.source});
-function MemberPortrait({photo,name}:{photo:MediaRef|null;name:string}){
- const [failed,setFailed]=useState(false);
- return <div className="founder-member-portrait" aria-label={!photo||failed?"No profile photo available":undefined}>
-  {photo&&!failed?<img src={previewPath(photo,photo)} alt={name+"’s profile photo"} width={72} height={84} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setFailed(true)}/>:<span className="founder-member-no-photo" aria-hidden="true"><svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-2a7.5 7.5 0 0 1 15 0v2"/></svg><span>No photo</span></span>}
- </div>;
+function MemberPortrait({member:m}:{member:Row}){
+ const [index,next]=useState(0);
+ const ref=m.portraitRef?route+"?portrait="+encodeURIComponent(m.portraitRef):"";
+ const photo=m.media?.photo;
+ const options=[
+  m.hasPortrait&&ref&&[ref+"&kind=profile","Profile"],
+  photo&&[previewPath(photo,photo),"Album"],
+  m.crownPhoto&&["/api/crown?photo="+encodeURIComponent(m.crownPhoto),"Crown"],
+  m.telegramLinked===1&&ref&&[ref+"&kind=telegram","Telegram"]
+ ].filter((v):v is string[]=>Array.isArray(v));
+ const current=options[index];
+ return <div><div className="founder-member-portrait">
+ {current?<img key={current[0]} src={current[0]} alt={m.name+" · "+current[1]} width={72} height={84} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>next(i=>i+1)}/>:<span className="founder-member-no-photo"><b style={{fontSize:22}}>{m.name==="Unnamed member"?"—":m.name.trim().slice(0,1).toUpperCase()}</b><span>{options.length?"Unavailable":"No picture"}</span></span>}
+ </div>{current&&<small>{current[1]}</small>}</div>;
 }
 function MediaReview({member,anchor,onClose}:{member:string;anchor:MediaRef;onClose:()=>void}){
  const [data,setData]=useState<MediaList|null>(null),[page,setPage]=useState(0),[retry,setRetry]=useState(0),[selectedKey,setSelectedKey]=useState(keyFor(anchor)),[error,setError]=useState("");
@@ -81,30 +91,34 @@ function MediaReview({member,anchor,onClose}:{member:string;anchor:MediaRef;onCl
  </section>;
 }
 export default function FounderMemberDirectory(){
+ const [q,search]=useState(""),[ready,filterReady]=useState(false);
  const [gender,setGender]=useState<Gender>("all"),[page,setPage]=useState(0),[retry,setRetry]=useState(0);
  const [data,setData]=useState<Directory|null>(null),[error,setError]=useState(""),[open,setOpen]=useState("");
  const online=useOnline();
  useEffect(()=>{
   const controller=new AbortController();setData(null);setError("");setOpen("");
-  void readAccountJson<Directory>(route+"?"+new URLSearchParams({memberPage:String(page),gender}),{cache:"no-store",signal:controller.signal})
+  const timer=setTimeout(()=>void readAccountJson<Directory>(route+"?"+new URLSearchParams({memberPage:String(page),gender,q,ready:ready?"1":"0"}),{cache:"no-store",signal:controller.signal})
    .then(result=>{if(!controller.signal.aborted)setData(result);})
-   .catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Could not load members.");});
-  return ()=>controller.abort();
- },[gender,page,retry]);
+   .catch(e=>{if(!controller.signal.aborted)setError(e instanceof Error?e.message:"Could not load members.");}),q?250:0);
+  return ()=>{clearTimeout(timer);controller.abort()};
+ },[gender,page,retry,q,ready]);
  const label=(g:Gender)=>groups.find(([key])=>key===g)?.[1]??"Not specified";
  const totals=data?.totals;
  return <section id="founder-members" className="task-surface founder-member-directory" tabIndex={-1} aria-label="Member directory">
-  <h2>Member directory</h2><p className="member-note">Registration, profile photos and safety review. Private to the Founder, never part of matchmaking discovery.</p>
-  <div className="member-form"><label>Category<select value={gender} onChange={e=>{setGender(e.target.value as Gender);setPage(0);}}>{groups.map(([g,l])=><option value={g} key={g}>{l}{totals?" ("+count.format(g==="all"?Object.values(totals).reduce((a,b)=>a+b,0):totals[g])+")":""}</option>)}</select></label></div>
+  <h2>Member directory</h2><p className="member-note">Private founder view. Only suggest introductions for verified members who have switched on discovery.</p>
+  <div className="member-form"><label>Find by name, town or area<input type="search" value={q} maxLength={60} onChange={e=>{search(e.target.value);setPage(0)}}/></label><label>Show<select value={ready?"ready":"all"} onChange={e=>{filterReady(e.target.value==="ready");setPage(0)}}><option value="all">All accounts</option><option value="ready">Verified and discoverable</option></select></label><label>Category<select value={gender} onChange={e=>{setGender(e.target.value as Gender);setPage(0);}}>{groups.map(([g,l])=><option value={g} key={g}>{l}{totals?" ("+count.format(g==="all"?Object.values(totals).reduce((a,b)=>a+b,0):totals[g])+")":""}</option>)}</select></label></div>
   {error?<Notice kind="error" title={error} onRetry={()=>setRetry(r=>r+1)} disabled={!online}/>:!data?<p role="status">Loading members…</p>:<>
    <p role="status">{count.format(data.total)} {data.total===1?"member":"members"}</p>{data.mediaUnavailable&&<Notice kind="info" title="Media lookup is temporarily unavailable." detail="You can still review account status." onRetry={()=>setRetry(r=>r+1)} disabled={!online}/>}
    {data.members.length===0?<Notice kind="missing" title="No members in this category yet."/>:<div className="founder-records">{data.members.map((m,i)=>{
     const anchor=m.media?.anchor,photo=m.media?.photo??null,rowKey=anchor?keyFor(anchor):"member-"+i;
     return <article className="desk-entry founder-record founder-member-record" key={rowKey}>
      <div className="founder-member-row">
-      <MemberPortrait key={photo?keyFor(photo):"empty"} photo={photo} name={m.name}/>
-      <div className="founder-member-detail"><strong>{m.name}</strong><small>{label(m.gender)} · {statuses[m.status]??"Unavailable"}</small><small>{ageLabel[m.ageStatus]??"Age status unavailable"} · {m.telegramLinked?"Telegram linked":"Telegram not linked"}</small>
-       {anchor?<button type="button" className="founder-light-action founder-media-open" aria-expanded={open===rowKey} onClick={()=>setOpen(current=>current===rowKey?"":rowKey)}>{open===rowKey?"Hide media":"Review media"} · {m.media?.count??0}</button>:<small>{data.mediaUnavailable?"Media lookup unavailable":"No profile media available"}</small>}
+      <MemberPortrait key={m.portraitRef||m.crownPhoto||(photo?keyFor(photo):"empty")} member={m}/>
+      <div className="founder-member-detail"><strong>{m.name}{m.age?" · "+m.age:" · Age not provided"}</strong>
+       <span>{[...new Set([m.area,m.city,m.lga,m.region].filter(Boolean))].join(", ")||"Location not provided"}</span>
+       <small>{m.visibility==="discovery"&&m.ageStatus==="passed"&&m.status==="active"?"Discoverable":"Private"}</small>
+       {m.visibility==="discovery"&&m.ageStatus==="passed"&&m.interests&&<small>{INTENTS.filter(i=>m.interests?.split(",").includes(i.id)).map(i=>i.label).join(" · ")}</small>}<small>{label(m.gender)} · {statuses[m.status]??"Unavailable"}</small><small>{ageLabel[m.ageStatus]??"Age status unavailable"} · {m.telegramLinked?"Telegram linked":"Telegram not linked"}</small>
+       {anchor?<button type="button" className="founder-light-action founder-media-open" aria-expanded={open===rowKey} onClick={()=>setOpen(current=>current===rowKey?"":rowKey)}>{open===rowKey?"Hide media":"Review media"} · {m.media?.count??0}</button>:<small>{data.mediaUnavailable?"Media lookup unavailable":"No album uploads"}</small>}
       </div>
      </div>
      {anchor&&open===rowKey&&<MediaReview member={m.name} anchor={anchor} onClose={()=>setOpen("")}/>}

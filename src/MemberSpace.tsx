@@ -1,3 +1,4 @@
+import DirectoryPhoto from "./DirectoryPhoto";
 import {Updates,progress} from "./Journeys";
 import {ageJourneyReturnPath,isCrownAgeJourney} from "../shared/age-verification-journey";
 import SignupProvenancePrivacy from "./SignupProvenancePrivacy";
@@ -247,7 +248,7 @@ export default function MemberSpace(){
  const memberId=member?.id;
  const [reviewState,setReviewState]=useState("");
  useEffect(()=>{
-  if(!memberId||canMatch||tab!=="home"||!online)return;
+  if(!memberId||canMatch||!(tab==="home"||tab==="profile"&&profileSection==="details")||!online)return;
   let active=true;
   const refreshReview=()=>{
    if(document.hidden)return;
@@ -261,7 +262,7 @@ export default function MemberSpace(){
   refreshReview();const timer=setInterval(refreshReview,60000);
   document.addEventListener("visibilitychange",refreshReview);
   return ()=>{active=false;clearInterval(timer);document.removeEventListener("visibilitychange",refreshReview)};
- },[memberId,canMatch,tab,online,init]);
+ },[memberId,canMatch,tab,profileSection,online,init]);
  useEffect(()=>{
   if(!signedIn||!online||accountState!=="ready"||!memberId||canMatch)return;
   const controller=new AbortController();
@@ -336,7 +337,7 @@ export default function MemberSpace(){
  const finishTelegram=async()=>{
   const updated=await load(false);
   if(updated.telegramOnboarding?.linked!==true)throw new Error("Could not confirm Telegram linking. Try checking its status again.");
-  openProfileSection(updated.ageAssurance==="passed"?"media":"age");
+  openProfileSection(updated.ageAssurance==="passed"?"media":"details");
  };
  const refreshAfterAgeCheck=async()=>{
   const updated=await load(false);
@@ -546,7 +547,7 @@ export default function MemberSpace(){
    {!showFounderEntry&&<div className="member-next-card member-home-next">
     <h2>{isFirstProfile?"Create your private profile":!canMatch?reviewState==="pending"?"Review in progress":reviewState==="retry"?"New photos requested":"Verify your age":needsTelegram?"Link Telegram":"You’re all set"}</h2>
     <p>{isFirstProfile?"Enter your age and profile details now. You can add your headshot and ID later.":!canMatch?reviewState==="pending"?"We have both photos. You can edit your profile, explore Crown or get help while we review them.":reviewState==="retry"?"Please upload a clearer headshot and ID photo. You can do this when you’re ready.":"Add a headshot and photo ID when you’re ready. Your profile stays private.":needsTelegram?"Link Telegram to add your photos and start discovering people.":"Discover verified adults."}</p>
-    <button type="button" className="member-primary" onClick={()=>isFirstProfile?navigate("profile","details"):!canMatch?navigate("profile","age"):needsTelegram?navigate("profile","telegram"):navigate("discover")}>{isFirstProfile?"Set up profile":!canMatch?reviewState==="pending"?"Check progress":"Verify your age":needsTelegram?"Link Telegram":"Start discovering"}</button>
+    <button type="button" className="member-primary" onClick={()=>isFirstProfile?navigate("profile","details"):!canMatch?navigate("profile",reviewState==="pending"?"details":"age"):needsTelegram?navigate("profile","telegram"):navigate("discover")}>{isFirstProfile?"Set up profile":!canMatch?reviewState==="pending"?"Continue with profile":"Verify your age":needsTelegram?"Link Telegram":"Start discovering"}</button>
    </div>}
    {!canMatch&&!showFounderEntry&&<>{reviewOptions}<button type="button" className="member-secondary" onClick={()=>navigate("profile","account")}>Account settings</button></>}
    {(canMatch||showFounderEntry)&&<nav className="member-home-actions" aria-label="Your account tools">{standalone&&<a href={member?.profile?.gender==="male"?"/crown#leaderboard":"/crown"} className="member-secondary"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M3 6l5 5 4-7 4 7 5-5-2 11H5zM6 20h12"/></svg>{member?.profile?.gender==="male"?"View Crown contestants":"Emorva Crown"}</a>}<button type="button" className="member-secondary" onClick={()=>navigate("profile")}>{tabIcon("profile")}Profile</button><a className="member-secondary" href="/app?view=profile&section=availability" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","availability");}}}>{tabIcon("availability")}Availability</a><a className="member-secondary" href="/app?view=profile&section=media" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","media");}}}>{tabIcon("media")}Photos &amp; videos</a><a className="member-secondary" href="/app?view=profile&section=account" onClick={e=>{if(!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.shiftKey){e.preventDefault();navigate("profile","account");}}}>{tabIcon("account")}Account &amp; help</a></nav>}
@@ -559,9 +560,11 @@ export default function MemberSpace(){
   {tab==="profile"&&!crownJourney&&!(isFirstProfile&&profileSection==="details")&&["details","availability","media","account"].includes(profileSection)&&<nav className="member-profile-sections" aria-label="Profile sections">
    {profileSections.map(section=><button type="button" className="member-secondary" key={section.id} aria-current={profileSection===section.id||section.id==="details"&&profileSection==="age"||section.id==="account"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?"page":undefined} onClick={()=>openProfileSection(section.id)}>{section.label}</button>)}
   </nav>}
-  {tab==="profile"&&profileSection==="details"&&<section className={"member-panel experience-enter"+(isFirstProfile?" member-setup-screen":"")}><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>{isFirstProfile?"Set up your profile":"Your profile"}</h2>{!isFirstProfile&&<span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</span>}</div>
+  {tab==="profile"&&profileSection==="details"&&<section className={"member-panel experience-enter"+(isFirstProfile?" member-setup-screen":"")}><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>{isFirstProfile?"Set up your profile":"Your profile"}</h2>{!isFirstProfile&&<span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":reviewState==="pending"?"Review pending":"Age verification needed"}</span>}</div>
   {!isFirstProfile&&<p className="member-note">{ageVerified?"Your age check is complete. You choose whether your profile is discoverable.":"Your profile stays private until you verify your age and choose to be discoverable."}</p>}
-  {!canMatch&&!isFirstProfile&&<button type="button" className="member-secondary" onClick={()=>openProfileSection("age")}>Verify your age</button>}
+  {!canMatch&&!isFirstProfile&&<button type="button" className="member-secondary" onClick={()=>openProfileSection("age")}>{reviewState==="pending"?"Check review status":"Verify your age"}</button>}
+  {!isFirstProfile&&<DirectoryPhoto key={member?.id} init={init}/>}
+  {reviewState==="pending"&&!canMatch&&needsTelegram&&<button type="button" className="member-primary" onClick={()=>openProfileSection("telegram")}>Link Telegram</button>}
   {isFirstProfile?<form className="member-form quick-profile" onSubmit={advanceSetup}>
    <p className="member-note">Your matchmaking profile is private until you choose to share it. You can add interests and photos later.</p>
    <label>Display name<input id="profile-setup-name" value={name} maxLength={40} minLength={2} required onChange={e=>setName(e.target.value)} placeholder="First name or nickname" autoComplete="nickname"/></label>
@@ -586,7 +589,7 @@ export default function MemberSpace(){
    <div className="task-actions">{editStep>0&&!editSavedUnconfirmed&&<button type="button" className="member-secondary" disabled={busy} onClick={()=>{setEditIssue("");setEditStep(n=>n-1);}}>Back</button>}{editSavedUnconfirmed?<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void checkEditedProfile()}>Check saved profile</button>:<button className="member-primary" disabled={busy||editStep===3&&!online} type="submit">{editStep<3?"Continue":busy?"Saving…":"Save profile"}</button>}</div></form>}
   </section>}
   {tab==="profile"&&profileSection==="age"&&<section className="member-panel member-profile-subview task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Age verification</h2>
-   {canMatch?<div className="app-centered-task member-verified-state"><div className="member-static-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m5 12 4 4L19 6"/></svg></div><h3>{ageConfirmedHere?"Verification result":"Age verification complete"}</h3>{crownJourney?<><p>Your age check is complete.</p><a className="member-primary" href="/crown#join-crown">Continue Crown</a></>:<><p>You can discover other verified adults.</p><button type="button" className="member-primary" onClick={()=>navigate("discover")}>Open Discover</button><button type="button" className="member-secondary" onClick={()=>openProfileSection("details")}>Continue profile</button></>}</div>:<><AgeAssurance linked={!needsTelegram} key={member?.id} init={init} age={member?.profile?.age_years??0} onVerified={refreshAfterAgeCheck}/>{reviewOptions}{standalone&&!crownJourney&&<a className="app-back-link" href={agentEntryHref}>{agentEntryLabel}</a>}</>}
+   {canMatch?<div className="app-centered-task member-verified-state"><div className="member-static-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m5 12 4 4L19 6"/></svg></div><h3>{ageConfirmedHere?"Verification result":"Age verification complete"}</h3>{crownJourney?<><p>Your age check is complete.</p><a className="member-primary" href="/crown#join-crown">Continue Crown</a></>:<><p>You can discover other verified adults.</p><button type="button" className="member-primary" onClick={()=>navigate("discover")}>Open Discover</button><button type="button" className="member-secondary" onClick={()=>openProfileSection("details")}>Continue profile</button></>}</div>:<><AgeAssurance linked={!needsTelegram} key={member?.id} init={init} age={member?.profile?.age_years??0} onVerified={refreshAfterAgeCheck} onContinue={()=>navigate("profile","details")} onSubmitted={()=>{setReviewState("pending");navigate("profile","details");setStatus("Both photos received. Continue setting up your profile while we review them.")}}/>{reviewOptions}{standalone&&!crownJourney&&<a className="app-back-link" href={agentEntryHref}>{agentEntryLabel}</a>}</>}
   </section>}
   {tab==="profile"&&profileSection==="availability"&&<section className="member-panel member-profile-subview" aria-labelledby="profile-section-heading"><h2 id="profile-section-heading" tabIndex={-1}>Availability</h2>
   {availability?<div className="member-availability-body member-availability-focus"><div className="availability-state-mark" aria-hidden="true"><span className={availability.available?"is-available":""}/></div><div><h3>{availability.available?"Available for introductions.":"Not available for introductions."}</h3><p>Availability is free and lasts up to 24 hours.</p></div><button type="button" className="member-primary" disabled={busy||!online||(!availability.available&&(!canDiscover||member?.profile?.visibility!=="discovery"))} onClick={()=>void updateAvailability(availability.available?"pause":"start")}>{availability.available?"Pause availability":"I’m available"}</button>
@@ -627,7 +630,8 @@ export default function MemberSpace(){
   {tab==="profile"&&profileSection==="media"&&<section className="member-panel member-profile-subview" id="profile-media" aria-labelledby="profile-section-heading">
   <h2 id="profile-section-heading" tabIndex={-1}>Photos &amp; videos</h2>
   <p className="member-note">Introduction media is private until you choose to share it.</p>
-  {needsTelegram?<Notice kind="locked" title="Link Telegram before adding media." detail="This is a one-time setup." onRetry={()=>openProfileSection("telegram")} retryLabel="Link Telegram"/>:<>
+  {!isFirstProfile&&<DirectoryPhoto key={member?.id} init={init}/>}
+  {needsTelegram?<Notice kind="locked" title="Link Telegram before adding album media." detail="This is a one-time setup." onRetry={()=>openProfileSection("telegram")} retryLabel="Link Telegram"/>:<>
   {standalone&&<DiscoveryPhoto/>}
   {member?.telegramAlbumEnabled&&<section aria-label="Telegram profile album">
    <TelegramAlbum init={init} introExchange={member.introExchangeAvailable} eligible={member.status==="active"&&member.ageAssurance==="passed"} onLink={()=>openProfileSection("telegram")} onAge={()=>openProfileSection("age")}/>
@@ -726,7 +730,7 @@ export default function MemberSpace(){
  {!entryScreen&&busy&&<PendingMoment title={tab==="discover"&&searchState==="loading"?"Looking for compatible profiles…":tab==="profile"&&profileSection==="details"?"Saving your profile…":"Working on your request…"}/>}
  {!entryScreen&&!busy&&memberCompletion?.view===tab&&<CompletionDialog title={memberCompletion.title} detail={memberCompletion.detail} onDismiss={()=>setMemberCompletion(null)}/>}
  {!entryScreen&&!busy&&tab==="profile"&&profileSection==="age"&&canMatch&&ageConfirmedHere&&<CompletionDialog title="Age verification complete" detail={crownJourney?"Your 18+ check passed. Continue your contest entry.":"Your 18+ check passed. You can discover other verified adults."} primary={crownJourney?{label:"Continue Crown",href:"/crown#join-crown"}:{label:"Continue profile",run:()=>openProfileSection("details")}} secondary={crownJourney?undefined:standalone?{label:agentEntryLabel,href:agentEntryHref}:{label:"Open Discover",run:()=>navigate("discover")}} onDismiss={()=>setAgeConfirmedHere(false)}/>}
- {!entryScreen&&!busy&&tab==="profile"&&profileSection==="details"&&profileSaved&&<CompletionDialog title="Profile saved." detail={member?.profile?.visibility==="discovery"?"Eligible adults can now find you.":"Your saved profile is hidden from discovery."} primary={!canMatch?{label:"Open age review",run:()=>openProfileSection("age")}:crownJourney?{label:"Continue Crown",href:"/crown#join-crown"}:standalone&&approvedAgent?{label:"Open agent dashboard",href:agentEntryHref}:{label:"Back to Home",run:()=>navigate("home")}} secondary={!canMatch?{label:"Do this later",run:()=>navigate("home")}:standalone&&approvedAgent&&!crownJourney?{label:"Back to Home",run:()=>navigate("home")}:{label:"Edit profile"}} onDismiss={()=>setProfileSaved(false)}/>}
+ {!entryScreen&&!busy&&tab==="profile"&&profileSection==="details"&&profileSaved&&<CompletionDialog title="Profile saved." detail={member?.profile?.visibility==="discovery"?"Eligible adults can now find you.":"Your saved profile is hidden from discovery."} primary={!canMatch&&reviewState!=="pending"?{label:"Open age review",run:()=>openProfileSection("age")}:crownJourney?{label:"Continue Crown",href:"/crown#join-crown"}:standalone&&approvedAgent?{label:"Open agent dashboard",href:agentEntryHref}:{label:"Back to Home",run:()=>navigate("home")}} secondary={!canMatch&&reviewState!=="pending"?{label:"Do this later",run:()=>navigate("home")}:standalone&&approvedAgent&&!crownJourney?{label:"Back to Home",run:()=>navigate("home")}:{label:"Edit profile"}} onDismiss={()=>setProfileSaved(false)}/>}
  {!entryScreen&&!busy&&tab==="profile"&&profileSection==="availability"&&availabilityCompletion&&<CompletionDialog title={availabilityCompletion.available?"You’re available":"Availability paused"} detail={availabilityCompletion.available?"Available for 24 hours. No credits charged.":"You won’t appear in availability searches."} onDismiss={()=>setAvailabilityCompletion(null)}/>}
  </main>;
 }

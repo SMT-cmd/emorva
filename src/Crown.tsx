@@ -666,7 +666,7 @@ export default function Crown() {
                 ) : (
                   section==="#join-crown"?<div className="journey-box"><h3>Enter Crown for free</h3><p>For women aged 18 or older. One portrait and a private age check.</p><div className="journey-links"><a href={joinHref}>Create contestant account</a><a href="/sign-in/email?return=%2Fcrown%23join-crown">Sign in</a></div></div>:null
                 ))}
-              {!contestant&&round.mine==="pending"&&round.campaignSchedule&&!verified&&<CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/>}
+              {!contestant&&section!=="#leaderboard"&&round.mine==="pending"&&round.campaignSchedule&&!verified&&<CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/>}
               {!contestant&&round.mine && (
                 <section>
                   <h3>

@@ -60,7 +60,7 @@ function PhotoField({name,title,hint,choice,onChange,disabled}:{name:"selfie"|"d
   {choice.error&&<p className="age-photo-error" id={fieldId+"-error"} role="alert">{choice.error}</p>}
  </div>
 }
-export default function AgeAssurance({init,age,onVerified,linked}:{linked:boolean;init:string;age:number;onVerified:()=>Promise<boolean>}){
+export default function AgeAssurance({init,age,onVerified,linked,onSubmitted,onContinue}:{onSubmitted?:()=>void;onContinue?:()=>void;linked:boolean;init:string;age:number;onVerified:()=>Promise<boolean>}){
  const [result,setResult]=useState<Result>({}),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const [headshot,setHeadshot]=useState<PhotoChoice>(emptyPhoto),[idPhoto,setIdPhoto]=useState<PhotoChoice>(emptyPhoto),[accepted,setAccepted]=useState(false);
  const privacyId=useId();
@@ -72,6 +72,7 @@ export default function AgeAssurance({init,age,onVerified,linked}:{linked:boolea
    const data=await api(init,body);
    if(!data.state)throw Error("Age review is currently unavailable.");
    setResult(data);
+   if(data.state==="pending"&&body&&"action" in body&&body.action==="submit")onSubmitted?.();
    if(data.state==="pending"||data.state==="passed"){setHeadshot(emptyPhoto);setIdPhoto(emptyPhoto);setAccepted(false)}
    if(data.state==="passed")await onVerified();
   }catch(e){setError(message(e))}
@@ -103,6 +104,7 @@ export default function AgeAssurance({init,age,onVerified,linked}:{linked:boolea
  return <section className="account-age-declaration age-verification-card" aria-label="18+ age verification" aria-busy={busy}>
  {result.state==="pending"?<>
   <div className="age-review-state" role="status"><span aria-hidden="true">✓</span><div><h3>Awaiting review</h3><p>Both photos received. You can leave this screen and return later.</p></div></div>
+  {onContinue?<button type="button" className="member-primary" onClick={onContinue}>Continue with profile</button>:<a className="member-primary" href="/crown#leaderboard">Continue to Crown</a>}
   <details><summary>Need to replace your photos?</summary><p>Withdrawing removes both photos and cancels this review.</p><button type="button" className="member-secondary" disabled={busy} onClick={()=>void update({action:"withdraw",id:result.id})}>Withdraw and remove photos</button></details>
  </>:!result.state||result.state==="passed"?<p role="status">{busy?"Checking your status…":result.state==="passed"?"Age verified.":"Refresh to check your status."}</p>:!age?<p>Save your profile with your age first, then add the two photos when you're ready.</p>:<>
   <div className="age-verification-intro">

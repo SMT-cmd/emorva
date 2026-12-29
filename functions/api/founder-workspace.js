@@ -2,7 +2,7 @@ import {directConnectionsEnabled} from "../_lib/founder-direct-connections.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {founderCreditState} from "../_lib/founder-credits.js";
 import {founderAccess} from "../_lib/founder-access.js";
-import {founderMediaSummaries,founderMediaList,founderMediaPlayback,requireFounderMediaOrigin,setFounderMediaFlag} from "../_lib/founder-member-media.js";
+import {directoryPortrait,founderMediaSummaries,founderMediaList,founderMediaPlayback,requireFounderMediaOrigin,setFounderMediaFlag} from "../_lib/founder-member-media.js";
 import {agentOnboardingStatus,prepareAgentOnboardingLink} from "../_lib/agent-onboarding-links.js";
 import {agentWorkspaceSql,makeAgentReferral} from "../_lib/agent-workspace.js";
 const stockEnabled=env=>!directConnectionsEnabled(env)&&(env.WEBSITE_FOUNDER_STOCK_ENABLED==="true"||env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true");
@@ -19,6 +19,10 @@ export async function onRequestGet({request,env}){
  try{
   const founder=await owner(request,env);
   const params=new URL(request.url).searchParams;
+  if(params.has("portrait")){
+   requireFounderMediaOrigin(request);
+   return await directoryPortrait(request,env,founder,params.get("portrait"),params.get("kind"),()=>owner(request,env));
+  }
   const mediaAnchor=params.get("memberMedia");
   if(mediaAnchor!==null){
    requireFounderMediaOrigin(request);
@@ -36,20 +40,44 @@ export async function onRequestGet({request,env}){
    // through this same founder gate; no account subject, provider handle,
    // contact detail or identity document is returned.
    // Member discovery and verification permissions remain unchanged.
+   const term=(params.get("q")||"").trim().slice(0,60).toLowerCase();
+   const ready=params.get("ready")==="1";
    const directory=`WITH directory AS (
     SELECT m.id,COALESCE(NULLIF(TRIM(p.public_name),''),'Unnamed member') AS name,
     CASE WHEN p.gender IN ('female','male','nonbinary') THEN p.gender ELSE 'undeclared' END AS gender,
+    p.age_years AS age,p.city,p.area,p.visibility,
+    CASE WHEN p.visibility='discovery' AND m.adult_assurance_status='passed' AND m.status='active' THEN (SELECT group_concat(intent_id,',') FROM member_intents i WHERE i.member_id=m.id AND i.enabled=1) END AS interests,
     m.status,m.created_at AS registeredAt,m.adult_assurance_status AS ageStatus,
     (m.telegram_user_id IS NOT NULL) AS telegramLinked
     FROM members m LEFT JOIN member_profiles p ON p.member_id=m.id
     WHERE m.id<>?1 AND m.status<>'deleted'
+    AND (?2='' OR instr(lower(coalesce(p.public_name,'')||' '||coalesce(p.city,'')||' '||coalesce(p.area,'')),?2)>0)
+    AND (?3=0 OR (p.visibility='discovery' AND m.status='active' AND m.adult_assurance_status='passed' AND p.age_years>=18))
    )`;
-   const counts=await env.DB.prepare(directory+" SELECT gender,COUNT(*) AS n FROM directory GROUP BY gender").bind(founder).all();
+   const counts=await env.DB.prepare(directory+" SELECT gender,COUNT(*) AS n FROM directory GROUP BY gender").bind(founder,term,Number(ready)).all();
    const totals={female:0,male:0,nonbinary:0,undeclared:0};
    for(const row of counts.results)totals[row.gender]=Number(row.n);
    const total=group==="all"?Object.values(totals).reduce((a,b)=>a+b,0):totals[group];
    const page=Math.min(Number(memberPage),Math.max(0,Math.ceil(total/20)-1));
-   const rows=await env.DB.prepare(directory+" SELECT id,name,gender,status,registeredAt,ageStatus,telegramLinked FROM directory WHERE (?2='all' OR gender=?2) ORDER BY registeredAt DESC,id LIMIT 20 OFFSET ?3").bind(founder,group,page*20).all();
+   const rows=await env.DB.prepare(directory+" SELECT * FROM directory WHERE (?4='all' OR gender=?4) ORDER BY registeredAt DESC,id LIMIT 20 OFFSET ?5").bind(founder,term,Number(ready),group,page*20).all();
+   const ids=rows.results.map(r=>r.id), marks=ids.map(()=>"?").join(",");
+   if(ids.length){
+    const extras=async(db,query,apply)=>{
+     if(!db)return;
+     try{const data=await db.prepare(query).bind(...ids).all();
+      for(const item of data.results){const row=rows.results.find(r=>r.id===item.member_id);if(row)apply(row,item)}
+     }catch(err){if(!/no such (table|column)/i.test(String(err)))console.warn("directory_optional_lookup_failed")}
+    };
+    await Promise.all([
+     extras(env.DB,`SELECT member_id,ref,consent_ms FROM member_directory_portraits WHERE member_id IN (${marks})`,(r,d)=>{
+      if(["pending","active"].includes(r.status)&&r.ageStatus!=="failed"&&(d.consent_ms||r.telegramLinked)){r.portraitRef=d.ref;r.hasPortrait=!!d.consent_ms}
+     }),
+     extras(env.DB,`SELECT member_id,state_region,local_government FROM member_profiles WHERE member_id IN (${marks})`,(r,d)=>{r.region=d.state_region;r.lga=d.local_government}),
+     extras(env.DB,`SELECT member_id FROM manual_age_reviews WHERE state='pending' AND submitted>(unixepoch()-604800)*1000 AND member_id IN (${marks})`,r=>{if(r.ageStatus!=="passed")r.ageStatus="pending"}),
+     extras(env.CROWN_BUILD_WAVE_DB,`SELECT e.member_id,e.photo_key,e.display_name FROM crown_entries e JOIN crown_rounds r ON r.id=e.round_id JOIN crown_direct_entry_consents c ON c.round_id=e.round_id AND c.slug=e.slug
+      WHERE e.approved_ms IS NOT NULL AND e.withdrawn_ms IS NULL AND e.consent_ms IS NOT NULL AND r.enabled=1 AND e.member_id IN (${marks}) ORDER BY r.opens_ms`,(r,d)=>{if(r.ageStatus==="passed"&&r.status==="active"){r.crownPhoto=d.photo_key;if(r.name==="Unnamed member")r.name=d.display_name}})
+    ]);
+   }
    let summaries,mediaUnavailable=false;
    try{summaries=await founderMediaSummaries(env,founder,rows.results.map(r=>r.id));}
    catch(e){

@@ -5,7 +5,7 @@ import {pathToFileURL} from "node:url";
 const origin=process.env.EMORVA_QA_URL||"http://127.0.0.1:4498";
 assert.match(origin,/^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/);
 const {chromium}=await import(process.env.PLAYWRIGHT_ENTRY?pathToFileURL(process.env.PLAYWRIGHT_ENTRY).href:"playwright");
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||chromium.executablePath(),args:["--no-sandbox"]});
 try{
  for(const width of [320,390,768,1440]){
   const c=await browser.newContext({viewport:{width,height:width===320?568:844},hasTouch:width<768,serviceWorkers:"block",reducedMotion:"reduce"});
@@ -18,6 +18,7 @@ try{
    if(path==="/api/email-signin")return ok({signedIn:true,enabled:true});
    if(path==="/api/telegram-web-signin")return ok({signedIn:false,enabled:false});
    if(path==="/api/me")return ok({id:"fixture-member",status:"pending",ageAssurance:"unverified",profile,intents:[],wallets:[],telegramOnboarding:{linked:false}});
+   if(path==="/api/member-portrait")return ok({photo:write?r.request().postDataJSON().photo||null:null});
    if(path==="/api/age-assurance"){
     if(!write)return ok({mode:"manual",state:review,id:review==="pending"?id:undefined});
     const data=r.request().postDataJSON();writes.push(data);
@@ -71,6 +72,14 @@ try{
   }
   if(process.env.EMORVA_QA_ARTIFACTS&&width===390)await p.screenshot({path:process.env.EMORVA_QA_ARTIFACTS+"/age-review-390.png",fullPage:true,animations:"disabled"});
   await submit.click();
+  await p.getByRole("heading",{name:"Profile picture (optional)"}).waitFor();
+  const profilePhoto=p.getByRole("region",{name:"Private profile picture"});
+  await profilePhoto.locator("input[type=file]").setInputFiles(head);
+  await profilePhoto.getByRole("button",{name:"Save and share with founder"}).click();
+  await profilePhoto.getByText("Profile picture saved.").waitFor();
+  await profilePhoto.getByRole("button",{name:"Remove picture"}).click();
+  await profilePhoto.getByText("Profile picture removed.").waitFor();
+  await p.getByRole("button",{name:"Check review status"}).click();
   await card.getByRole("heading",{name:"Awaiting review"}).waitFor();
   assert.equal(await card.locator(".age-photo-preview img").count(),0);
   assert.equal(writes.filter(x=>x.action==="submit").length,width===390?2:1);
