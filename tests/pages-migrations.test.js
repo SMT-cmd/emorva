@@ -76,6 +76,7 @@ const stagedReview = [
   "staged/member-invitations.sql",
   "staged/telegram-member-guide.sql",
   "staged/telegram-historical-guide-invites.sql",
+  "staged/telegram-historical-guide-recovery.sql",
 ];
 
 function apply(db, files) {

@@ -5,7 +5,7 @@ import {engagementPost,endpoint} from '../functions/_lib/telegram-engagement-ope
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {binding} from './helpers/d1-sqlite.js';
-import {historicalGuideInvites,historicalGuideInviteStatus,recordHistoricalGuideStop} from '../functions/_lib/telegram-historical-guide-invite.js';
+import {historicalGuideInvites,historicalGuideInviteStatus,recordHistoricalGuideStop,recoverHistoricalGuideInvites,historicalGuideRecoveryStatus,historicalGuideNoTransportIncident} from '../functions/_lib/telegram-historical-guide-invite.js';
 import {onRequestPost as webhook} from '../functions/api/telegram/webhook.js';
 import {agentAssistantEnabled,handleAgentAssistantMessage,handleAgentAssistantJoin,invitationLinks,flushAgentCheckins,agentCheckinStatus} from '../functions/_lib/telegram-agent-assistant.js';
 const now=Date.parse('2026-12-29T09:00:00Z'),HOUR=3600000,chat={id:-1009876543210,type:'supergroup',username:'fixturegroup'};
@@ -202,4 +202,48 @@ test('historical offer respects global notification gate, completed agent setup 
  f.env.TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED='true';
  assert.deepEqual(await historicalGuideInvites(f.env,{now:at,transport}),{attempted:1,delivered:0});assert.equal(count,1);
  assert.deepEqual(await historicalGuideInvites(f.env,{now:at+1,transport}),{attempted:0,delivered:0});assert.equal(count,1);
+});
+
+function recoveryFixture(t,{incident=historicalGuideNoTransportIncident,delivered=false,missing=false}={}){
+ const f=fixture(t);f.env.TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED='true';
+ for(const migration of ['telegram-account-link.sql','telegram-member-guide.sql','telegram-agent-checkin.sql','telegram-historical-guide-invites.sql','telegram-historical-guide-recovery.sql','telegram-channel-engagement.sql'])f.raw.exec(readFileSync(new URL('../database/staged/'+migration,import.meta.url),'utf8'));
+ const good=Date.parse('2026-12-27T15:25:00Z')/1000;
+ for(const [id,chat] of [['member-a','301'],['member-b','302'],['member-c','303'],['member-extra','399']])f.raw.prepare('INSERT INTO members(id,telegram_user_id,status) VALUES(?,?,?)').run(id,chat,'pending');
+ const rows=[['agent-a','101','agent'],['agent-b','102','agent'],['member-a','301','member'],['member-b','302','member'],['member-c','303','member'],['member-extra','399','member']];
+ rows.forEach(([id,chat,kind],i)=>{f.raw.prepare('INSERT INTO staged_telegram_account_links VALUES(?,?,?,?,?,?,?)').run('link-'+i,id,(i+1).toString(16).padStart(64,'0'),good+60,chat,good,good+1);if(i<5&&!(missing&&i===4))f.raw.prepare('INSERT INTO staged_telegram_historical_guide_invites VALUES(?,?,?,?,?)').run(id,chat,kind,incident,delivered&&i===0?incident+1:null)});
+ return f;
+}
+test('exact incident recovery signed once, original budget and evidence preserved, no new recipients, no uncertain replay',async t=>{
+ const f=recoveryFixture(t);const incident=historicalGuideNoTransportIncident,at=incident+300000;
+ await recordHistoricalGuideStop(f.env,'303',at-1);
+ const sends=[];const transport=async(u,o)=>{const body=JSON.parse(o.body);sends.push(body);if(body.chat_id===302)throw Error('uncertain');return Response.json({ok:true,result:{chat:{id:body.chat_id,type:'private'},message_id:900}})};
+ const {privateKey,publicKey}=generateKeyPairSync('ed25519'),pk=publicKey.export({type:'spki',format:'der'}).subarray(-32).toString('hex');
+ const call=(action='historical-guide-recovery-v1',time=at,valid=true)=>{const ts=String(Math.floor(time/1000)),proof=valid?sign(null,Buffer.from(['emorva-engagement-v1','POST',endpoint,action,ts].join('\n')),privateKey).toString('hex'):'0'.repeat(128);return engagementPost(new Request(endpoint,{method:'POST',headers:{'x-emorva-engagement-action':action,'x-emorva-engagement-time':ts,'x-emorva-engagement-proof':proof},body:JSON.stringify({attempted_ms:incident+1,chat_id:399,text:'FORGED'})}),f.env,{publicKey:pk,expiresAt:1799362800,now:time,transport})};
+ assert.equal((await call('historical-guide-recovery-v1',at,false)).status,403);assert.equal(sends.length,0);
+ assert.deepEqual(await (await call('historical-guide-invites')).json(),{attempted:0,delivered:0});assert.equal(sends.length,0);
+ assert.deepEqual(await (await call()).json(),{attempted:4,delivered:3});assert.deepEqual(sends.map(s=>s.chat_id).sort((a,b)=>a-b),[101,102,301,302]);assert.ok(sends.every(s=>!s.text.includes('FORGED')));
+ assert.deepEqual(await (await call()).json(),{attempted:0,delivered:0});assert.equal(sends.length,4);
+ assert.equal(f.raw.prepare('SELECT claims FROM staged_telegram_historical_invite_budget').get().claims,5);
+ assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_historical_guide_invites WHERE attempted_ms=?').get(incident).n,5);
+ assert.deepEqual({...await historicalGuideRecoveryStatus(f.env)},{runs:1,claimed:4,delivered:3,unconfirmed:1});
+ assert.deepEqual({...await historicalGuideInviteStatus(f.env)},{attempted:5,delivered:3,unconfirmed:2,agentAttempts:2,memberAttempts:3});
+ assert.deepEqual((await (await call('status')).json()).historicalRecovery,{runs:1,claimed:4,delivered:3,unconfirmed:1});
+ assert.throws(()=>f.raw.exec('DELETE FROM staged_telegram_historical_guide_recovery_run'),/immutable/);
+ assert.throws(()=>f.raw.exec('DELETE FROM staged_telegram_historical_guide_recovery'),/immutable/);
+});
+test('recovery refuses different timestamps, missing/confirmed original claims and expired scope',async t=>{
+ const incident=historicalGuideNoTransportIncident;let calls=0;const transport=async()=>{calls++;throw Error('should never send')};
+ for(const options of [{incident:incident+1},{missing:true},{delivered:true}]){
+  const f=recoveryFixture(t,options);assert.deepEqual(await recoverHistoricalGuideInvites(f.env,{now:incident+300000,transport}),{attempted:0,delivered:0});assert.equal((await historicalGuideRecoveryStatus(f.env)).runs,0);
+ }
+ const f=recoveryFixture(t);assert.deepEqual(await recoverHistoricalGuideInvites(f.env,{now:1799362800*1000,transport}),{attempted:0,delivered:0});assert.equal(calls,0);
+});
+test('D1 trigger-inclusive changes are two, actual insert RETURNING is unambiguous and cap remains one',async t=>{
+ const f=fixture(t);f.raw.exec(readFileSync(new URL('../database/staged/telegram-historical-guide-invites.sql',import.meta.url),'utf8'));
+ const total=()=>Number(f.raw.prepare('SELECT total_changes() n').get().n);
+ const before=total();f.raw.prepare('INSERT INTO staged_telegram_historical_guide_invites VALUES(?,?,?,?,NULL)').run('fixture-receipt','700','member',now);assert.equal(total()-before,2);
+ assert.equal(f.raw.prepare('SELECT claims FROM staged_telegram_historical_invite_budget').get().claims,1);
+ const returned=await f.env.DB.prepare('INSERT OR IGNORE INTO staged_telegram_historical_guide_invites VALUES(?,?,?,?,NULL) RETURNING member_id,chat_id,kind').bind('second-fixture','701','member',now).first();
+ assert.deepEqual(returned,{member_id:'second-fixture',chat_id:'701',kind:'member'});
+ const duplicate=await f.env.DB.prepare('INSERT OR IGNORE INTO staged_telegram_historical_guide_invites VALUES(?,?,?,?,NULL) RETURNING member_id').bind('second-fixture','701','member',now).first();assert.equal(duplicate,null);assert.equal(f.raw.prepare('SELECT claims FROM staged_telegram_historical_invite_budget').get().claims,2);
 });

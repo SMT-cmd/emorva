@@ -124,3 +124,45 @@ Signed `status` adds aggregate historical receipt counts; no identifiers or
 message content. Actual prior contact evidence must be rechecked immediately
 before activation; never widen the window/cohort or use an imported list. This
 candidate does not send any live message or modify any production resource.
+
+## Incident-only recovery — original claim was not a delivery attempt
+
+On December 29, the sole signed historical invite invocation returned successful
+HTTP 200 `{attempted:0,delivered:0}`. Read-only production reconciliation found
+exactly five immutable original claims (two agents, three members), all at
+`attempted_ms=1798536085012`, lifetime budget=5, and zero delivered receipts.
+The old code incremented the returned `attempted` counter immediately before
+calling Telegram transport. Therefore the successful zero-attempt receipt from
+the **sole invocation** establishes no external transport call; null delivery
+receipt alone would not establish this, and this is not a generic retry scheme.
+
+Root cause reproduced with the installed local Cloudflare Miniflare D1 binding:
+`INSERT` into a receipt table with an `AFTER INSERT` trigger incrementing the
+budget produced `meta.changes=2` and `rows_written=2`. The old code required
+`meta.changes===1` and skipped after claiming each row. Cloudflare D1 documents
+`meta.changes` as `sqlite3_total_changes`; direct SQLite `changes` used by prior
+fixtures counts the outer statement only. The candidate replaces this fragile
+check with `INSERT ... RETURNING member_id,chat_id,kind` and verifies the exact
+returned row, keeping the existing lifetime cap/immutability intact.
+
+Apply only `database/staged/telegram-historical-guide-recovery.sql` after
+explicit incident recovery publication approval. This additive schema contains
+an immutable singleton run and separate immutable per-recipient recovery
+receipt. The new fixed signed action `historical-guide-recovery-v1` can execute
+**once only** and only when original database state exactly matches all the
+incident evidence above. It uses only existing claims at that exact timestamp,
+rechecks current eligibility, link, stop/guide/agent activity, and global/agent
+permission gates, and claims the specific recovery row before any transport.
+A changed, opted-out or ineligible account is skipped; no new member or chat can
+qualify. A successful confirmed delivery atomically records the recovery and
+original receipt delivery timestamps (the original claim time and budget are
+unchanged). An uncertain recovery is never retried, and even a partially run
+singleton cannot be restarted. Existing signed key expiry remains January 7
+23:00 UTC; no new binding or schedule. Signed status reports original aggregate
+receipts and separate recovery run/claim/delivery/unconfirmed counts only.
+
+The recovery authorization is specific to the sole observed zero-transport
+invocation. Before invoking it, independently recheck the original run output,
+exact timestamp/cohort/budget/no-delivery evidence, and ensure no other attempt
+occurred. If any uncertainty about transport exists, **do not invoke**. No live
+mutation, migration, send, or recovery invocation occurred in this candidate.
