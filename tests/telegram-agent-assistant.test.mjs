@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign} from 'node:crypto';
+import {engagementPost,endpoint} from '../functions/_lib/telegram-engagement-operator.js';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {binding} from './helpers/d1-sqlite.js';
+import {onRequestPost as webhook} from '../functions/api/telegram/webhook.js';
+import {agentAssistantEnabled,handleAgentAssistantMessage,handleAgentAssistantJoin,invitationLinks,flushAgentCheckins,agentCheckinStatus} from '../functions/_lib/telegram-agent-assistant.js';
+const now=Date.parse('2026-12-29T09:00:00Z'),HOUR=3600000,chat={id:-1009876543210,type:'supergroup',username:'fixturegroup'};
+function fixture(t){
+ const raw=new DatabaseSync(':memory:');t.after(()=>raw.close());
+ for(const f of ['schema.sql','staged/agent-credit-ledger.sql','staged/agent-applications.sql','staged/website-topups.sql','staged/agent-onboarding-aliases.sql','staged/agent-signup-provenance.sql','staged/agent-public-slugs.sql','staged/agent-recruitment-clearances.sql','staged/email-web-session.sql','staged/telegram-channel-welcome.sql','staged/telegram-agent-assistant.sql'])raw.exec(readFileSync(new URL('../database/'+f,import.meta.url),'utf8'));
+ raw.exec("INSERT INTO members(id,status) VALUES ('founder','active'); INSERT INTO staged_founder_roles(member_id) VALUES('founder'); INSERT INTO staged_telegram_channel_welcome(key,chat_id,enabled) VALUES('main','-100123',1)");
+ for(const [id,tg,name] of [['agent-a','101','North Connect'],['agent-b','102','South Connect'],['unapproved','103','Unapproved']]){
+  raw.prepare("INSERT INTO members(id,status,adult_assurance_status,telegram_user_id) VALUES (?,'pending','unverified',?)").run(id,tg);raw.prepare('INSERT INTO staged_agent_applications(member_id,display_name) VALUES (?,?)').run(id,name);
+  if(id!=='unapproved')raw.prepare("UPDATE staged_agent_applications SET state='approved',referral_code=?,decided_by='founder',decided_at=datetime('now') WHERE member_id=?").run('fixture-referral-'+id,id);
+ }
+ raw.exec("INSERT INTO members(id,status,adult_assurance_status) VALUES('signup-a','active','passed'),('signup-b','active','passed'); INSERT INTO agent_signup_provenance(member_id,agent_id,consent_version,source) VALUES('signup-a','agent-a',1,'verified_email_signup'),('signup-b','agent-b',1,'verified_email_signup')");
+ const env={DB:binding(raw),WEBSITE_AGENT_WORKSPACE_ENABLED:'true',TELEGRAM_BOT_TOKEN:'fixture',TELEGRAM_WEBHOOK_SECRET:'fixture-secret',EMORVA_AGENT_RELEASE_CONFIG:JSON.stringify({AGENT_SIGNUP_PROVENANCE_SCHEMA:'ready',AGENT_SIGNUP_PROVENANCE:'approved',AGENT_PUBLIC_SLUG_SCHEMA:'ready',AGENT_PUBLIC_PAGES:'approved',EMORVA_TELEGRAM_AGENT_ASSISTANT_SCHEMA:'ready',EMORVA_TELEGRAM_AGENT_ASSISTANT:'approved'})};
+ const calls=[];let botAdmin=true,agentAdmin=true,failSend=false,currentChat=chat;
+ const transport=async(url,opt)=>{
+  const method=url.split('/').at(-1),body=JSON.parse(opt.body);calls.push({method,body});let result;
+  if(method==='getMe')result={id:500,is_bot:true,username:'EmorvaBot'};
+  else if(method==='getChat')result={...currentChat,id:body.chat_id};
+  else if(method==='getChatMember')result={user:{id:body.user_id},status:(body.user_id===500?botAdmin:agentAdmin)?'administrator':'member',can_post_messages:true};
+  else if(method==='answerCallbackQuery')result=true;
+  else if(method==='sendMessage'){if(body.chat_id<0&&failSend)throw Error('timeout');result={chat:{id:body.chat_id},message_id:calls.length};}
+  else assert.fail('Unexpected operation '+method);
+  return Response.json({ok:true,result});
+ };
+ let mid=0;const message=(user,text,extra={})=>({chat:{id:user,type:'private'},from:{id:user,is_bot:false},message_id:++mid,date:Math.floor(now/1000),text,...extra});
+ const msg=(user,text,at=now,extra={})=>handleAgentAssistantMessage(env,message(user,text,{date:Math.floor(at/1000),...extra}),{now:at,transport});
+ const groupSends=()=>calls.filter(c=>c.method==='sendMessage'&&c.body.chat_id<0);
+ const connect=async(user=101,at=now,id=chat.id)=>{await msg(user,'/agent setup',at);const button=calls.at(-1).body.reply_markup.keyboard[0][0].request_chat;await msg(user,'',at,{chat_shared:{request_id:button.request_id,chat_id:id}});};
+ const join=(id,at=now,c=chat,old='left',next='member',is_bot=false)=>handleAgentAssistantJoin(env,{chat_member:{chat:c,date:Math.floor(at/1000),old_chat_member:{status:old,user:{id,is_bot}},new_chat_member:{status:next,user:{id,is_bot}}}},{now:at,transport});
+ return {raw,env,calls,msg,message,transport,connect,join,groupSends,setBotAdmin:v=>botAdmin=v,setAgentAdmin:v=>agentAdmin=v,setFailSend:v=>failSend=v,setChat:v=>currentChat=v};
+}
+test('flag default off, private verified agent only, existing link pair without creating identities',async t=>{
+ const f=fixture(t);assert.equal(agentAssistantEnabled(f.env),true);assert.equal(agentAssistantEnabled({...f.env,EMORVA_AGENT_RELEASE_CONFIG:'{}'}),false);
+ assert.equal(await handleAgentAssistantMessage({...f.env,EMORVA_AGENT_RELEASE_CONFIG:'{}'},f.message(101,'/agent'),{transport:f.transport}),false);assert.equal(f.calls.length,0);
+ await f.msg(103,'/agent links');assert.match(f.calls.at(-1).body.text,/approved/);assert.equal(f.calls.at(-1).body.reply_markup.inline_keyboard.length,1);
+ await f.msg(101,'/agent links');assert.deepEqual(f.calls.at(-1).body.reply_markup.inline_keyboard.flat().map(b=>b.url),['https://emorva.afrinethub.com.ng/north-connect','https://emorva.afrinethub.com.ng/north-connect/crown']);
+ await f.msg(102,'/agent links');assert.match(f.calls.at(-1).body.reply_markup.inline_keyboard[0][0].url,/south-connect$/);
+ await f.msg(101,'/agent status');assert.match(f.calls.at(-1).body.text,/Proven signup-link registrations: 1/);assert.doesNotMatch(f.calls.at(-1).body.text,/signup-a|signup-b|agent-b/);
+ assert.deepEqual(invitationLinks({state:'ready',alias:'abcdef12'}),{match:'https://emorva.afrinethub.com.ng/a/abcdef12',crown:'https://emorva.afrinethub.com.ng/a/abcdef12/crown'});assert.equal(invitationLinks({state:'missing-link'}),null);
+ await f.msg(101,'/agent setup',now,{chat:{id:-10,type:'group'}});assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_agent_assistant').get().n,0);
+});
+test('explicit own verified chat setup, official/other agent exclusion, pending expiry and no post on add',async t=>{
+ const f=fixture(t);await f.msg(101,'/agent setup');let request=f.calls.at(-1).body.reply_markup.keyboard[0][0].request_chat;
+ await f.msg(101,'',now,{chat_shared:{request_id:request.request_id+2,chat_id:chat.id}});assert.match(f.calls.at(-1).body.text,/fresh/);
+ await f.msg(101,'',now+16*60000,{chat_shared:{request_id:request.request_id,chat_id:chat.id}});assert.match(f.calls.at(-1).body.text,/fresh/);
+ f.setAgentAdmin(false);await f.connect();assert.match(f.calls.at(-1).body.text,/could not verify/);f.setAgentAdmin(true);
+ f.setBotAdmin(false);await f.connect();assert.match(f.calls.at(-1).body.text,/could not verify/);f.setBotAdmin(true);
+ f.setChat({...chat,username:'EmorvaCrown'});await f.connect();assert.match(f.calls.at(-1).body.text,/could not verify/);f.setChat(chat);
+ await f.connect(101,now,-100123);assert.match(f.calls.at(-1).body.text,/could not verify/);
+ await f.connect();assert.match(f.calls.at(-1).body.text,/Automation is OFF/);
+ await f.connect(102);assert.match(f.calls.at(-1).body.text,/already connected/);assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_agent_assistant WHERE chat_id IS NOT NULL').get().n,1);assert.equal(f.groupSends().length,0);
+ await f.msg(101,'/agent intro Welcome, friends!');await f.msg(101,'/agent template crown');await f.msg(101,'/agent preview');const preview=f.calls.at(-1).body;assert.match(preview.text,/Welcome, friends/);assert.doesNotMatch(preview.text,/matchmaking/);assert.equal(preview.reply_markup.inline_keyboard.length,1);assert.match(preview.reply_markup.inline_keyboard[0][0].url,/north-connect\/crown$/);
+ await f.msg(101,'/agent post');assert.equal(f.groupSends().length,1);assert.equal(f.groupSends()[0].body.chat_id,chat.id);
+ await f.msg(101,'/agent post');assert.equal(f.groupSends().length,1);
+ await f.msg(101,'/agent status');assert.match(f.calls.at(-1).body.text,/Confirmed bot deliveries: 1/);
+ await f.msg(101,'/agent disconnect');await f.msg(101,'/agent post',now+7*HOUR);assert.equal(f.groupSends().length,1);
+});
+test('opt-in joins use pseudonyms/no DMs, threshold and cooldown; approvals and permissions rechecked',async t=>{
+ const f=fixture(t);await f.connect();for(let i=1;i<=18;i++)assert.equal(await f.join(1000+i),false);assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_agent_joins').get().n,0);
+ await f.msg(101,'/agent enable 15');for(let i=1;i<=14;i++)assert.equal(await f.join(1000+i),false);
+ assert.equal(await f.join(1001),false);assert.equal(await f.join(2000,now,{...chat,id:-12345}),false);assert.equal(await f.join(2001,now,chat,'left','member',true),false);
+ assert.equal(await f.join(1015),true);assert.equal(f.groupSends().length,1);assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_agent_joins').get().n,15);assert.match(f.raw.prepare('SELECT digest FROM staged_telegram_agent_joins LIMIT 1').get().digest,/^[0-9a-f]{64}$/);
+ for(let i=16;i<=35;i++)assert.equal(await f.join(1000+i),false);assert.equal(await f.join(1036,now+6*HOUR),true);assert.equal(f.groupSends().length,2);
+ await f.msg(101,'/agent enable 30',now+6*HOUR);for(let i=37;i<=65;i++)assert.equal(await f.join(1000+i,now+30*HOUR),false);
+ f.setBotAdmin(false);assert.equal(await f.join(1066,now+30*HOUR),false);assert.equal(f.raw.prepare("SELECT enabled FROM staged_telegram_agent_assistant WHERE agent_id='agent-a'").get().enabled,0);assert.equal(f.groupSends().length,2);
+ f.setBotAdmin(true);await f.msg(101,'/agent enable 15',now+30*HOUR);f.raw.exec("UPDATE referral_credit_agents SET state='suspended' WHERE agent_id='agent-a'");assert.equal(await f.join(9999,now+30*HOUR),false);assert.equal(f.raw.prepare("SELECT enabled FROM staged_telegram_agent_assistant WHERE agent_id='agent-a'").get().enabled,0);
+});
+test('ambiguous manual send claimed once, gate revocation stops future work',async t=>{
+ const f=fixture(t);await f.connect();f.setFailSend(true);await f.msg(101,'/agent post');assert.match(f.calls.at(-1).body.text,/could not be confirmed/);assert.equal(f.groupSends().length,1);
+ await f.msg(101,'/agent post');assert.equal(f.groupSends().length,1);assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_agent_delivery WHERE confirmed_ms IS NULL').get().n,1);
+ const replay=f.message(101,'/agent post',{date:Math.floor((now+7*HOUR)/1000)});
+ await handleAgentAssistantMessage(f.env,replay,{now:now+7*HOUR,transport:f.transport});assert.equal(f.groupSends().length,2);
+ await handleAgentAssistantMessage(f.env,replay,{now:now+14*HOUR,transport:f.transport});assert.equal(f.groupSends().length,2);
+ await f.msg(101,'/agent status');assert.match(f.calls.at(-1).body.text,/Unconfirmed attempts: 2/);
+});
+test('native channel picker authorizes only exact selected channel; old enable replay cannot undo stop',async t=>{
+ const f=fixture(t);f.setChat({...chat,type:'channel',username:'agentchannel'});
+ await f.msg(101,'/agent setup');let request=f.calls.at(-1).body.reply_markup.keyboard[0][0].request_chat;
+ await f.msg(101,'',now,{chat_shared:{request_id:request.request_id,chat_id:chat.id}});assert.match(f.calls.at(-1).body.text,/could not verify/);
+ await f.msg(101,'/agent setup');request=f.calls.at(-1).body.reply_markup.keyboard[1][0].request_chat;
+ await f.msg(101,'',now,{chat_shared:{request_id:request.request_id,chat_id:chat.id}});assert.match(f.calls.at(-1).body.text,/Chat connected/);
+ const enable=f.message(101,'/agent enable 15');await handleAgentAssistantMessage(f.env,enable,{now,transport:f.transport});
+ await f.msg(101,'/agent stop',now+1000);await handleAgentAssistantMessage(f.env,enable,{now:now+2000,transport:f.transport});
+ assert.equal(f.raw.prepare("SELECT enabled FROM staged_telegram_agent_assistant WHERE agent_id='agent-a'").get().enabled,0);assert.equal(f.groupSends().length,0);
+});
+
+test('integrated webhook keeps agent and member guide commands, stops and official join routes separate',async t=>{
+ const f=fixture(t);t.mock.method(Date,'now',()=>now);t.mock.method(globalThis,'fetch',f.transport);
+ f.raw.exec('ALTER TABLE member_profiles ADD COLUMN gender TEXT');
+ f.raw.exec(readFileSync(new URL('../database/staged/telegram-member-guide.sql',import.meta.url),'utf8'));
+ const submit=(body,secret='fixture-secret')=>webhook({env:f.env,request:new Request('https://example.test/api/telegram/webhook',{method:'POST',headers:{'X-Telegram-Bot-Api-Secret-Token':secret},body:JSON.stringify(body)})});
+ const cmd=(user,text,extra={})=>submit({message:f.message(user,text,extra)});
+ const callback=(id,data,user=101)=>submit({callback_query:{id,data,from:{id:user,is_bot:false},message:f.message(user,'')}});
+ assert.equal((await cmd(101,'/start agent')).status,200);assert.match(f.calls.at(-1).body.text,/Agent assistant/);
+ assert.equal((await cmd(101,'/start')).status,200);assert.ok(f.calls.at(-1).body.reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='member-guide:match'));
+ await callback('match1','member-guide:match');await callback('remind1','member-guide:remind');
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM staged_telegram_member_guides WHERE due_ms IS NOT NULL").get().n,1);
+ await cmd(101,'/agent setup');const select=f.calls.at(-1).body.reply_markup.keyboard[0][0].request_chat;
+ await cmd(101,'',{chat_shared:{request_id:select.request_id,chat_id:chat.id}});await cmd(101,'/agent enable 15');
+ assert.equal(f.raw.prepare("SELECT enabled FROM staged_telegram_agent_assistant WHERE agent_id='agent-a'").get().enabled,1);
+ await cmd(101,'/stop');assert.equal(f.raw.prepare("SELECT due_ms FROM staged_telegram_member_guides WHERE chat_id='101'").get().due_ms,null);
+ assert.equal(f.raw.prepare("SELECT enabled FROM staged_telegram_agent_assistant WHERE agent_id='agent-a'").get().enabled,1);
+ await callback('remind1','member-guide:remind');assert.equal(f.raw.prepare("SELECT due_ms FROM staged_telegram_member_guides WHERE chat_id='101'").get().due_ms,null);
+ await callback('remind2','member-guide:remind');assert.notEqual(f.raw.prepare("SELECT due_ms FROM staged_telegram_member_guides WHERE chat_id='101'").get().due_ms,null);
+ const event=(group,id)=>({chat_member:{chat:group,date:Math.floor(now/1000),old_chat_member:{status:'left',user:{id,is_bot:false}},new_chat_member:{status:'member',user:{id,is_bot:false}}}});
+ await submit(event({id:-100123,type:'channel',username:'Emorva'},3000));
+ assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_channel_welcome_joins').get().n,1);
+ assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_agent_joins').get().n,0);
+ await submit(event(chat,4000));assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_agent_joins').get().n,1);
+ assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_channel_welcome_joins').get().n,1);assert.equal(f.groupSends().length,0);
+ await cmd(101,'/agent stop');assert.equal(f.raw.prepare("SELECT enabled FROM staged_telegram_agent_assistant WHERE agent_id='agent-a'").get().enabled,0);
+ assert.notEqual(f.raw.prepare("SELECT due_ms FROM staged_telegram_member_guides WHERE chat_id='101'").get().due_ms,null);
+});
+
+test('agent check-in requires explicit own private consent, stops with setup/stop, and signed fixed delivery never replays',async t=>{
+ const f=fixture(t);f.raw.exec(readFileSync(new URL('../database/staged/telegram-agent-checkin.sql',import.meta.url),'utf8'));
+ f.raw.exec(readFileSync(new URL('../database/staged/telegram-channel-engagement.sql',import.meta.url),'utf8'));
+ const clock=now+24*HOUR,expiry=1799362800,deliveries=[];
+ const transport=async(url,opts)=>{const body=JSON.parse(opts.body);deliveries.push(body);return Response.json({ok:true,result:{chat:{id:body.chat_id,type:'private'},message_id:700}})};
+ const {privateKey,publicKey}=generateKeyPairSync('ed25519'),pk=publicKey.export({type:'spki',format:'der'}).subarray(-32).toString('hex');
+ const signed=(at=clock,valid=true,action='agent-checkins')=>{const ts=String(Math.floor(at/1000)),proof=valid?sign(null,Buffer.from(['emorva-engagement-v1','POST',endpoint,action,ts].join('\n')),privateKey).toString('hex'):'0'.repeat(128);return engagementPost(new Request(endpoint,{method:'POST',headers:{'x-emorva-engagement-action':action,'x-emorva-engagement-time':ts,'x-emorva-engagement-proof':proof},body:JSON.stringify({chat_id:9999,text:'FORGED'})}),f.env,{publicKey:pk,expiresAt:expiry,now:at,transport})};
+ await f.msg(101,'/start agent');assert.match(f.calls.at(-1).body.text,/agent checkin/);assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_agent_checkins').get().n,0);
+ await f.msg(103,'/agent checkin');assert.match(f.calls.at(-1).body.text,/approved/);assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_agent_checkins').get().n,0);
+ await f.msg(101,'/agent checkin',now,{chat:{id:101,type:'group'}});assert.equal(f.raw.prepare('SELECT count(*) n FROM staged_telegram_agent_checkins').get().n,0);
+ await f.msg(101,'/agent checkin');assert.match(f.calls.at(-1).body.text,/once in about 24 hours/);
+ await f.msg(101,'/agent checkin',now+1000);assert.match(f.calls.at(-1).body.text,/already requested/);
+ assert.equal(f.raw.prepare('SELECT due_ms FROM staged_telegram_agent_checkins').get().due_ms,clock);
+ await f.msg(102,'/agent checkin');await f.msg(102,'/agent stop');assert.equal(f.raw.prepare("SELECT cancelled_ms FROM staged_telegram_agent_checkins WHERE agent_id='agent-b'").get().cancelled_ms,now);
+ await f.msg(102,'/agent checkin');await f.connect(102);assert.equal(f.raw.prepare("SELECT cancelled_ms FROM staged_telegram_agent_checkins WHERE agent_id='agent-b'").get().cancelled_ms,now);
+ assert.deepEqual(await (await signed(clock-1)).json(),{attempted:0,delivered:0});assert.equal((await signed(clock,false)).status,403);
+ assert.deepEqual(await (await signed()).json(),{attempted:1,delivered:1});assert.equal(deliveries.length,1);assert.equal(deliveries[0].chat_id,101);assert.match(deliveries[0].text,/Hey!.*checking how your Emorva setup/s);assert.doesNotMatch(deliveries[0].text,/FORGED/);assert.equal(deliveries[0].protect_content,true);
+ assert.deepEqual(await (await signed(clock+1)).json(),{attempted:0,delivered:0});assert.equal((await signed(expiry*1000)).status,404);
+ await f.msg(101,'/agent checkin',clock+1);assert.match(f.calls.at(-1).body.text,/already been sent or attempted/);
+ const counts=await agentCheckinStatus(f.env,clock);assert.deepEqual({...counts},{pending:0,attempted:1,delivered:1,unconfirmed:0,cancelled:1});
+ assert.deepEqual((await (await signed(clock,true,'status')).json()).agentCheckins,{pending:0,attempted:1,delivered:1,unconfirmed:0,cancelled:1});
+});
+
+test('agent check-in is suppressed on revoked/relinked/disabled and ambiguous transport is never replayed',async t=>{
+ const f=fixture(t);f.raw.exec(readFileSync(new URL('../database/staged/telegram-agent-checkin.sql',import.meta.url),'utf8'));
+ const clock=now+24*HOUR;let sends=0;
+ const transport=async()=>{sends++;throw Error('timeout')};
+ await f.msg(101,'/agent checkin');await f.msg(102,'/agent checkin');
+ f.raw.exec("UPDATE members SET telegram_user_id='202' WHERE id='agent-b'");
+ assert.deepEqual(await flushAgentCheckins(f.env,{now:clock,transport}),{attempted:1,delivered:0});assert.equal(sends,1);
+ assert.deepEqual(await flushAgentCheckins(f.env,{now:clock+1,transport}),{attempted:0,delivered:0});assert.equal(sends,1);
+ await f.msg(202,'/agent checkin',clock+1); // explicit fresh, own linked consent
+ assert.equal(f.raw.prepare("SELECT owner_telegram_id FROM staged_telegram_agent_checkins WHERE agent_id='agent-b'").get().owner_telegram_id,'202');
+ assert.deepEqual(await flushAgentCheckins({...f.env,EMORVA_AGENT_RELEASE_CONFIG:'{}'},{now:clock+24*HOUR+1,transport}),{attempted:0,delivered:0});assert.equal(sends,1);
+ assert.deepEqual(await flushAgentCheckins(f.env,{now:clock+24*HOUR+2,transport}),{attempted:0,delivered:0});assert.equal(sends,1);
+});

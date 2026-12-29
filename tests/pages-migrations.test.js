@@ -47,6 +47,8 @@ const stagedReview = [
   "staged/telegram-crown-gallery-preview-edit.sql",
   "staged/telegram-onboarding-update.sql",
   "staged/telegram-onboarding-concise-edit.sql",
+  "staged/telegram-agent-assistant.sql",
+  "staged/telegram-agent-checkin.sql",
   "staged/website-two-payer-checkout.sql",
   "staged/website-intro-exchange.sql",
   "staged/website-introduction-contacts.sql",
@@ -72,6 +74,7 @@ const stagedReview = [
   "staged/crown-portrait-positions.sql",
   "staged/crown-portrait-positions-practice.sql",
   "staged/member-invitations.sql",
+  "staged/telegram-member-guide.sql",
 ];
 
 function apply(db, files) {

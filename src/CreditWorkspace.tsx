@@ -23,6 +23,7 @@ import type {OnboardingStatus} from "../shared/onboarding-link-status";
 type Workspace={
  directConnections?:boolean;
  onboarding?:OnboardingStatus|null;
+ agentTelegramAssistant?:{telegramLinked:boolean};
  founderCredits?:{founder:boolean;unlimited:boolean};
  application:{name:string;state:"pending"|"approved"|"declined"}|null;
  currentAgent:{referralCode:string;stock:number;directIssue?:boolean;whatsapp?:string|null;telegram?:string|null}|null;
@@ -45,6 +46,10 @@ function TopUpSummary({item}:{item:TopUp}){
  </div>;
 }
 
+function AgentTelegramAssistant({state}:{state?:Workspace["agentTelegramAssistant"]}){
+ if(!state)return null;
+ return <div className="referral-share"><h3>EmorvaBot for agents</h3><p>Connect your own Telegram group or channel. Share your personal invitations, preview messages and choose whether to enable automatic welcomes.</p>{state.telegramLinked?<a className="desk-primary" href="https://t.me/EmorvaBot?start=agent" target="_blank" rel="noopener noreferrer">Open my bot assistant</a>:<><p>First link your Telegram account to prove you own this agent profile. Then open the assistant from here.</p><a className="desk-primary" href="/app?view=profile&amp;section=telegram">Link Telegram account</a></>}</div>;
+}
 export default function CreditWorkspace(){
  const online=useOnline();
  const [founderAccess,setFounderAccess]=useState(false);
@@ -192,7 +197,7 @@ export default function CreditWorkspace(){
  const agentWorkspace=data&&(
    <section className="desk-panel compact-pane" id="agent-workspace" tabIndex={-1} hidden={active!=="agent-workspace"}><h2>{isFounder||directIssue?"Fund members":agentLanding?"Member top-ups":"Agent workspace"}</h2>
     {isFounder&&!data.currentAgent?<div className="app-centered-task"><p>Enable your Founder agent profile to receive assigned member top-ups.</p><a className="desk-primary" href="/founder#founder-own-agent">Open my agent profile</a></div>:!data.application?<div className="app-centered-task"><p>Apply to become an agent in three short steps.</p><a className="desk-primary" href="/agents/apply">Apply to become an agent</a></div>:!data.currentAgent&&<p>{data.application.state==="pending"?"Your application is awaiting a decision.":data.application.state==="declined"?"Your application was declined.":"Your application was approved. Check your onboarding eligibility below."}</p>}
-    {data.application?.state==="approved"&&!data.currentAgent&&<AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/>}
+    {data.application?.state==="approved"&&!data.currentAgent&&<><AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/><AgentTelegramAssistant state={data.agentTelegramAssistant}/></>}
     {data.currentAgent&&<>
      <p>{data.currentAgent.directIssue?<><strong>Unlimited issuance</strong> · You do not need to purchase stock to fund your assigned members.</>:<><strong>{credits(data.currentAgent.stock)}</strong> available in your stock</>}</p>
      <div className="agent-quick-links"><a className="founder-light-action" href="#agent-sharing" onClick={e=>navigate(e,"agent-sharing")}>Member onboarding link</a><a className="founder-light-action" href="#credit-receipts" onClick={e=>navigate(e,"credit-receipts")}>Receipts</a></div><h3>Assigned top-ups{data.canFulfil?" ("+waitingCount+")":""}</h3>
@@ -230,7 +235,7 @@ export default function CreditWorkspace(){
  );
  const sharePanel=data?.currentAgent&&<section id="agent-sharing" className="desk-panel compact-pane" tabIndex={-1} hidden={active!=="agent-sharing"}>
      <a className="app-back-link" href="#agent-workspace" onClick={e=>navigate(e,"agent-workspace")}>← Back to agent Home</a><h2>Share your onboarding link</h2>
-     {active==="agent-sharing"&&<><AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/><AgentRoster/></> }
+     {active==="agent-sharing"&&<><AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/><AgentTelegramAssistant state={data.agentTelegramAssistant}/><AgentRoster/></> }
      <nav className="task-menu" aria-label="Agent settings"><a href="#agent-settings" onClick={e=>navigate(e,"agent-settings")}>Settings</a></nav>
    </section>;
  const contactPanel=data?.currentAgent&&<section id="agent-contacts" className="desk-panel compact-pane" tabIndex={-1} hidden={active!=="agent-contacts"}>
@@ -248,7 +253,7 @@ export default function CreditWorkspace(){
   <div className="desk-hero credits-intro"><h1>{approvedAgent?"Agent dashboard":"My agent"}</h1>{approvedAgent&&data.application?.name&&<p>{data.application.name}</p>}</div>
   {founderAccess&&<a className="desk-primary agent-founder-link" href="/founder">Founder dashboard</a>}
   {approvedAgent?<><CompactDock name="Agent dashboard" items={[{id:"agent-sharing",label:"My links",icon:"share"},{id:"agent-members",label:"Members",icon:"people"},{id:"agent-payout",label:"Payout",icon:"wallet"},{id:"agent-settings",label:"Settings",icon:"shield"}]} active={["agent-members","agent-payout","agent-settings","agent-contacts"].includes(active)?active==="agent-contacts"?"agent-settings":active:"agent-sharing"} navigate={navigate}/>
-   {!["agent-members","agent-settings","agent-payout","agent-contacts"].includes(active)&&<section id="agent-sharing" className="desk-panel task-fields" tabIndex={-1}><h2>My invitation links</h2><AgentOnboardingShare compact status={data.onboarding} onRefresh={refresh}/></section>}
+   {!["agent-members","agent-settings","agent-payout","agent-contacts"].includes(active)&&<section id="agent-sharing" className="desk-panel task-fields" tabIndex={-1}><h2>My invitation links</h2><AgentOnboardingShare compact status={data.onboarding} onRefresh={refresh}/><AgentTelegramAssistant state={data.agentTelegramAssistant}/></section>}
    {active==="agent-members"&&<section id="agent-members" className="desk-panel" tabIndex={-1}><h2>Members</h2><AgentRoster/></section>}
    {active==="agent-settings"&&<section id="agent-settings" className="desk-panel" tabIndex={-1}><h2>Settings</h2><nav className="task-menu" aria-label="Settings"><a href="#agent-payout" onClick={e=>navigate(e,"agent-payout")}>Payout</a>{data.currentAgent&&<a href="#agent-contacts" onClick={e=>navigate(e,"agent-contacts")}>Contact details</a>}<a href="/app?view=profile&section=account">Account and sign out</a></nav></section>}
    {active==="agent-payout"&&<section id="agent-payout" className="desk-panel" tabIndex={-1}><h2>Payout</h2><AgentPayoutSetup/></section>}

@@ -1,4 +1,6 @@
+import {handleAgentAssistantMessage,handleAgentAssistantJoin} from "../../_lib/telegram-agent-assistant.js";
 import {guide} from "../../_lib/telegram-guide.js";
+import {memberGuideAction,memberGuideInstalled,memberGuideMenu,privateGuideChoice} from "../../_lib/telegram-member-guide.js";
 import {connectAlerts,dispatch} from "../../_lib/age-alerts.js";
 import {handleChannelJoin} from "../../_lib/telegram-channel-welcome.js";
 import {telegramCommunityInvite} from "../../_lib/telegram-community.js";
@@ -37,8 +39,8 @@ async function telegram(env,method,body){
  if(!res.ok)console.error(JSON.stringify({event:"telegram_error",method,status:res.status}));
  return res.ok;
 }
-async function send(env,chatId,text,replyMarkup){
- return telegram(env,"sendMessage",{chat_id:chatId,text,reply_markup:replyMarkup,disable_web_page_preview:true});
+async function send(env,chatId,text,replyMarkup,protect=false){
+ return telegram(env,"sendMessage",{chat_id:chatId,text,reply_markup:replyMarkup,disable_web_page_preview:true,...(protect?{protect_content:true}:{})});
 }
 function menu(env){
  const url=env.MINI_APP_URL||"https://emorva.afrinethub.com.ng/app";
@@ -62,6 +64,10 @@ async function handleCallback(env,callback){
  if(!chatId||callback.message?.chat?.type!=="private"||callback.from?.id!==chatId||callback.from?.is_bot)return;
  await telegram(env,"answerCallbackQuery",{callback_query_id:callback.id});
  const data=callback.data||"";
+ if(/^member-guide:(choose|resume|match|crown|vote|remind|stop)$/.test(data)){
+  const m=await memberGuideAction(env,{...callback.message,from:callback.from},data.slice('member-guide:'.length),{eventKey:'c:'+callback.id});
+  if(m)await send(env,chatId,m.text,m.reply_markup,true);return;
+ }
  if(data==="community-check"){await offerCommunity(env,{chat:callback.message.chat,from:callback.from,message_id:callback.message.message_id},true);return;}
  const agree=/^album-agree:([a-f0-9-]{36})$/.exec(data);
  if(agree&&telegramAlbumEnabled(env)&&requiresTelegramUploadConsent(env)){
@@ -74,7 +80,7 @@ async function handleCallback(env,callback){
   return;
  }
  if(data==="back"){await send(env,chatId,"What kind of connection would you like to explore?",menu(env));return;}
- if(data==="guide"||data==="about"){const m=guide();await send(env,chatId,m.text,m.reply_markup);return;}
+ if(data==="guide"||data==="about"){const m=await memberGuideInstalled(env)?privateGuideChoice:guide();await send(env,chatId,m.text,m.reply_markup);return;}
  if(data.startsWith("group:")){
   const group=GROUPS.find(x=>x.id===data.slice(6));
   if(!group)return;
@@ -175,7 +181,7 @@ export async function onRequestPost(ctx){
  catch(error){return error instanceof ApiError?new Response("Too large",{status:error.status}):new Response("Invalid JSON",{status:400});}
  if(!data||typeof data!=="object"||Array.isArray(data))return new Response("Invalid JSON",{status:400});
  try{
-  if(data.chat_member)await handleChannelJoin(env,data);
+  if(data.chat_member){await handleChannelJoin(env,data);await handleAgentAssistantJoin(env,data);}
   else if(data.callback_query)await handleCallback(env,data.callback_query);
   else if(data.message?.chat?.type==="private"&&data.message.chat.id){
    const chatId=data.message.chat.id;const userText=typeof data.message.text==="string"?data.message.text.trim():"";
@@ -185,6 +191,7 @@ export async function onRequestPost(ctx){
     else await send(env,chatId,"This setup link has expired or was used. Open Age reviews in your founder dashboard for another link.",guide().reply_markup);
     return new Response("OK");
    }
+   if(await handleAgentAssistantMessage(env,data.message))return new Response("OK",{status:200});
    const link=await handleAccountLink(env,data.message,userText);
    if(link!==null)return new Response(link?"OK":"Temporary error",{status:link?200:503});
    if(/^\/community(?:@EmorvaBot)?$/i.test(userText)){await offerCommunity(env,data.message,true);return new Response("OK",{status:200});}
@@ -204,8 +211,12 @@ export async function onRequestPost(ctx){
       :"Availability is off. Use /available to switch it on without spending credits.";
     await send(env,chatId,message,searchButton(env));
    }else if(data.message.from?.id===chatId&&!data.message.from?.is_bot){
-    const m=guide(userText);
-    if(!await send(env,chatId,m.text,m.reply_markup))return new Response("Temporary error",{status:503});
+    const m=guide(userText),installed=await memberGuideInstalled(env);
+    const input=userText.toLowerCase().trim().replace(/^\/start(?:@emorvabot)?\s+/,"").replace(/^\//,"").replace(/@emorvabot$/,"");
+    const action=/^(?:join |enter )?(?:emorva )?crown$/.test(input)?'crown':/^(vote|voting|vote in crown)$/.test(input)?'vote':/^(match|matchmaking|dating|join matchmaking)$/.test(input)?'match':/^(continue|resume)$/.test(input)?'resume':input==='stop'?'stop':null;
+    const personalized=installed?(action?await memberGuideAction(env,data.message,action,{eventKey:'m:'+data.message.message_id}):/^(start|menu|hi|hello)$/.test(input)?privateGuideChoice:null):null;
+    if(installed&&action&&!personalized)return new Response("OK",{status:200});
+    if(!await send(env,chatId,personalized?.text||m.text,personalized?.reply_markup||(installed?memberGuideMenu(m.reply_markup):m.reply_markup),!!personalized))return new Response("Temporary error",{status:503});
    }
   }
   return new Response("OK",{status:200});

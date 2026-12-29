@@ -1,3 +1,4 @@
+import {agentAssistantEnabled,invitationLinks} from "../_lib/telegram-agent-assistant.js";
 import {namedRecruitmentEnabled} from "../_lib/agent-recruitment-links.js";
 import {validPublicAgentSlug} from "../../shared/agent-public-slug.js";
 import {directConnectionsEnabled} from "../_lib/founder-direct-connections.js";
@@ -56,7 +57,8 @@ async function readWorkspace(env,member,focusRequest="",search=""){
  const memberAgent=selected?{id:selected.id,name:selected.name,active:selected.active,
   contacts:canTopUp&&selected.active?contactLinks(selected):{whatsapp:null,telegram:null}}:null;
  const onboarding=application?.state==="approved"?await agentOnboardingStatus(env,id):null;
- return {application,onboarding,namedAgentLinks:namedRecruitmentEnabled(env),founderCredits,...(directConnectionsEnabled(env)?{directConnections:true}:{}),currentAgent:currentAgent?{...currentAgent,directIssue:founderStockEnabled(env)&&currentAgent.founder===1}:null,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
+ const agentTelegramAssistant=application?.state==="approved"&&agentAssistantEnabled(env)&&invitationLinks(onboarding)?{telegramLinked:!!member.telegram_user_id}:undefined;
+ return {application,onboarding,...(agentTelegramAssistant?{agentTelegramAssistant}:{}),namedAgentLinks:namedRecruitmentEnabled(env),founderCredits,...(directConnectionsEnabled(env)?{directConnections:true}:{}),currentAgent:currentAgent?{...currentAgent,directIssue:founderStockEnabled(env)&&currentAgent.founder===1}:null,selected:memberAgent,agents:selected?[]:available.results,balance:Number(balance.balance),requests:yours.results,queue,canTopUp,canFulfil:live(env)&&!!currentAgent};
 }
 export async function onRequestGet({request,env}){
  try{

@@ -1,0 +1,82 @@
+# Private Emorva member guide — staged, no production sends
+
+The optional additive migration `database/staged/telegram-member-guide.sql`
+creates a minimal private-chat goal and one-time reminder store in the normal
+member D1 database. No prefill or import: no channel membership enumeration,
+contacts, gender inference, scraped users, or automatic outreach. If the table
+is absent, existing `/start`, menu and public channel posts stay unchanged.
+
+Once separately released and migrated, a person who opens @EmorvaBot in their
+own private chat can choose Matchmaking (adult men and women), enter Crown
+(eligible women 18+) or vote (still requires the currently published verified
+adult account). Each choice gives the next actionable website link. An unlinked
+chat receives generic instructions and can continue or link through the actual
+website account settings; a currently linked chat uses only its own account
+state, not any Telegram profile, name or document. No age evidence is requested
+or accepted by this guide; review must remain on the website. Existing account,
+media, abuse-blocking, payment, consent and contest rules are not changed.
+
+## Optional one-time reminder
+
+An eligible unfinished attendee can tap **Remind me once in 24 hours**. This
+explicitly permits one generic private DM only; no recurring subscription or
+channel/member discovery. `/stop` or Stop reminders cancels an unsent reminder;
+changing goal also cancels the previous pending request. Opaque Telegram event
+IDs prevent a replayed opt-in callback from restoring a cancelled reminder. Completed, awaiting
+review, blocked, re-linked, withdrawn and stale requests are suppressed. A send
+claims the exact due row before transport; uncertain deliveries are never
+retried, and cooldown is enforced even across a relinked account. There is no
+message/recipient input to the operator. The reminder itself reveals no goal,
+account status, gender or verification state on a notification preview.
+
+The existing signed `/api/telegram/engagement-post` operator action
+`member-reminders` is used, with the existing Ed25519 proof and existing fixed
+expiry of **7 January 2027, 23:00 UTC / 8 January 00:00 WAT**, unchanged. It
+returns per-invocation attempted/delivered counts only; its existing signed `status`
+action also reports aggregate pending, attempted, delivered and unconfirmed latest
+request counts (not all-time totals). There are no chat identifiers in either
+response. It claims at most 10 due reminders per invocation and uses a
+4-second timeout per transport. No extra environment binding, API key, paid
+compute, public health trigger or new secret. The private operator scheduler
+needs separate release/activation authorization; after deployment, run the
+existing script with `member-reminders` and its already-authorized existing
+key hourly until that same expiry. No send attempt after expiry; the UI stops
+accepting requests when due time would exceed it. No extending the signing scope
+or expiry without separate authorization. After the expiry, the self-initiated
+interactive guide continues; the operator should remove stale reminder records
+as part of authorized maintenance. Unsent expired rows are cleared in normal
+operator runs; retain only the minimal goal/linked member pointer and timestamps
+necessary to resume and enforce cooldown, not any identity documents.
+
+Deploy only through reviewed existing repo and account; first verify migration
+on a synthetic database and webhook/receipt rendering, then authorize staged
+schema and publication. No production state or actual Telegram message was
+changed or sent in this candidate. Tests use synthetic IDs and transport.
+
+## Optional, separate agent check-in
+
+Additive `database/staged/telegram-agent-checkin.sql` is independent of the
+agent group assistant and member guide. There is no migration seed or evidence
+of previous agent consent to receive check-ins; a generic bot start, older
+chat, verified agent application, or another consent is not sufficient.
+
+An approved agent with an already securely linked Telegram account and valid
+personal invitation links can initiate `/agent checkin` in their own bot chat.
+The exact fresh private command is the explicit consent to one friendly setup
+check-in about 24 hours later, only if the agent has not yet connected their
+group/channel. `/agent stop`, `/agent disconnect`, successful chat connection,
+revoked eligibility, relinking or disabled assistant suppress the pending send.
+A successful or ambiguous send consumes the single check-in; no retries and no
+campaign/marketing DMs. Standard `/agent` and `/start agent` alone never queue it.
+
+Run the existing signed operator script with action `agent-checkins` hourly
+under the same key and existing 7 January 23:00 UTC expiry. It processes at
+most 10 exact due opt-ins per call and returns attempted/delivered counts. The
+existing signed status action returns aggregate latest request state counts
+including cancelled and unconfirmed, never names, IDs, chat content, or agent
+invitation links. The fixed message contains only an optional invitation to
+continue the assistant in their own existing bot chat. No new binding or paid
+resource. If the assistant is disabled, pending agent check-ins are cancelled
+on the next authorized operator tick; never re-enable the feature to force a
+send. No actual message, migration or scheduling action was performed in this
+candidate.
