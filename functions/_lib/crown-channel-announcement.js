@@ -1,8 +1,9 @@
 import {welcomeChannel,welcomeTelegram} from './telegram-channel-welcome.js';
+import {crownScheduleEnv} from './crown-onboarding-schedule.js';
 import {channelConsentVersion} from './crown-channel-consent.js';
 import {slugOK} from './crown-entries.js';
 const origin='https://emorva.afrinethub.com.ng';
-export const crownChannelEnabled=env=>env.CROWN_CHANNEL_ANNOUNCEMENTS==='approved';
+export const crownChannelEnabled=env=>crownScheduleEnv(env,'CROWN_CHANNEL_ANNOUNCEMENTS')==='approved';
 const publicPhotoKey=k=>typeof k==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.jpg$/.test(k);
 const textName=n=>typeof n==='string' && /^[\p{L}][\p{L}\p{M} ’'-]{1,35}$/u.test(n);
 export function crownAnnouncementText(round,slug,name,identified,voteOpen){

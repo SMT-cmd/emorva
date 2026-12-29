@@ -4,7 +4,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {binding} from './helpers/d1-sqlite.js';
 import {ownPendingCrownChannelConsent,setOwnPendingCrownChannelConsent,channelConsentVersion} from '../functions/_lib/crown-channel-consent.js';
-import {postCrownAnnouncement,crownAnnouncementText} from '../functions/_lib/crown-channel-announcement.js';
+import {crownScheduleEnv,scheduleFlag} from '../functions/_lib/crown-onboarding-schedule.js';
+import {postCrownAnnouncement,crownAnnouncementText,crownChannelEnabled} from '../functions/_lib/crown-channel-announcement.js';
 const now=1000;
 function setup(t){
  const sql=new DatabaseSync(':memory:'); t.after(()=>sql.close());
@@ -13,7 +14,7 @@ function setup(t){
  sql.exec("INSERT INTO crown_rounds VALUES('winter',1,2000,1); INSERT INTO crown_entries(round_id,slug,member_id,display_name,photo_key,consent_ms,approved_ms) VALUES('winter','person','private-member','Contestant','private-photo',2,3);");
  const memberSql=new DatabaseSync(':memory:'); t.after(()=>memberSql.close());
  memberSql.exec("CREATE TABLE staged_telegram_channel_welcome(key TEXT,chat_id TEXT,enabled INTEGER); INSERT INTO staged_telegram_channel_welcome VALUES('main','-123',1)");
- const env={CROWN_CHANNEL_ANNOUNCEMENTS:'approved',DB:binding(memberSql),TELEGRAM_BOT_TOKEN:'synthetic'};
+ const env={CROWN_SCHEDULE_CONFIG:JSON.stringify({CROWN_SCHEDULE_SCHEMA:'ready',CROWN_SCHEDULE_ENABLED:'approved',CROWN_SCHEDULED_ROUND_ID:'winter',CROWN_SCHEDULED_RULES_SHA256:'a'.repeat(64),CROWN_SCHEDULED_OWNER_RULES:'approved',CROWN_SCHEDULED_PRIZE_FUNDED:'approved',CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL:'approved',CROWN_COMMUNITY_TELEGRAM_URL:'https://t.me/emorvacrown',CROWN_CHANNEL_ANNOUNCEMENTS:'approved'}),CROWN_PAYMENT_ROUTE:'paystack-direct',DB:binding(memberSql),TELEGRAM_BOT_TOKEN:'synthetic'};
  const posts=[];
  let fail=false,wrongTarget=false;
  const transport=async(u,o)=>{
@@ -87,4 +88,16 @@ test('existing member owns pending opt-in and can revoke before approval',async 
  sql.exec("UPDATE crown_entries SET approved_ms=3");await assert.rejects(set('private-member',true));
  assert.equal(await post(),'posted');assert.equal(posts[0].action,'sendMessage');
  assert.equal(await ownPendingCrownChannelConsent(db,'winter','private-member',now),null);
+});
+
+test('bundled announcement flag preserves existing schedule settings and strict defaults',async t=>{
+ const {env,post,posts}=setup(t);
+ assert.equal(Object.hasOwn(env,'CROWN_CHANNEL_ANNOUNCEMENTS'),false);
+ assert.equal(crownChannelEnabled(env),true);assert.equal(scheduleFlag(env),true);
+ assert.equal(crownScheduleEnv(env,'CROWN_COMMUNITY_TELEGRAM_URL'),'https://t.me/emorvacrown');
+ assert.equal(crownChannelEnabled({...env,CROWN_CHANNEL_ANNOUNCEMENTS:'disabled'}),false);
+ assert.equal(crownChannelEnabled({...env,CROWN_SCHEDULE_CONFIG:JSON.stringify({CROWN_CHANNEL_ANNOUNCEMENTS:true})}),false);
+ assert.equal(crownChannelEnabled({...env,CROWN_SCHEDULE_CONFIG:JSON.stringify({CROWN_CHANNEL_ANNOUNCEMENTS:'approved',unknown:'value'})}),false);
+ assert.equal(crownChannelEnabled({}),false);
+ assert.equal(await post(),'posted');assert.equal(posts.length,1);
 });
