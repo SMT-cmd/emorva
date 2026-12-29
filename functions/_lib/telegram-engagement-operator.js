@@ -1,16 +1,18 @@
+import {channelGuide,onboardingUpdate} from "./telegram-guide.js";
 import {replacementAction,replacementEditAction,replacementRound,crownGalleryReplacementSlot} from './crown-gallery-replacement.js';
 import {welcomeTelegram,welcomeChannel} from './telegram-channel-welcome.js';
 export const endpoint='https://emorva.pages.dev/api/telegram/engagement-post';
 const app='https://emorva.afrinethub.com.ng/app',crown='https://emorva.afrinethub.com.ng/crown';
 const text=message=>({method:'sendMessage',body:{text:message,parse_mode:'HTML',disable_web_page_preview:true}});
 const poll=(question,options)=>({method:'sendPoll',body:{question,options:options.map(text=>({text})),is_anonymous:true,allows_multiple_answers:false}});
-const guide=text(`💜 HOW TO JOIN EMORVA\n1. <a href="${app}">Create your account</a>\n2. Confirm your email.\n3. Complete your profile and interests.\n4. Verify your age (18+).\n5. Link Telegram and add your profile photo.\n6. Start discovering or <a href="${crown}">join Crown</a>\n\nLadies can enter Crown free. Need help? <a href="https://t.me/EmorvaSupport">Contact Emorva Support</a>`);
-export const recovery=text(`💜 EMORVA UPDATE\nHad trouble completing your registration? We’ve improved Telegram linking and age verification.\n<a href="${app}">Continue where you stopped</a> using your existing account.\nLadies, you can also <a href="${crown}">join Crown</a> after completing your account.\nNeed help? <a href="https://t.me/EmorvaSupport">Contact Emorva Support</a>`);
+const guide=text(channelGuide);
+export const recovery=text(`💜 EMORVA UPDATE\nHad trouble completing your registration? We’ve improved Telegram linking and age verification.\n<a href="${app}">Continue where you stopped</a> using your existing account.\nAge verification now uses private manual review. Upload your selfie and age document on Emorva, submit for review, and check your status afterwards.\nLadies, you can also <a href="${crown}#join-crown">join Crown</a> free. Telegram linking is optional for Crown.\nNeed help? <a href="https://t.me/EmorvaSupport">Contact Emorva Support</a>`);
+const onboardingAction='onboarding-update-v1',pinnedAction='edit-pinned-welcome-v1';
 export const daily=Object.freeze([
  poll('Have you created your Emorva account yet?',['Completed','Still registering','Need help','Not yet']),
  text(`💜 Meet new people on your terms. Complete your profile, choose your interests and verify your age to discover eligible adults.\n<a href="${app}">Open Emorva</a>\n18+ only. Mutual consent always.`),
  poll('Where are you based? (Optional, anonymous)',['Lagos','Abuja / FCT','South West (other)','South South','South East','North Central (other)','North East','North West','Outside Nigeria','Prefer not to say']),
- text(`👑 EMORVA CROWN\nLadies aged 18+, free entry is open. Complete your Emorva account, link Telegram, add your photo and enter Crown.\n<a href="${crown}">Join Crown</a>\nContest terms apply.`),
+ text(`👑 EMORVA CROWN\nLadies aged 18+, free entry is open. Create your Emorva account, verify your age privately, add your public portrait and submit. Telegram linking is optional for Crown.\n<a href="${crown}">Join Crown</a>\nContest terms apply.`),
  poll('What would help you finish your Emorva account?',['Email sign-in','Age verification','Telegram linking','Profile setup','Everything is fine','Not started yet']),
  guide,
  poll('What would you like to see more of on Emorva?',['Account tips','Safety and privacy','Contest updates','Platform features','Other']),
@@ -26,7 +28,7 @@ export function dailySlot(at){
 export async function engagementPost(request,env,{publicKey='',expiresAt=0,now=Date.now(),transport=(u,o)=>globalThis.fetch(u,o)}={}){
  if(request.method!=='POST'||request.url!==endpoint||now>=expiresAt*1000||!env.DB||!env.TELEGRAM_BOT_TOKEN||!/^[a-f0-9]{64}$/.test(publicKey))return json(404,{error:'Not found.'});
  const action=request.headers.get('x-emorva-engagement-action')||'',ts=request.headers.get('x-emorva-engagement-time')||'',proof=request.headers.get('x-emorva-engagement-proof')||'';
- if(!['status','recovery','guide','daily','edit-recovery',replacementAction,replacementEditAction].includes(action)||!/^\d{10}$/.test(ts)||Math.abs(now-Number(ts)*1000)>60000||!/^[a-f0-9]{128}$/.test(proof))return json(403,{error:'Operator proof required.'});
+ if(!['status','recovery','guide','daily','edit-recovery',replacementAction,replacementEditAction,onboardingAction,pinnedAction].includes(action)||!/^\d{10}$/.test(ts)||Math.abs(now-Number(ts)*1000)>60000||!/^[a-f0-9]{128}$/.test(proof))return json(403,{error:'Operator proof required.'});
  try{const key=await crypto.subtle.importKey('raw',bytes(publicKey),{name:'Ed25519'},false,['verify']);if(!await crypto.subtle.verify('Ed25519',key,bytes(proof),new TextEncoder().encode(['emorva-engagement-v1','POST',endpoint,action,ts].join('\n'))))return json(403,{error:'Invalid proof.'});}catch{return json(403,{error:'Invalid proof.'});}
  const db=env.DB;
  try{
@@ -34,7 +36,30 @@ export async function engagementPost(request,env,{publicKey='',expiresAt=0,now=D
    const rows=await db.prepare('SELECT key,attempted_ms,confirmed_ms,message_id FROM staged_telegram_engagement_posts ORDER BY attempted_ms').bind().all();
    let replacement=null;try{replacement=await db.prepare('SELECT key,attempted_ms,confirmed_ms,message_id FROM staged_telegram_crown_gallery_replacement').bind().all();}catch{}
    let previewEdit=null;try{previewEdit=await db.prepare('SELECT key,attempted_ms,confirmed_ms,message_id FROM staged_telegram_crown_gallery_preview_edit').bind().all();}catch{}
-   return json(200,{posts:rows.results,...(replacement?{replacementPosts:replacement.results}:{}),...(previewEdit?{previewEdits:previewEdit.results}:{})});
+   let onboarding=null;try{onboarding=await db.prepare('SELECT key,attempted_ms,confirmed_ms,message_id FROM staged_telegram_onboarding_update').bind().all();}catch{}
+   return json(200,{posts:rows.results,...(onboarding?{onboarding:onboarding.results}:{}),...(replacement?{replacementPosts:replacement.results}:{}),...(previewEdit?{previewEdits:previewEdit.results}:{})});
+  }
+  if(action===onboardingAction||action===pinnedAction){
+   const isEdit=action===pinnedAction;
+   const prior=await db.prepare('SELECT confirmed_ms,message_id FROM staged_telegram_onboarding_update WHERE key=?').bind(action).first();
+   if(prior)return prior.confirmed_ms?json(200,{messageId:prior.message_id,alreadyDone:true}):json(409,{error:'Previous attempt unconfirmed; never replay.'});
+   const state=await db.prepare("SELECT chat_id,enabled,initial_message_id,pinned FROM staged_telegram_channel_welcome WHERE key='main'").bind().first();
+   if(state?.enabled!==1||(isEdit&&(!Number.isSafeInteger(state.initial_message_id)||state.initial_message_id<=0||state.pinned!==1)))return json(409,{error:'Confirmed main channel welcome required.'});
+   const pollReceipt=isEdit?null:await db.prepare("SELECT message_id FROM staged_telegram_engagement_posts WHERE key='daily-2026-12-28' AND confirmed_ms IS NOT NULL").bind().first();
+   if(!isEdit&&(!Number.isSafeInteger(pollReceipt?.message_id)||pollReceipt.message_id<=0))return json(409,{error:'Confirmed signup poll required.'});
+   const api=(method,body={})=>welcomeTelegram(env,method,body,transport);
+   const me=await api('getMe'),chat=await api('getChat',{chat_id:welcomeChannel});
+   if(me?.is_bot!==true||String(me.username).toLowerCase()!=='emorvabot'||chat?.type!=='channel'||String(chat.username).toLowerCase()!=='emorva'||String(chat.id)!==state.chat_id)return json(409,{error:'Channel or bot mismatch.'});
+   const member=await api('getChatMember',{chat_id:chat.id,user_id:me.id});
+   if(member?.status!=='administrator'||(isEdit?member.can_edit_messages!==true:member.can_post_messages!==true))return json(409,{error:'Bot lacks required channel permission.'});
+   if(isEdit&&chat.pinned_message?.message_id!==state.initial_message_id)return json(409,{error:'Current pinned message does not match the original welcome.'});
+   const claim=await db.prepare('INSERT INTO staged_telegram_onboarding_update(key,attempted_ms,message_id) VALUES (?,?,?) ON CONFLICT(key) DO NOTHING').bind(action,now,isEdit?state.initial_message_id:null).run();
+   if(claim.meta?.changes!==1)return json(409,{error:'Operation already claimed; check status.'});
+   const body={...text(isEdit?channelGuide:onboardingUpdate).body,chat_id:chat.id};
+   const result=await api(isEdit?'editMessageText':'sendMessage',{...body,...(isEdit?{message_id:state.initial_message_id}:{disable_notification:true,reply_parameters:{message_id:pollReceipt.message_id,allow_sending_without_reply:false}})});
+   if(String(result?.chat?.id)!==String(chat.id)||!Number.isSafeInteger(result?.message_id)||result.message_id<=0||(isEdit&&result.message_id!==state.initial_message_id))return json(502,{error:'Telegram operation unconfirmed; never replay.'});
+   await db.prepare('UPDATE staged_telegram_onboarding_update SET confirmed_ms=?,message_id=? WHERE key=? AND confirmed_ms IS NULL').bind(now,result.message_id,action).run();
+   return json(200,{messageId:result.message_id,edited:isEdit});
   }
   if(action===replacementEditAction){
    const slot=await crownGalleryReplacementSlot(env,now);

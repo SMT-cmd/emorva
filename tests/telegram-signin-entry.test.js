@@ -64,3 +64,12 @@ test("guide keeps Telegram buttons usable and accepts menu callbacks",async t=>{
  assert.equal(response.status,200);
  assert.equal(calls[1].text,guide().text);
 });
+
+test('welcome, bot menu and Crown guide describe private manual review without requiring Telegram',async()=>{
+ const {guide,channelGuide,onboardingUpdate}=await import('../functions/_lib/telegram-guide.js');
+ for(const copy of [guide().text,channelGuide,onboardingUpdate]){
+  assert.match(copy,/confirm your email/i);assert.match(copy,/selfie and an ID/);assert.match(copy,/founder (checks|reviews)/);assert.match(copy,/Telegram linking is optional for Crown/);assert.match(copy,/before payment/);assert.doesNotMatch(copy,/instant/i);
+ }
+ assert.match(guide('/crown').text,/No matchmaking profile or Telegram link needed/);
+ assert.match(guide('/vote').text,/complete your private age verification before payment/);
+});

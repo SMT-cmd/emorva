@@ -33,3 +33,25 @@ test('daily window is WAT, never backfills dates, and does not collect exact add
  const region=dailySlot(evening+2*86400000).content;assert.equal(region.method,'sendPoll');assert.equal(region.body.is_anonymous,true);assert.ok(region.body.options.some(x=>x.text==='Prefer not to say'));
  assert.equal(dailySlot(Date.parse('2027-01-08T20:30:00+01:00')),null);
 });
+for(const editFails of [false,true])test('onboarding notice and initial pinned welcome edit are independently claimed, scoped and never replayed: '+(editFails?'ambiguous edit':'confirmed edit'),async t=>{
+ const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+ for(const path of ['telegram-channel-welcome.sql','telegram-channel-engagement.sql','telegram-onboarding-update.sql'])db.exec(readFileSync(new URL('../database/staged/'+path,import.meta.url),'utf8'));
+ db.exec("INSERT INTO staged_telegram_channel_welcome(key,chat_id,enabled,pinned,initial_message_id) VALUES('main','-123',1,1,3)");
+ const {privateKey,publicKey}=generateKeyPairSync('ed25519'),pk=publicKey.export({type:'spki',format:'der'}).subarray(-32).toString('hex');
+ const sends=[],edits=[];let pin=4,mismatch=true,fail=false;
+ const transport=async(url,opts)=>{const method=url.split('/').at(-1),body=JSON.parse(opts.body);let result;
+ switch(method){case 'getMe':result={id:42,is_bot:true,username:'EmorvaBot'};break;case 'getChat':result={id:-123,type:'channel',username:mismatch?'wrong':'Emorva',pinned_message:{message_id:pin}};break;case 'getChatMember':result={status:'administrator',can_post_messages:true,can_edit_messages:true};break;case 'editMessageText':edits.push(body);if(fail)throw Error('timeout');result={chat:{id:-123},message_id:body.message_id};break;case 'sendMessage':sends.push(body);result={chat:{id:-123},message_id:20};break;default:throw Error('unexpected method');}
+ return Response.json({ok:true,result});};
+ const env={DB:binding(db),TELEGRAM_BOT_TOKEN:'fixture'};
+ const call=(action,valid=true)=>{const ts=String(Math.floor(time/1000)),proof=valid?sign(null,Buffer.from(['emorva-engagement-v1','POST',endpoint,action,ts].join('\n')),privateKey).toString('hex'):'0'.repeat(128);return engagementPost(new Request(endpoint,{method:'POST',headers:{'x-emorva-engagement-action':action,'x-emorva-engagement-time':ts,'x-emorva-engagement-proof':proof}}),env,{publicKey:pk,expiresAt:Date.parse('2027-01-07T23:00:00Z')/1000,now:time,transport});};
+ const update='onboarding-update-v1',edit='edit-pinned-welcome-v1';
+ assert.equal((await call(update,false)).status,403);assert.equal((await call(update)).status,409);mismatch=false;
+ assert.equal((await call(update)).status,409);assert.equal(sends.length,0);
+ db.exec("INSERT INTO staged_telegram_engagement_posts(key,attempted_ms,confirmed_ms,message_id) VALUES('daily-2026-12-28',1,1,12)");
+ assert.equal((await call(edit)).status,409);pin=3;
+ assert.equal((await call(update)).status,200);assert.equal((await call(update)).status,200);assert.equal(sends.length,1);
+ assert.match(sends[0].text,/confirm your email/);assert.match(sends[0].text,/selfie and an ID/);assert.match(sends[0].text,/Telegram linking is optional for Crown/);assert.match(sends[0].text,/before payment/);assert.equal(sends[0].parse_mode,'HTML');assert.equal(sends[0].disable_notification,true);assert.deepEqual(sends[0].reply_parameters,{message_id:12,allow_sending_without_reply:false});assert.match(sends[0].text,/yesterday’s signup poll/);assert.match(sends[0].text,/please try again now/);
+ fail=editFails;assert.equal((await call(edit)).status,editFails?502:200);assert.equal((await call(edit)).status,editFails?409:200);assert.equal(edits.length,1);assert.equal(edits[0].message_id,3);
+ const status=await (await call('status')).json();assert.equal(status.posts.length,1);assert.equal(status.posts[0].message_id,12);assert.equal(status.onboarding.length,2);assert.equal(status.onboarding.find(x=>x.key===update).message_id,20);assert.equal(status.onboarding.find(x=>x.key===edit).confirmed_ms,editFails?null:time);
+ assert.equal(db.prepare("SELECT initial_message_id,pinned FROM staged_telegram_channel_welcome WHERE key='main'").get().initial_message_id,3);
+});

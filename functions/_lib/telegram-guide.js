@@ -9,18 +9,34 @@ const buttons={
  login:{text:"Sign in",url:origin+"/sign-in/email?mode=login"},
  help:{text:"Get help",url:support}
 };
+const signup="1. Create an account and confirm your email.\n2. Choose Crown or matchmaking.\n3. Save your basic details, including your age.";
+const privateReview="For age verification, open the private age-check form on Emorva, upload a clear selfie and an ID showing your age or date of birth, accept the consent and submit for review. The founder checks both photos privately; return to check your status. Never send documents to a group or bot.";
 const instructions={
- crown:"👑 Enter Crown free\nWomen aged 18+ can create an account, enter their age and upload one portrait. Complete the private age check before publication. No matchmaking profile needed.",
- vote:"Vote in Crown\nChoose a published contestant and how many votes you want. Sign in and complete your age check before paying on Emorva. If the list is empty, check back after the first approval.",
- match:"Matchmaking\nConfirm your email, then add your name, age, gender and location. A bio is optional. You can return later for the private age check.",
+ crown:"👑 Enter Crown free\n"+signup+"\nWomen aged 18+ can add one public portrait and submit their entry. No matchmaking profile or Telegram link needed.\n\n"+privateReview+"\nYour entry stays private until verified and approved.",
+ vote:"Vote in Crown\nChoose a published contestant and your vote count. Sign in and complete your private age verification before payment.\n\n"+privateReview+"\nPay only on Emorva.",
+ match:"💞 Matchmaking\n"+signup+"\nAdd your name, gender, location and interests. You can finish age verification later.\n\n"+privateReview,
  whatsapp:"WhatsApp\nTap below to open the current group invite. If there’s no active link, you’ll reach support. Joining is optional."
 };
 export function guide(input=""){
  const value=input.toLowerCase().trim().replace(/^\/start(?:@emorvabot)?\s+/,"").replace(/^\//,"").replace(/@emorvabot$/,"");
  const key=/^(?:join |enter )?(?:emorva )?crown$/.test(value)?"crown":/^(vote|voting|vote in crown)$/.test(value)?"vote":/^(match|matchmaking|dating|join matchmaking)$/.test(value)?"match":/^(whatsapp|whats app|whatsapp group|wa)$/.test(value)?"whatsapp":null;
- const text=(key?instructions[key]:"Welcome to Emorva · 18+\n\nOne account works for all three.\n\n👑 Enter Crown free\nWomen aged 18+ can add a portrait, then finish a private age check. No dating profile needed.\n\n🗳 Vote in Crown\nPick a contestant and vote count. Confirm your age before paying on Emorva.\n\n💞 Matchmaking\nConfirm your email and add basic details. You can finish verification later.\n\nWhatsApp is optional. Tap below for the group invite.")+"\n\nUpload verification photos only on Emorva. Send /menu anytime.";
+ const text=(key?instructions[key]:"Welcome to Emorva · 18+\n\n"+signup+"\n\n👑 Crown: free entry for women aged 18+, one public portrait. Telegram linking is optional for Crown.\n🗳 Voting: pick a contestant; verify your age before payment.\n💞 Matchmaking: add your details and interests.\n\n"+privateReview)+"\n\nUse /menu anytime.";
  const rows=key?[[buttons[key]],...(key==="match"?[[{text:"Explore connection types",callback_data:"back"}]]:[]),[{text:"All options",callback_data:"guide"},buttons.help]]:[[buttons.crown,buttons.vote],[buttons.match],[buttons.whatsapp],[buttons.login,buttons.help],[{text:"Explore connection types",callback_data:"back"}]];
  if(key==="match")rows.splice(1,0,[buttons.login]);
  return {text,reply_markup:{inline_keyboard:rows}};
 }
-export const channelGuide="Welcome to Emorva · 18+\n\n👑 <a href=\""+buttons.crown.url+"\">Enter Crown free</a> — submit one portrait and complete your private age check. No dating profile required.\n\n<a href=\""+buttons.vote.url+"\">Vote in Crown</a> — pick a published contestant and your vote count. Pay only on Emorva.\n\n<a href=\"https://emorva.afrinethub.com.ng/app\">Join matchmaking</a> — choose Create a matchmaking profile, confirm your email and add your details.\n\n<a href=\""+buttons.whatsapp.url+"\">Join the WhatsApp group</a> · <a href=\"https://t.me/EmorvaBot?start=menu\">Open the bot menu</a>\n\nNever post an ID or selfie in a group.";
+export const channelGuide=`💜 Welcome to Emorva · 18+
+New here? Here’s how to get started:
+
+1. <a href="${buttons.match.url}">Create your account</a> and confirm your email.
+2. Choose <a href="${buttons.crown.url}">Crown (free entry for ladies)</a> or <a href="${origin}/app">matchmaking</a>. Save your basic details and age.
+3. Open age verification on Emorva. Upload a clear selfie and an ID showing your age or date of birth, accept the consent, and submit. The founder reviews both photos privately; check your status afterwards.
+
+👑 Crown needs one public portrait. Telegram linking is optional for Crown. To <a href="${buttons.vote.url}">vote for a contestant</a>, complete your age verification before payment.
+
+Already registered? <a href="${origin}/app">Continue where you stopped</a>. <a href="https://t.me/EmorvaBot?start=menu">Bot menu</a> · <a href="${support}">Support</a> · <a href="${whatsapp}">WhatsApp group</a>
+Never post your ID or selfie in a group or chat.`;
+export const onboardingUpdate=`💜 EMORVA UPDATE — Getting started is easier
+Thanks for your responses to yesterday’s signup poll. If you were struggling to register, please try again now. We’ve improved registration, Telegram linking and age verification to make them more reliable. Age verification now uses a private manual review; submit on the website and return to check your status.
+
+${channelGuide}`;
