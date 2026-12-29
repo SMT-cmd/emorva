@@ -37,3 +37,13 @@
 .remote-age-check :is(button,a.member-secondary) { min-height:44px; max-width:100%; overflow-wrap:anywhere; white-space:normal; }
 .remote-age-check :is(h3,button,a):focus-visible { outline:2px solid currentColor; outline-offset:3px; }
 @media(max-width:420px){.remote-age-check .member-action-row > *{width:100%;}}
+
+.account-age-declaration,.account-age-declaration form,.account-age-declaration label{min-width:0;max-width:100%;box-sizing:border-box}
+.account-age-declaration input[type=file]{display:block;width:100%;max-width:100%;margin:.5rem 0;color:inherit;font-size:.9rem}
+.account-age-declaration input::file-selector-button,.founder-desk .age-queue button{border:1px solid #985478;background:#481e39;color:#fff;border-radius:12px;min-height:44px;padding:.65rem .9rem;margin:.3rem;cursor:pointer}
+.founder-desk .age-queue{grid-column:1/-1;background:#2e162c;color:#fff1f6;border:1px solid #854362;border-radius:18px;padding:1rem;min-width:0;overflow-wrap:anywhere}
+.founder-desk .age-queue h2,.founder-desk .age-queue h3{color:inherit;font-size:1.1rem;margin:0 0 .5rem}
+.founder-desk .age-queue button:disabled{opacity:.5;cursor:default}
+.age-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
+.age-pair figure{margin:0;min-width:0}
+.age-pair img{display:block;width:100%;height:auto;object-fit:contain}

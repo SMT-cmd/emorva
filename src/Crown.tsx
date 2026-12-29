@@ -243,7 +243,7 @@ export default function Crown() {
     }
     if (location.hash === "#leaderboard") document.getElementById("leaderboard")?.scrollIntoView();
   }, [supporterOnly]);
-  const onboardingTask = onboardingStep === "age" ? {title:"Verify your age",section:"age",detail:"Crown is for women aged 18 or older. Complete the secure age check first."}
+  const onboardingTask = onboardingStep === "age" ? {title:"Verify your age",section:"age",detail:"Crown is for women aged 18 or older. Send an ID photo and a selfie for private manual review. You can return here while you wait."}
     : onboardingStep === "telegram" ? {title:"Link Telegram",section:"telegram",detail:"Connect your Telegram account once, then return to Crown."}
     : onboardingStep === "media" ? {title:"Add your private photo",section:"media",detail:"Add a photo to your private member album. Your Crown portrait is selected separately."}
     : {title:"Complete your profile",section:"details",detail:"Add your name, age and location to your Emorva account. Entry is free."};

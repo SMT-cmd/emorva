@@ -1,116 +1,119 @@
-import {ageFlowEnabled} from "../_lib/age-environment.js";
-import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
-import {sameOrigin} from "../_lib/telegram-web-session.js";
+import {ApiError,bodyJson,responseError,authenticate} from "../_lib/auth.js";
+import {sameOrigin,telegramMember} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
+import {founderAccess} from "../_lib/founder-access.js";
+import {ageFlowEnabled} from "../_lib/age-environment.js";
 
-const reply=(payload,status=200)=>Response.json(payload,{status,headers:{"cache-control":"private, no-store","referrer-policy":"no-referrer"}});
-const attemptFor=(db,memberId)=>db.prepare("SELECT attempt_id,expires_at,decision FROM member_age_assurance_attempts WHERE member_id=?").bind(memberId).first();
-const now=()=>Math.floor(Date.now()/1000);
-
-async function browserMember(request,env){
- if(request.headers.has("authorization")||!env.DB)throw new ApiError(401,"Sign in on the Emorva website.");
- const member=await getWebsiteMember(request,env);
- if(!member)throw new ApiError(401,"Sign in on the Emorva website.");
- return member;
+const headers={"cache-control":"private, no-store","vary":"Cookie, Authorization","referrer-policy":"no-referrer","x-content-type-options":"nosniff","cross-origin-resource-policy":"same-origin"};
+const reply=data=>Response.json(data,{headers});
+const key=id=>"age-evidence/"+id;
+const sql=(env,q,...args)=>env.DB.prepare(q).bind(...args);
+const cutoff=()=>Date.now()-604800000;
+const active="m.status IN ('active','pending') AND m.adult_assurance_status<>'passed'";
+const requireCheck=(test,status,message)=>{if(!test)throw new ApiError(status,message)};
+const latest=(env,id)=>sql(env,"SELECT id,state,age,submitted FROM manual_age_reviews WHERE member_id=? ORDER BY submitted DESC,rowid DESC LIMIT 1",id).first();
+async function account(request,env){
+ const m=request.headers.has("authorization")?await telegramMember(env,(await authenticate(request,env)).telegramId):await getWebsiteMember(request,env);
+ requireCheck(m&&["pending","active"].includes(m.status),401,"Sign in to Emorva first.");
+ return m;
 }
-
-function providerOrigin(env){
+async function owner(request,env){
+ const f=await founderAccess(request,env);
+ requireCheck(f?.memberId,403,"Founder sign-in required.");
+ return f.memberId;
+}
+function jpeg(v){
+ if(typeof v!=="string"||v.length<500||v.length>2000000||!/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+={0,2}$/.test(v))return false;
  try{
-  const url=new URL(env.AGE_ASSURANCE_PROVIDER_ORIGIN);
-  if(url.protocol==="https:"&&url.href===url.origin+"/")return url.origin;
- }catch{}
- throw new ApiError(503,"Age verification is temporarily unavailable.");
+  const data=atob(v.slice(23));
+  return data.startsWith("\xff\xd8\xff")&&data.endsWith("\xff\xd9");
+ }catch{return false}
 }
-
-// When the provider has a fixed browser return address, don't create checks on
-// another host's cookie scope. Existing signed-in member status checks still work.
-function canonicalStartUrl(request,env){
- const value=env.AGE_ASSURANCE_CANONICAL_ORIGIN;
- if(value===undefined)return null;
- try{
-  const url=new URL(value);
-  if(url.protocol==="https:"&&url.href===url.origin+"/"){
-   return url.origin===new URL(request.url).origin?null:new URL("/app?view=profile#age-verification",url).href;
-  }
- }catch{}
- throw new ApiError(503,"Age verification is temporarily unavailable.");
-}
-
-async function adapter(env,action,attempt){
- const response=await env.AGE_ASSURANCE_PROVIDER.fetch(new Request("https://age-assurance.internal/"+action,{
-  method:"POST",headers:{"content-type":"application/json"},
-  body:JSON.stringify({attemptId:attempt.attempt_id,expiresAt:attempt.expires_at,minimumAge:18}),
-  signal:AbortSignal.timeout(8000),
- }));
- if(response.status===429)throw new ApiError(429,"Age verification has reached capacity. Try again later.");
- if(!response.ok)throw new ApiError(503,"Age verification is temporarily unavailable.");
- const value=await response.json();
- if(value?.attemptId!==attempt.attempt_id)throw new ApiError(503,"Age verification could not be confirmed.");
- return value;
-}
-
 export async function onRequestGet({request,env}){
  try{
   if(!ageFlowEnabled(env))return reply({enabled:false});
-  if(typeof env.AGE_ASSURANCE_PROVIDER?.fetch!=="function"){
-   await browserMember(request,env);
-   return reply({enabled:true,mode:"declaration"});
+  if(new URL(request.url).searchParams.has("queue")){
+   const actor=await owner(request,env);
+   const {results}=await sql(env,`SELECT r.id,r.age,r.submitted,p.public_name AS name,p.age_years AS currentAge
+    FROM manual_age_reviews r JOIN members m ON m.id=r.member_id JOIN member_profiles p ON p.member_id=m.id
+    WHERE r.state='pending' AND r.submitted>? AND m.id<>? AND ${active} ORDER BY r.submitted LIMIT 50`,cutoff(),actor).all();
+   return reply({items:results});
   }
-  providerOrigin(env);
-  const member=await browserMember(request,env);
-  const attempt=await attemptFor(env.DB,member.id);
-  const startUrl=canonicalStartUrl(request,env);
-  return reply({enabled:true,...(startUrl?{canonicalStartUrl:startUrl}:{}),state:member.adult_assurance_status==="passed"?"passed":
-   attempt?.decision==="pending"?(attempt.expires_at>now()?"pending":"expired"):member.adult_assurance_status});
- }catch(error){return responseError(error);}
+  const m=await account(request,env);
+  const row=await latest(env,m.id);
+  if(row?.state==="pending"&&row.submitted<=cutoff())row.state="expired";
+  return reply({enabled:true,mode:"manual",state:m.adult_assurance_status==="passed"?"passed":row?.state||"unverified",id:row?.state==="pending"?row.id:undefined});
+ }catch(e){return responseError(e)}
 }
-
+async function submit(env,m,b){
+ requireCheck(b.consent===true&&b.version==="manual-v1",400,"Please accept the age review terms.");
+ requireCheck(Number.isInteger(b.age)&&b.age>=18&&b.age<=99,400,"Save your age in your profile first.");
+ await sql(env,"UPDATE manual_age_reviews SET state='expired',decided=? WHERE member_id=? AND state='pending' AND submitted<=?",Date.now(),m.id,cutoff()).run();
+ const last=await latest(env,m.id);
+ requireCheck(last?.state!=="pending",409,"Your review is already pending. Refresh for status.");
+ const now=Date.now();
+ const count=await sql(env,"SELECT count(*) AS n FROM manual_age_reviews WHERE member_id=? AND submitted>?",m.id,now-86400000).first();
+ requireCheck(count.n<5,429,"Please wait before sending more photos.");
+ requireCheck(jpeg(b.document)&&jpeg(b.selfie)&&b.selfie!==b.document,400,"Choose two different, clear photos.");
+ const id=crypto.randomUUID();
+ await env.REVIEW_PHOTOS.put(key(id),JSON.stringify({document:b.document,selfie:b.selfie}),{httpMetadata:{contentType:"application/json",cacheControl:"private, no-store"}});
+ let result;
+ try{
+  result=await sql(env,`INSERT OR IGNORE INTO manual_age_reviews(id,member_id,age,consent_version,submitted,state)
+   SELECT ?,m.id,p.age_years,?,?,'pending' FROM members m JOIN member_profiles p ON p.member_id=m.id
+   WHERE m.id=? AND p.age_years=? AND ${active}`,id,b.version,now,m.id,b.age).run();
+ }catch(e){
+  if(!(await sql(env,"SELECT id FROM manual_age_reviews WHERE id=?",id).first()))await env.REVIEW_PHOTOS.delete(key(id));
+  throw e;
+ }
+ if(!result.meta.changes){
+  await env.REVIEW_PHOTOS.delete(key(id));
+  throw new ApiError(409,"Refresh to check your profile age and review status.");
+ }
+ return reply({state:"pending",id});
+}
+async function review(request,env,b){
+ const actor=await owner(request,env);
+ const r=await sql(env,`SELECT r.member_id,r.age,p.age_years FROM manual_age_reviews r JOIN members m ON m.id=r.member_id
+  JOIN member_profiles p ON p.member_id=m.id WHERE r.id=? AND r.state='pending' AND r.submitted>? AND m.id<>? AND ${active}`,b.id,cutoff(),actor).first();
+ requireCheck(r,409,"Review unavailable. Refresh the list.");
+ if(b.action==="view"){
+  const obj=await env.REVIEW_PHOTOS.get(key(b.id));
+  requireCheck(obj,410,"Images unavailable. Ask for new photos.");
+  await sql(env,"INSERT INTO admin_audit(id,actor,action,subject) VALUES(?,?,'age:view',?)",crypto.randomUUID(),actor,b.id).run();
+  return reply(await obj.json());
+ }
+ const pass=b.action==="verify";
+ if(pass){
+  requireCheck(r.age===r.age_years,409,"Age changed. Request new photos.");
+  requireCheck(await env.REVIEW_PHOTOS.head(key(b.id))&&await sql(env,"SELECT 1 FROM admin_audit WHERE actor=? AND subject=? AND action='age:view'",actor,b.id).first(),409,"View both photos before verifying.");
+ }
+ const state=pass?"passed":"retry";
+ const ops=[sql(env,`UPDATE manual_age_reviews SET state=?,decided=?,reviewer=? WHERE id=? AND state='pending' AND submitted>?
+  AND EXISTS(SELECT 1 FROM members m JOIN member_profiles p ON p.member_id=m.id WHERE m.id=? AND ${active} AND (?='retry' OR p.age_years=?))
+  AND EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=?)`,state,Date.now(),actor,b.id,cutoff(),r.member_id,state,r.age,actor)];
+ if(pass)ops.push(sql(env,"UPDATE members SET status='active',adult_assurance_status='passed',age_assured_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND changes()=1",r.member_id));
+ ops.push(sql(env,"INSERT INTO admin_audit(id,actor,action,subject) SELECT ?,?,?,? WHERE changes()=1",crypto.randomUUID(),actor,"age:"+state,b.id));
+ const out=await env.DB.batch(ops);
+ requireCheck(out.every(x=>x.meta.changes===1),409,"Review changed. Refresh the list.");
+ await env.REVIEW_PHOTOS.delete(key(b.id));
+ return reply({state});
+}
 export async function onRequestPost({request,env}){
  try{
-  if(!ageFlowEnabled(env))throw new ApiError(404,"Age verification unavailable.");
-  if(typeof env.AGE_ASSURANCE_PROVIDER?.fetch!=="function")throw new ApiError(503,"Independent age verification is unavailable. You can still record your age declaration.");
   sameOrigin(request);
-  const origin=providerOrigin(env);
-  const member=await browserMember(request,env);
-  const {action}=await bodyJson(request);
-  if(action!=="begin"&&action!=="check")throw new ApiError(400,"Choose an age verification action.");
-  if(member.adult_assurance_status==="passed")return reply({state:"passed"});
-  if(action==="begin"){
-   const startUrl=canonicalStartUrl(request,env);
-   if(startUrl)return reply({error:"Open Emorva’s main website to start age verification.",canonicalStartUrl:startUrl},409);
-   const at=now();
-   await env.DB.prepare(`INSERT INTO member_age_assurance_attempts(member_id,attempt_id,expires_at)
-    SELECT id,?,? FROM members WHERE id=? AND status IN ('pending','active') AND adult_assurance_status<>'passed'
-    ON CONFLICT(member_id) DO UPDATE SET attempt_id=excluded.attempt_id,expires_at=excluded.expires_at,decision='pending',decided_at=NULL
-    WHERE member_age_assurance_attempts.expires_at<=?`).bind(crypto.randomUUID(),at+1200,member.id,at).run();
-   const attempt=await attemptFor(env.DB,member.id);
-   if(!attempt||attempt.decision!=="pending")throw new ApiError(409,"Wait for the current attempt to close before trying again.");
-   const value=await adapter(env,"begin",attempt);
-   const link=new URL(value.url);
-   if(link.origin!==origin||link.username||link.password||link.href.length>2000)throw new ApiError(503,"The verification link is unavailable.");
-   return reply({state:"pending",url:link.href});
+  requireCheck(ageFlowEnabled(env)&&env.REVIEW_PHOTOS,503,"Age review unavailable.");
+  const b=await bodyJson(request,4050000);
+  if(b.action==="submit")return await submit(env,await account(request,env),b);
+  requireCheck(typeof b.id==="string"&&/^[a-f0-9-]{36}$/.test(b.id),400,"Refresh Emorva to use manual age review.");
+  if(b.action==="withdraw"){
+   const m=await account(request,env);
+   const out=await sql(env,"UPDATE manual_age_reviews SET state='withdrawn',decided=? WHERE member_id=? AND id=? AND state='pending'",Date.now(),m.id,b.id).run();
+   requireCheck(out.meta.changes===1,409,"Refresh your review status.");
+   await env.REVIEW_PHOTOS.delete(key(b.id));
+   return reply({state:"withdrawn"});
   }
-  const attempt=await attemptFor(env.DB,member.id);
-  if(!attempt||attempt.expires_at<=now())return reply({state:"expired"});
-  if(attempt.decision!=="pending")return reply({state:attempt.decision});
-  const value=await adapter(env,"check",attempt);
-  if(value.decision==="pending")return reply({state:"pending"});
-  const proof=value.decision==="passed"&&value.ageAtLeast18===true;
-  if(!proof&&value.decision!=="failed")throw new ApiError(503,"Age verification could not be confirmed.");
-  const decision=proof?"passed":"failed",at=now();
-  const [resolved]=await env.DB.batch([
-   env.DB.prepare(`UPDATE member_age_assurance_attempts SET decision=?,decided_at=?
-    WHERE member_id=? AND attempt_id=? AND expires_at>? AND decision='pending'
-    AND EXISTS (SELECT 1 FROM members WHERE id=? AND status IN ('pending','active') AND adult_assurance_status<>'passed')`)
-    .bind(decision,at,member.id,attempt.attempt_id,at,member.id),
-   env.DB.prepare(`UPDATE members SET adult_assurance_status=?,status=CASE WHEN ?='passed' THEN 'active' ELSE status END,
-    age_assured_at=CASE WHEN ?='passed' THEN datetime('now') ELSE age_assured_at END,updated_at=datetime('now')
-    WHERE id=? AND status IN ('pending','active') AND adult_assurance_status<>'passed'
-    AND EXISTS (SELECT 1 FROM member_age_assurance_attempts WHERE member_id=? AND attempt_id=? AND decision=? AND decided_at=? AND expires_at>?)`)
-    .bind(decision,decision,decision,member.id,member.id,attempt.attempt_id,decision,at,at),
-  ]);
-  if(resolved.meta?.changes===1)return reply({state:decision});
-  const current=await attemptFor(env.DB,member.id);
-  return reply({state:current?.attempt_id===attempt.attempt_id&&current.expires_at>at?current.decision:"expired"});
- }catch(error){return responseError(error);}
+  requireCheck(["view","verify","retry"].includes(b.action),400,"Choose a review action.");
+  return await review(request,env,b);
+ }catch(e){return responseError(e)}
 }

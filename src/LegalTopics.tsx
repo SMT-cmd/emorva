@@ -4,12 +4,12 @@ export const privacyTopics:LegalTopic[]=[
   {
     "id": "privacy-1",
     "heading": "Information and choice",
-    "body": "When you create an Emorva account, Emorva uses your account and profile settings, selected connection intentions and age-assurance status to operate your account. Live paid introductions and contact releases are not enabled."
+    "body": "When you create an Emorva account, Emorva uses your account and profile settings, selected connection intentions and age-assurance status to operate your account."
   },
   {
     "id": "age-check-privacy",
     "heading": "Media and verification",
-    "body": "ProofAge handles the optional ID and live selfie check directly, in its Private mode. ProofAge deletes the photos, video and document data after making a decision and does not collect a device fingerprint for this check. Emorva receives and stores the age decision and an opaque reference, not your date of birth or ID images. Completing an age check does not authorize anyone to see your profile. Profile media sharing requires a separate choice. Members can manage visibility and blocking in their account. Where the account support form is available, members can request access, corrections, or deletion. A request does not immediately delete an account."
+    "body": "With your consent, Emorva temporarily stores a document photo and selfie in private storage for the founder to review your age. They are removed after review or withdrawal and set to expire after 7 days at the latest. We keep your stated age, consent record, access log and decision. Completing an age check does not authorize anyone to see your profile. Profile media sharing requires a separate choice. Members can manage visibility and blocking in their account. Where the account support form is available, members can request access, corrections, or deletion. A request does not immediately delete an account."
   },
   {
     "id": "privacy-3",
@@ -36,7 +36,7 @@ export const termsTopics:LegalTopic[]=[
   {
     "id": "terms-4",
     "heading": "Current release",
-    "body": "Site content is an early-access preview. Commercial matchmaking, creator subscriptions and contact sharing are not enabled. Formal terms and legal/payment approvals are required before those services open."
+    "body": "Review the price and terms shown at checkout before paying. Payment cannot replace age review."
   }
 ];
 export function LegalArticle({privacy=false}:{privacy?:boolean}){

@@ -89,7 +89,7 @@ test("member onboarding requires normal active verified profile, profile locatio
  raw.exec("CREATE TABLE member_profiles(member_id TEXT,gender TEXT,age_years INTEGER,public_name TEXT,city TEXT); CREATE TABLE staged_telegram_album_upload_consent(member_id TEXT,telegram_user_id TEXT,accepted_at TEXT,accepted_after_message_id INTEGER); CREATE TABLE telegram_profile_album_files(member_id TEXT,telegram_user_id TEXT,media_type TEXT,telegram_message_id INTEGER)");
  const env={DB:binding(raw)},m={id:"member",status:"active",adult_assurance_status:"passed"};
  assert.deepEqual(await crownContestantReady(env,null),{ready:false,next:"signup"});
- assert.deepEqual(await crownContestantReady(env,{...m,status:"pending"}),{ready:false,next:"age"});
+ assert.deepEqual(await crownContestantReady(env,{...m,status:"pending"}),{ready:false,next:"profile"});
  assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"profile"});
  raw.exec("INSERT INTO member_profiles VALUES('member','male',22,'Name','Lagos')");
  assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"supporter"});
@@ -97,6 +97,7 @@ test("member onboarding requires normal active verified profile, profile locatio
  raw.exec("UPDATE member_profiles SET gender=NULL WHERE member_id='member'");
  assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"profile"});
  raw.exec("UPDATE member_profiles SET gender='female' WHERE member_id='member'");
+ assert.deepEqual(await crownContestantReady(env,{...m,status:"pending"}),{ready:false,next:"age"});
  assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"telegram"});
  m.telegram_user_id="123";
  assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"media"});

@@ -81,9 +81,9 @@ export async function crownContestantReady(env,member){
  const p=await sql(env.DB,"SELECT gender,age_years,public_name,city FROM member_profiles WHERE member_id=?",member.id).first();
  // A known male member is a supporter, not a contestant with incomplete onboarding.
  if(p?.gender==="male")return {ready:false,next:"supporter"};
- if(member.status!=="active"||member.adult_assurance_status!=="passed")return {ready:false,next:"age"};
  if(p?.gender!=="female"||!(p.age_years>=18&&p.age_years<=99)||typeof p.public_name!=="string"||p.public_name.trim().length<2||typeof p.city!=="string"||p.city.trim().length<2)
   return {ready:false,next:"profile"};
+ if(member.status!=="active"||member.adult_assurance_status!=="passed")return {ready:false,next:"age"};
  if(!member.telegram_user_id)return {ready:false,next:"telegram"};
  const hasPhoto=await sql(env.DB,`SELECT 1 AS yes FROM staged_telegram_album_upload_consent c
  JOIN telegram_profile_album_files f ON f.member_id=c.member_id AND f.telegram_user_id=c.telegram_user_id AND f.media_type='photo'
