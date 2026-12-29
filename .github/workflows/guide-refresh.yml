@@ -10,11 +10,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
-      - name: Verify edits to the pinned welcome and onboarding guides
+      - name: Update only automatic welcome 18 with the current review team wording
         shell: bash
         run: |
           set -euo pipefail
-          sleep 70
+          sleep 65
           url=https://emorva.afrinethub.com.ng/api/telegram/guide-refresh
           proof=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=emorva-guide-refresh" | jq -er .value)
           echo "::add-mask::$proof"

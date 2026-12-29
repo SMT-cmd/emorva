@@ -1,4 +1,4 @@
-import {channelGuide,onboardingUpdate} from "../../_lib/telegram-guide.js";
+import {channelGuide} from "../../_lib/telegram-guide.js";
 import {welcomeTelegram,welcomeChannel} from "../../_lib/telegram-channel-welcome.js";
 const issuer="https://token.actions.githubusercontent.com";
 const audience="emorva-guide-refresh";
@@ -36,14 +36,9 @@ export async function onRequestPost({request,env}){
  if(!me?.is_bot||me.username?.toLowerCase()!=='emorvabot'||chat?.type!=='channel'||chat.username?.toLowerCase()!=='emorva'||String(chat.id)!==state.chat_id)return deny();
  const member=await api('getChatMember',{chat_id:chat.id,user_id:me.id});
  if(member?.status!=='administrator'||!member.can_edit_messages)return deny();
- const guide=await db.prepare("SELECT message_id FROM staged_telegram_engagement_posts WHERE key='guide' AND confirmed_ms IS NOT NULL").first();
- const update=await db.prepare("SELECT message_id FROM staged_telegram_onboarding_concise_edit WHERE key='edit-onboarding-concise-v1' AND confirmed_ms IS NOT NULL").first();
- if(guide?.message_id!==10||update?.message_id!==16)return deny();
- const confirmed=[];
- for(const [message_id,text] of [[3,channelGuide],[10,channelGuide.replace('Welcome to Emorva · 18+','Your Emorva guide · 18+')],[16,onboardingUpdate]]){
-  const result=await api('editMessageText',{chat_id:chat.id,message_id,text,parse_mode:'HTML',disable_web_page_preview:true});
-  if(result?.chat?.id!==chat.id||result.message_id!==message_id||!result.text?.includes("Our review team")||/founder/i.test(result.text))return new Response("Edit not confirmed",{status:502});
-  confirmed.push(message_id);
- }
- return Response.json({confirmed});
+ // The last automatic welcome before the team wording rollout.
+ const message_id=18;
+ const result=await api('editMessageText',{chat_id:chat.id,message_id,text:channelGuide,parse_mode:'HTML',disable_web_page_preview:true});
+ if(result?.chat?.id!==chat.id||result.message_id!==message_id||!result.text?.includes("Our review team checks both photos privately.")||/founder/i.test(result.text))return new Response("Edit not confirmed",{status:502});
+ return Response.json({confirmed:[message_id]});
 }
