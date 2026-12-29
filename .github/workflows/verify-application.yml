@@ -24,6 +24,24 @@ jobs:
       - run: npm test
       - run: npm run build:pages
       - run: npx --no-install wrangler pages functions build functions --outdir .tmp/pages-functions
+      - name: Test Crown portrait uploads and cards
+        shell: bash
+        run: |
+          set -euo pipefail
+          qa="$RUNNER_TEMP/crown-qa"
+          npm install --prefix "$qa" --no-audit --no-fund playwright@1.55.1
+          "$qa/node_modules/.bin/playwright" install --with-deps chromium
+          export PLAYWRIGHT_ENTRY="$qa/node_modules/playwright/index.mjs"
+          export EMORVA_QA_URL=http://127.0.0.1:4187
+          npm exec -- vite preview --config vite.pages.config.ts --host 127.0.0.1 --port 4187 --strictPort > "$RUNNER_TEMP/crown-preview.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent "$EMORVA_QA_URL/crown" >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent "$EMORVA_QA_URL/crown" >/dev/null
+          node scripts/mobile-qa/crown-portrait.mjs
       - name: Verify built application in Chromium and WebKit
         if: github.event_name == 'pull_request'
         shell: bash
