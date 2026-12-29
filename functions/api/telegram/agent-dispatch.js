@@ -1,4 +1,4 @@
-import {flushAgentFlyer} from "../../_lib/telegram-agent-assistant.js";
+import {flushAgentFlyer,checkAgentFlyer} from "../../_lib/telegram-agent-assistant.js";
 // Only the dedicated main-branch delivery job may wake the private queue.
 // The caller supplies no destination, message or agent data.
 const issuer="https://token.actions.githubusercontent.com";
@@ -29,5 +29,6 @@ export async function onRequestPost({request,env}){
   if(!await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,decode(s),new TextEncoder().encode(h+"."+p)))return deny();
  }catch{return deny()}
  await flushAgentFlyer(env);
+ await checkAgentFlyer(env);
  return new Response(null,{status:204});
 }

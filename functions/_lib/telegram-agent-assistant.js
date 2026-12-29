@@ -266,3 +266,21 @@ export async function flushAgentFlyer(env,transport,now=Date.now()){
   await sql(env,"UPDATE emorva_agent_flyer_queue SET status=? WHERE id=? AND status='sending'",e.providerStatus===400?'rejected':'unconfirmed',row.id).run();
  }
 }
+
+export async function checkAgentFlyer(env){
+ const row=await sql(env,`SELECT o.*,a.owner_telegram_id FROM emorva_agent_flyer_queue o JOIN staged_telegram_agent_assistant a ON a.agent_id=o.agent_id AND a.chat_id=o.chat_id
+ WHERE o.id='fyl-connect-dec29' AND o.status='sent'`).first();
+ if(!row||!agentAssistantEnabled(env))return;
+ const api=apiFor(env,fetch),agent=await eligible(env,row.owner_telegram_id);
+ if(agent?.id!==row.agent_id||agent.links.match!==row.match_url||agent.links.crown!==row.crown_url)return;
+ const chat=await verifyChat(env,agent,Number(row.chat_id),api,'group');
+ if(!chat)return;
+ const claim=await sql(env,"INSERT OR IGNORE INTO agent_flyer_checks(id,title,username,kind,forum,stage,checked_ms) VALUES(?,?,?,?,?,'identified',?)",row.id,chat.title||'',chat.username||null,chat.type,Number(!!chat.is_forum),Date.now()).run();
+ if(!claim.meta.changes||!/(fyl|fly)[\s_-]*connect/i.test(chat.title))return;
+ const caption='💜 <b>Matchmaking just got easier</b>\n\nWomen and men aged 18+ can <a href="'+agent.links.match+'">sign up here</a>. Confirm your email, add your age, location and interests, then submit your private age check. Link Telegram, add your photos and turn on discovery once approved.\n\n👑 <b>Emorva Crown</b>\nWomen aged 18+ can <a href="'+agent.links.crown+'">enter free here</a> for a share of ₦420,000 in cash and business benefits. Minimum 1,500 valid votes to qualify. Contest rules apply.';
+ try{
+  const result=await api('editMessageCaption',{chat_id:chat.id,message_id:row.message_id,caption,parse_mode:'HTML',reply_markup:{inline_keyboard:[[{text:'Sign up for matchmaking',url:agent.links.match}],[{text:'Enter Crown free',url:agent.links.crown}]]}});
+  if(result.chat?.id===chat.id&&result.message_id===row.message_id&&result.photo?.length)
+   await sql(env,"UPDATE agent_flyer_checks SET stage='verified',message_id=?,thread=? WHERE id=?",result.message_id,result.message_thread_id??null,row.id).run();
+ }catch(e){await sql(env,"UPDATE agent_flyer_checks SET stage=? WHERE id=?","edit-"+(e.providerStatus||'unknown'),row.id).run()}
+}
