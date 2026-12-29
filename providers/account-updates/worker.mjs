@@ -56,4 +56,21 @@ export async function processMail(env,transport=fetch){
   }catch{await query(env,"UPDATE member_notices SET error='delivery_failed' WHERE id=?",r.id).run()}
  }
 }
-export default {async scheduled(event,env,ctx){ctx.waitUntil(processMail(env))}};
+
+export class UpdateTimer {
+ constructor(ctx,env){this.ctx=ctx;this.env=env}
+ async fetch(){
+  const s=this.ctx.storage;
+  if(await s.getAlarm()===null)await s.setAlarm(Date.now()+2000);
+  return Response.json({scheduled:true,healthy:await s.get("healthy")??null},{headers:{"Cache-Control":"no-store"}});
+ }
+ async alarm(){
+  await this.ctx.storage.setAlarm(Date.now()+300000);
+  try{await processMail(this.env);await this.ctx.storage.put("healthy",true)}
+  catch{await this.ctx.storage.put("healthy",false)}
+ }
+}
+export default {async fetch(request,env){
+ if(new URL(request.url).pathname!=="/health")return new Response(null,{status:404});
+ return env.TIMER.get(env.TIMER.idFromName("account-updates")).fetch(request);
+}};

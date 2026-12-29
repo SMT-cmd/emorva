@@ -7,6 +7,6 @@ export function CrownGallery({entries,round,search,onSearch,photo,canVote,open,s
   {!entries.length&&open&&<div className="cr-empty"><p>{supporterOnly?"Approved contestants will appear here.":"No portraits published yet. Voting starts for each contestant after approval."}</p></div>}
   {!entries.length&&!open&&<div className="cr-empty"><p>Check back for the next line-up.</p></div>}
   {entries.length>0&&!shown.length&&<div className="cr-empty"><p>No matches.</p><button className="cr-text" onClick={()=>onSearch('')}>Clear search</button></div>}
-  <div className="cr-contestant-grid">{shown.map(e=><a className="cr-contestant" key={e.slug} href={'/vote/'+encodeURIComponent(round)+'/'+encodeURIComponent(e.slug)}><img src={photo(e.photo_key)} alt={'Contest portrait of '+e.display_name} loading="lazy"/><div><strong>{e.display_name}</strong><small>{e.votes.toLocaleString('en-NG')} {e.votes===1?'vote':'votes'}</small><span>{canVote?'Vote':'View contestant'}</span></div></a>)}</div>
+  <div className="cr-contestant-grid">{shown.map(e=><a className="cr-contestant" key={e.slug} href={canVote?'/crown?round='+encodeURIComponent(round)+'&entry='+encodeURIComponent(e.slug)+'&votes=2#votes':'/vote/'+encodeURIComponent(round)+'/'+encodeURIComponent(e.slug)}><img src={photo(e.photo_key)} alt={'Contest portrait of '+e.display_name} loading="lazy"/><div><strong>{e.display_name}</strong><small>{e.votes.toLocaleString('en-NG')} {e.votes===1?'vote':'votes'}</small><span>{canVote?'Vote':'View contestant'}</span></div></a>)}</div>
  </section>;
 }

@@ -1,3 +1,4 @@
+import {processMail} from '../providers/account-updates/worker.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -25,4 +26,20 @@ test("supporter registration is private, age checked and scoped to a safe destin
  assert.ok(!db.prepare("SELECT email_box FROM signup_progress").get().email_box.includes(user.email));
  db.exec("INSERT INTO manual_age_reviews(id,member_id,age,consent_version,submitted,state) VALUES('id','voter',23,'manual-v1',1,'pending'); UPDATE manual_age_reviews SET state='retry'");
  assert.equal((await progress(env,"voter")).notices[0].kind,"retry");
+
+ db.exec("CREATE TABLE IF NOT EXISTS staged_founder_roles(member_id TEXT)");
+ const delivered=[];
+ const mock=async(url,o)=>{delivered.push(JSON.parse(o.body));return Response.json({id:'fixture'})};
+ env.SEND_KEY='fixture';
+ await processMail(env,mock);
+ assert.equal(delivered.length,1);
+ assert.equal(delivered[0].to[0],user.email);
+ db.exec("UPDATE signup_progress SET purpose='match',updated=unixepoch()-90000,consent_at=unixepoch()-90000");
+ await processMail(env,mock);
+ await processMail(env,mock);
+ assert.equal(delivered.length,2);
+ await saveEmailPreference(env,user,false,dest);
+ db.exec("UPDATE manual_age_reviews SET state='passed'");
+ await processMail(env,mock);
+ assert.equal(delivered.length,2);
 });

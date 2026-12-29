@@ -5,7 +5,7 @@ const labels:Record<string,string>={passed:"Age verified",retry:"New age photos 
 type Progress={destination?:string;purpose?:string;updates?:boolean;notices?:{kind:string;created:number}[]};
 export async function progress(data?:object,init=""):Promise<Progress>{
  const res=await fetch("/api/signup-progress",{cache:"no-store",headers:{"Content-Type":"application/json",...(init?{Authorization:"tma "+init}:{})},...(data?{method:"POST",body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(7000)});
- const out=await res.json();
+ const out=await res.json() as Progress & {error?:string};
  if(!res.ok)throw Error(out.error||"Couldn’t load account progress.");
  return out;
 }
