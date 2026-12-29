@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type FormEvent} from "react";
+import {useEffect,useId,useRef,useState,type FormEvent} from "react";
 import "./age-declaration.css";
 
 export function isAgeCheckReturn(value:Location|URL=window.location){
@@ -35,22 +35,44 @@ async function photo(file:File){
  }finally{image.close()}
 }
 const message=(e:unknown)=>e instanceof Error?e.message:"Please check your connection.";
-function PhotoField({name,title,hint}:{name:string;title:string;hint:string}){
- const [picked,setPicked]=useState(false);
- return <label className="age-photo">
-  <span><b>{title}</b><small>{hint}</small></span><strong>{picked?"Change":"Choose"}</strong>
-  <input type="file" name={name} accept="image/*" required aria-label={title} onChange={e=>setPicked(!!e.target.files?.length)}/>
-  {picked&&<small className="age-ready">Photo selected</small>}
- </label>
+type PhotoChoice={state:"empty"|"preparing"|"ready"|"error";data?:string;error?:string};
+const emptyPhoto:PhotoChoice={state:"empty"};
+function PhotoField({name,title,hint,choice,onChange,disabled}:{name:"selfie"|"document";title:string;hint:string;choice:PhotoChoice;onChange:(value:PhotoChoice)=>void;disabled:boolean}){
+ const sequence=useRef(0),fieldId=useId();
+ useEffect(()=>()=>{sequence.current++},[]);
+ async function pick(file?:File){
+  if(!file)return;
+  const version=++sequence.current;
+  onChange({state:"preparing"});
+  try{
+   const data=await photo(file);
+   if(sequence.current===version)onChange({state:"ready",data});
+  }catch(e){if(sequence.current===version)onChange({state:"error",error:message(e)})}
+ }
+ const status=choice.state==="ready"?"Photo ready":choice.state==="preparing"?"Preparing photo…":choice.state==="error"?"Choose another photo":"Not added";
+ return <div className="age-photo-field">
+  <label className="age-photo" data-state={choice.state}>
+   <span className="age-photo-preview" aria-hidden="true">{choice.data?<img src={choice.data} alt="" loading="eager"/>:<svg width="25" height="25" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">{name==="selfie"?<><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></>:<><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="2"/><path d="M5.5 15a3 3 0 0 1 6 0m2.5-5h4m-4 4h4"/></>}</svg>}</span>
+   <span className="age-photo-copy"><b>{title}</b><small id={fieldId+"-hint"}>{hint}</small><small className="age-photo-status" id={fieldId+"-status"} aria-live="polite">{status}</small></span>
+   <strong aria-hidden="true">{choice.state==="ready"?"Change":choice.state==="preparing"?"Wait":"Add"}</strong>
+   <input type="file" name={name} accept="image/*" aria-label={title} aria-describedby={fieldId+"-hint "+fieldId+"-status"+(choice.error?" "+fieldId+"-error":"")} aria-invalid={choice.state==="error"} disabled={disabled} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";void pick(file)}}/>
+  </label>
+  {choice.error&&<p className="age-photo-error" id={fieldId+"-error"} role="alert">{choice.error}</p>}
+ </div>
 }
 export default function AgeAssurance({init,age,onVerified,linked}:{linked:boolean;init:string;age:number;onVerified:()=>Promise<boolean>}){
  const [result,setResult]=useState<Result>({}),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ const [headshot,setHeadshot]=useState<PhotoChoice>(emptyPhoto),[idPhoto,setIdPhoto]=useState<PhotoChoice>(emptyPhoto),[accepted,setAccepted]=useState(false);
+ const privacyId=useId();
+ const ready=headshot.state==="ready"&&idPhoto.state==="ready"&&!!headshot.data&&!!idPhoto.data;
+ const count=Number(headshot.state==="ready")+Number(idPhoto.state==="ready");
  async function update(body?:object){
   setBusy(true);setError("");
   try{
    const data=await api(init,body);
    if(!data.state)throw Error("Age review is currently unavailable.");
    setResult(data);
+   if(data.state==="pending"||data.state==="passed"){setHeadshot(emptyPhoto);setIdPhoto(emptyPhoto);setAccepted(false)}
    if(data.state==="passed")await onVerified();
   }catch(e){setError(message(e))}
   finally{setBusy(false)}
@@ -73,32 +95,34 @@ export default function AgeAssurance({init,age,onVerified,linked}:{linked:boolea
   return ()=>{active=false;clearInterval(t);document.removeEventListener("visibilitychange",poll)};
  },[result.state,busy,init]);
  async function submit(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(busy)return;
+  e.preventDefault();if(busy||!ready||!accepted)return;
   const f=new FormData(e.currentTarget);
-  setBusy(true);setError("");
-  try{
-   const document=await photo(f.get("document") as File);
-   const selfie=await photo(f.get("selfie") as File);
-   await update({action:"submit",telegram:f.has("telegram"),age,document,selfie,consent:f.has("accept"),version:"manual-v1"});
-  }catch(e){setError(message(e));setBusy(false)}
+  if(idPhoto.data===headshot.data){setError("Please use a separate headshot and ID photo.");return}
+  await update({action:"submit",telegram:f.has("telegram"),age,document:idPhoto.data,selfie:headshot.data,consent:accepted,version:"manual-v1"});
  }
- return <section className="account-age-declaration" aria-busy={busy}>
+ return <section className="account-age-declaration age-verification-card" aria-label="18+ age verification" aria-busy={busy}>
  {result.state==="pending"?<>
-  <h3>Awaiting review</h3><p>Both photos arrived. You can leave this screen. Your decision will appear here automatically when you return.</p>
+  <div className="age-review-state" role="status"><span aria-hidden="true">✓</span><div><h3>Awaiting review</h3><p>Both photos received. You can leave this screen and return later.</p></div></div>
   <details><summary>Need to replace your photos?</summary><p>Withdrawing removes both photos and cancels this review.</p><button type="button" className="member-secondary" disabled={busy} onClick={()=>void update({action:"withdraw",id:result.id})}>Withdraw and remove photos</button></details>
- </>:!result.state||result.state==="passed"?<p>{busy?"Checking your status…":"Refresh to check your status."}</p>:!age?<p>Save your private profile with your age first. You can add photos afterwards.</p>:<>
-  <h3>{result.state==="expired"?"Review expired. Send new photos":result.state==="retry"?"Please send clearer photos":"Confirm your age"} · {age}</h3>
-  <p>Make sure your face and date of birth match your profile. You may cover your ID number, address and other unrelated details.</p>
+ </>:!result.state||result.state==="passed"?<p role="status">{busy?"Checking your status…":result.state==="passed"?"Age verified.":"Refresh to check your status."}</p>:!age?<p>Save your profile with your age first, then add the two photos when you're ready.</p>:<>
+  <div className="age-verification-intro">
+   <div className="age-verification-title"><span className="age-adult-badge" aria-label="18 and older">18+</span><h3>{result.state==="expired"?"Send new photos":result.state==="retry"?"Send clearer photos":"Two photos. One quick check."}</h3></div>
+   <p>Confirm your declared age ({age}) with a headshot and photo ID.</p>
+   {result.state==="expired"&&<p className="age-photo-error">Your previous review expired. Please add both photos again.</p>}
+  </div>
   <form onSubmit={submit}>
-   <PhotoField name="document" title="1. Age document" hint="Any ID showing your age or date of birth"/>
-   <PhotoField name="selfie" title="2. Your selfie" hint="Take or choose a clear photo of your face"/>
-   <label className="account-age-confirmation"><input type="checkbox" defaultChecked name="telegram"/><span>Send my decision privately on Telegram.{!linked&&" You can link Telegram after submitting."}</span></label>
-   <label className="account-age-confirmation"><input type="checkbox" required name="accept"/><span>I’m 18 or older and agree to Emorva storing both photos privately for the founder to check my age and compare my face. They won’t appear on my profile. Photos are removed after review or withdrawal, or set to expire after 7 days, whichever comes first.</span></label>
-   <details><summary>Having trouble with a photo?</summary><p>Choose a JPG or PNG under 20 MB. Use even lighting, keep all four corners in view and avoid glare. You can return later or contact support below. Never send ID photos through chat.</p></details>
-   <button className="member-primary" disabled={busy}>{busy?"Please wait…":"Submit for review"}</button>
+   <div className="age-upload-progress" aria-live="polite"><span>Photos</span><b>{count} of 2 added</b></div>
+   <PhotoField name="selfie" title="1. Headshot" hint="A clear, recent photo of your face" choice={headshot} onChange={value=>{setHeadshot(value);setError("")}} disabled={busy}/>
+   <PhotoField name="document" title="2. Photo ID" hint="Any valid ID showing your age or birth date" choice={idPhoto} onChange={value=>{setIdPhoto(value);setError("")}} disabled={busy}/>
+   <div className="age-privacy-note" id={privacyId}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg><p>Only the founder reviews these photos. They never appear on your profile. Removed after review or withdrawal, or expire in 7 days.</p></div>
+   <label className="account-age-confirmation age-consent"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)} required name="accept" aria-describedby={privacyId} disabled={busy}/><span>I’m 18 or older and agree to private storage of both photos to check my age and compare my face.</span></label>
+   {error&&<p className="age-photo-error" role="alert">{error}</p>}
+   <button type="submit" className="member-primary age-submit" disabled={busy||!ready||!accepted}>{busy?"Submitting…":"Submit for review"}</button>
+   <label className="account-age-confirmation age-telegram-option"><input type="checkbox" defaultChecked name="telegram" disabled={busy}/><span>Notify me on Telegram when reviewed.{!linked&&" Link later."}</span></label>
+   <details><summary>Photo tips &amp; help</summary><p>Use even lighting with no glare. Keep your face, date of birth or age visible. You may cover your ID number, address and unrelated details. Choose a clear JPG or PNG under 20 MB if other formats fail. Never send ID photos through chat.</p></details>
   </form>
  </>}
- {error&&<p role="alert">{error}</p>}
+ {error&&(!result.state||result.state==="pending"||result.state==="passed"||!age)&&<p className="age-photo-error" role="alert">{error}</p>}
  {(error||!result.state||result.state==="pending"||result.state==="passed")&&<button type="button" className="member-secondary" disabled={busy} onClick={()=>void update()}>Refresh status</button>}
  </section>
 }

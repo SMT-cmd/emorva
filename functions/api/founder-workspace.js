@@ -2,6 +2,7 @@ import {directConnectionsEnabled} from "../_lib/founder-direct-connections.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {founderCreditState} from "../_lib/founder-credits.js";
 import {founderAccess} from "../_lib/founder-access.js";
+import {founderMediaSummaries,founderMediaList,founderMediaPlayback,requireFounderMediaOrigin,setFounderMediaFlag} from "../_lib/founder-member-media.js";
 import {agentOnboardingStatus,prepareAgentOnboardingLink} from "../_lib/agent-onboarding-links.js";
 import {agentWorkspaceSql,makeAgentReferral} from "../_lib/agent-workspace.js";
 const stockEnabled=env=>!directConnectionsEnabled(env)&&(env.WEBSITE_FOUNDER_STOCK_ENABLED==="true"||env.WEBSITE_AGENT_CREDIT_MUTATIONS_ENABLED==="true");
@@ -18,14 +19,23 @@ export async function onRequestGet({request,env}){
  try{
   const founder=await owner(request,env);
   const params=new URL(request.url).searchParams;
+  const mediaAnchor=params.get("memberMedia");
+  if(mediaAnchor!==null){
+   requireFounderMediaOrigin(request);
+   const anchorSource=params.get("anchorSource"),item=params.get("item"),itemSource=params.get("itemSource");
+   if(item!==null)return await founderMediaPlayback(request,env,founder,{anchorSource,anchorId:mediaAnchor,source:itemSource,id:item},()=>owner(request,env));
+   return Response.json(await founderMediaList(env,founder,anchorSource,mediaAnchor,params.get("mediaPage")),{headers:{"cache-control":"private, no-store","cross-origin-resource-policy":"same-origin","referrer-policy":"no-referrer"}});
+  }
   // These are read-only views behind the same founder session check as the workspace.
   const memberPage=params.get("memberPage");
   if(memberPage!==null){
    const group=params.get("gender")??"all";
    if(!/^\d{1,6}$/.test(memberPage)||!["all","female","male","nonbinary","undeclared"].includes(group))throw new ApiError(400,"Choose a valid member view.");
-   // Administrative directory only. Never return contact details, media,
-   // private descriptions, identity documents, or credentials. Member
-   // discovery and verification permissions remain unchanged.
+   requireFounderMediaOrigin(request);
+   // Administrative directory only. Media references are opaque and go
+   // through this same founder gate; no account subject, provider handle,
+   // contact detail or identity document is returned.
+   // Member discovery and verification permissions remain unchanged.
    const directory=`WITH directory AS (
     SELECT m.id,COALESCE(NULLIF(TRIM(p.public_name),''),'Unnamed member') AS name,
     CASE WHEN p.gender IN ('female','male','nonbinary') THEN p.gender ELSE 'undeclared' END AS gender,
@@ -39,8 +49,16 @@ export async function onRequestGet({request,env}){
    for(const row of counts.results)totals[row.gender]=Number(row.n);
    const total=group==="all"?Object.values(totals).reduce((a,b)=>a+b,0):totals[group];
    const page=Math.min(Number(memberPage),Math.max(0,Math.ceil(total/20)-1));
-   const rows=await env.DB.prepare(directory+" SELECT name,gender,status,registeredAt,ageStatus,telegramLinked FROM directory WHERE (?2='all' OR gender=?2) ORDER BY registeredAt DESC,id LIMIT 20 OFFSET ?3").bind(founder,group,page*20).all();
-   return reply({total,page,totals,members:rows.results});
+   const rows=await env.DB.prepare(directory+" SELECT id,name,gender,status,registeredAt,ageStatus,telegramLinked FROM directory WHERE (?2='all' OR gender=?2) ORDER BY registeredAt DESC,id LIMIT 20 OFFSET ?3").bind(founder,group,page*20).all();
+   let summaries,mediaUnavailable=false;
+   try{summaries=await founderMediaSummaries(env,founder,rows.results.map(r=>r.id));}
+   catch(e){
+    // The directory still works on older staged schemas; never pretend that
+    // a failed optional lookup is a confirmed empty member album.
+    if(!/no such (table|column)/i.test(String(e)))throw e;
+    summaries=new Map();mediaUnavailable=true;
+   }
+   return Response.json({total,page,totals,mediaUnavailable,members:rows.results.map(({id,...r})=>({...r,media:summaries.get(id)??{count:0,anchor:null,photo:null}}))},{headers:{"cache-control":"no-store","cross-origin-resource-policy":"same-origin","referrer-policy":"no-referrer"}});
   }
   const fundingPage=params.get("fundingPage");
   if(fundingPage!==null){
@@ -106,6 +124,10 @@ export async function onRequestPost({request,env}){
   const founder=await owner(request,env);
   if(request.headers.get("origin")!==new URL(request.url).origin)throw new ApiError(403,"Use this workspace to change roles or stock.");
   const data=await bodyJson(request);
+  if(data.action==="setMemberMediaFlag"){
+   requireFounderMediaOrigin(request);
+   return reply(await setFounderMediaFlag(env,founder,data));
+  }
   if(data.action==="enableFounderAgent"){
    const name=String(data.name||"").trim();
    if(name.length<2||name.length>60)throw new ApiError(400,"Enter an agent display name.");

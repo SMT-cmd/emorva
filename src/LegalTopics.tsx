@@ -9,7 +9,7 @@ export const privacyTopics:LegalTopic[]=[
   {
     "id": "age-check-privacy",
     "heading": "Media and verification",
-    "body": "With your consent, Emorva temporarily stores a document photo and selfie in private storage for the founder to review your age. They are removed after review or withdrawal and set to expire after 7 days at the latest. We keep your stated age, consent record, access log and decision. Completing an age check does not authorize anyone to see your profile. Profile media sharing requires a separate choice. Members can manage visibility and blocking in their account. Where the account support form is available, members can request access, corrections, or deletion. A request does not immediately delete an account."
+    "body": "With your consent, Emorva temporarily stores a document photo and selfie in private storage for the founder to review your age. They are removed after review or withdrawal and set to expire after 7 days at the latest. We keep your stated age, consent record, access log and decision. Completing an age check does not authorize anyone to see your profile. Profile media sharing requires a separate choice. Authorized founder safety review may inspect uploaded profile photos and videos and record internal moderation flags; this does not make them visible to other members. Members can manage visibility and blocking in their account. Where the account support form is available, members can request access, corrections, or deletion. A request does not immediately delete an account."
   },
   {
     "id": "privacy-3",
