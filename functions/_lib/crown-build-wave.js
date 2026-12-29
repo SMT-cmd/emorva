@@ -1,3 +1,4 @@
+import {withPortraitPositions} from "./crown-portrait-position.js";
 import {crownScheduleEnv,isScheduledCrown,approvedFutureRules,readCrownSchedule} from "./crown-onboarding-schedule.js";
 import { ApiError } from "./auth.js";
 import { slugOK } from "./crown-entries.js";
@@ -238,5 +239,5 @@ export async function liveLeaderboard(db, round, directDigest=null) {
   const {results}=await sql(db,`SELECT slug,display_name,photo_key,votes,
      RANK() OVER (ORDER BY votes DESC) as position FROM crown_live_results
      WHERE round_id=? ${directDigest?"AND EXISTS(SELECT 1 FROM crown_direct_entry_consents c WHERE c.round_id=crown_live_results.round_id AND c.slug=crown_live_results.slug AND c.rules_digest=?)":""} ORDER BY votes DESC,slug`,...(directDigest?[round,directDigest]:[round])).all();
-  return results.map(e=>({...e,qualified:e.votes>=qualifier,needed:Math.max(0,qualifier-e.votes)}));
+  return withPortraitPositions(db,results.map(e=>({...e,qualified:e.votes>=qualifier,needed:Math.max(0,qualifier-e.votes)})));
 }

@@ -1,3 +1,4 @@
+import {validateFocus,insertFocus,withPortraitPositions,changePracticePosition} from "./crown-portrait-position.js";
 import { crownPracticeHost } from "./crown-environment.js";
 import { maximumVotes, qualification } from "../../shared/crown-rules.ts";
 import { ApiError, bodyJson } from "./auth.js";
@@ -35,7 +36,7 @@ async function digest(token) {
   ).join("");
 }
 export async function standings(db, now) {
-  return (
+  return withPortraitPositions(db,(
     await db
       .prepare(
         `SELECT *,RANK() OVER (ORDER BY votes DESC) position FROM (
@@ -45,7 +46,7 @@ export async function standings(db, now) {
       )
       .bind(now)
       .all()
-  ).results.map(qualification);
+  ).results.map(qualification));
 }
 export async function trial({ request, env }) {
   const db = env.DB,
@@ -109,6 +110,7 @@ export async function trial({ request, env }) {
         throw new ApiError(400, "Enable cookies, reload and retry.");
       const { name, bytes } = validatePortrait(b);
       const slug = crypto.randomUUID().replaceAll("-", "").slice(0, 20);
+      const key=crypto.randomUUID()+".jpg", focus=validateFocus(b.focus);
       const result = await db.batch([
         db.prepare("DELETE FROM crown_practice WHERE expires_ms<=?").bind(now),
         db
@@ -119,17 +121,20 @@ export async function trial({ request, env }) {
             slug,
             owner,
             name,
-            crypto.randomUUID() + ".jpg",
+            key,
             bytes.buffer,
             now,
             now + lifetime,
           ),
+        ...insertFocus(db,key,focus,"crown_practice"),
       ]);
       if (!result[1].meta.changes)
         throw new ApiError(
           409,
           "Refresh to check your entry. This test is limited to 150 active participants.",
         );
+    } else if (b.action === "position") {
+      await changePracticePosition(db,{slug:b.slug,owner,focus:b.focus,now});
     } else if (b.action === "withdraw") {
       const result = await db
         .prepare("DELETE FROM crown_practice WHERE owner=? AND slug=?")

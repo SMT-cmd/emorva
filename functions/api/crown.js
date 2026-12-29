@@ -1,3 +1,4 @@
+import {changePosition} from "../_lib/crown-portrait-position.js";
 import {channelConsentVersion,ownCrownChannelConsent,setOwnCrownChannelConsent} from "../_lib/crown-channel-consent.js";
 import {crownChannelEnabled,postCrownAnnouncement} from "../_lib/crown-channel-announcement.js";
 import {remember,storeAge} from "../_lib/signup-progress.js";
@@ -194,6 +195,9 @@ async function handle({ request, env, waitUntil }) {
         if(typeof waitUntil==='function')waitUntil(posting);else await posting;
       }
       if(entry)await env.DB.prepare("INSERT OR IGNORE INTO member_notices(member_id,kind,source) VALUES(?,?,?)").bind(entry.member_id,body.action==="approve"?"published":"declined",body.slug).run().catch(()=>{});
+    } else if (member && open && ["active","pending"].includes(member.status) && body.action==="position") {
+      if(!slugOK(body.slug))throw new ApiError(400,"Choose an entry.");
+      await changePosition(db,{round:id,slug:body.slug,memberId:member.id,focus:body.focus});
     } else if (member && body.action === "withdraw") {
       await moderate(db, id, body.slug, "withdraw", member.id, now);
     } else if (member && open && body.action === "enter") {

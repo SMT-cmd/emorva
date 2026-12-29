@@ -1,3 +1,5 @@
+import {CrownPortrait,PortraitEditor,SavedPortraitEditor} from "./CrownPortrait";
+import {DEFAULT_FOCUS,type PortraitFocus} from "../shared/crown-portrait";
 import {CrownAge,progress} from "./Journeys";
 import {crownCommunityEligible,crownCommunityUrl} from "../shared/crown-community";
 import {CompletionDialog} from "./CompletionDialog";
@@ -17,6 +19,7 @@ type Entry = {
   display_name: string;
   photo_key: string;
   votes: number;
+  focus?:PortraitFocus;
   position: number;
   qualified: boolean;
   needed: number;
@@ -111,6 +114,7 @@ export default function Crown() {
   const [age,setAge]=useState(""),[woman,setWoman]=useState(false);
   const [name, rename] = useState(""),
     [pic, preview] = useState(""),
+    [focus,setFocus]=useState<PortraitFocus>({...DEFAULT_FOCUS}),
     [consent, agree] = useState(false),
     [channelConsent, agreeChannel] = useState(false),
     [entryRulesAccepted, acceptEntryRules] = useState(false),
@@ -484,11 +488,11 @@ export default function Crown() {
                   ))}
                 </section>
               )}
-              {!manage&&contestant&&!visibleVoteForm&&<section id="votes"><h3>{contestant.display_name}</h3><img className="cr-preview" src={photo(contestant.photo_key)} alt={contestant.display_name}/><p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p><p>Voting is not open.</p><a href="/crown#leaderboard">View contestants</a></section>}
+              {!manage&&contestant&&!visibleVoteForm&&<section id="votes"><h3>{contestant.display_name}</h3><CrownPortrait src={photo(contestant.photo_key)} alt={"Contest portrait of "+contestant.display_name} focus={contestant.focus} large/><p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p><p>Voting is not open.</p><a href="/crown#leaderboard">View contestants</a></section>}
               {visibleVoteForm && contestant && (
                 <section id="votes">
                   <h3>Vote for {contestant.display_name}</h3>
-                  <img className="cr-preview" src={photo(contestant.photo_key)} alt={contestant.display_name}/>
+                  <CrownPortrait src={photo(contestant.photo_key)} alt={"Contest portrait of "+contestant.display_name} focus={contestant.focus} large/>
                   <p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p>
                   <p>
                     ₦50 per vote.{" "}
@@ -570,7 +574,7 @@ export default function Crown() {
                     onSubmit={(e) => {
                       e.preventDefault();
                       void refresh(
-                        { action: "enter", name, photo: pic, consent, channelAnnouncementConsent:round.channelAnnouncementAvailable&&channelConsent, channelAnnouncementConsentVersion:round.channelAnnouncementConsentVersion, ...(round.campaignSchedule?{woman18:woman,age:round.contestantReady?.age||Number(age)}:{}), ...(round.checkoutProvider==="paystack"?{acceptEntryRules:entryRulesAccepted,rulesDigest:round.liveRules?.digest}:{}) },
+                        { action: "enter", name, photo: pic, focus, consent, channelAnnouncementConsent:round.channelAnnouncementAvailable&&channelConsent, channelAnnouncementConsentVersion:round.channelAnnouncementConsentVersion, ...(round.campaignSchedule?{woman18:woman,age:round.contestantReady?.age||Number(age)}:{}), ...(round.checkoutProvider==="paystack"?{acceptEntryRules:entryRulesAccepted,rulesDigest:round.liveRules?.digest}:{}) },
                         round.practice
                           ? "Your link is ready."
                           : "Entry sent for review.",
@@ -611,6 +615,7 @@ export default function Crown() {
                         onChange={async (e) => {
                           const f = e.target.files?.[0];
                           preview("");
+                          setFocus({...DEFAULT_FOCUS});
                           agree(false);
                           fail("");
                           if (!f) return;
@@ -630,11 +635,7 @@ export default function Crown() {
                       />
                     </label>
                     {pic && (
-                      <img
-                        className="cr-preview"
-                        src={pic}
-                        alt="Your chosen portrait"
-                      />
+                      <PortraitEditor src={pic} alt="Your chosen portrait" value={focus} onChange={setFocus} busy={busy}/>
                     )}
                     <label className="cr-check">
                       <input
@@ -732,12 +733,10 @@ export default function Crown() {
                       {round.entries
                         .filter((e) => e.slug === round.slug)
                         .map((e) => (
-                          <CrownShare
-                            key={e.slug}
-                            name={e.display_name}
-                            url={url}
-                            src={photo(e.photo_key)}
-                          />
+                          <div key={e.slug}>
+                            {open&&<SavedPortraitEditor src={photo(e.photo_key)} alt={"Your approved portrait"} focus={e.focus} busy={busy} onSave={focus=>void refresh({action:"position",slug:e.slug,focus},"Portrait framing saved.")}/>}
+                            <CrownShare name={e.display_name} url={url} src={photo(e.photo_key)} focus={e.focus} votes={e.votes} votingOpen={Boolean(round.liveCheckout&&open||round.practice&&open)}/>
+                          </div>
                         ))}
                     </>
                   )}

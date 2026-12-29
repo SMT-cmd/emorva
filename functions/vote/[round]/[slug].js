@@ -1,3 +1,4 @@
+import {FRAME_SRC,positionCss} from "../../../shared/crown-portrait.ts";
 import { crownVotingWindow } from "../../_lib/crown-onboarding-schedule.js";
 import { crownProductionHost } from "../../_lib/crown-environment.js";
 import { amounts } from "../../../shared/crown-rules.ts";
@@ -94,6 +95,7 @@ export async function onRequestGet({ env, params, request }) {
 <meta property="og:description" content="${description}">
 <meta property="og:image" content="${photo}"><meta property="og:image:secure_url" content="${photo}"><meta property="og:image:type" content="${photoMime}"><meta property="og:image:alt" content="Approved contest portrait">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}"><meta name="twitter:image" content="${photo}">
+<link rel="stylesheet" href="/assets/crown-portrait.css">
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:540px;background:#24101d;color:#fff4ec;font:16px/1.5 system-ui;padding:24px}
 body{overflow-wrap:anywhere}header,form,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -108,7 +110,7 @@ ol{padding:0}li{padding:10px 0;border-bottom:1px solid #654059}small{color:#ecd7
 small{display:block}button{cursor:pointer}button:disabled{opacity:.55}#cost{font-size:14px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}.actions a,.vote-cta{color:#24101d;background:#f5cc88;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:700;display:inline-block}.actions a{background:transparent;color:#fff4ec;border:1px solid #af8a89;font-weight:500}a:focus-visible,button:focus-visible{outline:2px solid #fff4ec;outline-offset:4px}
 </style></head><body>
 <header><a class="brand" href="/crown"><img src="/assets/emorva-mark.png" alt="">Emorva Crown</a>${!live?`<small>${trial?"Practice":"Preview"} · 18+</small>`:'<a href="/app">Member space</a>'}</header>
-<img alt="Contest portrait of ${name}" src="${photo}"><h1>${name}</h1>
+<figure class="crown-portrait crown-portrait-large"><span class="crown-photo-window"><img class="crown-photo" style="object-position:${positionCss(entry.focus)}" alt="Contest portrait of ${name}" src="${photo}" decoding="async"></span><img class="crown-frame" alt="" aria-hidden="true" src="${FRAME_SRC}" width="1080" height="1350"></figure><h1>${name}</h1>
 ${receipt ? `<p role="status" style="color:#b9f5cc">Counted ${format(receipt.votes)} test votes. You paid ₦0.</p>` : ""}<b>${format(entry.votes)} ${entry.votes===1?"vote":"votes"}</b>
 ${
   trial
@@ -142,7 +144,7 @@ finally{button.disabled=qty.disabled=false}
         "Content-Security-Policy":
           "default-src 'none'; script-src 'nonce-" +
           nonce +
-          "'; connect-src 'self'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+          "'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
       },
     },
   );

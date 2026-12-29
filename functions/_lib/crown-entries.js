@@ -1,3 +1,4 @@
+import {validateFocus,insertFocus} from "./crown-portrait-position.js";
 import {channelConsentVersion} from "./crown-channel-consent.js";
 import { ApiError } from "./auth.js";
 export const slugOK = (x) =>
@@ -43,6 +44,7 @@ export function validatePortrait(data) {
 }
 export async function submitEntry(db, round, member, data, now, directRules=null, channelEnabled=false) {
   const { name, bytes } = validatePortrait(data);
+  const focus=validateFocus(data.focus);
   if(channelEnabled&&data.channelAnnouncementConsent===true&&data.channelAnnouncementConsentVersion!==channelConsentVersion)throw new ApiError(409,"Confirm the current optional Telegram announcement preference.");
   const key = crypto.randomUUID() + ".jpg",
     slug = crypto.randomUUID().slice(0, 13);
@@ -60,6 +62,7 @@ export async function submitEntry(db, round, member, data, now, directRules=null
         "INSERT INTO crown_photos SELECT photo_key,? FROM crown_entries WHERE photo_key=?",
       )
       .bind(bytes.buffer, key),
+    ...insertFocus(db,key,focus,"crown_entries"),
     ...(channelEnabled&&data.channelAnnouncementConsent===true?[db.prepare(`INSERT INTO crown_channel_announcement_consents(round_id,slug,consent_ms,consent_version)
       SELECT round_id,slug,?,? FROM crown_entries WHERE photo_key=?`).bind(now,channelConsentVersion,key)]:[]),
     ...(directRules?[db.prepare(`INSERT INTO crown_direct_entry_consents(round_id,slug,rules_digest,accepted_ms)

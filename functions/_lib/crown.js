@@ -1,3 +1,4 @@
+import {withPortraitPositions} from "./crown-portrait-position.js";
 import { maximumVotes, qualification } from "../../shared/crown-rules.ts";
 // Internal functions. Keep preview data separate from real member balances.
 export function quote(votes) {
@@ -98,5 +99,5 @@ export async function leaderboard(db, round) {
     )
     .bind(round)
     .all();
-  return results.map(qualification);
+  return withPortraitPositions(db,results.map(qualification));
 }
