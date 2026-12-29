@@ -47,3 +47,22 @@
 .age-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px}
 .age-pair figure{margin:0;min-width:0}
 .age-pair img{display:block;width:100%;height:auto;object-fit:contain}
+
+.account-age-declaration{margin:12px auto;gap:14px;border-color:#70465c;background:#291722}
+.account-age-declaration form{width:100%;gap:13px;grid-template-columns:minmax(0,1fr)}
+.account-age-declaration form>*{width:100%}
+.account-age-declaration .age-photo{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.45rem;border:1px dashed #b6829d;padding:.9rem;border-radius:14px;background:#392030;cursor:pointer}
+.account-age-declaration .age-photo input[type=file]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.age-photo:focus-within{outline:2px solid #ffc5df}
+.age-photo strong,.age-queue h2 span{padding:.42rem .7rem;border-radius:12px;color:#491e35;background:#ffe0ef;font-size:.84rem}
+.age-photo small,.age-row small{display:block;font-size:.8rem;font-weight:400;color:#e3c9d8;margin-top:.25rem}
+.age-photo .age-ready{color:#a6eccb;grid-column:1/-1}
+.account-age-declaration summary{cursor:pointer;font-weight:600;color:#ffd3e7;padding:.5rem 0}
+.account-age-declaration .account-age-confirmation{display:flex;align-items:flex-start;font-size:.88rem;line-height:1.5}
+.member-panel .review-options{width:100%;max-width:34rem;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px auto}
+.member-panel .review-options :is(a,button){display:flex;align-items:center;justify-content:center;min-height:44px;padding:.55rem;border:1px solid #854362;border-radius:12px;color:#ffdeed;background:#321829;font:inherit;font-size:.9rem;text-decoration:none;cursor:pointer}
+.founder-desk .age-queue :is(header,.age-alert-setting,.age-row){display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:6px 0}
+.founder-desk .age-queue .age-alert-setting{border-block:1px solid #674259;font-size:.9rem}
+.founder-desk .age-queue .age-alert-setting a{color:#ffd3e7;text-decoration:underline;padding:.6rem 0}
+.founder-desk .age-queue .age-approve{color:#321829;background:#ffc5df;font-weight:700}
+.founder-desk .age-row+.age-row{border-top:1px solid #674259}

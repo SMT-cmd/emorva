@@ -5,7 +5,7 @@ export function isAgeCheckReturn(value:Location|URL=window.location){
  return /^\/app\/?$/.test(value.pathname)&&new URLSearchParams(value.search).get("age-check")==="return";
 }
 type Review={id:string;age:number;currentAge:number;name:string;submitted:number};
-type Result={state?:string;id?:string;items?:Review[];document?:string;selfie?:string;error?:string};
+type Result={connected?:boolean;confirmed?:boolean;url?:string;linked?:boolean;state?:string;id?:string;items?:Review[];document?:string;selfie?:string;error?:string};
 async function api(init:string,body?:object,queue=false):Promise<Result>{
  const r=await fetch("/api/age-assurance"+(queue?"?queue=1":""),{
   method:body?"POST":"GET",cache:"no-store",credentials:"same-origin",
@@ -35,7 +35,15 @@ async function photo(file:File){
  }finally{image.close()}
 }
 const message=(e:unknown)=>e instanceof Error?e.message:"Please check your connection.";
-export default function AgeAssurance({init,age,onVerified}:{init:string;age:number;onVerified:()=>Promise<boolean>}){
+function PhotoField({name,title,hint}:{name:string;title:string;hint:string}){
+ const [picked,setPicked]=useState(false);
+ return <label className="age-photo">
+  <span><b>{title}</b><small>{hint}</small></span><strong>{picked?"Change":"Choose"}</strong>
+  <input type="file" name={name} accept="image/*" required aria-label={title} onChange={e=>setPicked(!!e.target.files?.length)}/>
+  {picked&&<small className="age-ready">Photo selected</small>}
+ </label>
+}
+export default function AgeAssurance({init,age,onVerified,linked}:{linked:boolean;init:string;age:number;onVerified:()=>Promise<boolean>}){
  const [result,setResult]=useState<Result>({}),[busy,setBusy]=useState(false),[error,setError]=useState("");
  async function update(body?:object){
   setBusy(true);setError("");
@@ -48,6 +56,22 @@ export default function AgeAssurance({init,age,onVerified}:{init:string;age:numb
   finally{setBusy(false)}
  }
  useEffect(()=>{void update()},[init]);
+ useEffect(()=>{
+  if(result.state!=="pending"||busy)return;
+  let active=true;
+  const poll=async()=>{
+   if(document.hidden)return;
+   try{
+    const data=await api(init);
+    if(!active||!data.state||data.state==="pending")return;
+    setResult(data);
+    if(data.state==="passed")await onVerified();
+   }catch{/* Preserve the last confirmed status when offline. */}
+  };
+  const t=setInterval(poll,45000);
+  document.addEventListener("visibilitychange",poll);
+  return ()=>{active=false;clearInterval(t);document.removeEventListener("visibilitychange",poll)};
+ },[result.state,busy,init]);
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy)return;
   const f=new FormData(e.currentTarget);
@@ -55,20 +79,22 @@ export default function AgeAssurance({init,age,onVerified}:{init:string;age:numb
   try{
    const document=await photo(f.get("document") as File);
    const selfie=await photo(f.get("selfie") as File);
-   await update({action:"submit",age,document,selfie,consent:f.has("accept"),version:"manual-v1"});
+   await update({action:"submit",telegram:f.has("telegram"),age,document,selfie,consent:f.has("accept"),version:"manual-v1"});
   }catch(e){setError(message(e));setBusy(false)}
  }
  return <section className="account-age-declaration" aria-busy={busy}>
  {result.state==="pending"?<>
-  <h3>Awaiting review</h3><p>We received both photos. You can continue setting up your private profile. Check back here for the decision.</p>
-  <button type="button" className="member-secondary" disabled={busy} onClick={()=>void update({action:"withdraw",id:result.id})}>Withdraw and remove photos</button>
+  <h3>Awaiting review</h3><p>Both photos arrived. You can leave this screen. Your decision will appear here automatically when you return.</p>
+  <details><summary>Need to replace your photos?</summary><p>Withdrawing removes both photos and cancels this review.</p><button type="button" className="member-secondary" disabled={busy} onClick={()=>void update({action:"withdraw",id:result.id})}>Withdraw and remove photos</button></details>
  </>:!result.state||result.state==="passed"?<p>{busy?"Checking your status…":"Refresh to check your status."}</p>:!age?<p>Save your private profile with your age first. You can add photos afterwards.</p>:<>
   <h3>{result.state==="expired"?"Review expired. Send new photos":result.state==="retry"?"Please send clearer photos":"Confirm your age"} · {age}</h3>
   <p>Make sure your face and date of birth match your profile. You may cover your ID number, address and other unrelated details.</p>
   <form onSubmit={submit}>
-   <label>Any ID or document showing your age or birth date<input name="document" type="file" accept="image/*" required/></label>
-   <label>Take a clear selfie<input name="selfie" type="file" accept="image/*" capture="user" required/></label>
+   <PhotoField name="document" title="1. Age document" hint="Any ID showing your age or date of birth"/>
+   <PhotoField name="selfie" title="2. Your selfie" hint="Take or choose a clear photo of your face"/>
+   <label className="account-age-confirmation"><input type="checkbox" defaultChecked name="telegram"/><span>Send my decision privately on Telegram.{!linked&&" You can link Telegram after submitting."}</span></label>
    <label className="account-age-confirmation"><input type="checkbox" required name="accept"/><span>I’m 18 or older and agree to Emorva storing both photos privately for the founder to check my age and compare my face. They won’t appear on my profile. Photos are removed after review or withdrawal, or set to expire after 7 days, whichever comes first.</span></label>
+   <details><summary>Having trouble with a photo?</summary><p>Choose a JPG or PNG under 20 MB. Use even lighting, keep all four corners in view and avoid glare. You can return later or contact support below. Never send ID photos through chat.</p></details>
    <button className="member-primary" disabled={busy}>{busy?"Please wait…":"Submit for review"}</button>
   </form>
  </>}
@@ -78,6 +104,7 @@ export default function AgeAssurance({init,age,onVerified}:{init:string;age:numb
 }
 
 export function AgeQueue(){
+ const [paired,setPaired]=useState(false),[url,setUrl]=useState(""),[notice,setNotice]=useState("");
  const [rows,setRows]=useState<Review[]>([]),[item,setItem]=useState<Review>(),[photos,setPhotos]=useState<Result>(),[busy,setBusy]=useState(false),[error,setError]=useState(""),[loaded,setLoaded]=useState(0);
  function close(){setItem(undefined);setPhotos(undefined);setLoaded(0)}
  async function act(action="list",row?:Review){
@@ -85,8 +112,14 @@ export function AgeQueue(){
   setBusy(true);setError("");close();
   try{
    if(action==="view"){setItem(row);setPhotos(await api("",{action,id:row?.id}));return}
-   if(row)await api("",{action,id:row.id});
-   setRows((await api("",undefined,true)).items||[]);
+   if(action==="pair"){setUrl((await api("",{action:"pairAlerts"})).url||"");return}
+   if(row){
+    await api("",{action,id:row.id});
+    setNotice(action==="verify"?"Age verified.":"New photos requested.");
+   }
+   const data=await api("",undefined,true);
+   setRows(data.items||[]);setPaired(!!data.confirmed);
+   if(data.confirmed)setUrl("");
   }catch(e){setError(message(e))}
   finally{setBusy(false)}
  }
@@ -99,15 +132,22 @@ export function AgeQueue(){
   return ()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",hide)};
  },[photos]);
  return <section className="age-queue">
- <h2>Age reviews · {rows.length}{rows.length===50?"+":""}</h2>
+ <header><h2>Age reviews <span>{rows.length}{rows.length===50?"+":""}</span></h2>
+ {!item&&<button type="button" disabled={busy} onClick={()=>void act()}>{busy?"Updating…":"Refresh"}</button>}</header>
+ {notice&&!item&&<p role="status">{notice}</p>}
+ {!item&&<div className="age-alert-setting">
+ {url?<><a href={url} target="_blank" rel="noreferrer">Open @EmorvaBot →</a><p>Tap Start in your private chat, then refresh here. This link expires in 10 minutes. Keep it private.</p></>:<><span>{paired?"Telegram alerts on":"Get an alert for each review"}</span>
+ <button type="button" disabled={busy} onClick={()=>void act("pair")}>{paired?"Change chat":"Connect Telegram"}</button></>}
+ </div>}
  {error&&<p role="alert">{error}</p>}
  {item?<><h3>{item.name} · Declared age {item.age}</h3>
  {photos&&<div className="age-pair">{(["document","selfie"] as const).map(k=><figure key={k}><figcaption>{k==="document"?"Age document":"Selfie"}</figcaption><img alt={k} src={photos[k]} onLoad={()=>setLoaded(n=>n+1)} onError={()=>setError("Unable to display both photos.")}/></figure>)}</div>}
  {item.age!==item.currentAge?<p>Profile age changed. Request new photos.</p>:<p>Verify only if both photos match and the document confirms the stated age of 18 or older.</p>}
- <button disabled={busy||loaded!==2||item.age!==item.currentAge} onClick={()=>void act("verify",item)}>Verify</button>
+ <button className="age-approve" disabled={busy||loaded!==2||item.age!==item.currentAge} onClick={()=>void act("verify",item)}>Verify</button>
  <button disabled={busy} onClick={()=>void act("retry",item)}>Request new photos</button>
  <button disabled={busy} onClick={close}>Close</button></>:<>
- {rows.map(r=><div key={r.id}><strong>{r.name} · {r.age}</strong> <button disabled={busy} onClick={()=>void act("view",r)}>View document &amp; selfie</button></div>)}
- <button disabled={busy} onClick={()=>void act()}>{busy?"Loading…":"Refresh reviews"}</button></>}
+ {!rows.length&&!busy&&!error&&<p>No reviews waiting.</p>}
+ {rows.map(r=><div className="age-row" key={r.id}><strong>{r.name} · {r.age}<small>{new Date(r.submitted).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</small></strong> <button disabled={busy} onClick={()=>void act("view",r)}>View document &amp; selfie</button></div>)}
+ </>}
  </section>
 }
