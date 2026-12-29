@@ -8,6 +8,7 @@ const directory = new URL("../database/", import.meta.url);
 const isolatedSchema = ["staged/crown-rules-revisions.sql","staged/crown-build-wave-live.sql","staged/crown-agent-measurement.sql","staged/crown-agent-surplus-review.sql","staged/crown-direct-paystack.sql","staged/crown-onboarding-schedule.sql","staged/crown-channel-announcements.sql","staged/crown-portrait-positions-live.sql"];
 const previousSchema = ["schema.sql", "0002_member_features.sql"];
 const stagedReview = [
+  "staged/agent-flyer-queue.sql",
   "0003_connection_workflow.sql",
   "staged/agent-credit-ledger.sql",
   "staged/agent-applications.sql",
