@@ -75,6 +75,7 @@ const stagedReview = [
   "staged/crown-portrait-positions-practice.sql",
   "staged/member-invitations.sql",
   "staged/telegram-member-guide.sql",
+  "staged/telegram-historical-guide-invites.sql",
 ];
 
 function apply(db, files) {

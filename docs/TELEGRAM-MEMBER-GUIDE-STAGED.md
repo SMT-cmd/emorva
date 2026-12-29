@@ -80,3 +80,47 @@ resource. If the assistant is disabled, pending agent check-ins are cancelled
 on the next authorized operator tick; never re-enable the feature to force a
 send. No actual message, migration or scheduling action was performed in this
 candidate.
+
+## Fixed one-time historical assistance invitation
+
+This is a separate, owner-approved *single neutral assistance offer*, not a
+subscription, promotional blast or authorization for future reminders. The
+review of production deployment settings established that between December 27
+14:35 UTC and December 29 09:12 UTC the account-link fallback required a genuine
+private `/start link_…` interaction; direct Mini App linking was off. The
+`staged_telegram_account_links` reservation and approval flow records the chat
+identity after that private interaction and independently authenticates the
+member's approval. A claimant alone is not sufficient. Only a record whose
+claim and approval occurred within that exact window, whose approved claim
+still equals the currently linked member's Telegram ID, can qualify. Historical
+aggregate evidence identified at most five accounts (two approved agents and
+three pending members); this patch stores no identity list or seed.
+
+Add only `database/staged/telegram-historical-guide-invites.sql` to the normal
+member D1 after release approval. Existing member and agent migrations remain
+unchanged. The signed `historical-guide-invites` action uses the exact existing
+operator key and deadline; invoke it **once**, not on a recurring schedule. It
+selects no input recipient or message, and the database has a lifetime cap of
+five durable claims across retries/concurrency; immutable receipt deduplication
+by member and Telegram chat prevents a repeat even after deletion/relink. Failed
+or ambiguous calls are never replayed. It rechecks current account equality,
+approval, active capability, assistant/notification gates, and all recorded
+suppression/current guide state before sending. A founder, unknown contact,
+unlinked account, reserve-only claim, late/old claim, suspended/failed pending
+member, unapproved agent or connected/setup-active agent does not qualify.
+Missing generic optional notification opt-in is not treated as explicit refusal;
+new website notification opt-out, genuine private `/stop`, `/agent stop` or
+`/agent disconnect` records a suppression even if no previous guide row exists.
+Prior recorded guide actions, agent commands, assistant setup and agent check-in
+state conservatively suppress the invitation. A globally-disabled member
+notification flag blocks that member offer, rather than overriding it.
+
+The agent message only offers the existing agent assistant; the member message
+only offers the existing guide. Both are neutral, private, protected and silent,
+with no personal profile values, campaign pitch, or follow-up scheduled. The
+member can choose a goal or stop; the agent can open the assistant and choose
+`/agent checkin` only if they personally want the separate one-time reminder.
+Signed `status` adds aggregate historical receipt counts; no identifiers or
+message content. Actual prior contact evidence must be rechecked immediately
+before activation; never widen the window/cohort or use an imported list. This
+candidate does not send any live message or modify any production resource.

@@ -1,3 +1,4 @@
+import {recordHistoricalGuideStop} from "../_lib/telegram-historical-guide-invite.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {memberSession} from "../_lib/member.js";
 import {sameOrigin} from "../_lib/telegram-web-session.js";
@@ -23,6 +24,7 @@ export async function onRequestPost({request,env}){
    if(!member.telegram_user_id||member.status!=="active"||member.adult_assurance_status!=="passed")throw new ApiError(403,"Link Telegram and verify your age before enabling updates.");
    await env.DB.prepare("INSERT OR IGNORE INTO staged_website_notification_optins(member_id) VALUES(?)").bind(member.id).run();
   }else{
+   if(member.telegram_user_id)await recordHistoricalGuideStop(env,String(member.telegram_user_id));
    await env.DB.batch([
     env.DB.prepare("DELETE FROM staged_website_notification_optins WHERE member_id=?").bind(member.id),
     env.DB.prepare("DELETE FROM staged_website_outbox WHERE member_id=?").bind(member.id)

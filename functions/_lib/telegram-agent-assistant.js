@@ -23,6 +23,10 @@ export function invitationLinks(status){
  return base?{match:base,crown:base+'/crown'}:null;
 }
 async function eligible(env,user){const agent=await exactAgent(env,user);if(!agent)return null;const links=invitationLinks(await agentOnboardingStatus(env,agent.id));return links?{...agent,links}:null;}
+export async function historicalAgentInviteEligible(env,memberId,chatId){
+ if(!agentAssistantEnabled(env))return false;
+ return (await eligible(env,chatId))?.id===memberId;
+}
 function apiFor(env,transport){return (method,body)=>welcomeTelegram(env,method,body,transport);}
 async function verifyChat(env,agent,id,api,expectedType=null){
  if(!validChatId(id))return null;

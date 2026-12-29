@@ -1,3 +1,4 @@
+import {recordHistoricalGuideStop} from "../../_lib/telegram-historical-guide-invite.js";
 import {handleAgentAssistantMessage,handleAgentAssistantJoin} from "../../_lib/telegram-agent-assistant.js";
 import {guide} from "../../_lib/telegram-guide.js";
 import {memberGuideAction,memberGuideInstalled,memberGuideMenu,privateGuideChoice} from "../../_lib/telegram-member-guide.js";
@@ -64,6 +65,7 @@ async function handleCallback(env,callback){
  if(!chatId||callback.message?.chat?.type!=="private"||callback.from?.id!==chatId||callback.from?.is_bot)return;
  await telegram(env,"answerCallbackQuery",{callback_query_id:callback.id});
  const data=callback.data||"";
+ if(data==="member-guide:stop")await recordHistoricalGuideStop(env,String(chatId));
  if(/^member-guide:(choose|resume|match|crown|vote|remind|stop)$/.test(data)){
   const m=await memberGuideAction(env,{...callback.message,from:callback.from},data.slice('member-guide:'.length),{eventKey:'c:'+callback.id});
   if(m)await send(env,chatId,m.text,m.reply_markup,true);return;
@@ -191,6 +193,7 @@ export async function onRequestPost(ctx){
     else await send(env,chatId,"This setup link has expired or was used. Open Age reviews in your founder dashboard for another link.",guide().reply_markup);
     return new Response("OK");
    }
+   if(/^\/(?:stop|agent(?:@EmorvaBot)?\s+(?:stop|disconnect))(?:@EmorvaBot)?$/i.test(userText)&&privateBotSender(data.message)&&!data.message.forward_origin&&!data.message.forward_date&&!data.message.via_bot&&!data.message.sender_chat)await recordHistoricalGuideStop(env,String(chatId));
    if(await handleAgentAssistantMessage(env,data.message))return new Response("OK",{status:200});
    const link=await handleAccountLink(env,data.message,userText);
    if(link!==null)return new Response(link?"OK":"Temporary error",{status:link?200:503});

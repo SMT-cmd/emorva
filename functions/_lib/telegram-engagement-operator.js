@@ -1,3 +1,4 @@
+import {historicalGuideInvites,historicalGuideInviteStatus} from './telegram-historical-guide-invite.js';
 import {flushAgentCheckins,agentCheckinStatus} from './telegram-agent-assistant.js';
 import {flushMemberGuideReminders,memberGuideReminderStatus} from './telegram-member-guide.js';
 import {channelGuide,onboardingUpdate} from "./telegram-guide.js";
@@ -30,10 +31,11 @@ export function dailySlot(at){
 export async function engagementPost(request,env,{publicKey='',expiresAt=0,now=Date.now(),transport=(u,o)=>globalThis.fetch(u,o)}={}){
  if(request.method!=='POST'||request.url!==endpoint||now>=expiresAt*1000||!env.DB||!env.TELEGRAM_BOT_TOKEN||!/^[a-f0-9]{64}$/.test(publicKey))return json(404,{error:'Not found.'});
  const action=request.headers.get('x-emorva-engagement-action')||'',ts=request.headers.get('x-emorva-engagement-time')||'',proof=request.headers.get('x-emorva-engagement-proof')||'';
- if(!['status','recovery','guide','daily','edit-recovery',replacementAction,replacementEditAction,onboardingAction,pinnedAction,conciseAction,'member-reminders','agent-checkins'].includes(action)||!/^\d{10}$/.test(ts)||Math.abs(now-Number(ts)*1000)>60000||!/^[a-f0-9]{128}$/.test(proof))return json(403,{error:'Operator proof required.'});
+ if(!['status','recovery','guide','daily','edit-recovery',replacementAction,replacementEditAction,onboardingAction,pinnedAction,conciseAction,'member-reminders','agent-checkins','historical-guide-invites'].includes(action)||!/^\d{10}$/.test(ts)||Math.abs(now-Number(ts)*1000)>60000||!/^[a-f0-9]{128}$/.test(proof))return json(403,{error:'Operator proof required.'});
  try{const key=await crypto.subtle.importKey('raw',bytes(publicKey),{name:'Ed25519'},false,['verify']);if(!await crypto.subtle.verify('Ed25519',key,bytes(proof),new TextEncoder().encode(['emorva-engagement-v1','POST',endpoint,action,ts].join('\n'))))return json(403,{error:'Invalid proof.'});}catch{return json(403,{error:'Invalid proof.'});}
  const db=env.DB;
  try{
+  if(action==='historical-guide-invites')return json(200,await historicalGuideInvites(env,{now,transport}));
   if(action==='agent-checkins')return json(200,await flushAgentCheckins(env,{now,transport}));
   if(action==='member-reminders')return json(200,await flushMemberGuideReminders(env,{now,transport}));
   if(action==='status'){
@@ -42,8 +44,8 @@ export async function engagementPost(request,env,{publicKey='',expiresAt=0,now=D
    let previewEdit=null;try{previewEdit=await db.prepare('SELECT key,attempted_ms,confirmed_ms,message_id FROM staged_telegram_crown_gallery_preview_edit').bind().all();}catch{}
    let onboarding=null;try{onboarding=await db.prepare('SELECT key,attempted_ms,confirmed_ms,message_id FROM staged_telegram_onboarding_update').bind().all();}catch{}
    let conciseEdits=null;try{conciseEdits=await db.prepare('SELECT key,attempted_ms,confirmed_ms,message_id FROM staged_telegram_onboarding_concise_edit').bind().all();}catch{}
-   const memberGuide=await memberGuideReminderStatus(env,now),agentCheckins=await agentCheckinStatus(env,now);
-   return json(200,{...(agentCheckins?{agentCheckins}:{}),...(memberGuide?{memberGuide}:{}),posts:rows.results,...(conciseEdits?{conciseEdits:conciseEdits.results}:{}),...(onboarding?{onboarding:onboarding.results}:{}),...(replacement?{replacementPosts:replacement.results}:{}),...(previewEdit?{previewEdits:previewEdit.results}:{})});
+   const memberGuide=await memberGuideReminderStatus(env,now),agentCheckins=await agentCheckinStatus(env,now),historicalGuide=await historicalGuideInviteStatus(env);
+   return json(200,{...(historicalGuide?{historicalGuide}:{}),...(agentCheckins?{agentCheckins}:{}),...(memberGuide?{memberGuide}:{}),posts:rows.results,...(conciseEdits?{conciseEdits:conciseEdits.results}:{}),...(onboarding?{onboarding:onboarding.results}:{}),...(replacement?{replacementPosts:replacement.results}:{}),...(previewEdit?{previewEdits:previewEdit.results}:{})});
   }
   if(action===conciseAction){
    const prior=await db.prepare('SELECT confirmed_ms,message_id FROM staged_telegram_onboarding_concise_edit WHERE key=?').bind(action).first();
