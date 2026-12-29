@@ -30,12 +30,14 @@ Watch this one-minute guide to enter free, upload your portrait and share your v
 Follow along to create your profile, link Telegram, choose your interests and turn on discovery after approval. For adults aged 18 and over.
 
 <a href="https://emorva.afrinethub.com.ng/sign-in/email?mode=signup&amp;return=%2Fapp">Create your free matchmaking profile</a>`);
- const key="tutorial-20261229-"+kind;
- const claim=await env.DB.prepare("INSERT OR IGNORE INTO emorva_channel_flyer_reposts(post_key,source_id,attempted_ms) VALUES(?,0,?)").bind(key,Date.now()).run();
- if(claim.meta.changes!==1)return new Response("Already attempted",{status:409});
- const r=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendVideo",{method:"POST",body:form,redirect:"manual"});
- const d=await r.json(),m=d.result;
- if(!d.ok||m?.chat?.id!==chat.id||!m.video||!Number.isInteger(m.message_id))return Response.json({unconfirmed:true,status:r.status},{status:502});
- await env.DB.prepare("UPDATE emorva_channel_flyer_reposts SET message_id=? WHERE post_key=?").bind(m.message_id,key).run();
- return Response.json({id:m.message_id,duration:m.video.duration,channel:m.chat.username,bot:me.username,link:m.caption_entities?.find(e=>e.type==="text_link")?.url});
+ if(crown)return denied();
+ const rec=await env.DB.prepare("SELECT message_id FROM emorva_channel_flyer_reposts WHERE post_key='tutorial-20261229-Matchmaking'").first();
+ if(rec?.message_id!==21)return denied();
+ form.append('message_id','21');
+ form.append('media',JSON.stringify({type:'video',media:'attach://video',duration:75,width:1080,height:1920,supports_streaming:true,caption:form.get('caption'),parse_mode:'HTML'}));
+ form.delete('caption');form.delete('parse_mode');form.delete('supports_streaming');
+ const response=await fetch("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/editMessageMedia",{method:"POST",body:form,redirect:"manual"});
+ const data=await response.json(),m=data.result;
+ if(!data.ok||m?.chat?.id!==chat.id||m.message_id!==21)return Response.json({error:data.description||"Unconfirmed"},{status:502});
+ return Response.json({id:m.message_id,duration:m.video?.duration,bytes:m.video?.file_size,channel:m.chat.username,link:m.caption_entities?.find(e=>e.type==="text_link")?.url});
 }
