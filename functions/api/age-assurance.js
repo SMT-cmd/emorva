@@ -39,9 +39,9 @@ export async function onRequestGet(ctx){
    const {results}=await sql(env,`SELECT r.id,r.age,r.submitted,p.public_name AS name,p.age_years AS currentAge
     FROM manual_age_reviews r JOIN members m ON m.id=r.member_id JOIN member_profiles p ON p.member_id=m.id
     WHERE r.state='pending' AND r.submitted>? AND m.id<>? AND ${active} ORDER BY r.submitted LIMIT 50`,cutoff(),actor).all();
-   const dest=await sql(env,"SELECT chat,confirmed FROM age_alert_destinations WHERE founder_id=?",actor).first();
+   const dest=await sql(env,"SELECT chat,confirmed,expires>unixepoch() AS pairPending FROM age_alert_destinations WHERE founder_id=?",actor).first();
    dispatch(ctx);
-   return reply({items:results,connected:!!dest?.chat,confirmed:!!dest?.confirmed});
+   return reply({items:results,connected:!!dest?.chat,pairPending:!!dest?.pairPending,confirmed:!!dest?.confirmed});
   }
   const m=await account(request,env);
   const row=await latest(env,m.id);

@@ -49,6 +49,11 @@ test("manual review is private, consent-based, member scoped and founder decided
  assert.equal(await connectAlerts(env,token,"555",transport),false);
  const first=await (await post(author,input)).json();
  assert.equal(first.state,"pending");
+ await flushAlerts(env,async()=>Response.json({ok:false,parameters:{retry_after:5}},{status:429}));
+ assert.equal(db.prepare("SELECT error FROM age_alerts").get().error,"telegram_429");
+ await flushAlerts(env,transport);
+ assert.equal(sent.length,1);
+ db.exec("UPDATE age_alerts SET due=0");
  await Promise.all([flushAlerts(env,transport),flushAlerts(env,transport)]);
  assert.equal(sent.length,2);
  assert.equal(sent[1].chat_id,"123");
@@ -58,6 +63,8 @@ test("manual review is private, consent-based, member scoped and founder decided
  assert.equal((await post(author,{id:first.id,action:"view"})).status,403);
  assert.equal((await post(another,{id:first.id,action:"withdraw"})).status,409);
  assert.equal((await post(author,{id:first.id,action:"withdraw"})).status,200);
+ await flushAlerts(env,transport);
+ assert.equal(sent.length,2);
  assert.equal(files.size,0);
  const second=await (await post(author,input)).json();
  assert.equal((await post(another,{id:second.id,action:"retry"})).status,200);

@@ -5,7 +5,7 @@ export function isAgeCheckReturn(value:Location|URL=window.location){
  return /^\/app\/?$/.test(value.pathname)&&new URLSearchParams(value.search).get("age-check")==="return";
 }
 type Review={id:string;age:number;currentAge:number;name:string;submitted:number};
-type Result={connected?:boolean;confirmed?:boolean;url?:string;linked?:boolean;state?:string;id?:string;items?:Review[];document?:string;selfie?:string;error?:string};
+type Result={connected?:boolean;confirmed?:boolean;url?:string;pairPending?:boolean;linked?:boolean;state?:string;id?:string;items?:Review[];document?:string;selfie?:string;error?:string};
 async function api(init:string,body?:object,queue=false):Promise<Result>{
  const r=await fetch("/api/age-assurance"+(queue?"?queue=1":""),{
   method:body?"POST":"GET",cache:"no-store",credentials:"same-origin",
@@ -119,11 +119,18 @@ export function AgeQueue(){
    }
    const data=await api("",undefined,true);
    setRows(data.items||[]);setPaired(!!data.confirmed);
-   if(data.confirmed)setUrl("");
+   if(url&&!data.pairPending)setUrl("");
   }catch(e){setError(message(e))}
   finally{setBusy(false)}
  }
  useEffect(()=>{void act()},[]);
+ useEffect(()=>{
+  if(item||busy)return;
+  const refresh=()=>{if(!document.hidden)void act()};
+  const timer=setInterval(refresh,url?8000:60000);
+  document.addEventListener("visibilitychange",refresh);
+  return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",refresh)};
+ },[item,busy,url]);
  useEffect(()=>{
   if(!photos)return;
   const timer=setTimeout(close,180000);
