@@ -16,23 +16,59 @@ async function api(init:string,body?:object,queue=false):Promise<Result>{
  if(!r.ok)throw Error(data.error||"Please refresh and try again.");
  return data;
 }
+const unreadable="Couldn’t open this photo. Try a JPG or PNG, or choose a screenshot of the photo.";
+function timed<T>(work:Promise<T>,ms:number){
+ return new Promise<T>((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error(unreadable)),ms);
+  work.then(resolve,reject).finally(()=>clearTimeout(timer));
+ });
+}
+async function decodePhoto(file:File):Promise<ImageBitmap|HTMLImageElement>{
+ // Some mobile pickers omit MIME types or return generic content URIs.
+ // Read the bytes before releasing the file input and only decode raster images.
+ const raw=await timed(new Promise<ArrayBuffer>((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result as ArrayBuffer);
+  reader.onerror=reader.onabort=()=>reject(Error("Couldn’t read this photo. Save it to your phone and choose it again."));
+  reader.readAsArrayBuffer(file);
+ }),20000);
+ const bytes=new Uint8Array(raw,0,Math.min(32,raw.byteLength));
+ const tag=String.fromCharCode(...bytes);
+ const type=tag.startsWith("\xff\xd8\xff")?"jpeg":tag.startsWith("\x89PNG\r\n\x1a\n")?"png":
+  tag.startsWith("RIFF")&&tag.slice(8,12)==="WEBP"?"webp":
+  tag.slice(4,8)==="ftyp"&&/^(avif|avis|heic|heix|mif1|hevc|heif)/.test(tag.slice(8))?(tag.slice(8,10)==="av"?"avif":"heic"):"";
+ if(!type)throw Error("Choose a photo under 20 MB. Try a JPG, PNG or WebP.");
+ const blob=new Blob([raw],{type:"image/"+type});
+ if(typeof createImageBitmap==="function"){
+  try{return await timed(createImageBitmap(blob),8000)}catch{/* Fall back to the browser image decoder below. */}
+ }
+ return timed(new Promise<HTMLImageElement>((resolve,reject)=>{
+  const reader=new FileReader(),image=new Image();
+  const fail=()=>reject(Error(unreadable));reader.onerror=reader.onabort=fail;image.onerror=fail;
+  image.onload=()=>resolve(image);
+  reader.onload=()=>{image.src=String(reader.result)};
+  reader.readAsDataURL(blob);
+ }),15000);
+}
 async function photo(file:File){
- if(!file?.size||file.size>20000000||!/^image\/(jpeg|png|webp|heic|heif)$/i.test(file.type))throw Error("Choose a photo under 20 MB. JPG works on most phones.");
- const image=await createImageBitmap(file).catch(()=>{throw Error("Couldn’t open that photo. Try a JPG or PNG.")});
+ if(!file?.size||file.size>20000000)throw Error("Choose a photo under 20 MB. JPG works on most phones.");
+ const image=await decodePhoto(file);
+ const canvas=document.createElement("canvas");
  try{
-  if(Math.min(image.width,image.height)<200)throw Error("Choose a larger, clearer photo.");
-  const scale=Math.min(1,1600/Math.max(image.width,image.height));
-  const canvas=document.createElement("canvas");
-  canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
+  const w="naturalWidth" in image?image.naturalWidth:image.width,h="naturalHeight" in image?image.naturalHeight:image.height;
+  if(Math.min(w,h)<200)throw Error("Choose a larger, clearer photo.");
+  const scale=Math.min(1,1600/Math.max(w,h));
+  canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
   const ctx=canvas.getContext("2d");
   if(!ctx)throw Error("Try another browser to prepare your photos.");
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.drawImage(image,0,0,canvas.width,canvas.height);
   for(const q of [.88,.75,.58]){
    const value=canvas.toDataURL("image/jpeg",q);
-   if(value.length<=2000000)return value;
+   if(value.startsWith("data:image/jpeg;base64,")&&value.length>=500&&value.length<=2000000)return value;
   }
   throw Error("Please choose a smaller photo.");
- }finally{image.close()}
+ }finally{canvas.width=canvas.height=0;if("close" in image)image.close()}
 }
 const message=(e:unknown)=>e instanceof Error?e.message:"Please check your connection.";
 type PhotoChoice={state:"empty"|"preparing"|"ready"|"error";data?:string;error?:string};
@@ -52,10 +88,10 @@ function PhotoField({name,title,hint,choice,onChange,disabled}:{name:"selfie"|"d
  const status=choice.state==="ready"?"Photo ready":choice.state==="preparing"?"Preparing photo…":choice.state==="error"?"Choose another photo":"Not added";
  return <div className="age-photo-field">
   <label className="age-photo" data-state={choice.state}>
-   <span className="age-photo-preview" aria-hidden="true">{choice.data?<img src={choice.data} alt="" loading="eager"/>:<svg width="25" height="25" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">{name==="selfie"?<><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></>:<><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="2"/><path d="M5.5 15a3 3 0 0 1 6 0m2.5-5h4m-4 4h4"/></>}</svg>}</span>
+   <span className="age-photo-preview" aria-hidden="true">{choice.data?<img src={choice.data} alt="" loading="eager" onError={()=>onChange({state:"error",error:unreadable})}/>:<svg width="25" height="25" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">{name==="selfie"?<><circle cx="12" cy="8" r="3.5"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></>:<><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="2"/><path d="M5.5 15a3 3 0 0 1 6 0m2.5-5h4m-4 4h4"/></>}</svg>}</span>
    <span className="age-photo-copy"><b>{title}</b><small id={fieldId+"-hint"}>{hint}</small><small className="age-photo-status" id={fieldId+"-status"} aria-live="polite">{status}</small></span>
    <strong aria-hidden="true">{choice.state==="ready"?"Change":choice.state==="preparing"?"Wait":"Add"}</strong>
-   <input type="file" name={name} accept="image/*" aria-label={title} aria-describedby={fieldId+"-hint "+fieldId+"-status"+(choice.error?" "+fieldId+"-error":"")} aria-invalid={choice.state==="error"} disabled={disabled} onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value="";void pick(file)}}/>
+   <input type="file" name={name} accept="image/*" aria-label={title} aria-describedby={fieldId+"-hint "+fieldId+"-status"+(choice.error?" "+fieldId+"-error":"")} aria-invalid={choice.state==="error"} disabled={disabled} onChange={e=>{const file=e.currentTarget.files?.[0];const input=e.currentTarget;void pick(file).finally(()=>{if(input.files?.[0]===file)input.value=""})}}/>
   </label>
   {choice.error&&<p className="age-photo-error" id={fieldId+"-error"} role="alert">{choice.error}</p>}
  </div>

@@ -104,3 +104,7 @@
 .age-review-state>span{width:38px;height:38px;display:grid;place-items:center;flex:none;border-radius:50%;background:#a6eccb1a;border:1px solid #8bcdb0;color:#a6eccb;font-weight:800}
 .age-review-state p{margin-top:5px!important}
 @media(max-width:350px){.account-age-declaration.age-verification-card .age-photo{grid-template-columns:38px minmax(0,1fr) auto;gap:7px;padding:9px}.age-verification-card .age-photo-preview{width:38px;height:48px}.age-verification-card .age-photo strong{padding:7px}}
+
+.account-age-declaration.age-verification-card .age-photo[data-state=ready]{grid-template-columns:clamp(64px,21vw,94px) minmax(0,1fr) auto}
+.age-verification-card [data-state=ready] .age-photo-preview{width:100%;height:88px}
+.age-verification-card .age-photo-copy{overflow-wrap:anywhere}

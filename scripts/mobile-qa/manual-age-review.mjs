@@ -1,3 +1,9 @@
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {binding} from "../../tests/helpers/d1-sqlite.js";
+import {emailCookie,emailSession} from "../../functions/_lib/email-signin.js";
+import {onRequestGet,onRequestPost} from "../../functions/api/age-assurance.js";
+
 // Tests the real member route against synthetic API responses and locally generated images.
 // Nothing is sent to the live application or verification provider.
 import assert from "node:assert/strict";
@@ -11,7 +17,32 @@ try{
   const c=await browser.newContext({viewport:{width,height:width===320?568:844},hasTouch:width<768,serviceWorkers:"block",reducedMotion:"reduce"});
   await c.route("https://**/*",r=>r.abort());
   let review=width===390?"retry":"unverified",writes=[],failFirst=width===390;
-  const id="00112233-4455-6677-8899-aabbccddeeff";
+ const db=new DatabaseSync(":memory:");
+ for(const file of ["schema.sql","staged/email-web-session.sql","staged/manual-age.sql"]){
+  db.exec(readFileSync(new URL("../../database/"+file,import.meta.url),"utf8"));
+ }
+ const env={DB:binding(db),EMAIL_SIGNIN_ENABLED:"true",EMORVA_AUTH_URL:"https://fixture.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_fixture"};
+ const subject="b39d5632-cda8-4cb5-9d8d-f46574ef7293",other="3f81afe7-fc7a-4786-9739-df4e0303f439";
+
+ const cookie=async id=>emailCookie(await emailSession(env,{id,email_confirmed_at:"2026-01-01"},{enroll:true})).split(";")[0];
+ const author=await cookie(subject),another=await cookie(other);
+
+ db.exec("CREATE TABLE staged_founder_roles(member_id TEXT PRIMARY KEY)");
+ db.exec(readFileSync(new URL("../../database/staged/age-alerts.sql",import.meta.url),"utf8"));
+ db.prepare("INSERT INTO staged_founder_roles VALUES(?)").run("email:"+other);
+ db.prepare("INSERT INTO member_profiles(member_id,public_name,age_years) VALUES(?,?,?)").run("email:"+subject,"Member",25);
+ const files=new Map();
+ Object.assign(env,{FOUNDER_SUPABASE_SIGNIN_ENABLED:"true",FOUNDER_SUPABASE_SUBJECT:other,REVIEW_PHOTOS:{
+  put:async(k,v)=>files.set(k,v),get:async k=>files.has(k)?{json:()=>JSON.parse(files.get(k))}:null,
+  head:async k=>files.has(k),delete:async k=>files.delete(k)
+ }});
+ const post=(cookie,b,from=origin)=>onRequestPost({env,request:new Request(origin+"/api/age-assurance",{method:"POST",headers:{origin:from,cookie,"content-type":"application/json"},body:JSON.stringify(b)})});
+ const get=(cookie,s="")=>onRequestGet({env,request:new Request(origin+"/api/age-assurance"+s,{headers:{cookie}})});
+
+  let id;
+  if(width===320)await c.addInitScript(()=>{window.restoreBitmap=window.createImageBitmap;window.createImageBitmap=undefined});
+  if(width===768)await c.addInitScript(()=>{const native=window.createImageBitmap;window.createImageBitmap=(...args)=>args[0] instanceof File?native(...args):Promise.reject(new Error("Unsupported bitmap"))});
+
   const profile={public_name:"Fixture only",age_years:25,gender:"female",city:"Lagos",visibility:"hidden",bio:"Synthetic QA profile"};
   await c.route(origin+"/api/**",async r=>{
    const path=new URL(r.request().url()).pathname,write=r.request().method()==="POST",ok=json=>r.fulfill({json});
@@ -27,9 +58,17 @@ try{
      assert.equal(data.telegram,width!==390);assert.match(data.selfie,/^data:image\/jpeg;base64,/);assert.match(data.document,/^data:image\/jpeg;base64,/);
      assert.notEqual(data.selfie,data.document);
      if(failFirst){failFirst=false;return r.fulfill({status:503,json:{error:"Fixture interrupted. Refresh to confirm."}})}
-     review="pending";return ok({state:review,id});
+     const response=await post(author,data);
+     assert.equal(response.status,200);
+     const saved=await response.json();id=saved.id;review=saved.state;
+     assert.equal(review,"pending");
+     const queue=await (await get(another,"?queue")).json();
+     assert.equal(queue.items[0].id,id);
+     const images=await (await post(another,{id,action:"view"})).json();
+     assert.ok(images.document===data.document&&images.selfie===data.selfie);
+     return ok(saved);
     }
-    assert.deepEqual(data,{action:"withdraw",id});review="withdrawn";return ok({state:review});
+    assert.deepEqual(data,{action:"withdraw",id});const withdrawn=await post(author,data);assert.equal(withdrawn.status,200);assert.equal(files.size,0);review="withdrawn";return ok(await withdrawn.json());
    }
    return r.fulfill({status:404,json:{error:"Fixture unavailable"}});
   });
@@ -56,7 +95,7 @@ try{
   const bad={name:"invalid.txt",mimeType:"text/plain",buffer:Buffer.from("Synthetic bad image")};
   await selfie.setInputFiles(tiny);await card.getByRole("alert").filter({hasText:/larger, clearer/}).waitFor();
   await selfie.setInputFiles(bad);await card.getByRole("alert").filter({hasText:/photo under 20 MB/}).waitFor();
-  await selfie.setInputFiles(head);await card.getByText("1 of 2 added").waitFor();
+  const chooser=p.waitForEvent("filechooser");await selfie.click();await (await chooser).setFiles(width===320?{...head,mimeType:"application/octet-stream",name:"phone-image"}:head);await card.getByText("1 of 2 added").waitFor();
   assert.ok(await card.locator(".age-photo[data-state=ready] img").evaluate(img=>img.complete&&img.naturalWidth>0));
   await doc.setInputFiles(photoid);await card.getByText("2 of 2 added").waitFor();
   assert.equal(await card.locator(".age-photo[data-state=ready] img").count(),2);
@@ -74,6 +113,7 @@ try{
   await submit.click();
   await p.getByRole("heading",{name:"Profile picture (optional)"}).waitFor();
   const profilePhoto=p.getByRole("region",{name:"Private profile picture"});
+  if(width===320)await p.evaluate(()=>{window.createImageBitmap=window.restoreBitmap});
   await profilePhoto.locator("input[type=file]").setInputFiles(head);
   await profilePhoto.getByRole("button",{name:"Save and share with founder"}).click();
   await profilePhoto.getByText("Profile picture saved.").waitFor();
@@ -88,6 +128,6 @@ try{
   await card.getByRole("button",{name:"Withdraw and remove photos"}).click();
   await selfie.waitFor();assert.equal(await card.getByText("0 of 2 added").count(),1);assert.equal(await submit.isDisabled(),true);
   assert.equal(writes.filter(x=>x.action==="withdraw").length,1);
-  await c.close();console.log(width+"px: private previews, two-photo/consent gate, errors, pending/reload and withdrawal passed");
+  db.close();await c.close();console.log(width+"px: private previews, two-photo/consent gate, errors, pending/reload and withdrawal passed");
  }
 }finally{await browser.close();}
