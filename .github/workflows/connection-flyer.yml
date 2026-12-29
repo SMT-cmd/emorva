@@ -1,0 +1,21 @@
+name: Post the requested connection flyer to Emorva
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/connection-flyer.yml']
+permissions:
+  id-token: write
+jobs:
+  deliver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Send the general flyer with embedded signup and community links
+        shell: bash
+        run: |
+          set -euo pipefail
+          sleep 65
+          url=https://emorva.afrinethub.com.ng/api/telegram/connection-flyer
+          proof=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=emorva-connection-flyer" | jq -er .value)
+          echo "::add-mask::$proof"
+          curl --fail-with-body -sS --max-time 75 -X POST -H "x-emorva-identity: Bearer $proof" "$url"
