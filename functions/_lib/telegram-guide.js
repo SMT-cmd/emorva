@@ -36,7 +36,9 @@ New here? Here’s how to get started:
 
 Already registered? <a href="${origin}/app">Continue where you stopped</a>. <a href="https://t.me/EmorvaBot?start=menu">Bot menu</a> · <a href="${support}">Support</a> · <a href="${whatsapp}">WhatsApp group</a>
 Never post your ID or selfie in a group or chat.`;
-export const onboardingUpdate=`💜 EMORVA UPDATE — Getting started is easier
-Thanks for your responses to yesterday’s signup poll. If you were struggling to register, please try again now. We’ve improved registration, Telegram linking and age verification to make them more reliable. Age verification now uses a private manual review; submit on the website and return to check your status.
+export const onboardingUpdate=`Hey everyone 💜 If you had trouble signing up yesterday, please give Emorva another try. We’ve improved sign-in, Telegram linking and age verification. You can submit your verification privately and check your status.
 
-${channelGuide}`;
+💞 Looking to meet someone? <a href="${buttons.match.url}">Join matchmaking</a>.
+👑 Ladies 18+: <a href="${buttons.crown.url}">Enter Emorva Crown free</a>. Want to support a contestant? <a href="${buttons.vote.url}">Vote here</a> after age verification.
+
+Already registered? <a href="${origin}/app">Continue where you stopped</a>.`;
