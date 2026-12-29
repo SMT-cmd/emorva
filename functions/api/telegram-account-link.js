@@ -1,3 +1,4 @@
+import {dispatch} from "../_lib/age-alerts.js";
 import {ApiError,authenticate,bodyJson,responseError} from "../_lib/auth.js";
 import {emailEnabled,emailMember} from "../_lib/email-signin.js";
 import {expectedFounderId} from "../_lib/telegram-founder-pairing.js";
@@ -36,7 +37,8 @@ export async function onRequestGet({request,env}){
  }catch(error){return responseError(error);}
 }
 
-export async function onRequestPost({request,env}){
+export async function onRequestPost(ctx){
+ const {request,env}=ctx;
  try{
   const transport=telegramLinkTransport(env);
   if(!transport)throw new ApiError(404,"Telegram linking is not open.");
@@ -80,7 +82,7 @@ export async function onRequestPost({request,env}){
     if(/account cannot be linked automatically|link expired or unavailable/.test(error.message))throw denied();
     throw error;
    }
-   return reply({linked:true});
+   dispatch(ctx);return reply({linked:true});
   }
   throw new ApiError(400,"Choose a linking action.");
  }catch(error){return responseError(error);}

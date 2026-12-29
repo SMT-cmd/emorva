@@ -1,0 +1,60 @@
+const sql=(env,q,...a)=>env.DB.prepare(q).bind(...a);
+const origin="https://emorva.afrinethub.com.ng";
+const copy={
+ pending:["A new age review is waiting. Open your founder dashboard to review it privately.","Review submission","/founder#founder-today"],
+ passed:["Your age review is complete. You’re verified! You can continue with Emorva or return to Crown.","Open Emorva","/app?view=profile&section=age"],
+ retry:["Please send new photos for your age review. Make sure your face and birth date are clear. Upload only on Emorva, never in this chat.","Upload new photos","/app?view=profile&section=age"],
+ connected:["Founder alerts are on. I’ll let you know when a new age review arrives. Documents stay on Emorva.","Open dashboard","/founder#founder-today"]
+};
+async function deliver(env,chat,kind,transport){
+ const [text,label,path]=copy[kind];
+ try{
+  const r=await transport("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{
+   method:"POST",headers:{"content-type":"application/json"},signal:AbortSignal.timeout(4500),
+   body:JSON.stringify({chat_id:chat,text,protect_content:true,reply_markup:{inline_keyboard:[[{text:label,url:origin+path}]]}})
+  });
+  const v=await r.json();
+  if(r.ok&&v.ok===true&&v.result?.chat?.type==="private"&&String(v.result.chat.id)===chat)return null;
+  return {code:"telegram_"+r.status,delay:Math.max(2,Number(v.parameters?.retry_after)||0)};
+ }catch{return {code:"transport",delay:3}}
+}
+const usable=` FROM age_alerts a JOIN manual_age_reviews r ON r.id=a.review_id AND r.state=a.kind
+ JOIN members m ON m.id=a.recipient AND m.status IN ('active','pending')
+ LEFT JOIN age_alert_destinations d ON d.founder_id=m.id
+ WHERE a.sent IS NULL AND a.created>unixepoch()-604800 AND a.attempts<8 AND a.due<=unixepoch()
+ AND ((a.kind='pending' AND r.submitted>unixepoch()*1000-604800000 AND d.chat IS NOT NULL
+ AND EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=m.id))
+ OR (a.kind<>'pending' AND m.id=r.member_id AND m.telegram_user_id IS NOT NULL AND r.consent_version='manual-v1-telegram'
+ AND NOT EXISTS(SELECT 1 FROM manual_age_reviews newer WHERE newer.member_id=r.member_id AND newer.submitted>r.submitted)))`;
+export async function flushAlerts(env,transport=fetch){
+ if(!env.TELEGRAM_BOT_TOKEN||env.TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED!=="true")return;
+ const {results}=await sql(env,"SELECT a.review_id,a.kind,a.recipient,CASE WHEN a.kind='pending' THEN d.chat ELSE m.telegram_user_id END AS chat"+usable+" ORDER BY a.created LIMIT 6").all();
+ for(const a of results){
+  if(!/^[1-9][0-9]{0,15}$/.test(a.chat))continue;
+  const args=[a.review_id,a.kind,a.recipient];
+  const match=" WHERE review_id=? AND kind=? AND recipient=? AND sent IS NULL";
+  const claim=await sql(env,"UPDATE age_alerts SET due=unixepoch()+60,attempts=attempts+1"+match+" AND rowid IN (SELECT a.rowid"+usable+" AND (CASE WHEN a.kind='pending' THEN d.chat ELSE m.telegram_user_id END)=?)",...args,a.chat).run();
+  if(!claim.meta.changes)continue;
+  const err=await deliver(env,a.chat,a.kind,transport);
+  if(!err)await sql(env,"UPDATE age_alerts SET sent=unixepoch(),error=NULL"+match,...args).run();
+  else await sql(env,"UPDATE age_alerts SET error=?,due=unixepoch()+max(?,min(3600,1<<attempts))"+match,err.code,err.delay,...args).run();
+ }
+}
+export function dispatch(ctx){
+ if(!ctx.waitUntil||!ctx.env.TELEGRAM_BOT_TOKEN)return;
+ ctx.waitUntil((async()=>{
+  try{
+   await flushAlerts(ctx.env);
+   const retry=await sql(ctx.env,"SELECT 1 FROM age_alerts WHERE sent IS NULL AND error IS NOT NULL AND due BETWEEN unixepoch() AND unixepoch()+4 AND attempts<8 LIMIT 1").first();
+   if(retry){await new Promise(done=>setTimeout(done,4200));await flushAlerts(ctx.env)}
+  }catch{console.warn("age_alert_delivery_deferred")}
+ })());
+}
+export async function connectAlerts(env,token,chat,transport=fetch){
+ if(!/^[a-f0-9]{48}$/.test(token)||!/^[1-9][0-9]{0,15}$/.test(chat))return false;
+ const r=await sql(env,`UPDATE age_alert_destinations SET chat=?,connected=unixepoch(),confirmed=NULL,token=NULL,expires=NULL
+ WHERE token=? AND expires>unixepoch() AND founder_id IN (SELECT member_id FROM staged_founder_roles)`,chat,token).run();
+ if(!r.meta.changes)return false;
+ if(!await deliver(env,chat,"connected",transport))await sql(env,"UPDATE age_alert_destinations SET confirmed=unixepoch() WHERE chat=?",chat).run();
+ return true;
+}

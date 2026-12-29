@@ -1,3 +1,4 @@
+import {connectAlerts,dispatch} from "../../_lib/age-alerts.js";
 import {handleChannelJoin} from "../../_lib/telegram-channel-welcome.js";
 import {telegramCommunityInvite} from "../../_lib/telegram-community.js";
 import {ApiError,boundedBody} from "../../_lib/auth.js";
@@ -165,7 +166,8 @@ async function handleAccountLink(env,message,text){
   :send(env,message.chat.id,"This link is unavailable. Start a fresh Telegram link from Account in your Emorva browser tab. Need help? Contact @EmorvaSupport.");
 }
 
-export async function onRequestPost({request,env}){
+export async function onRequestPost(ctx){
+ const {request,env}=ctx;
  if(!env.TELEGRAM_BOT_TOKEN||!env.TELEGRAM_WEBHOOK_SECRET)return Response.json({error:"Bot not configured"},{status:503});
  const actual=request.headers.get("X-Telegram-Bot-Api-Secret-Token")||"";
  if(actual!==env.TELEGRAM_WEBHOOK_SECRET)return new Response("Forbidden",{status:403});
@@ -178,6 +180,12 @@ export async function onRequestPost({request,env}){
   else if(data.callback_query)await handleCallback(env,data.callback_query);
   else if(data.message?.chat?.type==="private"&&data.message.chat.id){
    const chatId=data.message.chat.id;const userText=typeof data.message.text==="string"?data.message.text.trim():"";
+   const pair=/^\/start(?:@EmorvaBot)?\s+reviews_([a-f0-9]{48})$/.exec(userText);
+   if(pair&&data.message.from?.id===chatId&&!data.message.from?.is_bot){
+    if(await connectAlerts(env,pair[1],String(chatId)))dispatch(ctx);
+    else await send(env,chatId,"This setup link has expired or was used. Open Age reviews in your founder dashboard for another link.");
+    return new Response("OK");
+   }
    const link=await handleAccountLink(env,data.message,userText);
    if(link!==null)return new Response(link?"OK":"Temporary error",{status:link?200:503});
    if(/^\/(?:support|help)(?:@EmorvaBot)?$/i.test(userText)&&data.message.from?.id===chatId&&!data.message.from?.is_bot){

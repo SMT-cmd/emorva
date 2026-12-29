@@ -1,3 +1,4 @@
+import {dispatch} from "../_lib/age-alerts.js";
 import {ApiError,bodyJson,responseError,authenticate} from "../_lib/auth.js";
 import {sameOrigin,telegramMember} from "../_lib/telegram-web-session.js";
 import {getWebsiteMember} from "../_lib/website-member.js";
@@ -29,7 +30,8 @@ function jpeg(v){
   return data.startsWith("\xff\xd8\xff")&&data.endsWith("\xff\xd9");
  }catch{return false}
 }
-export async function onRequestGet({request,env}){
+export async function onRequestGet(ctx){
+ const {request,env}=ctx;
  try{
   if(!ageFlowEnabled(env))return reply({enabled:false});
   if(new URL(request.url).searchParams.has("queue")){
@@ -37,12 +39,15 @@ export async function onRequestGet({request,env}){
    const {results}=await sql(env,`SELECT r.id,r.age,r.submitted,p.public_name AS name,p.age_years AS currentAge
     FROM manual_age_reviews r JOIN members m ON m.id=r.member_id JOIN member_profiles p ON p.member_id=m.id
     WHERE r.state='pending' AND r.submitted>? AND m.id<>? AND ${active} ORDER BY r.submitted LIMIT 50`,cutoff(),actor).all();
-   return reply({items:results});
+   const dest=await sql(env,"SELECT chat,confirmed FROM age_alert_destinations WHERE founder_id=?",actor).first();
+   dispatch(ctx);
+   return reply({items:results,connected:!!dest?.chat,confirmed:!!dest?.confirmed});
   }
   const m=await account(request,env);
   const row=await latest(env,m.id);
   if(row?.state==="pending"&&row.submitted<=cutoff())row.state="expired";
-  return reply({enabled:true,mode:"manual",state:m.adult_assurance_status==="passed"?"passed":row?.state||"unverified",id:row?.state==="pending"?row.id:undefined});
+  dispatch(ctx);
+  return reply({enabled:true,mode:"manual",linked:!!m.telegram_user_id,state:m.adult_assurance_status==="passed"?"passed":row?.state||"unverified",id:row?.state==="pending"?row.id:undefined});
  }catch(e){return responseError(e)}
 }
 async function submit(env,m,b){
@@ -61,7 +66,7 @@ async function submit(env,m,b){
  try{
   result=await sql(env,`INSERT OR IGNORE INTO manual_age_reviews(id,member_id,age,consent_version,submitted,state)
    SELECT ?,m.id,p.age_years,?,?,'pending' FROM members m JOIN member_profiles p ON p.member_id=m.id
-   WHERE m.id=? AND p.age_years=? AND ${active}`,id,b.version,now,m.id,b.age).run();
+   WHERE m.id=? AND p.age_years=? AND ${active}`,id,b.telegram===true?"manual-v1-telegram":b.version,now,m.id,b.age).run();
  }catch(e){
   if(!(await sql(env,"SELECT id FROM manual_age_reviews WHERE id=?",id).first()))await env.REVIEW_PHOTOS.delete(key(id));
   throw e;
@@ -99,12 +104,22 @@ async function review(request,env,b){
  await env.REVIEW_PHOTOS.delete(key(b.id));
  return reply({state});
 }
-export async function onRequestPost({request,env}){
+export async function onRequestPost(ctx){
+ const {request,env}=ctx;
  try{
   sameOrigin(request);
   requireCheck(ageFlowEnabled(env)&&env.REVIEW_PHOTOS,503,"Age review unavailable.");
   const b=await bodyJson(request,4050000);
-  if(b.action==="submit")return await submit(env,await account(request,env),b);
+  if(b.action==="pairAlerts"){
+   const actor=await owner(request,env);
+   const token=Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,"0")).join("");
+   await sql(env,"INSERT INTO age_alert_destinations(founder_id,token,expires) VALUES(?,?,unixepoch()+600) ON CONFLICT(founder_id) DO UPDATE SET token=excluded.token,expires=excluded.expires",actor,token).run();
+   return reply({url:"https://t.me/EmorvaBot?start=reviews_"+token});
+  }
+  if(b.action==="submit"){
+   const response=await submit(env,await account(request,env),b);
+   dispatch(ctx);return response;
+  }
   requireCheck(typeof b.id==="string"&&/^[a-f0-9-]{36}$/.test(b.id),400,"Refresh Emorva to use manual age review.");
   if(b.action==="withdraw"){
    const m=await account(request,env);
@@ -114,6 +129,6 @@ export async function onRequestPost({request,env}){
    return reply({state:"withdrawn"});
   }
   requireCheck(["view","verify","retry"].includes(b.action),400,"Choose a review action.");
-  return await review(request,env,b);
+  try{return await review(request,env,b)}finally{if(b.action!=="view")dispatch(ctx)}
  }catch(e){return responseError(e)}
 }
