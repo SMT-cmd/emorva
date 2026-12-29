@@ -9,6 +9,7 @@ const isolatedSchema = ["staged/crown-rules-revisions.sql","staged/crown-build-w
 const previousSchema = ["schema.sql", "0002_member_features.sql"];
 const stagedReview = [
   "staged/agent-flyer-queue.sql",
+  "staged/channel-flyer-reposts.sql",
   "staged/member-directory-portraits.sql",
   "staged/agent-flyer-checks.sql",
   "0003_connection_workflow.sql",
