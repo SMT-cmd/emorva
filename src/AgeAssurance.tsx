@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent} from "react";
+import {useEffect,useRef,useState,type FormEvent} from "react";
 import "./age-declaration.css";
 
 export function isAgeCheckReturn(value:Location|URL=window.location){
@@ -12,7 +12,7 @@ async function api(init:string,body?:object,queue=false):Promise<Result>{
   headers:{"Content-Type":"application/json",...(init?{Authorization:"tma "+init}:{})},
   body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(60000)
  });
- const data:Result=await r.json();
+ const data=await r.json().catch(()=>{throw Error(r.status===401||r.status===403?"Sign in to Emorva in your browser and try again.":"Age review did not return a readable response. Please try again.")}) as Result;
  if(!r.ok)throw Error(data.error||"Please refresh and try again.");
  return data;
 }
@@ -105,13 +105,22 @@ export default function AgeAssurance({init,age,onVerified,linked}:{linked:boolea
 
 export function AgeQueue(){
  const [paired,setPaired]=useState(false),[url,setUrl]=useState(""),[notice,setNotice]=useState("");
- const [rows,setRows]=useState<Review[]>([]),[item,setItem]=useState<Review>(),[photos,setPhotos]=useState<Result>(),[busy,setBusy]=useState(false),[error,setError]=useState(""),[loaded,setLoaded]=useState(0);
- function close(){setItem(undefined);setPhotos(undefined);setLoaded(0)}
+ const [rows,setRows]=useState<Review[]>([]),[item,setItem]=useState<Review>(),[photos,setPhotos]=useState<Result>(),[busy,setBusy]=useState(false),[error,setError]=useState(""),[loaded,setLoaded]=useState<{document:boolean;selfie:boolean}>({document:false,selfie:false});
+ const requestVersion=useRef(0), reviewHeading=useRef<HTMLHeadingElement>(null);
+ function close(){requestVersion.current++;setItem(undefined);setPhotos(undefined);setLoaded({document:false,selfie:false})}
  async function act(action="list",row?:Review){
   if(busy)return;
   setBusy(true);setError("");close();
+  const version=requestVersion.current;
   try{
-   if(action==="view"){setItem(row);setPhotos(await api("",{action,id:row?.id}));return}
+   if(action==="view"){
+    if(!row)throw Error("Select a review first.");
+    setItem(row);
+    const data=await api("",{action,id:row.id});
+    if(version!==requestVersion.current||document.hidden)return;
+    if(!data.document||!data.selfie)throw Error("Both photos could not be loaded. Retry or request new photos.");
+    setPhotos(data);return;
+   }
    if(action==="pair"){setUrl((await api("",{action:"pairAlerts"})).url||"");return}
    if(row){
     await api("",{action,id:row.id});
@@ -120,10 +129,11 @@ export function AgeQueue(){
    const data=await api("",undefined,true);
    setRows(data.items||[]);setPaired(!!data.confirmed);
    if(url&&!data.pairPending)setUrl("");
-  }catch(e){setError(message(e))}
+  }catch(e){if(version===requestVersion.current)setError(message(e))}
   finally{setBusy(false)}
  }
- useEffect(()=>{void act()},[]);
+ useEffect(()=>{void act();return ()=>{requestVersion.current++}},[]);
+ useEffect(()=>{if(item){reviewHeading.current?.focus();reviewHeading.current?.scrollIntoView({block:"start"});}},[item]);
  useEffect(()=>{
   if(item||busy)return;
   const refresh=()=>{if(!document.hidden)void act()};
@@ -132,12 +142,12 @@ export function AgeQueue(){
   return ()=>{clearInterval(timer);document.removeEventListener("visibilitychange",refresh)};
  },[item,busy,url]);
  useEffect(()=>{
-  if(!photos)return;
-  const timer=setTimeout(close,180000);
+  if(!item)return;
+  const timer=photos?setTimeout(close,180000):undefined;
   const hide=()=>{if(document.hidden)close()};
   document.addEventListener("visibilitychange",hide);
-  return ()=>{clearTimeout(timer);document.removeEventListener("visibilitychange",hide)};
- },[photos]);
+  return ()=>{if(timer!==undefined)clearTimeout(timer);document.removeEventListener("visibilitychange",hide)};
+ },[item,photos]);
  return <section className="age-queue">
  <header><h2>Age reviews <span>{rows.length}{rows.length===50?"+":""}</span></h2>
  {!item&&<button type="button" disabled={busy} onClick={()=>void act()}>{busy?"Updating…":"Refresh"}</button>}</header>
@@ -147,12 +157,14 @@ export function AgeQueue(){
  <button type="button" disabled={busy} onClick={()=>void act("pair")}>{paired?"Change chat":"Connect Telegram"}</button></>}
  </div>}
  {error&&<p role="alert">{error}</p>}
- {item?<><h3>{item.name} · Declared age {item.age}</h3>
- {photos&&<div className="age-pair">{(["document","selfie"] as const).map(k=><figure key={k}><figcaption>{k==="document"?"Age document":"Selfie"}</figcaption><img alt={k} src={photos[k]} onLoad={()=>setLoaded(n=>n+1)} onError={()=>setError("Unable to display both photos.")}/></figure>)}</div>}
+ {item?<><h3 ref={reviewHeading} tabIndex={-1}>{item.name} · Declared age {item.age}</h3>
+ {busy&&!photos&&<p role="status">Opening private photos…</p>}
+ {!busy&&(!photos||error)&&<button type="button" onClick={()=>void act("view",item)}>Retry loading photos</button>}
+ {photos&&<div className="age-pair">{(["document","selfie"] as const).map(k=><figure key={k}><figcaption>{k==="document"?"Age document":"Selfie"}</figcaption><img alt={k} src={photos[k]} onLoad={()=>setLoaded(n=>({...n,[k]:true}))} onError={()=>{setLoaded(n=>({...n,[k]:false}));setError("Unable to display both photos. Retry loading or request new photos.")}}/></figure>)}</div>}
  {item.age!==item.currentAge?<p>Profile age changed. Request new photos.</p>:<p>Verify only if both photos match and the document confirms the stated age of 18 or older.</p>}
- <button className="age-approve" disabled={busy||loaded!==2||item.age!==item.currentAge} onClick={()=>void act("verify",item)}>Verify</button>
+ <button className="age-approve" disabled={busy||!loaded.document||!loaded.selfie||item.age!==item.currentAge} onClick={()=>void act("verify",item)}>Verify</button>
  <button disabled={busy} onClick={()=>void act("retry",item)}>Request new photos</button>
- <button disabled={busy} onClick={close}>Close</button></>:<>
+ <button type="button" onClick={close}>Close</button></>:<>
  {!rows.length&&!busy&&!error&&<p>No reviews waiting.</p>}
  {rows.map(r=><div className="age-row" key={r.id}><strong>{r.name} · {r.age}<small>{new Date(r.submitted).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</small></strong> <button disabled={busy} onClick={()=>void act("view",r)}>View document &amp; selfie</button></div>)}
  </>}

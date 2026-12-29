@@ -1,3 +1,5 @@
+import {channelConsentVersion,ownPendingCrownChannelConsent,setOwnPendingCrownChannelConsent} from "../_lib/crown-channel-consent.js";
+import {crownChannelEnabled,postCrownAnnouncement} from "../_lib/crown-channel-announcement.js";
 import {remember,storeAge} from "../_lib/signup-progress.js";
 import {hasConfirmedCommunityJoin} from "../_lib/telegram-community.js";
 import {crownCommunityUrl,crownCommunityEligible} from "../../shared/crown-community.ts";
@@ -30,7 +32,7 @@ const headers = {
   "x-content-type-options": "nosniff",
 };
 const reply = (data) => Response.json(data, { headers });
-async function handle({ request, env }) {
+async function handle({ request, env, waitUntil }) {
   if (practice(new URL(request.url))) return trial({ request, env });
   const post = request.method === "POST",
     url = new URL(request.url);
@@ -160,7 +162,16 @@ async function handle({ request, env }) {
       await setRewardConsent({db,env,round,rules,memberId:member.id,optedIn:false,now});
     return reply({ok:true});
   }
+  if(post&&body.action==="channel_announcement_consent"){
+    if(admin||!member||!future||!open||!crownChannelEnabled(env)||!["pending","active"].includes(member.status))throw new ApiError(403,"Only a pending contestant may update this optional preference.");
+    return reply({ok:true,channelConsent:await setOwnPendingCrownChannelConsent({db,round:id,memberId:member.id,version:body.version,optedIn:body.optedIn,now})});
+  }
   if (post) {
+    const announcement=async()=>postCrownAnnouncement({db,env,round:id,slug:body.slug,now:Date.now(),rulesDigest:directDigest,voteOpen:open&&voting?.open===true&&crownCollecting(env,config),
+      eligible:async memberId=>{const applicant=await env.DB.prepare("SELECT id,status,adult_assurance_status FROM members WHERE id=?").bind(memberId).first();return Boolean(applicant&&(await crownContestantReady(env,applicant)).ready);}});
+    if(admin&&future&&body.action==='announce_approved'&&open&&crownChannelEnabled(env)){
+      return reply({ok:true,announcement:await announcement().catch(()=>'unconfirmed')});
+    }
     if (admin && ["approve", "decline"].includes(body.action)) {
       if (!open) throw new ApiError(409, "The round has ended.");
       const entry=future?await db.prepare("SELECT member_id FROM crown_entries WHERE round_id=? AND slug=? AND withdrawn_ms IS NULL").bind(id,body.slug).first():null;
@@ -169,6 +180,10 @@ async function handle({ request, env }) {
         if(!applicant||!(await crownContestantReady(env,applicant)).ready)throw new ApiError(403,"Complete the private adult review before publishing this portrait.");
       }
       await moderate(db, id, body.slug, body.action, founder.memberId, now);
+      if(future&&body.action==='approve'&&crownChannelEnabled(env)){
+        const posting=announcement().catch(()=>{console.error(JSON.stringify({event:'crown_announcement_unconfirmed'}));});
+        if(typeof waitUntil==='function')waitUntil(posting);else await posting;
+      }
       if(entry)await env.DB.prepare("INSERT OR IGNORE INTO member_notices(member_id,kind,source) VALUES(?,?,?)").bind(entry.member_id,body.action==="approve"?"published":"declined",body.slug).run().catch(()=>{});
     } else if (member && body.action === "withdraw") {
       await moderate(db, id, body.slug, "withdraw", member.id, now);
@@ -196,7 +211,7 @@ async function handle({ request, env }) {
           "This round is for women aged 18 or over. Check your profile and age verification in Member space.",
         );
       }
-      await submitEntry(db, id, member, body, now,live&&config.mode==="paystack-direct"?rules:null);
+      await submitEntry(db, id, member, body, now,live&&config.mode==="paystack-direct"?rules:null,future&&crownChannelEnabled(env));
     } else
       throw new ApiError(
         403,
@@ -282,6 +297,9 @@ async function handle({ request, env }) {
     ownAgentReward,
     rewardReviewAvailable:live && admin && !open && rewardReviewEnabled(env) ? true : undefined,
     liveRules: rules,
+    channelAnnouncementAvailable: future&&crownChannelEnabled(env),
+    channelAnnouncementConsentVersion: future&&crownChannelEnabled(env)?channelConsentVersion:undefined,
+    ownChannelAnnouncementConsent: future&&open&&crownChannelEnabled(env)&&member&&entryState(mine)==="pending"?await ownPendingCrownChannelConsent(db,id,member.id,now):undefined,
     liveCheckout: live && open && (!future||voting.open) && crownCollecting(env,config),
     ...(future?{campaignSchedule:{onboardingOpens:schedule.onboarding_opens_ms,votingOpens:schedule.voting_opens_ms,registrationOpen:open},contestantReady,...(admin?{canSelectVotingStart:crownCollecting(env,config)&&crownScheduleEnv(env,"CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL")==="approved"}:{})}:{}),
     ...(admin&&live&&!open&&scheduleFlag(env)&&!future?{futureScheduleId:crownScheduleEnv(env,"CROWN_SCHEDULED_ROUND_ID")}:{}),

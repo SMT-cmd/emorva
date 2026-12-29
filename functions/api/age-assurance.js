@@ -83,10 +83,14 @@ async function review(request,env,b){
   JOIN member_profiles p ON p.member_id=m.id WHERE r.id=? AND r.state='pending' AND r.submitted>? AND m.id<>? AND ${active}`,b.id,cutoff(),actor).first();
  requireCheck(r,409,"Review unavailable. Refresh the list.");
  if(b.action==="view"){
-  const obj=await env.REVIEW_PHOTOS.get(key(b.id));
-  requireCheck(obj,410,"Images unavailable. Ask for new photos.");
+  let obj,photos;
+  try{
+   obj=await env.REVIEW_PHOTOS.get(key(b.id));
+   if(obj)photos=await obj.json();
+  }catch{throw new ApiError(503,"Couldn't load private photos. Retry loading.")}
+  requireCheck(obj&&jpeg(photos?.document)&&jpeg(photos?.selfie),410,"Images unavailable. Ask for new photos.");
   await sql(env,"INSERT INTO admin_audit(id,actor,action,subject) VALUES(?,?,'age:view',?)",crypto.randomUUID(),actor,b.id).run();
-  return reply(await obj.json());
+  return reply({document:photos.document,selfie:photos.selfie});
  }
  const pass=b.action==="verify";
  if(pass){

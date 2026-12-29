@@ -79,6 +79,15 @@ test("manual review is private, consent-based, member scoped and founder decided
  assert.equal((await (await get(another,"?queue")).json()).items[0].id,id);
  assert.equal((await post(author,{id,action:"verify"})).status,403);
  assert.equal((await post(another,{id,action:"verify"})).status,409);
+ const originalGet=env.REVIEW_PHOTOS.get;
+ env.REVIEW_PHOTOS.get=async()=>{throw new Error("storage unavailable")};
+ const unavailable=await post(another,{id,action:"view"});
+ assert.equal(unavailable.status,503);assert.match((await unavailable.json()).error,/Retry loading/);
+ assert.equal((await post(another,{id,action:"verify"})).status,409);
+ env.REVIEW_PHOTOS.get=async()=>({json:async()=>({document:input.document})});
+ assert.equal((await post(another,{id,action:"view"})).status,410);
+ assert.equal((await post(another,{id,action:"verify"})).status,409);
+ env.REVIEW_PHOTOS.get=originalGet;
  assert.equal((await (await post(another,{id,action:"view"})).json()).selfie,input.selfie);
  assert.equal((await post(another,{id,action:"verify"})).status,200);
  assert.equal((await post(another,{id,action:"verify"})).status,409);

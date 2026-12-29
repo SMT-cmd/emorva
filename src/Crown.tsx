@@ -27,6 +27,9 @@ type Round = {
   memberEntry?: boolean;
   receipt?: { votes: number; amount: number; status: string; confirmed?:boolean; slug?:string; round?:string };
   campaignSchedule?:{onboardingOpens:number;votingOpens:number|null;registrationOpen:boolean};
+  channelAnnouncementAvailable?:boolean;
+  channelAnnouncementConsentVersion?:string;
+  ownChannelAnnouncementConsent?:{optedIn:boolean;version:string}|null;
   contestantReady?:{ready:boolean;verified?:boolean;age?:number;next?:"signup"|"age"|"profile"|"telegram"|"media"|"supporter"};
   futureScheduleId?:string;
   canSelectVotingStart?:boolean;
@@ -109,6 +112,7 @@ export default function Crown() {
   const [name, rename] = useState(""),
     [pic, preview] = useState(""),
     [consent, agree] = useState(false),
+    [channelConsent, agreeChannel] = useState(false),
     [entryRulesAccepted, acceptEntryRules] = useState(false),
     [search, find] = useState("");
   const [qty, amount] = useState(query.get("votes") || "2"),
@@ -566,7 +570,7 @@ export default function Crown() {
                     onSubmit={(e) => {
                       e.preventDefault();
                       void refresh(
-                        { action: "enter", name, photo: pic, consent, ...(round.campaignSchedule?{woman18:woman,age:round.contestantReady?.age||Number(age)}:{}), ...(round.checkoutProvider==="paystack"?{acceptEntryRules:entryRulesAccepted,rulesDigest:round.liveRules?.digest}:{}) },
+                        { action: "enter", name, photo: pic, consent, channelAnnouncementConsent:round.channelAnnouncementAvailable&&channelConsent, channelAnnouncementConsentVersion:round.channelAnnouncementConsentVersion, ...(round.campaignSchedule?{woman18:woman,age:round.contestantReady?.age||Number(age)}:{}), ...(round.checkoutProvider==="paystack"?{acceptEntryRules:entryRulesAccepted,rulesDigest:round.liveRules?.digest}:{}) },
                         round.practice
                           ? "Your link is ready."
                           : "Entry sent for review.",
@@ -644,6 +648,7 @@ export default function Crown() {
                         : "I own this photo and agree to display my name and photo publicly on the leaderboard and shared links after approval."}{" "}
                       Copies already shared may remain online.
                     </label>
+                    {round.channelAnnouncementAvailable&&<label className="cr-check"><input type="checkbox" checked={channelConsent} onChange={e=>agreeChannel(e.target.checked)}/>Optional: after approval, let EmorvaBot announce my approved Crown portrait, public contestant name and link in the official Emorva Telegram channel. Copies shared there may remain online.</label>}
                     {error && <p role="alert">{error}</p>}
                     {round.checkoutProvider==="paystack" && round.liveRules && <>
                       <details><summary>Published entry and contest rules</summary>
@@ -672,6 +677,9 @@ export default function Crown() {
                       }[round.mine]
                     }
                   </h3>
+                  {round.mine==="pending"&&round.ownChannelAnnouncementConsent&&<div className="cr-community"><h4>Optional Telegram announcement</h4><p>After approval, EmorvaBot can share your approved Crown portrait, public contestant name and link in the official Emorva Telegram channel. Copies shared there may remain online. This does not affect your entry or eligibility.</p>
+                    <button type="button" disabled={busy} onClick={()=>void refresh({action:"channel_announcement_consent",version:round.ownChannelAnnouncementConsent?.version,optedIn:!round.ownChannelAnnouncementConsent?.optedIn},"Announcement preference saved.")}>{round.ownChannelAnnouncementConsent.optedIn?"Turn off Telegram announcement":"Allow Telegram portrait announcement"}</button>
+                    <p>{round.ownChannelAnnouncementConsent.optedIn?"Your optional photo announcement is enabled.":"Your photo and name will not be automatically announced on Telegram."}</p></div>}
                   {communityEligible&&communityHref&&<div className="cr-community"><p>Stay up to date with the contest.</p><a className="cr-cta cr-secondary" href={communityHref} target="_blank" rel="noopener noreferrer">Join Telegram community</a></div>}
                   {url && (
                     <>

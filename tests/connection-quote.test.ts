@@ -28,7 +28,7 @@ test("Telegram Friends with benefits offers a matching category link and never i
   assert.deepEqual(calls.map(call=>call.method),["answerCallbackQuery","sendMessage"]);
   assert.doesNotMatch(calls[1].body.text,/₦|5,000|invoice|checkout/i);
   assert.match(calls[1].body.text,/No payment is due now/);
-  assert.equal(calls[1].body.reply_markup.inline_keyboard[0][0].web_app.url,"https://emorva.pages.dev/app?intent=fwb");
+  assert.equal(calls[1].body.reply_markup.inline_keyboard[0][0].web_app.url,"https://emorva.afrinethub.com.ng/app?intent=fwb");
  }finally{globalThis.fetch=original;}
 });
 
