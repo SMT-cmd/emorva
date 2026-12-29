@@ -1,4 +1,4 @@
-import {channelConsentVersion,ownPendingCrownChannelConsent,setOwnPendingCrownChannelConsent} from "../_lib/crown-channel-consent.js";
+import {channelConsentVersion,ownCrownChannelConsent,setOwnCrownChannelConsent} from "../_lib/crown-channel-consent.js";
 import {crownChannelEnabled,postCrownAnnouncement} from "../_lib/crown-channel-announcement.js";
 import {remember,storeAge} from "../_lib/signup-progress.js";
 import {hasConfirmedCommunityJoin} from "../_lib/telegram-community.js";
@@ -124,7 +124,16 @@ async function handle({ request, env, waitUntil }) {
       .bind(id, key, admin ? 1 : 0,...(directDigest?[directDigest]:[]))
       .first();
     if (!image) throw new ApiError(404, "Photo unavailable.");
-    return new Response(image.jpeg, {
+    // Cloudflare D1 reads BLOB columns as numeric arrays, not Response
+    // BodyInit. Normalize explicitly to binary bytes (including local test
+    // bindings that return typed views). Never return an empty 200 image.
+    const value=image.jpeg;
+    const jpeg=value instanceof ArrayBuffer?new Uint8Array(value):
+      ArrayBuffer.isView(value)?new Uint8Array(value.buffer,value.byteOffset,value.byteLength):
+      Array.isArray(value)&&value.length<=196608&&value.every(n=>Number.isInteger(n)&&n>=0&&n<=255)?Uint8Array.from(value):null;
+    if(!jpeg||jpeg.length<4||jpeg.length>196608||jpeg[0]!==255||jpeg[1]!==216||jpeg.at(-2)!==255||jpeg.at(-1)!==217)
+      throw new ApiError(404,"Photo unavailable.");
+    return new Response(jpeg, {
       headers: {
         ...headers,
         "content-type": "image/jpeg",
@@ -163,8 +172,8 @@ async function handle({ request, env, waitUntil }) {
     return reply({ok:true});
   }
   if(post&&body.action==="channel_announcement_consent"){
-    if(admin||!member||!future||!open||!crownChannelEnabled(env)||!["pending","active"].includes(member.status))throw new ApiError(403,"Only a pending contestant may update this optional preference.");
-    return reply({ok:true,channelConsent:await setOwnPendingCrownChannelConsent({db,round:id,memberId:member.id,version:body.version,optedIn:body.optedIn,now})});
+    if(admin||!member||!future||!open||!crownChannelEnabled(env)||!["pending","active"].includes(member.status))throw new ApiError(403,"Only the contestant may update this optional preference.");
+    return reply({ok:true,channelConsent:await setOwnCrownChannelConsent({db,round:id,memberId:member.id,version:body.version,optedIn:body.optedIn,now})});
   }
   if (post) {
     const announcement=async()=>postCrownAnnouncement({db,env,round:id,slug:body.slug,now:Date.now(),rulesDigest:directDigest,voteOpen:open&&voting?.open===true&&crownCollecting(env,config),
@@ -299,7 +308,7 @@ async function handle({ request, env, waitUntil }) {
     liveRules: rules,
     channelAnnouncementAvailable: future&&crownChannelEnabled(env),
     channelAnnouncementConsentVersion: future&&crownChannelEnabled(env)?channelConsentVersion:undefined,
-    ownChannelAnnouncementConsent: future&&open&&crownChannelEnabled(env)&&member&&entryState(mine)==="pending"?await ownPendingCrownChannelConsent(db,id,member.id,now):undefined,
+    ownChannelAnnouncementConsent: future&&open&&crownChannelEnabled(env)&&member&&["pending","approved"].includes(entryState(mine))?await ownCrownChannelConsent(db,id,member.id,now):undefined,
     liveCheckout: live && open && (!future||voting.open) && crownCollecting(env,config),
     ...(future?{campaignSchedule:{onboardingOpens:schedule.onboarding_opens_ms,votingOpens:schedule.voting_opens_ms,registrationOpen:open},contestantReady,...(admin?{canSelectVotingStart:crownCollecting(env,config)&&crownScheduleEnv(env,"CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL")==="approved"}:{})}:{}),
     ...(admin&&live&&!open&&scheduleFlag(env)&&!future?{futureScheduleId:crownScheduleEnv(env,"CROWN_SCHEDULED_ROUND_ID")}:{}),

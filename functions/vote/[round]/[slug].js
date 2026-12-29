@@ -58,13 +58,16 @@ export async function onRequestGet({ env, params, request }) {
     return unavailable();
   const name = escape(entry.display_name);
   const photo = escape(
-    new URL("/api/crown?photo=" + entry.photo_key, url).href,
+    new URL("/api/crown?photo=" + encodeURIComponent(entry.photo_key), live?"https://emorva.afrinethub.com.ng":url.origin).href,
   );
   const raw = url.searchParams.get("votes") ?? (live?"2":"100");
   if (!/^(?:[1-9][0-9]{0,2}|1000)$/.test(raw) || (live && Number(raw)<2))
     return new Response(live?"Choose 2 to 1,000 votes.":"Choose 1 to 1,000 votes.", { status: 400 });
   const { votes } = quote(Number(raw));
-  const shareUrl=new URL("/vote/"+round+"/"+slug,url.origin).href;
+  const shareUrl=new URL("/vote/"+round+"/"+slug,live?"https://emorva.afrinethub.com.ng":url.origin).href;
+  const shareCanonical=escape(shareUrl);
+  const photoMime=entry.photo_key.toLowerCase().endsWith(".webp")?"image/webp":entry.photo_key.toLowerCase().endsWith(".png")?"image/png":"image/jpeg";
+  const description=escape(trial?"Free test votes · No payments or prize":live?(paid?"Vote for "+entry.display_name+" on Emorva Crown. Free entry for eligible women aged 18+.":"Meet this approved Emorva Crown contestant. Voting is not open. Free entry for eligible women aged 18+."):"Emorva Crown preview");
   const shareText="Support "+entry.display_name+" on Emorva Crown";
   const whatsApp=escape("https://wa.me/?text="+encodeURIComponent(shareText+" "+shareUrl));
   const xShare=escape("https://twitter.com/intent/tweet?text="+encodeURIComponent(shareText)+"&url="+encodeURIComponent(shareUrl));
@@ -82,11 +85,15 @@ export async function onRequestGet({ env, params, request }) {
           .first()
       : null;
   return new Response(
-    `<!doctype html><html lang="en"><meta charset="utf-8">
+    `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>${title}</title>
-<meta property="og:title" content="${title}"><meta property="og:image" content="${photo}">
-<meta property="og:description" content="${trial ? "Free test votes · No payments or prize" : live ? "Meet this Emorva Crown contestant." : "Emorva Crown preview"}">
+<link rel="canonical" href="${shareCanonical}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Emorva Crown">
+<meta property="og:url" content="${shareCanonical}"><meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:image" content="${photo}"><meta property="og:image:secure_url" content="${photo}"><meta property="og:image:type" content="${photoMime}"><meta property="og:image:alt" content="Approved contest portrait">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${description}"><meta name="twitter:image" content="${photo}">
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:540px;background:#24101d;color:#fff4ec;font:16px/1.5 system-ui;padding:24px}
 body{overflow-wrap:anywhere}header,form,li{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -99,7 +106,7 @@ ol{padding:0}li{padding:10px 0;border-bottom:1px solid #654059}small{color:#ecd7
 .packs button{font-size:14px;padding:12px 0;border:1px solid #af8a89;background:none;color:#fff}
 .packs button[aria-pressed=true]{background:#f5cc88;color:#24101d}
 small{display:block}button{cursor:pointer}button:disabled{opacity:.55}#cost{font-size:14px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}.actions a,.vote-cta{color:#24101d;background:#f5cc88;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:700;display:inline-block}.actions a{background:transparent;color:#fff4ec;border:1px solid #af8a89;font-weight:500}a:focus-visible,button:focus-visible{outline:2px solid #fff4ec;outline-offset:4px}
-</style>
+</style></head><body>
 <header><a class="brand" href="/crown"><img src="/assets/emorva-mark.png" alt="">Emorva Crown</a>${!live?`<small>${trial?"Practice":"Preview"} · 18+</small>`:'<a href="/app">Member space</a>'}</header>
 <img alt="Contest portrait of ${name}" src="${photo}"><h1>${name}</h1>
 ${receipt ? `<p role="status" style="color:#b9f5cc">Counted ${format(receipt.votes)} test votes. You paid ₦0.</p>` : ""}<b>${format(entry.votes)} ${entry.votes===1?"vote":"votes"}</b>
@@ -127,7 +134,7 @@ finally{button.disabled=qty.disabled=false}
     : `${paid||test?'<section><a class="vote-cta" href="/crown?round='+round+'&amp;entry='+slug+'&amp;votes='+votes+'#votes">'+(paid?"Vote for "+name:"Try test checkout")+'</a></section>':"<p>Voting is not open.</p>"}`
 }
 <div class="actions"><a href="${whatsApp}" target="_blank" rel="noopener noreferrer">Share on WhatsApp</a><a href="${xShare}" target="_blank" rel="noopener noreferrer">Share on X</a></div>
-<p><a style="color:#f5cc88" href="/crown#leaderboard">All contestants</a> · <a style="color:#f5cc88" href="/sign-in/email?mode=signup&amp;return=/crown">Join Crown</a></p><p><a style="color:#f5cc88" href="/crown#crown-rules">Competition rules</a></p></html>`,
+<p><a style="color:#f5cc88" href="/crown#leaderboard">All contestants</a> · <a style="color:#f5cc88" href="/sign-in/email?mode=signup&amp;return=/crown">Join Crown</a></p><p><a style="color:#f5cc88" href="/crown#crown-rules">Competition rules</a></p></body></html>`,
     {
       headers: {
         "Content-Type": "text/html; charset=utf-8",

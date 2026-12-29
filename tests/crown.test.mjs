@@ -114,6 +114,9 @@ test("isolated preview requires opt-in and only displays approved public fields"
   assert.match(page, /Share on WhatsApp/);
   assert.match(page, /All contestants/);
   assert.match(page, /og:image/);
+  assert.match(page, /og:image:type" content="image\/webp"/);
+  assert.match(page, /name="twitter:card" content="summary_large_image"/);
+  assert.match(page, /rel="canonical" href="https:\/\/example.org\/vote\/demo\/a"/);
   assert.doesNotMatch(page, /<script>|member_id/);
   args.params.slug = "c";
   assert.equal((await onRequestGet(args)).status, 404);

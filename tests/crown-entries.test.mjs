@@ -134,6 +134,42 @@ test("test checkout quotes on server and only a signed, independently confirmed 
   assert.equal((await leaderboard(db, "winter"))[0].votes, 10);
 });
 
+test("D1 number-array photo rows return exact JPEG bytes and fail closed on corrupt data", async (t) => {
+ const {db,sql,input}=setup(t);
+ const slug=await submitEntry(db,"winter",{id:"fixture-member"},input,10);
+ const key=sql.prepare("SELECT photo_key FROM crown_entries").get().photo_key;
+ const expected=Buffer.from(input.photo.slice(23),"base64");
+ let invalid=false;
+ const cloudflare={
+  ...db,
+  prepare(query){
+   const statement=db.prepare(query);
+   return {bind(...args){
+    const bound=statement.bind(...args);
+    return {...bound,first:async()=>{
+     const row=await bound.first();
+     return row&&Object.hasOwn(row,"jpeg")?{...row,jpeg:invalid?[]:Array.from(row.jpeg)}:row;
+    }};
+   }};
+  }
+ };
+ const get=()=>onRequestGet({env:{CROWN_PREVIEW_DB:cloudflare,CROWN_PREVIEW:"enabled"},request:new Request("https://example.org/api/crown?photo="+key)});
+ assert.equal((await get()).status,404);
+ await moderate(db,"winter",slug,"approve","fixture-founder",20);
+ const response=await get();
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get("content-type"),"image/jpeg");
+ assert.ok(response.headers.get("cache-control").includes("no-store"));
+ const actual=Buffer.from(await response.arrayBuffer());
+ assert.equal(actual.length,expected.length);
+ assert.ok(actual.equals(expected));
+ invalid=true;
+ assert.equal((await get()).status,404);
+ invalid=false;
+ await moderate(db,"winter",slug,"withdraw","fixture-member",30);
+ assert.equal((await get()).status,404);
+});
+
 test("declining an entry removes the private image without publishing it", async (t) => {
   const { sql, db, input } = setup(t);
   const slug = await submitEntry(db, "winter", { id: "member-B" }, input, 10);
