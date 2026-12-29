@@ -68,9 +68,9 @@ test("guide keeps Telegram buttons usable and accepts menu callbacks",async t=>{
 test('welcome, bot menu and Crown guide describe private manual review without requiring Telegram',async()=>{
  const {guide,channelGuide,onboardingUpdate}=await import('../functions/_lib/telegram-guide.js');
  for(const copy of [guide().text,channelGuide]){
-  assert.match(copy,/confirm your email/i);assert.match(copy,/selfie and an ID/);assert.match(copy,/founder (checks|reviews)/);assert.match(copy,/Telegram linking is optional for Crown/);assert.match(copy,/confirm 18\+ and pay without/);assert.doesNotMatch(copy,/instant/i);
+  assert.match(copy,/confirm your email/i);assert.match(copy,/selfie and an ID/);assert.match(copy,/our review team checks/i);assert.match(copy,/Telegram linking is optional for Crown/);assert.match(copy,/confirm 18\+ and pay without/);assert.doesNotMatch(copy,/instant|founder/i);
  }
- assert.match(onboardingUpdate,/trouble signing up yesterday/);assert.match(onboardingUpdate,/verification privately/);assert.match(onboardingUpdate,/Join matchmaking/);assert.match(onboardingUpdate,/Enter Emorva Crown free/);assert.ok(onboardingUpdate.replace(/<[^>]*>/g,'').split(/\s+/).length<85);
+ assert.match(onboardingUpdate,/Our review team/);assert.match(onboardingUpdate,/verification privately/);assert.match(onboardingUpdate,/Join matchmaking/);assert.match(onboardingUpdate,/Enter Emorva Crown free/);assert.ok(onboardingUpdate.replace(/<[^>]*>/g,'').split(/\s+/).length<85);
  assert.match(guide('/crown').text,/No matchmaking profile or Telegram link needed/);
  assert.match(guide('/vote').text,/No signup or ID upload required/);
 });

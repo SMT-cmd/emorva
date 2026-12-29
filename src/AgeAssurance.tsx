@@ -144,7 +144,7 @@ export default function AgeAssurance({init,age,onVerified,linked,onSubmitted,onC
   <details><summary>Need to replace your photos?</summary><p>Withdrawing removes both photos and cancels this review.</p><button type="button" className="member-secondary" disabled={busy} onClick={()=>void update({action:"withdraw",id:result.id})}>Withdraw and remove photos</button></details>
  </>:!result.state||result.state==="passed"?<p role="status">{busy?"Checking your status…":result.state==="passed"?"Age verified.":"Refresh to check your status."}</p>:!age?<p>Save your profile with your age first, then add the two photos when you're ready.</p>:<>
   <div className="age-verification-intro">
-   <div className="age-verification-title"><span className="age-adult-badge" aria-label="18 and older">18+</span><h3>{result.state==="expired"?"Send new photos":result.state==="retry"?"Send clearer photos":"Two photos. One quick check."}</h3></div>
+   <div className="age-verification-title"><span className="age-adult-badge" aria-label="18 and older">18+</span><h3>{result.state==="expired"?"Send new photos":result.state==="retry"?"Send clearer photos":"Verify your age with two photos"}</h3></div>
    <p>Confirm your declared age ({age}) with a headshot and photo ID.</p>
    {result.state==="expired"&&<p className="age-photo-error">Your previous review expired. Please add both photos again.</p>}
   </div>
@@ -152,7 +152,7 @@ export default function AgeAssurance({init,age,onVerified,linked,onSubmitted,onC
    <div className="age-upload-progress" aria-live="polite"><span>Photos</span><b>{count} of 2 added</b></div>
    <PhotoField name="selfie" title="1. Headshot" hint="A clear, recent photo of your face" choice={headshot} onChange={value=>{setHeadshot(value);setError("")}} disabled={busy}/>
    <PhotoField name="document" title="2. Photo ID" hint="Any valid ID showing your age or birth date" choice={idPhoto} onChange={value=>{setIdPhoto(value);setError("")}} disabled={busy}/>
-   <div className="age-privacy-note" id={privacyId}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg><p>Only the founder reviews these photos. They never appear on your profile. Removed after review or withdrawal, or expire in 7 days.</p></div>
+   <div className="age-privacy-note" id={privacyId}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg><p>Only our review team can see these photos. They never appear on your profile. We delete them after review or withdrawal, and within 7 days at the latest.</p></div>
    <label className="account-age-confirmation age-consent"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)} required name="accept" aria-describedby={privacyId} disabled={busy}/><span>I’m 18 or older and agree to private storage of both photos to check my age and compare my face.</span></label>
    {error&&<p className="age-photo-error" role="alert">{error}</p>}
    <button type="submit" className="member-primary age-submit" disabled={busy||!ready||!accepted}>{busy?"Submitting…":"Submit for review"}</button>

@@ -1,11 +1,11 @@
 const sql=(env,q,...a)=>env.DB.prepare(q).bind(...a);
 const origin="https://emorva.afrinethub.com.ng";
 const copy={
- test:["Emorva • Test notification\nYour founder Telegram alerts are working. This is a test only. No member review is needed.","Open founder dashboard","/founder#founder-today"],
- pending:["A new age review is waiting. Open your founder dashboard to review it privately.","Review submission","/founder#founder-today"],
- passed:["Your age review is complete. You’re verified! You can continue with Emorva or return to Crown.","Open Emorva","/app?view=profile&section=age"],
- retry:["Please send new photos for your age review. Make sure your face and birth date are clear. Upload only on Emorva, never in this chat.","Upload new photos","/app?view=profile&section=age"],
- connected:["Founder alerts are on. I’ll let you know when a new age review arrives. Documents stay on Emorva.","Open dashboard","/founder#founder-today"]
+ test:["Emorva • Test notification\nTelegram review alerts are active. No action is required.","Open dashboard","/founder#founder-today"],
+ pending:["A new age review is ready. Open the dashboard to review the submission privately.","Review submission","/founder#founder-today"],
+ passed:["Our review team has verified your age. You can continue setting up your profile or return to Crown.","Open Emorva","/app?view=profile&section=age"],
+ retry:["Our review team needs new photos to verify your age. Please upload a clear selfie and an ID showing your age or date of birth. Use Emorva’s private form. Never send documents in chat.","Upload new photos","/app?view=profile&section=age"],
+ connected:["Review alerts are active. We’ll notify you when someone submits photos. Documents stay on Emorva.","Open dashboard","/founder#founder-today"]
 };
 async function deliver(env,chat,kind,transport){
  const [text,label,path]=copy[kind];

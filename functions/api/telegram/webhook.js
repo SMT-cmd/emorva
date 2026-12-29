@@ -191,7 +191,7 @@ export async function onRequestPost(ctx){
    const pair=/^\/start(?:@EmorvaBot)?\s+reviews_([a-f0-9]{48})$/.exec(userText);
    if(pair&&data.message.from?.id===chatId&&!data.message.from?.is_bot){
     if(await connectAlerts(env,pair[1],String(chatId)))dispatch(ctx);
-    else await send(env,chatId,"This setup link has expired or was used. Open Age reviews in your founder dashboard for another link.",guide().reply_markup);
+    else await send(env,chatId,"This setup link has expired or was used. Open Age reviews in your dashboard to request a new link.",guide().reply_markup);
     return new Response("OK");
    }
    if(/^\/(?:stop|agent(?:@EmorvaBot)?\s+(?:stop|disconnect))(?:@EmorvaBot)?$/i.test(userText)&&privateBotSender(data.message)&&!data.message.forward_origin&&!data.message.forward_date&&!data.message.via_bot&&!data.message.sender_chat)await recordHistoricalGuideStop(env,String(chatId));

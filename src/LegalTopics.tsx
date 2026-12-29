@@ -4,12 +4,12 @@ export const privacyTopics:LegalTopic[]=[
   {
     "id": "privacy-1",
     "heading": "Information and choice",
-    "body": "When you create an Emorva account, Emorva uses your account and profile settings, selected connection intentions and age-assurance status to operate your account. We remember your signup path to help you resume. The founder can see signup progress, referral sources and payment status. Crown portraits stay private until approved for publication. If you opt in, Emorva stores your confirmed email encrypted and uses Resend for review updates and one unfinished registration reminder. Turn these off in Account → Notifications."
+    "body": "When you create an Emorva account, Emorva uses your account and profile settings, selected connection intentions and age-assurance status to operate your account. We remember your signup path to help you resume. Authorized members of our team can see your registration progress, referral source and payment status. Crown portraits stay private until approved for publication. If you opt in, Emorva stores your confirmed email encrypted and uses Resend for review updates and one unfinished registration reminder. Turn these off in Account → Notifications."
   },
   {
     "id": "age-check-privacy",
     "heading": "Media and verification",
-    "body": "With your consent, Emorva temporarily stores a document photo and selfie in private storage for the founder to review your age. They are removed after review or withdrawal and set to expire after 7 days at the latest. We keep your stated age, consent record, access log and decision. Completing an age check does not authorize anyone to see your profile. Profile media sharing requires a separate choice. Authorized founder safety review may inspect uploaded profile photos and videos and record internal moderation flags; this does not make them visible to other members. Members can manage visibility and blocking in their account. Where the account support form is available, members can request access, corrections, or deletion. A request does not immediately delete an account."
+    "body": "With your consent, Emorva stores your ID photo and selfie privately so our review team can verify your age. They are removed after review or withdrawal and set to expire after 7 days at the latest. We keep your stated age, consent record, access log and decision. Completing an age check does not authorize anyone to see your profile. Profile media sharing requires a separate choice. Our authorized review team may check uploaded profile photos and videos for safety and record concerns internally. This review does not make your media visible to other members. Members can manage visibility and blocking in their account. Where the account support form is available, members can request access, corrections, or deletion. A request does not immediately delete an account."
   },
   {
     "id": "privacy-3",

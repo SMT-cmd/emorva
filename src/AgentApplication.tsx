@@ -77,7 +77,7 @@ export default function AgentApplication(){
      <div className="task-fields" key={step}>
       {step===0&&<><p>Applying is free. Approved agents get a dashboard with both member and Crown invitation links. Personal matchmaking age verification is separate.</p><label>Matchmaking name<input required value={name} onChange={e=>setName(e.target.value)} minLength={2} maxLength={60} autoComplete="organization" readOnly={busy}/></label><p>Use a unique name for your personalised invitation links.</p></>}
       {step===1&&<><p>Both contact methods are optional. We share these only with assigned members once your agent account is active.</p><AgentContactFields value={contacts} onChange={setContacts} disabled={busy}/></>}
-      {step===2&&<><dl className="task-summary"><div><dt>Matchmaking name</dt><dd>{name}</dd></div><div><dt>WhatsApp</dt><dd>{contacts.whatsapp||"Not provided"}</dd></div><div><dt>Telegram</dt><dd>{contacts.telegram||"Not provided"}</dd></div></dl><p>Submitting sends this application for Founder review. It does not activate an agent account.</p></>}
+      {step===2&&<><dl className="task-summary"><div><dt>Matchmaking name</dt><dd>{name}</dd></div><div><dt>WhatsApp</dt><dd>{contacts.whatsapp||"Not provided"}</dd></div><div><dt>Telegram</dt><dd>{contacts.telegram||"Not provided"}</dd></div></dl><p>Our team will review your application. Your agent account becomes active after approval.</p></>}
      </div>
      {feedback!=null&&<FailureNotice error={feedback}/>}
      {uncertain&&<Notice kind="info" title="Check your application status before submitting again." detail="Your draft is still here."/>}

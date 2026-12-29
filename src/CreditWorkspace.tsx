@@ -325,7 +325,7 @@ export default function CreditWorkspace(){
     {chargeError&&<p role="alert">{chargeError}</p>}
     {charges?.length===0&&<p role="status">No connection charges yet.</p>}
     {charges?.slice(clippedReceiptPage*previewSize,(clippedReceiptPage+1)*previewSize).map(({state,receipt})=><article className="desk-entry" key={receipt.id}>
-     <div><strong>{credits(receipt.units)}</strong><small>{receipt.founderSponsored?(state==="credits_restored"?"Founder-sponsored charge reversed":state==="charged"?"Founder-sponsored":"Needs review"):state==="charged"?"Charged":state==="credits_restored"?"Credits restored":"Needs review"}</small>
+     <div><strong>{credits(receipt.units)}</strong><small>{receipt.founderSponsored?(state==="credits_restored"?"Emorva-sponsored charge reversed":state==="charged"?"Emorva-sponsored":"Needs review"):state==="charged"?"Charged":state==="credits_restored"?"Credits restored":"Needs review"}</small>
       <small>Receipt <code style={{overflowWrap:"anywhere"}}>{receipt.id}</code></small></div>
     </article>)}
     <Pager index={clippedReceiptPage} last={lastIndex(charges?.length??0)} update={setReceiptPage} name="Receipt pages"/>

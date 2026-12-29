@@ -115,7 +115,7 @@ try{
   const profilePhoto=p.getByRole("region",{name:"Private profile picture"});
   if(width===320)await p.evaluate(()=>{window.createImageBitmap=window.restoreBitmap});
   await profilePhoto.locator("input[type=file]").setInputFiles(head);
-  await profilePhoto.getByRole("button",{name:"Save and share with founder"}).click();
+  await profilePhoto.getByRole("button",{name:"Share privately with our team"}).click();
   await profilePhoto.getByText("Profile picture saved.").waitFor();
   await profilePhoto.getByRole("button",{name:"Remove picture"}).click();
   await profilePhoto.getByText("Profile picture removed.").waitFor();

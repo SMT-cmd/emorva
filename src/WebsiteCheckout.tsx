@@ -75,7 +75,7 @@ export default function WebsiteCheckout({connectionId,completed=false,onSettled}
  }
  const locked=!online||busy;
  if(status?.state==="charged"||status?.state==="credits_restored"){
-  const title=status.receipt?.founderSponsored?(status.state==="charged"?"Connection funded by Founder entitlement":"Founder-funded connection reversed"):status.state==="charged"?"Website credits charged":"Website credits restored";
+  const title=status.receipt?.founderSponsored?(status.state==="charged"?"Emorva covered this connection fee":"Emorva-sponsored connection reversed"):status.state==="charged"?"Website credits charged":"Website credits restored";
   const detail=status.receipt?.units.toLocaleString()+" credits. Receipt "+status.receipt?.id;
   return <><div className="app-receipt-summary"><strong>{celebrate?"Receipt recorded":title}</strong><p>{detail}</p></div>{!busy&&celebrate&&<CompletionDialog title={title} detail="The receipt is available in your wallet." onDismiss={()=>setCelebrate(false)}/>}</>;
  }

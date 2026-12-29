@@ -589,7 +589,7 @@ export default function Crown() {
                     <p>
                       {round.practice
                         ? round.memberEntry ? "For women aged 18+. Your public entry is separate from your private profile. Sign in to this account to manage it." : "Use this browser to manage or remove your entry. Registration is separate from your matchmaking account."
-                        : "Choose one public portrait and a name. Your entry stays private until the age check and founder review are complete. No Telegram or matchmaking profile needed."}
+                        : "Choose one public portrait and a name. Your entry stays private until our review team verifies your age and approves your portrait. No Telegram or matchmaking profile needed."}
                     </p>
                     <label>
                       Public name
@@ -672,7 +672,7 @@ export default function Crown() {
                   <h3>
                     {
                       {
-                        pending: round.campaignSchedule&&!verified?"Portrait saved privately":"Awaiting founder approval",
+                        pending: round.campaignSchedule&&!verified?"Portrait saved privately":"Awaiting approval from our review team",
                         approved: "Your entry is published",
                         withdrawn: "Your entry is no longer listed",
                       }[round.mine]

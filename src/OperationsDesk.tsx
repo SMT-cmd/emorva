@@ -49,7 +49,7 @@ export default function OperationsDesk(){
  {state==="signin"&&<><Notice kind="locked" title="Sign in on the website to continue."/><a className="member-secondary" href={emailSigninHref("/operations"+location.hash)}>Go to sign-in</a></>}
  {state==="error"&&<FailureNotice error={failure} onRetry={()=>setVersion(n=>n+1)} disabled={!online}/>}
  {state==="ready"&&result&&<>
-  {!items.length&&<Notice kind="forbidden" title="No staff role assigned" detail={result.eligible?"Share your account reference with your founder if you should have staff access.":"This account isn’t eligible for a staff role yet."}/>}
+  {!items.length&&<Notice kind="forbidden" title="No staff role assigned" detail={result.eligible?"Contact your administrator with your account reference to request staff access.":"This account isn’t eligible for a staff role yet."}/>}
   {!items.length&&result.eligible&&<section className="desk-panel"><h2>Your account reference</h2><p><code>{result.memberId}</code></p></section>}
   {!!items.length&&<CompactDock name="Staff queues" items={dockItems} active={active} navigate={navigate}/>}
   {items.length>0&&active!=="staff-home"&&<a className="app-back-link" href="#staff-home" onClick={e=>navigate(e,"staff-home")}>← Back to Home</a>}
