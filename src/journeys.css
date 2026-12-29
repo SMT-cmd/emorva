@@ -18,3 +18,12 @@
 .crown .cr-primary-actions a{text-align:center}
 .welcome-crown-links{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
 .member-app .welcome-crown-links a{color:inherit;text-decoration:underline;text-underline-offset:4px;min-height:40px;display:flex;align-items:center}
+
+main.crown .journey-box p,main.crown .journey-box label,main.crown .journey-box small{color:#f6e4ed}
+main.crown .journey-box .journey-links a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;color:#fff6fa;background:#48263d;border-color:#ad7993;min-height:46px;font-weight:650;text-align:center}
+main.crown .journey-box .journey-links a:first-child{background:#ffb4cd;color:#32102a;border-color:transparent}
+main.crown .journey-box form label input[type=number]{background:#fffafb;color:#32102a}
+main.crown .journey-box .account-age-declaration a{color:#ffbfd8}
+.member-app .welcome-main .welcome-crown-links a{flex:1;min-height:44px;justify-content:center;text-decoration:none;border:1px solid #b37a97;border-radius:25px;font-weight:600;background:#38142b}
+.member-app .welcome-main .welcome-register a{display:inline-flex;align-items:center;min-height:44px}
+@media(max-width:480px){main.crown .journey-box .journey-links a{flex:1 0 100%}}
