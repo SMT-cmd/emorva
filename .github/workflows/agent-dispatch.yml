@@ -14,8 +14,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sleep 50
+          sleep 42
           url=https://emorva.afrinethub.com.ng/api/telegram/agent-dispatch
-          proof=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$url" | jq -er .value)
+          proof=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=emorva-agent-flyer" | jq -er .value)
           echo "::add-mask::$proof"
-          curl -fsS --max-time 75 -X POST -H "Authorization: Bearer $proof" "$url"
+          curl --fail-with-body -sS --max-time 75 -X POST -H "x-emorva-identity: Bearer $proof" "$url"
