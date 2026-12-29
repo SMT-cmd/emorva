@@ -44,9 +44,19 @@ try {
    await editor.getByRole('button',{name:'Reset framing'}).click();
    assert.equal(await preview.locator('.crown-photo').evaluate(el=>getComputedStyle(el).objectPosition),'50% 30%');
   }
+  state.signedIn=false;
   await page.goto(base+'/crown?round=fixture&entry=fixture-2&votes=2#votes');
   await page.getByRole('heading',{name:'Vote for Landscape fixture'}).waitFor();
   await checkFrame(page.locator('#votes .crown-portrait'),2);
+  const submit=page.getByRole('button',{name:'Continue to Paystack'});
+  assert.ok(await submit.isDisabled());
+  await page.getByLabel('Receipt email').fill('guest@example.test');
+  await page.locator('#votes input[type=checkbox]').check();
+  assert.ok(await submit.isEnabled());
+  assert.equal(await page.getByText('Create voter account').count(),0);
+  state.receipt={votes:2,amount:100,status:'Votes confirmed',confirmed:true,slug:'fixture-2',round:'fixture'};
+  await page.goto(base+'/crown?reference=fixture');
+  await page.getByText('Join Emorva matchmaking (optional)').waitFor();
   console.log(viewport.width+'px: portrait, square and landscape uploads, gallery, crop controls and voting passed');
   await page.close();
  }

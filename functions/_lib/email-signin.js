@@ -94,3 +94,17 @@ export async function dropSubjectSessions(env,subject){
  if(!subjectOk(subject))throw new ApiError(401,"Recovery code is invalid or expired.");
  await env.DB.prepare("DELETE FROM email_web_sessions WHERE member_id=(SELECT member_id FROM email_member_identities WHERE provider_subject=?)").bind(subject).run();
 }
+
+const founderLifetime=30*86400;
+// Called only for an existing session. Never resurrect an expired/revoked token.
+export async function renewFounderCookie(env,token){
+ if(!token||env.FOUNDER_SUPABASE_SIGNIN_ENABLED!=="true"||!subjectOk(env.FOUNDER_SUPABASE_SUBJECT))return null;
+ const now=time();
+ const r=await env.DB.prepare(`UPDATE email_web_sessions SET expires_at=?
+ WHERE token_hash=? AND expires_at>? AND member_id IN (
+ SELECT i.member_id FROM email_member_identities i JOIN staged_founder_roles f ON f.member_id=i.member_id
+ JOIN members m ON m.id=i.member_id WHERE i.provider_subject=? AND m.status IN ('active','pending'))`)
+ .bind(now+founderLifetime,await digest(token),now,env.FOUNDER_SUPABASE_SUBJECT).run();
+ return r.meta?.changes===1?emailCookie(token,founderLifetime):null;
+}
+export const renewFounderRequest=(request,env)=>renewFounderCookie(env,readToken(request));

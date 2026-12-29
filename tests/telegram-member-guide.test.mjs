@@ -33,9 +33,9 @@ test('private guide is additive, self-initiated, distinguishes goals and uses on
  f.raw.prepare('INSERT INTO member_intents(member_id,intent_id) VALUES(?,?)').run('m1','friends');
  assert.match((await f.run('resume')).text,/ready/);
  f.raw.exec("UPDATE members SET adult_assurance_status='pending' WHERE id='m1'");
- const vote=await f.run('vote');assert.match(vote.text,/private age review is awaiting/);assert.doesNotMatch(vote.text,/upload|document.*chat/i);
+ const vote=await f.run('vote');assert.match(vote.text,/No account or ID upload needed/);assert.doesNotMatch(vote.text,/complete your private age check/i);
  f.raw.exec("UPDATE members SET adult_assurance_status='unverified' WHERE id='m1'");
- assert.match((await f.run('vote')).text,/private age check/);
+ assert.match((await f.run('vote')).text,/confirm 18/);
  f.raw.prepare('INSERT INTO members(id,telegram_user_id,status,adult_assurance_status) VALUES(?,?,?,?)').run('m2','21','active','passed');
  f.raw.prepare('INSERT INTO member_profiles(member_id,gender,age_years) VALUES(?,?,?)').run('m2','female',25);
  assert.match((await f.run('crown',21)).text,/add one portrait/);assert.equal(f.row(21).member_id,'m2');assert.equal(f.row(20).member_id,'m1');

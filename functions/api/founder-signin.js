@@ -1,7 +1,7 @@
 import {ApiError,responseError,bodyJson} from "../_lib/auth.js";
 import {founderConfig,issueFounderChallenge,finishFounderSignin,getFounder,endFounderSignin,cookieValue,guardedCookie,challengeCookie,sessionCookie} from "../_lib/founder-signin.js";
 import {dropWebSession,webCookie} from "../_lib/telegram-web-session.js";
-import {dropEmailSession,emailCookie} from "../_lib/email-signin.js";
+import {renewFounderRequest,dropEmailSession,emailCookie} from "../_lib/email-signin.js";
 import {founderAccess,founderProvider} from "../_lib/founder-access.js";
 const reply=(body,cookies=[])=>{
  const headers=new Headers({"cache-control":"no-store"});
@@ -14,7 +14,11 @@ function requireSameOrigin(request){
 export async function onRequestGet({request,env}){
  try{
   const provider=founderProvider(env);
-  if(provider!=="google")return reply({signedIn:!!(await founderAccess(request,env)),provider});
+  if(provider!=="google"){
+   const signedIn=!!(await founderAccess(request,env));
+   const cookie=signedIn&&provider==="supabase"&&request.method==="GET"?await renewFounderRequest(request,env):null;
+   return reply({signedIn,provider},cookie?[cookie]:[]);
+  }
   const config=founderConfig(env);
   return reply({signedIn:!!(await getFounder(request,env)),...config});
  }catch(e){return responseError(e);}

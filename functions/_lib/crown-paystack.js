@@ -15,12 +15,14 @@ const urlOK=value=>{
     /^\/[A-Za-z0-9_-]{4,160}$/.test(url.pathname)&&!url.search;
 };
 
-export async function startDirectCrownOrder({env,origin,round,member,body,now=Date.now(),fetcher=fetch}){
+export async function startDirectCrownOrder({env,origin,round,member,guestId,body,now=Date.now(),fetcher=fetch}){
   const config=directCrownConfig(env,origin);
   if(env.CROWN_PAYMENT_ROUTE!=="paystack-direct"||!liveCrownPublic(env,config)||!crownCollecting(env,config))
     throw new ApiError(403,"Voting is closed.");
-  if(!member?.id||member.status!=="active"||member.adult_assurance_status!=="passed")
-    throw new ApiError(403,"Sign in and complete age verification to support an entry.");
+  if(body.voterTermsVersion!=="guest-18-v1"||body.adultConfirmed!==true||member&&(member.adult_assurance_status==="failed"||!["active","pending"].includes(member.status)))
+    throw new ApiError(403,"Confirm you are 18 or older to vote.");
+  const buyer=member?.id||guestId;
+  if(!buyer||(!member&&!/^guest:[a-f0-9]{64}$/.test(buyer)))throw new ApiError(403,"Refresh to start guest checkout.");
   if(!slugOK(body.slug)||!uuid(body.purchaseId)||!validCrownPurchase(body.votes)||!emailOK(body.email))
     throw new ApiError(400,"Choose 2 to 1,000 whole votes and enter a receipt email.");
   if(!round||now<round.opens_ms||now>=round.closes_ms)
@@ -38,8 +40,8 @@ export async function startDirectCrownOrder({env,origin,round,member,body,now=Da
     WHERE r.id=? AND e.slug=? AND r.enabled=1 AND r.opens_ms=? AND r.closes_ms=? AND r.opens_ms<=? AND ?<r.closes_ms
     AND e.consent_ms<=? AND e.approved_ms<=? AND e.withdrawn_ms IS NULL AND e.member_id<>?
     AND EXISTS(SELECT 1 FROM crown_direct_entry_consents c WHERE c.round_id=e.round_id AND c.slug=e.slug AND c.rules_digest=?)`,
-    reference,member.id,round.id,body.slug,body.votes,amount,now,emailHash,rules.digest,"paystack",config.account,config.merchant,window.opensMs,
-    round.id,body.slug,round.opens_ms,round.closes_ms,now,now,now,now,member.id,rules.digest).run();
+    reference,buyer,round.id,body.slug,body.votes,amount,now,emailHash,rules.digest,"paystack",config.account,config.merchant,window.opensMs,
+    round.id,body.slug,round.opens_ms,round.closes_ms,now,now,now,now,buyer,rules.digest).run();
   const local=await sql(db,`SELECT o.state,o.created_ms FROM crown_live_orders o JOIN crown_rounds r ON r.id=o.round_id
     JOIN crown_entries e ON e.round_id=o.round_id AND e.slug=o.slug
     WHERE o.reference=? AND o.buyer=? AND o.round_id=? AND o.slug=? AND o.votes=? AND o.amount_minor=?
@@ -47,8 +49,8 @@ export async function startDirectCrownOrder({env,origin,round,member,body,now=Da
     AND o.opens_ms=? AND o.closes_ms=r.closes_ms AND r.enabled=1 AND r.opens_ms<=? AND ?<r.closes_ms
     AND e.consent_ms<=? AND e.approved_ms<=? AND e.withdrawn_ms IS NULL AND e.member_id<>?
     AND EXISTS(SELECT 1 FROM crown_direct_entry_consents c WHERE c.round_id=e.round_id AND c.slug=e.slug AND c.rules_digest=o.rules_digest)`,
-    reference,member.id,round.id,body.slug,body.votes,amount,emailHash,rules.digest,config.account,config.merchant,window.opensMs,
-    now,now,now,now,member.id).first();
+    reference,buyer,round.id,body.slug,body.votes,amount,emailHash,rules.digest,config.account,config.merchant,window.opensMs,
+    now,now,now,now,buyer).first();
   if(!local||!["created","pending"].includes(local.state))
     throw new ApiError(409,"Checkout unavailable. Check your existing order before paying again.");
 
@@ -63,7 +65,7 @@ export async function startDirectCrownOrder({env,origin,round,member,body,now=Da
   let result;
   try{
     result=await initializePaystack(env,{reference,amount,email,callbackUrl:CROWN_ORIGIN+"/crown",
-      metadata:{purpose:"crown_votes",round:round.id},split:null},fetcher);
+      metadata:{purpose:"crown_votes",round:round.id,adult_confirmed:true,voter_terms:"guest-18-v1"},split:null},fetcher);
     if(result.reference!==reference||!urlOK(result.checkoutUrl))
       throw new ApiError(502,"Unexpected checkout. No votes were added.");
   }catch(error){

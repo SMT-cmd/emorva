@@ -30,10 +30,11 @@ async function ownCrown(env,member){
 }
 async function nextStep(env,m,goal){
  const g=goals[goal];
+ if(goal==='vote')return {text:'Choose a contestant and vote count, enter your receipt email, confirm 18+ and accept the rules. Pay through Paystack. No account or ID upload needed.',path:g.path,label:'View contestants',terminal:true};
  if(!m)return {text:'1. Create an account or sign in on Emorva. If you already registered, use that same account. Link Telegram in Account settings if you want personalized follow-up.',path:g.join,label:'Create account / Sign in'};
  if(!['active','pending'].includes(m.status)||m.adult_assurance_status==='failed'||(m.age_years!=null&&m.age_years<18))return {text:'This account cannot continue this step here. Open Emorva for your account status or contact support.',path:'/app?view=profile',label:'My account',terminal:true};
  if(goal==='crown'&&m.gender&&m.gender!=='female')return {text:'Crown entry is free for eligible women aged 18+. You can join matchmaking or support published contestants instead.',path:'/crown#leaderboard',label:'View contestants',terminal:true};
- if(!m.age_years||m.age_years>99||(goal==='match'&&(!m.profile_ready||!m.gender||!m.intents_ready)))return {text:goal==='match'?'Next: save your name, age, location, gender and interests on Emorva. Your profile stays private until you choose to publish.':goal==='crown'?'Next: open Crown, confirm your age and complete the entry details.':'Next: open a contestant page to enter your vote count and complete the private age check on Emorva.',path:g.path,label:'Continue setup'};
+ if(!m.age_years||m.age_years>99||(goal==='match'&&(!m.profile_ready||!m.gender||!m.intents_ready)))return {text:goal==='match'?'Next: save your name, age, location, gender and interests on Emorva. Your profile stays private until you choose to publish.':goal==='crown'?'Next: open Crown, confirm your age and complete the entry details.':'Open Crown.',path:g.path,label:'Continue setup'};
  if(m.adult_assurance_status==='pending')return {text:'Your private age review is awaiting a decision. Check its status on Emorva. Do not send documents here.',path:g.path,label:'Check my status',awaiting:true};
  if(m.adult_assurance_status!=='passed'||m.status!=='active')return {text:'Next: complete your private age check on Emorva. Use its secure form; never send an ID or selfie in Telegram.',path:g.path,label:'Continue privately'};
  if(goal==='crown'){
@@ -43,7 +44,6 @@ async function nextStep(env,m,goal){
   if(entry)return {text:'Your Crown entry is submitted. Check its publication status on Emorva.',path:g.path,label:'Check my entry',awaiting:true};
   return {text:'Next: add one portrait and approve its public use in the Crown form. Submit your free entry for review.',path:g.path,label:'Enter Crown free'};
  }
- if(goal==='vote')return {text:'Choose a published contestant and your votes on Emorva. Read the official rules and pay only through the website checkout.',path:g.path,label:'View contestants',terminal:true};
  return {text:'Your basic profile and adult check are ready. Open Emorva to discover eligible connections. You decide whether to connect or publish your profile.',path:'/app?view=discover',label:'Discover connections',terminal:true};
 }
 async function row(env,sender){return env.DB.prepare('SELECT member_id,goal,opted_ms,due_ms,claimed_ms FROM staged_telegram_member_guides WHERE chat_id=?').bind(sender).first()}

@@ -2,7 +2,7 @@ import {saveEmailPreference} from "../_lib/signup-progress.js";
 import {agentSignupProvenanceEnabled} from "../_lib/agent-onboarding.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {dropWebSession,getWebMember,sameOrigin,webCookie} from "../_lib/telegram-web-session.js";
-import {dropEmailSession,dropSubjectSessions,emailAccessPolicy,emailCookie,emailEnabled,emailMember,emailSession,provider} from "../_lib/email-signin.js";
+import {renewFounderCookie,dropEmailSession,dropSubjectSessions,emailAccessPolicy,emailCookie,emailEnabled,emailMember,emailSession,provider} from "../_lib/email-signin.js";
 
 const reply=(body,...cookies)=>{
  const headers=new Headers({"cache-control":"no-store"});
@@ -94,5 +94,6 @@ export const onRequestPost=postWith();
 async function finishSession(env,body,user,options){
  const token=await emailSession(env,user,options);
  try{await saveEmailPreference(env,user,body.updates,body.journey)}catch{console.warn("journey_preference_unavailable")}
- return reply({signedIn:true},emailCookie(token));
+ const extended=user.id===env.FOUNDER_SUPABASE_SUBJECT?await renewFounderCookie(env,token):null;
+ return reply({signedIn:true},extended||emailCookie(token));
 }

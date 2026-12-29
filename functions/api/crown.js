@@ -27,6 +27,17 @@ import {
   moderate,
 } from "../_lib/crown-entries.js";
 
+// A browser-bound buyer key keeps guest receipts private across Paystack redirects.
+async function guestBuyer(request,create=false){
+ const name="__Host-emorva-voter";
+ let token=(request.headers.get("cookie")||"").split(";").map(s=>s.trim()).find(s=>s.startsWith(name+"="))?.slice(name.length+1);
+ if(!/^[a-f0-9]{64}$/.test(token||"")){
+  if(!create)return null;
+  token=(crypto.randomUUID()+crypto.randomUUID()).replaceAll("-","");
+ }
+ const id="guest:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),n=>n.toString(16).padStart(2,"0")).join("");
+ return {id,cookie:name+"="+token+"; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax"};
+}
 const headers = {
   "cache-control": "private, no-store",
   vary: "Cookie",
@@ -148,7 +159,15 @@ async function handle({ request, env, waitUntil }) {
     if (live && !admin && open) {
       if(future&&!voting.open)throw new ApiError(403,"Voting has not opened.");
       const member=await getWebsiteMember(request,env);
-      return reply({url:await (config.mode==="paystack-direct"?startDirectCrownOrder:startCrownOrder)({env,origin:url.origin,round,member,body,now})});
+      if(config.mode==="paystack-direct"){
+        const guest=member?null:await guestBuyer(request,true);
+        if(member&&await env.DB.prepare("SELECT 1 FROM member_profiles WHERE member_id=? AND age_years<18").bind(member.id).first())throw new ApiError(403,"Voting is for adults only.");
+        const checkout=await startDirectCrownOrder({env,origin:url.origin,round,member,guestId:guest?.id,body,now});
+        const result=reply({url:checkout});
+        if(guest)result.headers.set("set-cookie",guest.cookie);
+        return result;
+      }
+      return reply({url:await startCrownOrder({env,origin:url.origin,round,member,body,now})});
     }
     if (!open || !slugOK(body.slug) || !sandbox(env, url.origin))
       throw new ApiError(403, "Voting is closed.");
@@ -261,9 +280,10 @@ async function handle({ request, env, waitUntil }) {
   }
   const reference = url.searchParams.get("reference");
   let receipt;
-  if (live && member) {
+  const guestReceipt=live&&reference&&config.mode==="paystack-direct"?await guestBuyer(request):null;
+  if (live && (member||guestReceipt)) {
     const order=await db.prepare(`SELECT votes,amount_minor,state,slug,round_id FROM crown_live_orders
-    WHERE round_id=? AND buyer=? AND (? IS NULL OR reference=?) ORDER BY created_ms DESC LIMIT 1`).bind(id,member.id,reference,reference).first();
+    WHERE round_id=? AND (buyer=? OR buyer=?) AND (? IS NULL OR reference=?) ORDER BY created_ms DESC LIMIT 1`).bind(id,member?.id??null,guestReceipt?.id??null,reference,reference).first();
     if (order) receipt={votes:order.votes,amount:order.amount_minor/100,
       ...(order.state==="success"?{confirmed:true,slug:order.slug,round:order.round_id}:{}),
       status:{success:"Votes confirmed",refunded:"Refund recorded",review:"Payment under review",
@@ -309,7 +329,9 @@ async function handle({ request, env, waitUntil }) {
     ownAgentMeasurement,
     ownAgentReward,
     rewardReviewAvailable:live && admin && !open && rewardReviewEnabled(env) ? true : undefined,
-    liveRules: rules,
+    liveRules: config?.mode==="paystack-direct"&&rules?{...rules,voterTermsVersion:"guest-18-v1",publishedContent:rules.content,content:rules.content
+      .replace("Supporters need a verified adult account to vote but do not need a matchmaking profile.","Supporters confirm they are 18 or older at checkout. No account, ID upload or matchmaking profile is required to vote.")
+      .replace("Supporters must be verified adults","Supporters must confirm they are 18 or older")}:rules,
     channelAnnouncementAvailable: future&&crownChannelEnabled(env),
     channelAnnouncementConsentVersion: future&&crownChannelEnabled(env)?channelConsentVersion:undefined,
     ownChannelAnnouncementConsent: future&&open&&crownChannelEnabled(env)&&member&&["pending","approved"].includes(entryState(mine))?await ownCrownChannelConsent(db,id,member.id,now):undefined,

@@ -1,5 +1,5 @@
 import {historicalGuideInvites,historicalGuideInviteStatus,recoverHistoricalGuideInvites,historicalGuideRecoveryStatus} from './telegram-historical-guide-invite.js';
-import {flushAgentCheckins,agentCheckinStatus} from './telegram-agent-assistant.js';
+import {flushAgentFlyer,flushAgentCheckins,agentCheckinStatus} from './telegram-agent-assistant.js';
 import {flushMemberGuideReminders,memberGuideReminderStatus} from './telegram-member-guide.js';
 import {channelGuide,onboardingUpdate} from "./telegram-guide.js";
 import {replacementAction,replacementEditAction,replacementRound,crownGalleryReplacementSlot} from './crown-gallery-replacement.js';
@@ -37,7 +37,7 @@ export async function engagementPost(request,env,{publicKey='',expiresAt=0,now=D
  try{
   if(action==='historical-guide-recovery-v1')return json(200,await recoverHistoricalGuideInvites(env,{now,transport}));
   if(action==='historical-guide-invites')return json(200,await historicalGuideInvites(env,{now,transport}));
-  if(action==='agent-checkins')return json(200,await flushAgentCheckins(env,{now,transport}));
+  if(action==='agent-checkins'){await flushAgentFlyer(env,transport,now).catch(()=>{});return json(200,await flushAgentCheckins(env,{now,transport}));}
   if(action==='member-reminders')return json(200,await flushMemberGuideReminders(env,{now,transport}));
   if(action==='status'){
    const rows=await db.prepare('SELECT key,attempted_ms,confirmed_ms,message_id FROM staged_telegram_engagement_posts ORDER BY attempted_ms').bind().all();

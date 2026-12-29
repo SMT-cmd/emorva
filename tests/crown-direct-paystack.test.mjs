@@ -18,7 +18,7 @@ const rules=[
 const digest=createHash("sha256").update(rules).digest("hex");
 const purchaseId="c1fa1d17-faae-4be0-9d2f-53955db25c1c";
 const ref="crown-direct-"+purchaseId, buyer={id:"supporter",status:"active",adult_assurance_status:"passed"};
-const body={slug:"entrant",votes:2,purchaseId,email:"fixture@example.test",rulesDigest:digest,acceptRules:true};
+const body={slug:"entrant",votes:2,purchaseId,email:"fixture@example.test",rulesDigest:digest,voterTermsVersion:"guest-18-v1",adultConfirmed:true,acceptRules:true};
 const checkoutUrl="https://checkout.paystack.com/fixture-opaque-url";
 const base={CROWN_PAYMENT_ROUTE:"paystack-direct",EMORVA_PAYSTACK_MERCHANT_ID:"2159180",
  EMORVA_PAYSTACK_SECRET_KEY:"sk_live_fixture-only-never-real-payment",
@@ -84,7 +84,8 @@ test("canonical, dedicated, exact round and written independent approvals are ma
 test("whole quantity bounds, adult verification, self-funding, time and explicit rules consent precede any provider initialization",async t=>{
  const f=fixture(t);
  for(const votes of [1,0,1001,2.5])await assert.rejects(f.open({body:{...body,votes}}),/2 to 1,000/);
- await assert.rejects(f.open({member:{...buyer,adult_assurance_status:"pending"}}),/age verification/);
+ await assert.rejects(f.open({body:{...body,adultConfirmed:false}}),/18 or older/);
+ await assert.rejects(f.open({member:{...buyer,adult_assurance_status:"failed"}}),/18 or older/);
  await assert.rejects(f.open({member:{...buyer,id:"contestant"}}),/existing order/);
  await assert.rejects(f.open({body:{...body,acceptRules:false}}),/published rules/);
  await assert.rejects(f.open({now:round.closes_ms}),/Voting is closed/);
@@ -172,4 +173,14 @@ test("public contestant profile exposes voting only when the approved collection
  const blocked=await contestantPage({...args,env:{...f.env,CROWN_DIRECT_PAYSTACK_COLLECTION:"disabled"}});
  assert.equal(blocked.status,200);const html=await blocked.text();assert.match(html,/Contestant/);assert.match(html,/0 votes/);assert.match(html,/Voting is not open/);assert.match(html,/og:description" content="[^"]*Voting is not open/);assert.match(html,/og:url" content="https:\/\/emorva.afrinethub.com.ng\/vote\/christmas-2026\/entrant"/);assert.match(html,/Share on WhatsApp/);assert.doesNotMatch(html,/Calculate support|Leaderboard|Qualification|Crown\?round=/);
  const open=await contestantPage({...args,env:f.env});assert.equal(open.status,200);const paid=await open.text();assert.match(paid,/Vote for Contestant/);assert.match(paid,/og:description" content="Vote for Contestant/);assert.match(paid,/\/crown\?round=christmas-2026&amp;entry=entrant/);assert.doesNotMatch(paid,/Calculate support|Qualification|Leaderboard/);
+});
+
+test("guest can pay once with an adult declaration and receives votes only on verified capture",async t=>{
+ const f=fixture(t),guestId="guest:"+"a".repeat(64);
+ await assert.rejects(f.open({member:null,guestId,body:{...body,adultConfirmed:false}}),/18 or older/);
+ assert.equal(await f.open({member:null,guestId}),checkoutUrl);
+ assert.equal(f.order().buyer,guestId);
+ assert.equal(await f.tally(),0);
+ await f.capture();await f.capture();
+ assert.equal(await f.tally(),2);
 });

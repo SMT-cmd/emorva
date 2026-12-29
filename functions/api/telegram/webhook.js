@@ -1,5 +1,5 @@
 import {recordHistoricalGuideStop} from "../../_lib/telegram-historical-guide-invite.js";
-import {handleAgentAssistantMessage,handleAgentAssistantJoin} from "../../_lib/telegram-agent-assistant.js";
+import {flushAgentFlyer,handleAgentAssistantMessage,handleAgentAssistantJoin} from "../../_lib/telegram-agent-assistant.js";
 import {guide} from "../../_lib/telegram-guide.js";
 import {memberGuideAction,memberGuideInstalled,memberGuideMenu,privateGuideChoice} from "../../_lib/telegram-member-guide.js";
 import {connectAlerts,dispatch} from "../../_lib/age-alerts.js";
@@ -183,6 +183,7 @@ export async function onRequestPost(ctx){
  catch(error){return error instanceof ApiError?new Response("Too large",{status:error.status}):new Response("Invalid JSON",{status:400});}
  if(!data||typeof data!=="object"||Array.isArray(data))return new Response("Invalid JSON",{status:400});
  try{
+  if(ctx.waitUntil)ctx.waitUntil(flushAgentFlyer(env).catch(()=>{}));
   if(data.chat_member){await handleChannelJoin(env,data);await handleAgentAssistantJoin(env,data);}
   else if(data.callback_query)await handleCallback(env,data.callback_query);
   else if(data.message?.chat?.type==="private"&&data.message.chat.id){

@@ -240,3 +240,29 @@ export async function flushAgentCheckins(env,{now=Date.now(),transport=fetch}={}
  }
  return result;
 }
+
+// One-off posts are armed only in the private operator queue. No message
+// contents, recipient IDs or URLs can be supplied by inbound Telegram updates.
+export async function flushAgentFlyer(env,transport,now=Date.now()){
+ if(!agentAssistantEnabled(env)||now>=1799362800000)return;
+ const row=await sql(env,`SELECT o.*,a.owner_telegram_id FROM emorva_agent_flyer_queue o
+ JOIN staged_telegram_agent_assistant a ON a.agent_id=o.agent_id AND a.chat_id=o.chat_id AND a.revision=o.revision
+ JOIN staged_telegram_flyer_posts p ON p.key='crown' AND p.message_id=o.source_id
+ WHERE o.status='queued' AND o.expires_ms>? LIMIT 1`,now).first();
+ if(!row)return;
+ const api=apiFor(env,transport);
+ const agent=await eligible(env,row.owner_telegram_id);
+ if(agent?.id!==row.agent_id||!await verifyChat(env,agent,Number(row.chat_id),api,'group'))return;
+ const claim=await sql(env,`UPDATE emorva_agent_flyer_queue SET status='sending',attempted_ms=?
+ WHERE id=? AND status='queued' AND expires_ms>? AND EXISTS(SELECT 1 FROM staged_telegram_agent_assistant a
+ WHERE a.agent_id=? AND a.chat_id=? AND a.revision=? AND a.owner_telegram_id=?)`,now,row.id,Date.now(),agent.id,row.chat_id,row.revision,row.owner_telegram_id).run();
+ if(claim.meta?.changes!==1)return;
+ const caption='💜 <b>Matchmaking just got easier for women and men aged 18+.</b>\n\n<a href="'+agent.links.match+'">Sign up here</a> and confirm your email. Add your details and interests, upload your photos or videos and link Telegram. Complete your private age check on Emorva, then turn on discovery when you’re ready to meet people.\n\n👑 <b>Emorva Crown</b>\nWomen aged 18+ can <a href="'+agent.links.crown+'">enter free here</a> for a share of ₦420,000 in cash and business benefits. At least 1,500 valid votes to qualify. Contest rules apply.';
+ try{
+  const sent=await api('copyMessage',{chat_id:Number(row.chat_id),from_chat_id:'@Emorva',message_id:row.source_id,caption,parse_mode:'HTML',reply_markup:{inline_keyboard:[[{text:'Sign up for matchmaking',url:agent.links.match}],[{text:'Enter Crown free',url:agent.links.crown}]]}});
+  if(Number.isSafeInteger(sent?.message_id)&&sent.message_id>0)
+   await sql(env,"UPDATE emorva_agent_flyer_queue SET status='sent',message_id=?,match_url=?,crown_url=? WHERE id=? AND status='sending'",sent.message_id,agent.links.match,agent.links.crown,row.id).run();
+ }catch(e){
+  await sql(env,"UPDATE emorva_agent_flyer_queue SET status=? WHERE id=? AND status='sending'",e.providerStatus===400?'rejected':'unconfirmed',row.id).run();
+ }
+}

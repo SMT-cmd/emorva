@@ -34,7 +34,7 @@ function fixture(t){
  const select=(votingOpensMs=start,changes={})=>selectCrownVotingStart({db,env,actor:"founder",round,body:{confirmVotingStart:true,votingOpensMs},now:open,...changes});
  const seed=()=>{raw.prepare("INSERT INTO crown_entries VALUES(?,?,?,?,?,?,?,NULL)").run(round.id,"entrant","entry-member","Contestant","fixture.jpg",open,open);
  raw.prepare("INSERT INTO crown_direct_entry_consents VALUES(?,?,?,?)").run(round.id,"entrant",digest,open)};
- const buyer={id:"buyer",status:"active",adult_assurance_status:"passed"},orderBody={slug:"entrant",votes:2,purchaseId,email:"fixture@example.test",acceptRules:true,rulesDigest:digest};
+ const buyer={id:"buyer",status:"active",adult_assurance_status:"passed"},orderBody={slug:"entrant",votes:2,purchaseId,email:"fixture@example.test",voterTermsVersion:"guest-18-v1",adultConfirmed:true,acceptRules:true,rulesDigest:digest};
  let calls=0;
  const buy=(now,changes={})=>startDirectCrownOrder({env,origin:CROWN_ORIGIN,round,member:buyer,body:orderBody,now,
   fetcher:async()=>{calls++;return Response.json({status:true,data:{reference:ref,authorization_url:"https://checkout.paystack.com/fixture-payment"}})},...changes});

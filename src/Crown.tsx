@@ -39,7 +39,7 @@ type Round = {
   sandbox?: boolean;
   liveCheckout?: boolean;
   checkoutProvider?: "paystack";
-  liveRules?: {content: string;digest: string};
+  liveRules?: {content: string;digest: string;voterTermsVersion?:string};
   ownAgentMeasurement?: {available:boolean;optedIn:boolean};
   ownAgentReward?: {available:boolean;optedIn:boolean};
   rewardReviewAvailable?: boolean;
@@ -170,7 +170,7 @@ export default function Crown() {
     return () => clearInterval(t);
   }, []);
   useEffect(() => {
-    if (!round?.round || round.phase !== "open" || busy) return;
+    if (!round?.round || (!reference&&round.phase !== "open") || busy || (reference&&round.receipt?.status!=="Awaiting confirmation")) return;
     let current = true;
     const timer = setInterval(async () => {
       if (document.hidden) return;
@@ -187,12 +187,12 @@ export default function Crown() {
       } catch {
         /* Preserve edits and the last successful leaderboard until refresh. */
       }
-    }, 30000);
+    }, reference?5000:30000);
     return () => {
       current = false;
       clearInterval(timer);
     };
-  }, [round?.round, round?.phase, busy]);
+  }, [round?.round, round?.phase, round?.receipt?.status, busy]);
   const [email, mail] = useState("");
   const [acceptedRules, acceptRules] = useState(false);
   useEffect(() => { acceptRules(false); acceptEntryRules(false); },[round?.liveRules?.digest]);
@@ -212,7 +212,7 @@ export default function Crown() {
       }
       const result = (await call({
         action: "checkout",
-        ...(live ? {purchaseId,acceptRules:acceptedRules,rulesDigest:round?.liveRules?.digest} : {}),
+        ...(live ? {purchaseId,voterTermsVersion:round?.liveRules?.voterTermsVersion,adultConfirmed:acceptedRules,acceptRules:acceptedRules,rulesDigest:round?.liveRules?.digest} : {}),
         round: round?.round,
         slug: selected,
         email,
@@ -341,6 +341,8 @@ export default function Crown() {
           )}
           {round && (
             <>
+              {reference&&!round.receipt&&<p role="status">Receipt unavailable in this browser. Keep your reference and contact support before paying again.</p>}
+              {reference&&!round.receipt?.confirmed&&<button onClick={()=>void refresh()} disabled={busy}>Check payment status</button>}
               {round.receipt && (
                 <section role="status">
                   <h3>{round.liveRules ? "Latest Crown order" : "Test receipt"}</h3>
@@ -354,7 +356,7 @@ export default function Crown() {
                     <p>Your payment was independently verified and your votes were counted.</p>
                     {round.liveCheckout&&round.receipt.slug&&round.receipt.round===round.round&&<a className="cr-cta" href={"/vote/"+round.receipt.round+"/"+round.receipt.slug}>Vote again for this contestant</a>}
                     {round.liveCheckout&&<a className="cr-cta" href="/crown#leaderboard">Choose another contestant</a>}
-                    <a href="/app?view=discover">Explore Emorva connections (optional)</a>
+                    {round.signedIn?<a href="/app?view=discover">Explore Emorva connections (optional)</a>:<a className="cr-cta" href="/sign-in/email?mode=signup&return=%2Fapp">Join Emorva matchmaking (optional)</a>}
                   </div>}
                 </section>
               )}
@@ -409,8 +411,8 @@ export default function Crown() {
                 </p>
               )}
               {manage && <section><h2>{open?"Entries are open":round.end?"This round has ended":"No active round"}</h2>{round.end&&<p>{open?"Closes":"Closed"} {new Date(round.end).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</p>}{round.campaignSchedule&&<p>{round.campaignSchedule.votingOpens===null?"Voting start remains unannounced.":"Voting opens "+new Date(round.campaignSchedule.votingOpens).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT"}</p>}</section>}
-              {!manage && !contestant && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">Vote for a contestant</a>{open&&!round.mine&&!supporterOnly&&<a className="cr-cta" href={joinHref}>Enter Crown free</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href="/sign-in/email?return=%2Fcrown%23join-crown">Already a member? Sign in</a>}</div>}
-              {expandedPrizes && !contestant && <CrownPrizePackage/>}
+              {!manage && !contestant && !reference && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">Vote for a contestant</a>{open&&!round.mine&&!supporterOnly&&<a className="cr-cta" href={joinHref}>Enter Crown free</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href="/sign-in/email?return=%2Fcrown%23join-crown">Already a member? Sign in</a>}</div>}
+              {expandedPrizes && !contestant && !reference && <CrownPrizePackage/>}
               {manage&&round.futureScheduleId&&<form onSubmit={e=>{e.preventDefault();void refresh({action:"schedule_future",id:round.futureScheduleId,opensMs:Date.parse(opening+":00+01:00"),closesMs:Date.parse(closing+":00+01:00"),rules:futureRules,confirmSchedule:true},"Future onboarding scheduled.")}}><h3>Schedule approved future round</h3><p>{round.futureScheduleId} · Do not change existing published rules. Only the independently pinned future rules can be submitted.</p><label>Onboarding opens (WAT)<input type="datetime-local" required value={opening} onChange={e=>setOpening(e.target.value)}/></label><label>Registration and voting close (WAT)<input type="datetime-local" required value={closing} onChange={e=>setClosing(e.target.value)}/></label><label>Exact approved published rules<textarea required value={futureRules} onChange={e=>setFutureRules(e.target.value)}/></label><button disabled={busy}>Confirm future round</button></form>}
               {manage&&round.campaignSchedule&&open&&round.campaignSchedule.votingOpens===null&&<section><h3>Voting start</h3>{round.canSelectVotingStart?<form onSubmit={e=>{e.preventDefault();void refresh({action:"select_voting_start",votingOpensMs:Date.parse(votingStart+":00+01:00"),confirmVotingStart:true},"Voting start selected.")}}><label>Voting opens (WAT, at least 72 hours after onboarding opens)<input type="datetime-local" required value={votingStart} onChange={e=>setVotingStart(e.target.value)}/></label><button disabled={busy}>Confirm voting start</button></form>:<p>Separate paid Crown approval and operational clearance are required before scheduling voting.</p>}</section>}
               {manage && round.phase === "unavailable" && (
@@ -525,14 +527,12 @@ export default function Crown() {
                       ? "₦" + format(Number(qty) * 50)
                       : (round.liveRules ? "Enter 2 to 1,000 whole votes." : "Enter 1 to 1,000 whole votes.")}
                   </output>
+                  {round.checkoutProvider==="paystack"&&<p>No account or ID upload needed. Paystack uses your email for the receipt.</p>}
                   {round.liveRules && <details id="crown-rules">
                     <summary>Published contest rules</summary>
                     <p style={{whiteSpace:"pre-wrap"}}>{round.liveRules.content}</p>
                   </details>}
-                  {contestant && round.liveCheckout && !round.signedIn &&
-                    <div className="journey-links"><a href={"/sign-in/email?mode=signup&return="+encodeURIComponent(votePath)}>Create voter account</a><a href={"/sign-in/email?return="+encodeURIComponent(votePath)}>Sign in to vote</a></div>}
-                  {contestant&&round.liveCheckout&&round.signedIn&&round.campaignSchedule&&!verified&&<CrownAge role="vote" age={round.contestantReady?.age||0} onDone={reloadAge}/>}
-                  {contestant && (round.sandbox || (round.liveCheckout && round.signedIn&&(!round.campaignSchedule||verified))) && open && (
+                  {contestant && (round.sandbox || (round.liveCheckout&&round.checkoutProvider==="paystack") || (round.liveCheckout && round.signedIn&&(!round.campaignSchedule||verified))) && open && (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -542,7 +542,7 @@ export default function Crown() {
                       <label>
                         {round.liveCheckout ? "Receipt email" : "Test receipt email"}
                         <input
-                          type="email"
+                          type="email" autoComplete="email"
                           required
                           maxLength={254}
                           value={email}
@@ -552,7 +552,7 @@ export default function Crown() {
                       {round.liveCheckout && <label>
                         <input type="checkbox" required checked={acceptedRules}
                           onChange={event=>acceptRules(event.target.checked)} />
-                        I have read and accept the published contest rules.
+                        I’m 18 or older, I’m not voting for myself and I accept the contest rules.
                       </label>}
                       <button disabled={!valid || busy || (round.liveCheckout && !acceptedRules)}>
                         {busy ? "Connecting…" : round.liveCheckout
@@ -563,11 +563,11 @@ export default function Crown() {
                   )}
                 </section>
               )}
-              {!manage&&!contestant&&<CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)} supporterOnly={supporterOnly}/>}
+              {!manage&&!contestant&&!reference&&<CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)} supporterOnly={supporterOnly}/>}
               <div id="join-crown" className="cr-join-anchor" />
               {!manage &&
                 open &&
-                !contestant && section!=="#leaderboard" && !round.mine &&
+                !contestant && !reference && section!=="#leaderboard" && !round.mine &&
                 !supporterOnly &&
                 (round.signedIn ? (
                   <form
