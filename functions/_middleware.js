@@ -1,3 +1,4 @@
+import {crownGalleryMetadata} from "./_lib/crown-gallery-metadata.js";
 import {namedRecruitmentResponse} from "./_lib/agent-recruitment-links.js";
 import {publicAgentDocument} from "./_lib/agent-public-document.js";
 // Match declared automated clients, not browser names, traffic fingerprints, or IP guesses.
@@ -68,6 +69,7 @@ export async function onRequest(context){
   }
  }
  const next=await context.next();
+ if(canonical==="/crown"&&read)return crownGalleryMetadata(next,request);
  // Pages' default SPA fallback may return the app shell with 200. The shell
  // already renders the branded missing-page UI, so correct only its status
  // and prevent caching without changing the body, CSP, or other metadata.

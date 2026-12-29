@@ -30,22 +30,22 @@ test('approved earlier entrant is anonymous; no vote CTA while closed, no duplic
  const {post,posts}=setup(t);
  assert.equal(await post(),'posted');assert.equal(await post(),'posted');
  assert.equal(posts.length,1);assert.equal(posts[0].action,'sendMessage');assert.match(posts[0].text,/new Crown contestant/);assert.doesNotMatch(posts[0].text,/Contestant|person|private-|vote:/);
- assert.deepEqual(posts[0].link_preview_options,{is_disabled:true});assert.equal(posts[0].parse_mode,"HTML");assert.doesNotMatch(posts[0].text.replace(/<[^>]+>/g,""),/https?:/);
+ assert.deepEqual(posts[0].link_preview_options,{url:"https://emorva.afrinethub.com.ng/crown",prefer_large_media:true});assert.equal(posts[0].parse_mode,"HTML");assert.doesNotMatch(posts[0].text.replace(/<[^>]+>/g,""),/https?:/);
 });
 test('separate opt-in enables name and exact link, open voting CTA only',async t=>{
  const {post,posts,sql}=setup(t);
  sql.exec("INSERT INTO crown_channel_announcement_consents VALUES('winter','person',2,'telegram-portrait-v1')");
  assert.equal(await post({voteOpen:true}),'posted');assert.match(posts[0].text,/Meet Contestant/);assert.match(posts[0].text,/<a href="https:\/\/emorva.afrinethub.com.ng\/vote\/winter\/person">Vote for Contestant<\/a>/);assert.equal(posts[0].link_preview_options.url,"https://emorva.afrinethub.com.ng/vote/winter/person");
 });
-test('opt-in approved portrait sends only exact public URL with the caption',async t=>{
+test('opt-in approved portrait preview uses only the public contestant page',async t=>{
  const {post,posts,sql}=setup(t);
  const key='abcdef01-1234-5678-9012-abcdef012345.jpg';
  sql.prepare("UPDATE crown_entries SET photo_key=?").run(key);
  sql.prepare("INSERT INTO crown_photos VALUES(?,?)").run(key,new Uint8Array([255,216,255,217]));
  sql.exec("INSERT INTO crown_channel_announcement_consents VALUES('winter','person',2,'telegram-portrait-v1')");
- assert.equal(await post({voteOpen:true}),'posted');assert.equal(posts[0].action,'sendPhoto');
- assert.equal(posts[0].photo,'https://emorva.afrinethub.com.ng/api/crown?photo='+key);
- assert.match(posts[0].caption,/Meet Contestant/);assert.match(posts[0].caption,/<a href="https:\/\/emorva.afrinethub.com.ng\/vote\/winter\/person">Vote for Contestant<\/a>/);assert.equal(posts[0].parse_mode,"HTML");assert.doesNotMatch(posts[0].caption.replace(/<[^>]+>/g,""),/https?:/);assert.match(posts[0].caption,/>Enter Crown free<\/a>/);
+ assert.equal(await post({voteOpen:true}),'posted');assert.equal(posts[0].action,'sendMessage');
+ assert.equal(posts[0].photo,undefined);assert.equal(posts[0].link_preview_options.url,'https://emorva.afrinethub.com.ng/vote/winter/person');
+ assert.match(posts[0].text,/Meet Contestant/);assert.match(posts[0].text,/<a href="https:\/\/emorva.afrinethub.com.ng\/vote\/winter\/person">Vote for Contestant<\/a>/);assert.equal(posts[0].parse_mode,"HTML");assert.doesNotMatch(posts[0].text.replace(/<[^>]+>/g,""),/https?:/);assert.match(posts[0].text,/>Enter Crown free<\/a>/);
  assert.doesNotMatch(JSON.stringify(posts[0]),/private-member|private-photo|age-review|selfie|identity-document/i);
 });
 test('valid approved portrait without explicit channel consent never leaves website',async t=>{
@@ -54,12 +54,12 @@ test('valid approved portrait without explicit channel consent never leaves webs
  sql.prepare("UPDATE crown_entries SET photo_key=?").run(key);sql.prepare("INSERT INTO crown_photos VALUES(?,?)").run(key,new Uint8Array([255,216,255,217]));
  assert.equal(await post(),'posted');assert.equal(posts[0].action,'sendMessage');assert.equal(posts[0].photo,undefined);assert.doesNotMatch(posts[0].text,/Contestant|person|abcdef01/);
 });
-test('ambiguous opted-in portrait send never replays as photo or text',async t=>{
+test('ambiguous opted-in preview send never replays',async t=>{
  const {post,posts,sql,fail}=setup(t);
  const key='abcdef01-1234-5678-9012-abcdef012345.jpg';
  sql.prepare("UPDATE crown_entries SET photo_key=?").run(key);sql.prepare("INSERT INTO crown_photos VALUES(?,?)").run(key,new Uint8Array([255,216,255,217]));
  sql.exec("INSERT INTO crown_channel_announcement_consents VALUES('winter','person',2,'telegram-portrait-v1')");
- fail();await assert.rejects(post());assert.equal(await post(),'unconfirmed');assert.equal(posts.length,1);assert.equal(posts[0].action,'sendPhoto');
+ fail();await assert.rejects(post());assert.equal(await post(),'unconfirmed');assert.equal(posts.length,1);assert.equal(posts[0].action,'sendMessage');
 });
 test('unapproved, withdrawn, ineligible, wrong channel and disabled never post',async t=>{
  const {post,posts,env,sql,wrongTarget}=setup(t);
@@ -115,5 +115,5 @@ test('revocation between approval and delivery is respected by final consent rea
  const {post,posts,sql}=setup(t);sql.exec("INSERT INTO crown_channel_announcement_consents VALUES('winter','person',2,'telegram-portrait-v1')");
  let called=0;
  const result=await post({eligible:async()=>{called++;if(called===1)sql.exec("DELETE FROM crown_channel_announcement_consents");return true;}});
- assert.equal(result,'posted');assert.equal(posts[0].action,'sendMessage');assert.doesNotMatch(posts[0].text,/Contestant|person/);assert.deepEqual(posts[0].link_preview_options,{is_disabled:true});
+ assert.equal(result,'posted');assert.equal(posts[0].action,'sendMessage');assert.doesNotMatch(posts[0].text,/Contestant|person/);assert.deepEqual(posts[0].link_preview_options,{url:"https://emorva.afrinethub.com.ng/crown",prefer_large_media:true});
 });

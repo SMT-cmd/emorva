@@ -1,10 +1,10 @@
 import {welcomeChannel,welcomeTelegram} from './telegram-channel-welcome.js';
 import {crownScheduleEnv} from './crown-onboarding-schedule.js';
+import {crownGalleryCanonical} from './crown-gallery-metadata.js';
 import {channelConsentVersion} from './crown-channel-consent.js';
 import {slugOK} from './crown-entries.js';
 const origin='https://emorva.afrinethub.com.ng';
 export const crownChannelEnabled=env=>crownScheduleEnv(env,'CROWN_CHANNEL_ANNOUNCEMENTS')==='approved';
-const publicPhotoKey=k=>typeof k==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.jpg$/.test(k);
 const textName=n=>typeof n==='string' && /^[\p{L}][\p{L}\p{M} ’'-]{1,35}$/u.test(n);
 const escapeHTML=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const publicEntryUrl=(round,slug)=>origin+'/vote/'+round+'/'+slug;
@@ -29,7 +29,7 @@ export async function postCrownAnnouncement({db,env,round,slug,now=Date.now(),vo
  if(me?.is_bot!==true||String(me.username).toLowerCase()!=='emorvabot'||chat?.type!=='channel'||String(chat.username).toLowerCase()!=='emorva'||String(chat.id)!==state.chat_id)return 'unavailable';
  const admin=await api('getChatMember',{chat_id:chat.id,user_id:me.id});
  if(admin?.status!=='administrator'||admin.can_post_messages!==true)return 'unavailable';
- const loadEntry=()=>db.prepare(`SELECT e.member_id,e.display_name,CASE WHEN c.consent_ms IS NOT NULL THEN 1 ELSE 0 END identified, CASE WHEN c.consent_ms IS NOT NULL AND EXISTS(SELECT 1 FROM crown_photos p WHERE p.photo_key=e.photo_key) THEN e.photo_key ELSE NULL END public_photo
+ const loadEntry=()=>db.prepare(`SELECT e.member_id,e.display_name,CASE WHEN c.consent_ms IS NOT NULL THEN 1 ELSE 0 END identified
  FROM crown_entries e LEFT JOIN crown_channel_announcement_consents c ON c.round_id=e.round_id AND c.slug=e.slug AND c.consent_version=?
  JOIN crown_rounds r ON r.id=e.round_id
  WHERE e.round_id=? AND e.slug=? AND e.consent_ms>0 AND e.approved_ms>0 AND e.withdrawn_ms IS NULL AND r.enabled=1 AND r.opens_ms<=? AND r.closes_ms>?`).bind(channelConsentVersion,round,slug,now,now).first();
@@ -51,12 +51,11 @@ export async function postCrownAnnouncement({db,env,round,slug,now=Date.now(),vo
  if(!current||current.member_id!==entry.member_id||!await eligible(current.member_id))return 'unconfirmed';
  const identified=current.identified===1&&textName(current.display_name);
  const text=crownAnnouncementText(round,slug,current.display_name,identified,voteOpen);
- // Only the approved public Crown portrait may be fetched by Telegram. Never
- // retrieve age-review evidence, bytes, signed URLs or any private media.
- const photo=identified&&publicPhotoKey(current.public_photo)?origin+'/api/crown?photo='+encodeURIComponent(current.public_photo):null;
- const result=photo?await api('sendPhoto',{chat_id:chat.id,photo,caption:text,parse_mode:'HTML',disable_notification:true}):
-   await api('sendMessage',{chat_id:chat.id,text,parse_mode:'HTML',link_preview_options:identified?{url:publicEntryUrl(round,slug),prefer_large_media:true}:{is_disabled:true},disable_notification:true});
- if(photo&&(!Array.isArray(result?.photo)||!result.photo.length))return 'unconfirmed';
+ // Telegram obtains the image from public website-generated OG metadata.
+ // No direct portrait upload, byte access or private media. Named previews
+ // require explicit contestant consent; generic previews are brand-only.
+ const result=await api('sendMessage',{chat_id:chat.id,text,parse_mode:'HTML',
+   link_preview_options:{url:identified?publicEntryUrl(round,slug):crownGalleryCanonical,prefer_large_media:true},disable_notification:true});
  if(String(result?.chat?.id)!==String(chat.id)||!Number.isSafeInteger(result?.message_id)||result.message_id<=0)return 'unconfirmed';
  await db.prepare('UPDATE crown_channel_announcements SET confirmed_ms=?,message_id=? WHERE round_id=? AND slug=? AND message_id IS NULL').bind(now,result.message_id,round,slug).run();
  return 'posted';
