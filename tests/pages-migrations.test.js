@@ -28,6 +28,7 @@ const stagedReview = [
   "staged/member-age-assurance.sql",
   "staged/manual-age.sql",
   "staged/signup-progress.sql",
+  "staged/whatsapp-group.sql",
   "staged/age-alerts.sql",
   "staged/age-alert-checks.sql",
   "staged/member-age-declaration.sql",

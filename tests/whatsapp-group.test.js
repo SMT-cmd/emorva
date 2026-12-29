@@ -1,0 +1,33 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {binding} from "./helpers/d1-sqlite.js";
+import {whatsapp,inviteUrl} from "../functions/_lib/whatsapp-group.js";
+import {guide,channelGuide} from "../functions/_lib/telegram-guide.js";
+test("only group invitations are accepted",()=>{
+ for(const url of ["http://chat.whatsapp.com/AAAAAAAAAAAAAAAAAAAAAA","https://chat.whatsapp.com.evil.test/AAAAAAAAAAAAAAAAAAAAAA","https://chat.whatsapp.com/@evil","https://wa.me/123","javascript:alert(1)","https://chat.whatsapp.com/AAAAAAAAAAAAAAAAAAAAAA/other"])assert.equal(inviteUrl(url),null);
+});
+test("founder can rotate and remove the invite behind an existing button",async t=>{
+ const db=new DatabaseSync(":memory:");t.after(()=>db.close());
+ db.exec(readFileSync(new URL("../database/staged/whatsapp-group.sql",import.meta.url),"utf8"));
+ const env={DB:binding(db)},url=guide("/whatsapp").reply_markup.inline_keyboard[0][0].url;
+ assert.ok(channelGuide.includes(url));
+ assert.equal(guide().reply_markup.inline_keyboard[2][0].url,url);
+ const origin=new URL(url).origin;
+ const call=(body,founder=true,site=origin,path=url)=>whatsapp({env,request:new Request(path,body?{method:"POST",headers:{origin:site,"content-type":"application/json"},body:JSON.stringify(body)}:{})},async()=>founder?{memberId:"founder"}:null);
+ const dest=async()=>{const r=await call(undefined,false);assert.equal(r.status,302);assert.match(r.headers.get("cache-control"),/no-store/);return r.headers.get("location")};
+ const a="https://chat.whatsapp.com/AAAAAAAAAAAAAAAAAAAAAA",b=a.replaceAll("A","B");
+ assert.match(await dest(),/^https:\/\/t.me\/EmorvaSupport/);
+ assert.equal((await call(undefined,false,origin,url+"?manage")).status,403);
+ assert.equal((await call({invite:a,revision:0},false)).status,403);
+ assert.equal((await call({invite:a,revision:0},true,"https://example.org")).status,403);
+ assert.equal((await call({invite:"bad",revision:0})).status,400);
+ assert.equal((await call({invite:a+"?mode=ac_t",revision:0})).status,200);
+ assert.equal(await dest(),a);
+ assert.equal((await call({invite:b,revision:0})).status,409);
+ assert.equal((await call({invite:b,revision:1})).status,200);
+ assert.equal(await dest(),b);
+ assert.equal((await call({remove:true,revision:2})).status,200);
+ assert.match(await dest(),/^https:\/\/t.me\/EmorvaSupport/);
+});

@@ -34,7 +34,7 @@ test("website sign-in starts Telegram with a dedicated payload and bot returns a
  assert.match(rows[0][0].url,/crown#join-crown$/);
  assert.match(rows[0][1].url,/crown#leaderboard$/);
  assert.match(rows[1][0].url,/mode=signup/);
- for(const [input,pattern] of [["/start crown",/join-crown/],["/vote",/leaderboard/],["matchmaking",/mode=signup/],["/whatsapp",/EmorvaSupport|whatsapp\.com|wa\.me/],["/help",/join-crown/],["/menu@EmorvaBot",/join-crown/]]){
+ for(const [input,pattern] of [["/start crown",/join-crown/],["/vote",/leaderboard/],["matchmaking",/mode=signup/],["/whatsapp",/emorva\.afrinethub\.com\.ng\/api\/whatsapp$/],["/help",/join-crown/],["/menu@EmorvaBot",/join-crown/]]){
   assert.equal((await submit(input)).status,200);
   assert.match(sent.at(-1).reply_markup.inline_keyboard[0][0].url,pattern);
  }

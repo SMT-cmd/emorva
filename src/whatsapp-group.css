@@ -1,0 +1,7 @@
+.founder-desk .wa-group summary span,.wa-group summary span{font-size:.8rem;margin-left:.5rem;color:#ffd0e4}
+.wa-group form{display:grid;gap:.5rem;min-width:0}
+.wa-group form input[type=url]{width:100%;min-width:0;box-sizing:border-box;border:1px solid #aa7894;border-radius:12px;color:#fff;background:#21101c;padding:.85rem;font-size:16px}
+.wa-group form input::placeholder{color:#d0afc2}
+.wa-group .journey-links button.wa-save{background:#ffc4df;color:#31152b;font-weight:700}
+.wa-group .journey-links button:disabled{opacity:.6;cursor:default}
+.wa-group p:empty{display:none}
