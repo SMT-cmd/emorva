@@ -130,4 +130,34 @@ try{
   assert.equal(writes.filter(x=>x.action==="withdraw").length,1);
   db.close();await c.close();console.log(width+"px: private previews, two-photo/consent gate, errors, pending/reload and withdrawal passed");
  }
+ // Simulate a response lost after the approval and referral were committed.
+ {
+  const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
+  await c.route("https://**/*",r=>r.abort());
+  let writes=0;
+  const applicant={id:"fixture-agent",name:"Demo agent"};
+  await c.route(origin+"/api/**",async route=>{
+   const url=new URL(route.request().url());
+   if(url.pathname==="/api/founder-signin")return route.fulfill({json:{signedIn:true,provider:"telegram"}});
+   if(url.pathname==="/api/founder-workspace"){
+    if(route.request().method()==="POST"){
+     assert.deepEqual(route.request().postDataJSON(),{action:"approve",memberId:applicant.id});
+     writes++;return route.abort("failed");
+    }
+    if(url.searchParams.has("application"))return route.fulfill({json:{application:{...applicant,state:writes?"approved":"pending",onboarding:writes?{state:"verification-required"}:null}}});
+    return route.fulfill({json:{founderId:"fixture-owner",pendingCount:writes?0:1,firstPending:writes?null:{...applicant,state:"pending"},agents:writes?[{...applicant,state:"approved",stock:0}]:[],issuance:[],canIssue:false,agencyEnabled:false}});
+   }
+   return route.fulfill({status:404,json:{error:"Fixture unavailable"}});
+  });
+  const p=await c.newPage();
+  await p.goto(origin+"/founder#founder-today");
+  await p.getByRole("link",{name:"Review next application"}).click();
+  await p.getByRole("button",{name:"Approve",exact:true}).click();
+  await p.getByRole("button",{name:"Confirm approval",exact:true}).click();
+  const dialog=p.getByRole("dialog",{name:"Application approved",exact:true});
+  await dialog.waitFor();await dialog.getByRole("button",{name:"Done",exact:true}).click();
+  await p.locator("#founder-application").getByRole("link",{name:"Manage agents",exact:true}).click();
+  await p.locator("#founder-agents").getByText("Demo agent",{exact:true}).waitFor();
+  assert.equal(writes,1);await c.close();console.log("Founder approval recovered after lost response with one write");
+ }
 }finally{await browser.close();}

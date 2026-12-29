@@ -177,9 +177,17 @@ export async function onRequestPost({request,env}){
   if(data.action==="approve"||data.action==="decline"){
    if(!idOk(data.memberId))throw new ApiError(400,"Choose an application.");
    const p=env.DB.prepare(agentWorkspaceSql[data.action]);
-   const r=await (data.action==="approve"?p.bind(makeAgentReferral(),founder,data.memberId,founder):p.bind(founder,data.memberId,founder)).run();
-   if(Number(r.meta?.changes)!==1)throw new ApiError(409,"This application is no longer awaiting a decision.");
-   return reply({ok:true});
+   const approving=data.action==="approve";
+   await (approving?p.bind(makeAgentReferral(),founder,data.memberId,founder):p.bind(founder,data.memberId,founder)).run();
+   // Approval triggers create the agent and referral alias. A change count
+   // cannot distinguish those writes from a replay of a saved decision.
+   const saved=await env.DB.prepare(`SELECT p.state,a.agent_id AS agent
+    FROM staged_agent_applications p
+    LEFT JOIN referral_credit_agents a ON a.agent_id=p.member_id AND a.referral_code=p.referral_code
+    WHERE p.member_id=? AND p.decided_by=? AND EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=?)`).bind(data.memberId,founder,founder).first();
+   if(saved?.state!==(approving?"approved":"declined"))throw new ApiError(409,"The application status has changed. Check the saved decision.");
+   if(approving&&!saved.agent)throw new ApiError(409,"Approval saved. The agent account needs attention.");
+   return reply({ok:true,state:saved.state});
   }
   if(data.action==="issue"||data.action==="allocate"){
    if(!stockEnabled(env))throw new ApiError(403,"Live stock issuance is disabled.");
