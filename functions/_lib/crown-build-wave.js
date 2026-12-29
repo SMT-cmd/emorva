@@ -99,6 +99,11 @@ export async function crownRules(db, round, env, now) {
     ];
     if(required.some(line=>lines.filter(x=>x===line).length!==1))return null;
   }
+  if(future&&rules.digest==="993d0d078419571bb4db3dddfc81495f284d015dde05a7fc604bae543bc417da"){
+    const revised=await sql(db,"SELECT content,digest FROM crown_rules_revisions WHERE round_id=? AND original_digest=? AND digest=? AND published_ms<=?",round.id,rules.digest,"801d34e94d1777c78b4e14172f3e1e1b26eb622098394c49a02dee5f51690184",now).first();
+    if(!revised||await hash(revised.content)!==revised.digest||!approvedFutureRules(env,round,revised.content))return null;
+    return revised;
+  }
   return { content: rules.content, digest:rules.digest };
 }
 export function crownCollecting(env, config) {

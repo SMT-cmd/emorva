@@ -1,3 +1,4 @@
+import {remember,storeAge} from "../_lib/signup-progress.js";
 import {hasConfirmedCommunityJoin} from "../_lib/telegram-community.js";
 import {crownCommunityUrl,crownCommunityEligible} from "../../shared/crown-community.ts";
 import {crownScheduleEnv,scheduleFlag,isScheduledCrown,createCrownSchedule,readCrownSchedule,selectCrownVotingStart,crownVotingWindow,crownContestantReady} from "../_lib/crown-onboarding-schedule.js";
@@ -19,7 +20,7 @@ import { liveCrownConfig, liveCrownPublic, crownStore, crownRules, crownCollecti
 import {
   slugOK,
   entryState,
-  submitEntry,
+  validatePortrait,submitEntry,
   moderate,
 } from "../_lib/crown-entries.js";
 
@@ -162,11 +163,23 @@ async function handle({ request, env }) {
   if (post) {
     if (admin && ["approve", "decline"].includes(body.action)) {
       if (!open) throw new ApiError(409, "The round has ended.");
+      const entry=future?await db.prepare("SELECT member_id FROM crown_entries WHERE round_id=? AND slug=? AND withdrawn_ms IS NULL").bind(id,body.slug).first():null;
+      if(future&&body.action==="approve"){
+        const applicant=entry&&await env.DB.prepare("SELECT id,status,adult_assurance_status FROM members WHERE id=?").bind(entry.member_id).first();
+        if(!applicant||!(await crownContestantReady(env,applicant)).ready)throw new ApiError(403,"Complete the private adult review before publishing this portrait.");
+      }
       await moderate(db, id, body.slug, body.action, founder.memberId, now);
+      if(entry)await env.DB.prepare("INSERT OR IGNORE INTO member_notices(member_id,kind,source) VALUES(?,?,?)").bind(entry.member_id,body.action==="approve"?"published":"declined",body.slug).run().catch(()=>{});
     } else if (member && body.action === "withdraw") {
       await moderate(db, id, body.slug, "withdraw", member.id, now);
     } else if (member && open && body.action === "enter") {
-      if(future&&!contestantReady?.ready)throw new ApiError(403,"Complete Emorva member onboarding before entering Crown.");
+      if(future){
+        if(body.woman18!==true||contestantReady?.next==="supporter"||!["pending","active"].includes(member.status))throw new ApiError(403,"Entry is for women aged 18 or older.");
+        validatePortrait(body);
+        if(body.acceptEntryRules!==true||body.rulesDigest!==rules?.digest)throw new ApiError(409,"Read and accept the published rules first.");
+        await storeAge(env,member.id,body.age);
+        await remember(env,member.id,"/crown#join-crown");
+      }else{
       const profile = await env.DB.prepare(
         "SELECT gender,age_years FROM member_profiles WHERE member_id=?",
       )
@@ -182,6 +195,7 @@ async function handle({ request, env }) {
           403,
           "This round is for women aged 18 or over. Check your profile and age verification in Member space.",
         );
+      }
       await submitEntry(db, id, member, body, now,live&&config.mode==="paystack-direct"?rules:null);
     } else
       throw new ApiError(
@@ -198,16 +212,25 @@ async function handle({ request, env }) {
         .bind(id, member.id)
         .first()
     : null;
-  const queue = admin
+  let queue = admin
     ? (
         await db
           .prepare(
-            "SELECT slug,display_name,photo_key FROM crown_entries WHERE round_id=? AND approved_ms IS NULL AND withdrawn_ms IS NULL ORDER BY consent_ms LIMIT 30",
+            "SELECT member_id,slug,display_name,photo_key FROM crown_entries WHERE round_id=? AND approved_ms IS NULL AND withdrawn_ms IS NULL ORDER BY consent_ms LIMIT 200",
           )
           .bind(id)
           .all()
       ).results
     : undefined;
+  if(queue){
+   const eligible=new Set();
+   if(future)for(let i=0;i<queue.length;i+=80){
+    const ids=queue.slice(i,i+80).map(e=>e.member_id);
+    const rows=await env.DB.prepare("SELECT m.id FROM members m JOIN member_profiles p ON m.id=p.member_id WHERE m.status='active' AND m.adult_assurance_status='passed' AND p.age_years BETWEEN 18 AND 99 AND coalesce(p.gender,'')<>'male' AND m.id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();
+    rows.results.forEach(r=>eligible.add(r.id));
+   }
+   queue=queue.map(({member_id,...e})=>({...e,ageReady:!future||eligible.has(member_id)})).sort((a,b)=>Number(b.ageReady)-Number(a.ageReady)).slice(0,30);
+  }
   const reference = url.searchParams.get("reference");
   let receipt;
   if (live && member) {

@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS crown_rules_revisions(round_id TEXT NOT NULL,original_digest TEXT NOT NULL,digest TEXT PRIMARY KEY,content TEXT NOT NULL,published_ms INTEGER NOT NULL);

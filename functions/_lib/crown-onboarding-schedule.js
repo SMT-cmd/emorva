@@ -74,20 +74,13 @@ export async function selectCrownVotingStart({db,env,round,actor,body,now}){
  WHERE round_id=? AND voting_opens_ms IS NULL`,start,actor,now,round.id).run();
  if(out.meta?.changes!==1)throw new ApiError(409,"Voting start was already selected.");
 }
-// Only for future Crown contestants; do not require public matchmaking visibility,
-// private media sharing, or a separate purchase to enter.
+// Contest eligibility is independent of matchmaking, Telegram and private albums.
 export async function crownContestantReady(env,member){
  if(!member)return {ready:false,next:"signup"};
- const p=await sql(env.DB,"SELECT gender,age_years,public_name,city FROM member_profiles WHERE member_id=?",member.id).first();
- // A known male member is a supporter, not a contestant with incomplete onboarding.
- if(p?.gender==="male")return {ready:false,next:"supporter"};
- if(p?.gender!=="female"||!(p.age_years>=18&&p.age_years<=99)||typeof p.public_name!=="string"||p.public_name.trim().length<2||typeof p.city!=="string"||p.city.trim().length<2)
-  return {ready:false,next:"profile"};
- if(member.status!=="active"||member.adult_assurance_status!=="passed")return {ready:false,next:"age"};
- if(!member.telegram_user_id)return {ready:false,next:"telegram"};
- const hasPhoto=await sql(env.DB,`SELECT 1 AS yes FROM staged_telegram_album_upload_consent c
- JOIN telegram_profile_album_files f ON f.member_id=c.member_id AND f.telegram_user_id=c.telegram_user_id AND f.media_type='photo'
- WHERE c.member_id=? AND c.telegram_user_id=? AND c.accepted_at IS NOT NULL AND c.accepted_after_message_id IS NOT NULL
- AND f.telegram_message_id>c.accepted_after_message_id LIMIT 1`,member.id,member.telegram_user_id).first();
- return hasPhoto?{ready:true}:{ready:false,next:"media"};
+ const p=await sql(env.DB,"SELECT gender,age_years FROM member_profiles WHERE member_id=?",member.id).first();
+ const age=p?.age_years||null;
+ const verified=member.status==="active"&&member.adult_assurance_status==="passed";
+ if(p?.gender==="male")return {ready:false,next:"supporter",verified,age};
+ if(!age||age<18||age>99)return {ready:false,next:"profile",verified,age};
+ return verified?{ready:true,verified,age}:{ready:false,next:"age",verified,age};
 }

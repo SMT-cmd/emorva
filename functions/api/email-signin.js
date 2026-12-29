@@ -1,3 +1,4 @@
+import {saveEmailPreference} from "../_lib/signup-progress.js";
 import {agentSignupProvenanceEnabled} from "../_lib/agent-onboarding.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {dropWebSession,getWebMember,sameOrigin,webCookie} from "../_lib/telegram-web-session.js";
@@ -69,7 +70,7 @@ export function postWith(fetcher){
    if(body.action==="login"){
     const response=await call("token?grant_type=password",{email,password:passwordOf(body.password,1),...meta});
     if(!response.ok)throw new ApiError(401,"Check your email and password, and confirm your email before signing in.");
-    return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user,{enroll,onboardingCode:body.publicAgentSlug!==undefined?undefined:body.onboardingCode,namedRecruiterSlug:body.namedRecruiterSlug,invite:body.publicAgentSlug!==undefined?undefined:body.invite})));
+    return await finishSession(env,body,response.out.user,{enroll,onboardingCode:body.publicAgentSlug!==undefined?undefined:body.onboardingCode,namedRecruiterSlug:body.namedRecruiterSlug,invite:body.publicAgentSlug!==undefined?undefined:body.invite});
    }
    if(body.action==="confirm"||body.action==="reset"){
     if(typeof body.code!=="string"||!/^\d{6}$/.test(body.code))throw new ApiError(400,"Enter the six-digit code from your email.");
@@ -77,7 +78,7 @@ export function postWith(fetcher){
     const password=recovery?passwordOf(body.password,12):null;
     const response=await call("verify",{email,token:body.code,type:recovery?"recovery":"signup",...meta});
     if(!response.ok||typeof response.out?.access_token!=="string"||typeof response.out?.user?.id!=="string")throw new ApiError(401,"This email code is invalid or expired.");
-    if(!recovery)return reply({signedIn:true},emailCookie(await emailSession(env,response.out.user,{enroll,onboardingCode:body.onboardingCode,namedRecruiterSlug:body.namedRecruiterSlug,invite:body.invite,recruitmentConsent:body.recruitmentConsent===true,publicAgentSlug:body.publicAgentSlug,publicAgentConsent:body.publicAgentConsent===true})));
+    if(!recovery)return await finishSession(env,body,response.out.user,{enroll,onboardingCode:body.onboardingCode,namedRecruiterSlug:body.namedRecruiterSlug,invite:body.invite,recruitmentConsent:body.recruitmentConsent===true,publicAgentSlug:body.publicAgentSlug,publicAgentConsent:body.publicAgentConsent===true});
     await dropSubjectSessions(env,response.out.user.id);
     const result=await call("user",{password},response.out.access_token);
     if(!result.ok)throw new ApiError(400,"Password reset could not finish. Request a new code and try again.");
@@ -89,3 +90,9 @@ export function postWith(fetcher){
  };
 }
 export const onRequestPost=postWith();
+
+async function finishSession(env,body,user,options){
+ const token=await emailSession(env,user,options);
+ try{await saveEmailPreference(env,user,body.updates,body.journey)}catch{console.warn("journey_preference_unavailable")}
+ return reply({signedIn:true},emailCookie(token));
+}

@@ -84,25 +84,19 @@ test("checkout cannot reach provider during onboarding or before exact campaign 
  assert.notEqual(f.raw.prepare("SELECT state FROM crown_live_orders").get().state,"success");
  assert.equal(f.raw.prepare("SELECT votes FROM crown_live_results").get().votes,0);
 });
-test("member onboarding requires normal active verified profile, profile location, Telegram link and consented photo; no public matchmaking opt-in",async t=>{
+test("Crown uses the adult check without requiring a dating profile, a linked chat or a private album",async t=>{
  const raw=new DatabaseSync(":memory:");t.after(()=>raw.close());
- raw.exec("CREATE TABLE member_profiles(member_id TEXT,gender TEXT,age_years INTEGER,public_name TEXT,city TEXT); CREATE TABLE staged_telegram_album_upload_consent(member_id TEXT,telegram_user_id TEXT,accepted_at TEXT,accepted_after_message_id INTEGER); CREATE TABLE telegram_profile_album_files(member_id TEXT,telegram_user_id TEXT,media_type TEXT,telegram_message_id INTEGER)");
+ raw.exec("CREATE TABLE member_profiles(member_id TEXT,gender TEXT,age_years INTEGER,public_name TEXT,city TEXT)");
  const env={DB:binding(raw)},m={id:"member",status:"active",adult_assurance_status:"passed"};
  assert.deepEqual(await crownContestantReady(env,null),{ready:false,next:"signup"});
- assert.deepEqual(await crownContestantReady(env,{...m,status:"pending"}),{ready:false,next:"profile"});
- assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"profile"});
- raw.exec("INSERT INTO member_profiles VALUES('member','male',22,'Name','Lagos')");
- assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"supporter"});
- assert.deepEqual(await crownContestantReady(env,{...m,status:"pending"}),{ready:false,next:"supporter"});
- raw.exec("UPDATE member_profiles SET gender=NULL WHERE member_id='member'");
- assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"profile"});
- raw.exec("UPDATE member_profiles SET gender='female' WHERE member_id='member'");
- assert.deepEqual(await crownContestantReady(env,{...m,status:"pending"}),{ready:false,next:"age"});
- assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"telegram"});
- m.telegram_user_id="123";
- assert.deepEqual(await crownContestantReady(env,m),{ready:false,next:"media"});
- raw.exec("INSERT INTO staged_telegram_album_upload_consent VALUES('member','123','approved',10); INSERT INTO telegram_profile_album_files VALUES('member','123','photo',11)");
- assert.deepEqual(await crownContestantReady(env,m),{ready:true});
+ assert.equal((await crownContestantReady(env,m)).next,"profile");
+ raw.exec("INSERT INTO member_profiles VALUES('member',NULL,22,NULL,NULL)");
+ assert.equal((await crownContestantReady(env,{...m,status:"pending"})).ready,false);
+ assert.equal((await crownContestantReady(env,{...m,adult_assurance_status:"failed"})).next,"age");
+ assert.equal((await crownContestantReady(env,m)).ready,true);
+ raw.exec("UPDATE member_profiles SET gender='male'");
+ assert.equal((await crownContestantReady(env,m)).next,"supporter");
+ assert.equal((await crownContestantReady(env,m)).verified,true);
 });
 
 test("compact schedule config preserves exact digest gates and explicit disabled override",async t=>{

@@ -1,3 +1,4 @@
+import {Updates,progress} from "./Journeys";
 import {ageJourneyReturnPath,isCrownAgeJourney} from "../shared/age-verification-journey";
 import SignupProvenancePrivacy from "./SignupProvenancePrivacy";
 import {AgentRosterConsent} from "./AgentRoster";
@@ -409,22 +410,22 @@ export default function MemberSpace(){
  async function advanceSetup(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
   if(busy||setupWrite.current||setupUnknown||!signedIn||!isFirstProfile)return;
-  if(setupStep===0&&name.trim().length<2){
+  if(name.trim().length<2){
    setSetupIssue("Enter at least 2 characters for your display name.");document.getElementById("profile-setup-name")?.focus();return;
   }
-  if(setupStep===1&&(!/^[0-9]{2}$/.test(age)||Number(age)<18||Number(age)>99)){
+  if((!/^[0-9]{2}$/.test(age)||Number(age)<18||Number(age)>99)){
    setSetupIssue("Enter your age in whole years, from 18 to 99.");document.getElementById("profile-setup-age")?.focus();return;
   }
-  if(setupStep===1&&!["female","male","nonbinary","prefer_not_to_say"].includes(gender)){setSetupIssue("Choose how you identify for your profile.");document.getElementById("profile-setup-gender")?.focus();return;}
-  if(setupStep===2&&((city.trim().length>0&&city.trim().length<2)||(!stateRegion&&city.trim().length<2))){
+  if(!["female","male","nonbinary","prefer_not_to_say"].includes(gender)){setSetupIssue("Choose how you identify for your profile.");document.getElementById("profile-setup-gender")?.focus();return;}
+  if(((city.trim().length>0&&city.trim().length<2)||(!stateRegion&&city.trim().length<2))){
    setSetupIssue("Choose a state or enter a town or city with at least 2 characters.");document.getElementById("profile-setup-city")?.focus();return;
   }
-  if(setupStep===3&&bio.trim().length<2){setSetupIssue("Write a short description of yourself.");document.getElementById("profile-setup-bio")?.focus();return;}
-  if(setupStep<4){changeSetupStep(setupStep+1);return;}
+
   if(!online)return;
   setupWrite.current=true;setBusy(true);setSetupIssue("");setStatus("");
   try{
    const saved=await readAccountJson<{ok?:boolean}>("/api/me",{method:"POST",headers:authHeaders(init),body:JSON.stringify(setupInput())});
+   if(saved?.ok===true)void progress({destination:"/app?view=profile"},init).catch(()=>{});
    if(saved?.ok!==true||!await readSavedSetup())throw new Error("Profile could not be confirmed.");
   }catch(error){
    if(error instanceof ExperienceError&&(error.status===400||error.status===403))setSetupIssue(error.message);
@@ -525,7 +526,7 @@ export default function MemberSpace(){
   {!opening&&<><NetworkNotice/><ReconnectNotice/></>}
   {!signedIn?(!web.checked||!emailWeb.checked?<section className="member-panel member-entry"><BootState branded title="Checking your sign-in…"/></section>:
   web.error||emailWeb.error?<section className="member-panel member-entry"><h1>Sign-in check incomplete</h1><Notice kind="error" title="We couldn’t check your sign-in." detail="Reconnect and try again. You can still open Emorva in Telegram." disabled={!online} onRetry={()=>setProbe(n=>n+1)}/><a className="member-secondary" href={telegramSigninLink}>Open Telegram</a></section>:
-  <section className="member-panel member-entry member-welcome"><div className="welcome-photo" aria-hidden="true"><img src="/assets/hero.jpg" alt="" fetchPriority="high"/></div>{header}<div className="welcome-main"><h1>Where chemistry <em>begins.</em></h1><p>Meet someone on your terms.</p>{emailWeb.enabled?<div className="welcome-auth-actions"><a className="member-primary" href={emailChoiceHref("login")}>Sign in</a>{emailWeb.signupEnabled&&<p className="welcome-register">Don’t have an account? <a href={emailChoiceHref("signup")}>Create one</a></p>}</div>:web.enabled?<a className="member-primary" href={telegramEntryHref}>Sign in</a>:<Notice kind="locked" title="Sign-in is unavailable." detail="Check again later or visit Safety &amp; support."/>}{standalone&&<a className="welcome-crown" href="/crown">Emorva Crown</a>}</div></section>):
+  <section className="member-panel member-entry member-welcome"><div className="welcome-photo" aria-hidden="true"><img src="/assets/hero.jpg" alt="" fetchPriority="high"/></div>{header}<div className="welcome-main"><h1>Where chemistry <em>begins.</em></h1><p>Meet someone on your terms.</p>{emailWeb.enabled?<div className="welcome-auth-actions"><a className="member-primary" href={emailChoiceHref("login")}>Sign in</a>{emailWeb.signupEnabled&&<p className="welcome-register">Don’t have an account? <a href={emailChoiceHref("signup")}>Create a matchmaking profile</a></p>}</div>:web.enabled?<a className="member-primary" href={telegramEntryHref}>Sign in</a>:<Notice kind="locked" title="Sign-in is unavailable." detail="Check again later or visit Safety &amp; support."/>}{standalone&&<div className="welcome-crown-links"><a href="/crown#join-crown">Enter Crown</a><a href="/crown#leaderboard">Vote</a></div>}</div></section>):
   accountState!=="ready"?<section className="member-panel member-entry"><h1>Your Emorva account</h1>
   {accountState==="loading"?<BootState branded title="Loading your account…"/>:accountState==="expired"?<>
    <Notice kind="expired" title="Your session ended." detail="Sign in again to get back to your account."/>
@@ -540,6 +541,7 @@ export default function MemberSpace(){
    <h1 id="member-home-heading">{member?.profile?.public_name?`Welcome, ${member.profile.public_name}`:"Welcome to Emorva"}</h1>
    {showFounderEntry&&<div className="member-next-card"><h2>Founder workspace</h2><p>Manage all member registrations, agents and your account without personal matchmaking setup.</p><a className="member-primary" href="/founder#founder-members">View members</a><a className="member-secondary" href="/founder#founder-account">Founder account</a></div>}
    {standalone&&<a className="member-primary" href={agentEntryHref}>{agentEntryLabel}</a>}
+   {!showFounderEntry&&<Updates init={init} home/>}
    {!showFounderEntry&&(!canMatch||isFirstProfile)&&<SetupProgress ageConfirmed={!!canMatch} profileSaved={!isFirstProfile}/>}
    {!showFounderEntry&&<div className="member-next-card member-home-next">
     <h2>{isFirstProfile?"Create your private profile":!canMatch?reviewState==="pending"?"Review in progress":reviewState==="retry"?"New photos requested":"Age review":needsTelegram?"Link Telegram":"You’re all set"}</h2>
@@ -560,36 +562,17 @@ export default function MemberSpace(){
   {tab==="profile"&&profileSection==="details"&&<section className={"member-panel experience-enter"+(isFirstProfile?" member-setup-screen":"")}><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>{isFirstProfile?"Set up your profile":"Your profile"}</h2>{!isFirstProfile&&<span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":"Age verification needed"}</span>}</div>
   {!isFirstProfile&&<p className="member-note">{ageVerified?"Your age check is complete. You choose whether your profile is discoverable.":"Your profile stays private until you verify your age and choose to be discoverable."}</p>}
   {!canMatch&&!isFirstProfile&&<button type="button" className="member-secondary" onClick={()=>openProfileSection("age")}>Open age verification</button>}
-  {isFirstProfile?<form aria-labelledby="profile-setup-title" className="member-form member-setup-card" noValidate onSubmit={advanceSetup}>
-   <TaskProgress current={setupStep+1} total={setupTitles.length} label="Profile setup progress" prefix="Profile setup · "/>
-   <div className="task-fields profile-setup-fields" key={setupStep}><h3 id="profile-setup-title" tabIndex={-1}>{setupTitles[setupStep]}</h3>
-   {setupStep===0&&<label>Display name<input id="profile-setup-name" value={name} maxLength={40} required aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setName(e.target.value);setSetupIssue("");}} placeholder="First name or nickname" autoComplete="nickname"/></label>}
-   {setupStep===1&&<><p className="member-note">Enter your age to continue. You can submit your photos for manual review later.</p><label>Age (years)<input id="profile-setup-age" value={age} maxLength={2} required inputMode="numeric" aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setAge(e.target.value);setSetupIssue("");}}/></label><label>Gender<select id="profile-setup-gender" required value={gender} onChange={e=>{setGender(e.target.value);setSetupIssue("");}}><option value="">Select</option><option value="female">Woman</option><option value="male">Man</option><option value="nonbinary">Nonbinary</option><option value="prefer_not_to_say">Prefer not to say</option></select></label></>}
-   {setupStep===2&&<><p className="member-note">Choose a state or enter your town or city. Don’t enter a street address.</p><LocationFields state={stateRegion} lga={localGovernment} onState={value=>{setStateRegion(value);setLocalGovernment("");setSetupIssue("");}} onLga={setLocalGovernment}/>
-    <label>Town or city<input id="profile-setup-city" value={city} maxLength={60} aria-describedby={setupIssue?"profile-setup-issue":undefined} aria-invalid={Boolean(setupIssue)||undefined} onChange={e=>{setCity(e.target.value);setSetupIssue("");}} placeholder="e.g. Lagos"/></label></>}
-   {setupStep===3&&<>
-    <label>Describe yourself<textarea id="profile-setup-bio" required value={bio} maxLength={400} onChange={e=>{setBio(e.target.value);setSetupIssue("");}} placeholder="A little about your personality, hobbies or what brings you here. Please leave out contact details."/></label>
-    <small>{bio.length}/400</small>
-    <details open={!crownJourney||undefined} className="member-interests"><summary>Connection interests (optional)</summary><p className="member-note">Choose as many interests as you like.</p>
-    <div className="member-group-tabs" aria-label="Connection interests">{GROUPS.map(g=><button type="button" aria-pressed={group===g.id} className={group===g.id?"active":""} onClick={()=>setGroup(g.id)} key={g.id}>{g.label}</button>)}</div>
-    <div className="member-options">{INTENTS.filter(i=>i.group===group).map(i=><label key={i.id}><input type="checkbox" checked={intentIds.includes(i.id)} onChange={e=>setIntentIds(old=>e.target.checked?[...old,i.id]:old.filter(x=>x!==i.id))}/><span>{i.label}</span></label>)}</div>
-    <small>{intentIds.length} selected</small></details>
-   </>}
-   {setupStep===4&&<>
-    <p className="member-note">Review: {name.trim()}, {age} · {city.trim()||stateRegion}.</p>
-    {needsTelegram?<p className="member-note">Your profile stays private until you link Telegram and choose to be discoverable.</p>:canMatch?<label className="member-discovery"><input type="checkbox" checked={discoverable} disabled={busy||setupUnknown} onChange={e=>setDiscoverable(e.target.checked)}/><span>Let eligible adults find my profile.</span></label>:
-     <p className="member-note">Your profile will stay hidden. After age verification, you can choose to make it discoverable.</p>}
-    <p className="member-note">Nothing is saved until you choose Save profile. You can edit these details later.</p>
-    {standalone&&approvedAgent&&!crownJourney&&<a className="member-secondary" href={agentEntryHref}>Open agent dashboard instead</a>}
-   </>}
-   </div>
-   {setupIssue&&<><p id="profile-setup-issue" role="alert">{setupIssue}</p><button type="button" className="member-secondary" onClick={()=>openProfileSection("support")}>Get help</button></>}
-   {!online&&setupStep===4&&<p className="member-note">Your draft is still here. Reconnect to save it.</p>}
-   <div className="member-action-row">
-    {setupStep>0&&!setupUnknown&&<button type="button" className="member-secondary" disabled={busy} onClick={()=>changeSetupStep(setupStep-1)}>Back</button>}
-    {setupUnknown?<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void confirmSetupSave()}>{busy?"Checking…":"Check saved profile"}</button>:
-     <button type="submit" className="member-primary" disabled={busy||(!online&&setupStep===4)}>{setupStep<4?"Continue":busy?"Saving…":"Save profile"}</button>}
-   </div>
+  {isFirstProfile?<form className="member-form quick-profile" onSubmit={advanceSetup}>
+   <p className="member-note">Your matchmaking profile is private until you choose to share it. You can add interests and photos later.</p>
+   <label>Display name<input id="profile-setup-name" value={name} maxLength={40} minLength={2} required onChange={e=>setName(e.target.value)} placeholder="First name or nickname" autoComplete="nickname"/></label>
+   <label>Age in years<input id="profile-setup-age" inputMode="numeric" type="number" required min={18} max={99} value={age} onChange={e=>setAge(e.target.value)}/></label>
+   <label>Gender<select id="profile-setup-gender" required value={gender} onChange={e=>setGender(e.target.value)}><option value="">Choose one</option><option value="female">Woman</option><option value="male">Man</option><option value="nonbinary">Nonbinary</option><option value="prefer_not_to_say">Prefer not to say</option></select></label>
+   <label>Town or city<input id="profile-setup-city" required minLength={2} maxLength={60} value={city} onChange={e=>setCity(e.target.value)} placeholder="e.g. Lagos" autoComplete="address-level2"/></label>
+   <details><summary>Add a bio (optional)</summary><label>About you<textarea value={bio} maxLength={400} onChange={e=>setBio(e.target.value)}/></label></details>
+   {setupIssue&&<p role="alert">{setupIssue}</p>}
+   {!online&&<p>Reconnect to save. Your draft is still here.</p>}
+   {setupUnknown?<button type="button" className="member-primary" disabled={busy||!online} onClick={()=>void confirmSetupSave()}>Check saved profile</button>:<button className="member-primary" disabled={busy||!online}>{busy?"Saving…":"Save private profile"}</button>}
+   <button type="button" className="member-secondary" onClick={()=>openProfileSection("support")}>Get help</button>
   </form>:<form onSubmit={submit} className="member-form task-form">
    <TaskProgress current={editStep+1} total={4} label="Edit profile progress"/>
    <TaskHeading stage={editStep} id="edit-profile-question">{["Your name and age","Where are you based?","Connection preferences","Visibility and save"][editStep]}</TaskHeading>
@@ -628,7 +611,7 @@ export default function MemberSpace(){
     catch{setSigningOut(false);setStatus("Couldn’t sign out. Check your connection and try again.");}
    }}>{signingOut?"Signing out…":"Sign out"}</button>}
   </section>}
-  {tab==="profile"&&profileSection==="notifications"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Notifications</h2><NotificationPreference init={init}/>{standalone&&emailWeb.signedIn&&<button className="member-secondary" type="button" onClick={()=>openProfileSection("telegram")}>Manage Telegram account</button>}</section>}
+  {tab==="profile"&&profileSection==="notifications"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Notifications</h2><Updates init={init}/><NotificationPreference init={init}/>{standalone&&emailWeb.signedIn&&<button className="member-secondary" type="button" onClick={()=>openProfileSection("telegram")}>Manage Telegram account</button>}</section>}
   {tab==="profile"&&profileSection==="privacy"&&<section className="member-panel task-surface" id="private-details"><h2 id="profile-section-heading" tabIndex={-1}>Privacy and blocked accounts</h2>{blocking.managed&&<BlockingSettings items={blocking.items} headers={authHeaders(init)} reporting={reportsEnabled} onChange={()=>void refreshBlocks()}/>} {standalone&&canMatch&&<PrivateContactSettings/>}{standalone&&<><SignupProvenancePrivacy/><AgentRosterConsent/></>}<nav className="task-menu" aria-label="Privacy and safety"><a href="/privacy">Privacy policy</a><a href="/safety">Safety</a></nav></section>}
   {tab==="profile"&&profileSection==="support"&&<section className="member-panel task-surface"><h2 id="profile-section-heading" tabIndex={-1}>Help and support</h2><MemberSupport init={init}/><nav className="task-menu" aria-label="Help and legal"><a href="/safety">Safety and support</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></section>}
   {tab==="profile"&&profileSection==="telegram"&&<section className="member-panel task-surface">

@@ -1,0 +1,28 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {binding} from './helpers/d1-sqlite.js';
+import {storeAge,progress,remember,route,saveEmailPreference} from '../functions/_lib/signup-progress.js';
+test("supporter registration is private, age checked and scoped to a safe destination", async t=>{
+ const db=new DatabaseSync(':memory:'); t.after(()=>db.close());
+ for(const f of ["schema.sql","staged/email-web-session.sql","staged/manual-age.sql","staged/signup-progress.sql"])db.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
+ db.exec("INSERT INTO members(id) VALUES ('voter');INSERT INTO email_member_identities(member_id,provider_subject) VALUES('voter','abc')");
+ const env={DB:binding(db),JOURNEY_KEY:btoa("x".repeat(32))};
+ await assert.rejects(storeAge(env,"voter",17));await storeAge(env,"voter",23);
+ await assert.rejects(storeAge(env,"voter",24));
+ assert.deepEqual({...db.prepare("SELECT visibility,public_name,age_years FROM member_profiles").get()},{visibility:"hidden",public_name:null,age_years:23});
+ assert.equal(db.prepare("SELECT adult_assurance_status FROM members").get().adult_assurance_status,"unverified");
+ const dest="/crown?round=test&entry=abc&votes=3#votes";
+ await remember(env,"voter",dest);
+ assert.equal((await progress(env,"voter")).destination,dest);
+ assert.equal(route("//remote.invalid")[0],"match");
+ const user={id:"abc",email_confirmed_at:"yes",email:"test@example.org"};
+ await saveEmailPreference(env,user,false,dest);
+ assert.equal((await progress(env,"voter")).updates,false);
+ await saveEmailPreference(env,user,true,dest);
+ assert.equal((await progress(env,"voter")).updates,true);
+ assert.ok(!db.prepare("SELECT email_box FROM signup_progress").get().email_box.includes(user.email));
+ db.exec("INSERT INTO manual_age_reviews(id,member_id,age,consent_version,submitted,state) VALUES('id','voter',23,'manual-v1',1,'pending'); UPDATE manual_age_reviews SET state='retry'");
+ assert.equal((await progress(env,"voter")).notices[0].kind,"retry");
+});

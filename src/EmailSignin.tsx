@@ -1,3 +1,4 @@
+import {progress} from "./Journeys";
 import {supportUrl} from "../shared/support-contact";
 import {crownReferralAlias,namedCrownReferral} from "../shared/onboarding-link-status";
 import {AgentPublicJoin} from "./AgentPublicReferral";
@@ -20,7 +21,7 @@ import "./email-signin.css";
 type Mode="login"|"signup"|"confirm"|"recover"|"reset";
 const views:Record<Mode,{title:string;detail:string;action:string;busy:string}>={
  login:{title:"Enter your password",detail:"Use your Emorva account password to continue.",action:"Sign in with email",busy:"Signing in…"},
- signup:{title:"Choose a password",detail:"We’ll send a confirmation code to your email after you continue.",action:"Create an account",busy:"Requesting your code…"},
+ signup:{title:"Create your account",detail:"Enter your email and a password. We’ll send a six-digit code.",action:"Create an account",busy:"Requesting your code…"},
  confirm:{title:"Confirm your email",detail:"Enter the six-digit code in your Emorva confirmation email.",action:"Confirm email",busy:"Confirming your email…"},
  recover:{title:"Reset your password",detail:"Enter your account email to request a password reset code.",action:"Send reset code",busy:"Requesting your code…"},
  reset:{title:"Choose a new password",detail:"Use a strong password that you haven’t used elsewhere.",action:"Update password",busy:"Updating your password…"},
@@ -28,7 +29,7 @@ const views:Record<Mode,{title:string;detail:string;action:string;busy:string}>=
 const signupStart={title:"Create your account",detail:"Enter the email address you want to use for Emorva.",action:"Continue",busy:"Continuing…"};
 const resetStart={title:"Enter your reset code",detail:"Use the six-digit code sent to your email.",action:"Continue",busy:"Continuing…"};
 const loginStart={title:"Sign in with email",detail:"Start with the email address you use for Emorva.",action:"Continue",busy:"Continuing…"};
-export async function emailAction(action:Mode|"logout",form?:{email:string;password:string;code:string;onboardingCode?:string;namedRecruiterSlug?:string;invite?:string;recruitmentConsent?:boolean;publicAgentSlug?:string;publicAgentConsent?:boolean}){
+export async function emailAction(action:Mode|"logout",form?:{updates?:boolean;journey?:string;email:string;password:string;code:string;onboardingCode?:string;namedRecruiterSlug?:string;invite?:string;recruitmentConsent?:boolean;publicAgentSlug?:string;publicAgentConsent?:boolean}){
  return readAccountJson<{signedIn?:boolean;checkEmail?:boolean;passwordUpdated?:boolean}>("/api/email-signin",{
   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,...form})
  },action==="reset"?35000:action==="logout"?9000:20000);
@@ -44,6 +45,7 @@ export default function EmailSignin(){
  const [provenanceEnabled,setProvenanceEnabled]=useState(false),[recruitmentConsent,setRecruitmentConsent]=useState(false);
  const [enabled,setEnabled]=useState<boolean|null>(null),[probe,setProbe]=useState(0),[unavailable,setUnavailable]=useState(false);
  const [mode,setMode]=useState<Mode>("login"),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[code,setCode]=useState("");
+ const [updates,optIn]=useState(false);
  const [part,setPart]=useState<0|1>(0);
  const submitLock=useRef(false);
  const [message,setMessage]=useState<{kind:FeedbackKind;text:string}|null>(null),[busy,setBusy]=useState(false),[visible,setVisible]=useState(false);
@@ -52,9 +54,9 @@ export default function EmailSignin(){
  const codeInput=useRef<HTMLInputElement>(null),focusCode=useRef(false);
  const heading=useRef<HTMLHeadingElement>(null),moveFocus=useRef(false),initialView=useRef(true);
  const emailFirst=mode==="login"&&part===0, passwordStep=mode==="login"&&part===1;
- const signupFirst=mode==="signup"&&part===0, resetFirst=mode==="reset"&&part===0;
+ const signupFirst=false, resetFirst=mode==="reset"&&part===0;
  const localStep=emailFirst||signupFirst||resetFirst;
- const signInStep=emailJourney(mode,part);
+ const signInStep=mode==="signup"||mode==="confirm"?{current:mode==="signup"?1:2,total:2}:emailJourney(mode,part);
  const stageKey=mode+"-"+part;
  const telegramLink=onboardingCode?telegramOnboardingLink(onboardingCode):telegramSigninLink;
  const destination=!agent&&!founder&&query.getAll("return").length===1&&query.get("return")==="/crown"?"/crown":emailSigninDestination(new URLSearchParams(location.search).get("return"),founder?"/founder":agent?"/agents/apply":"/app"),view=emailFirst?loginStart:signupFirst?signupStart:resetFirst?resetStart:views[mode];
@@ -86,18 +88,19 @@ export default function EmailSignin(){
  const switchTo=(next:Mode)=>{
   moveFocus.current=true;setMode(next);setPart(0);setMessage(null);setCode("");setPassword("");setVisible(false);setRecruitmentConsent(false);setPublicAgentConsent(false);
  };
- const hasPassword=passwordStep||(mode==="signup"||mode==="reset")&&part===1,hasCode=resetFirst||mode==="confirm";
+ const hasPassword=passwordStep||mode==="signup"||mode==="reset"&&part===1,hasCode=resetFirst||mode==="confirm";
  const backPart=()=>{moveFocus.current=true;setPart(0);setMessage(null);setPassword("");setVisible(false);};
  const submit=(event:FormEvent)=>{
   event.preventDefault();if(submitLock.current||busy)return;
   if(localStep){moveFocus.current=true;setMessage(null);setPart(1);return;}
   if(!online)return;
   submitLock.current=true;setBusy(true);setMessage(null);
-  void emailAction(mode,{email,password,code,invite,onboardingCode:onboardingCode||undefined,namedRecruiterSlug:onboardingCode?namedCrownReferral(location.search)??undefined:undefined,recruitmentConsent:mode==="confirm"&&!!onboardingCode&&provenanceEnabled&&recruitmentConsent,publicAgentSlug:publicAgentSlug||undefined,publicAgentConsent:mode==="confirm"&&publicAgentConsent}).then(async r=>{
-   if(r.signedIn===true){if(mode==="confirm"){setJustConfirmed(true);setSignedIn(true);setPassword("");setCode("");setMessage(null);return;}if(publicAgentSlug){setSignedIn(true);return;}
+  void emailAction(mode,{email,password,code,invite,updates,journey:!agent&&!founder&&(destination.startsWith("/crown")||mode==="confirm")?destination:undefined,onboardingCode:onboardingCode||undefined,namedRecruiterSlug:onboardingCode?namedCrownReferral(location.search)??undefined:undefined,recruitmentConsent:mode==="confirm"&&!!onboardingCode&&provenanceEnabled&&recruitmentConsent,publicAgentSlug:publicAgentSlug||undefined,publicAgentConsent:mode==="confirm"&&publicAgentConsent}).then(async r=>{
+   if(r.signedIn===true){if(mode==="confirm"&&!founder&&!agent&&!publicAgentSlug){location.replace(destination==="/app"?"/app?view=profile":destination==="/crown"?"/crown#join-crown":destination);return;}if(mode==="confirm"){setJustConfirmed(true);setSignedIn(true);setPassword("");setCode("");setMessage(null);return;}if(publicAgentSlug){setSignedIn(true);return;}
     if(mode==="login"&&destination==="/app"&&!onboardingCode&&!invite){
      try{const access=await readAccountJson<{signedIn?:boolean;provider?:string}>("/api/founder-signin",{cache:"no-store"},5000);if(access.signedIn===true&&access.provider==="supabase"){location.replace("/founder");return;}}catch{/* Normal member sign-in still succeeds if Founder status cannot be checked. */}
     }
+    if(destination==="/app"&&!agent&&!founder&&!onboardingCode&&!invite){try{const p=await progress();if(p.destination?.startsWith("/crown")){location.replace(p.destination);return;}}catch{}}
     location.replace(destination);return;}
    if(r.checkEmail===true&&(mode==="signup"||mode==="recover")){
     switchTo(mode==="signup"?"confirm":"reset");
@@ -128,7 +131,7 @@ export default function EmailSignin(){
  {enabled!==null&&<header className="email-header">
  <div key={stageKey} className="email-stage">
  {enabled===true&&!signedIn&&<TaskProgress {...signInStep} label={mode==="login"?"Email sign-in":mode==="signup"||mode==="confirm"?"Create your account":"Reset your password"}/>}
- <p className="email-eyebrow">{founder?"Founder access":agent?"Agent application":"Your Emorva account"}</p>
+ <p className="email-eyebrow">{founder?"Founder access":agent?"Agent application":destination.startsWith("/crown")?destination.includes("entry=")||destination.includes("leaderboard")?"Crown · Vote":"Crown · Contestant":"Your Emorva account"}</p>
  <h1 id="email-title" ref={heading} tabIndex={-1}>{signedIn?justConfirmed?"Account confirmed":"You’re signed in":view.title}</h1>
  {enabled===true&&!signedIn&&<p>{view.detail}</p>}
  {invite&&!signedIn&&signupEnabled&&<p>You’re joining by invitation. Your friend sees totals only, never your matches or contact details.</p>}
@@ -141,7 +144,7 @@ export default function EmailSignin(){
  {!busy&&message?.kind==="success"?<CompletionDialog title="Password updated. Sign in with your new password." onDismiss={()=>setMessage(null)}/>:message&&<Notice kind={message.kind} title={message.text} alert={message.kind!=="info"}/>}
  {busy&&<PendingMoment title={view.busy}/>}
  <form key={stageKey} className="member-form email-form email-fields" onSubmit={submit} aria-busy={busy}>
- {hasPassword?<div className="email-identity">
+ {hasPassword&&mode!=="signup"?<div className="email-identity">
  <div><small>{mode==="login"?"Signing in as":"Email address"}</small><span>{email}</span></div>
  <input type="hidden" autoComplete="username" name="username" value={email}/>
  <button className="email-link email-edit" type="button" disabled={busy} onClick={backPart}>{mode==="reset"?"Change code":"Change email"}</button>
@@ -158,6 +161,7 @@ export default function EmailSignin(){
  <input type="checkbox" checked={recruitmentConsent} onChange={e=>setRecruitmentConsent(e.target.checked)} disabled={busy}/>
  Optional: save which approved agent link you used to first join Emorva for private referral measurement, including a signup total for that agent without your name or gender. This is not a reward and doesn’t affect signup. Crown reporting requires a separate choice you can stop later.
  </label>}
+ {(mode==="signup"||passwordStep)&&!founder&&!agent&&<label className="email-referral-consent"><input type="checkbox" checked={updates} onChange={e=>optIn(e.target.checked)}/>Email me application updates and one reminder if I leave setup unfinished. Optional. Turn off in Notifications.</label>}
  {passwordStep&&<button className="email-link email-forgot" type="button" disabled={busy} onClick={()=>switchTo("recover")}>Forgot password?</button>}
  <button type="submit" className="member-primary email-primary" disabled={busy||(!localStep&&!online)}>{busy?view.busy:view.action}</button>
  </form>

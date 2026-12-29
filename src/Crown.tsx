@@ -1,3 +1,4 @@
+import {CrownAge,progress} from "./Journeys";
 import {crownCommunityEligible,crownCommunityUrl} from "../shared/crown-community";
 import {CompletionDialog} from "./CompletionDialog";
 import {crownReferralAlias,namedCrownReferral} from "../shared/onboarding-link-status";
@@ -11,6 +12,7 @@ import { useEffect, useState } from "react";
 import "./crown.css";
 
 type Entry = {
+ ageReady?:boolean;
   slug: string;
   display_name: string;
   photo_key: string;
@@ -25,7 +27,7 @@ type Round = {
   memberEntry?: boolean;
   receipt?: { votes: number; amount: number; status: string; confirmed?:boolean; slug?:string; round?:string };
   campaignSchedule?:{onboardingOpens:number;votingOpens:number|null;registrationOpen:boolean};
-  contestantReady?:{ready:boolean;next?:"signup"|"age"|"profile"|"telegram"|"media"|"supporter"};
+  contestantReady?:{ready:boolean;verified?:boolean;age?:number;next?:"signup"|"age"|"profile"|"telegram"|"media"|"supporter"};
   futureScheduleId?:string;
   canSelectVotingStart?:boolean;
   sandbox?: boolean;
@@ -103,12 +105,13 @@ export default function Crown() {
     [busy, wait] = useState(false),
     [error, fail] = useState(""),
     [notice, tell] = useState("");
+  const [age,setAge]=useState(""),[woman,setWoman]=useState(false);
   const [name, rename] = useState(""),
     [pic, preview] = useState(""),
     [consent, agree] = useState(false),
     [entryRulesAccepted, acceptEntryRules] = useState(false),
     [search, find] = useState("");
-  const [qty, amount] = useState(query.get("votes") || "100"),
+  const [qty, amount] = useState(query.get("votes") || "2"),
     [confirm, ask] = useState(false),
     [now, tick] = useState(Date.now());
   const [communityPrompt,setCommunityPrompt]=useState(false);
@@ -233,7 +236,7 @@ export default function Crown() {
       : "";
   const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty) && (!round?.liveRules || Number(qty)>=2);
   const crownAlias=crownReferralAlias(location.search), namedInvite=namedCrownReferral(location.search);
-  const joinHref = round?.signedIn ? "#join-crown" : namedInvite?"/"+namedInvite+"?return=%2Fcrown":crownAlias ? "/a/"+crownAlias+"?return=%2Fcrown" : "/sign-in/email?mode=signup&return=/crown";
+  const joinHref = round?.signedIn ? "#join-crown" : namedInvite?"/"+namedInvite+"?return=%2Fcrown":crownAlias ? "/a/"+crownAlias+"?return=%2Fcrown" : "/sign-in/email?mode=signup&return=%2Fcrown%23join-crown";
   const onboardingStep = round?.contestantReady?.next;
   const supporterOnly = Boolean(round?.signedIn && onboardingStep === "supporter");
   useEffect(() => {
@@ -243,11 +246,22 @@ export default function Crown() {
     }
     if (location.hash === "#leaderboard") document.getElementById("leaderboard")?.scrollIntoView();
   }, [supporterOnly]);
-  const onboardingTask = onboardingStep === "age" ? {title:"Verify your age",section:"age",detail:"Crown is for women aged 18 or older. Send an ID photo and a selfie for private manual review. You can return here while you wait."}
-    : onboardingStep === "telegram" ? {title:"Link Telegram",section:"telegram",detail:"Connect your Telegram account once, then return to Crown."}
-    : onboardingStep === "media" ? {title:"Add your private photo",section:"media",detail:"Add a photo to your private member album. Your Crown portrait is selected separately."}
-    : {title:"Complete your profile",section:"details",detail:"Add your name, age and location to your Emorva account. Entry is free."};
-
+  const verified=round?.contestantReady?.verified===true;
+  const votePath=contestant?"/crown?round="+round?.round+"&entry="+contestant.slug+"&votes="+(valid?qty:"2")+"#votes":"/crown#leaderboard";
+  const [section,selectSection]=useState(location.hash);
+  useEffect(()=>{const changed=()=>selectSection(location.hash);window.addEventListener("hashchange",changed);return()=>window.removeEventListener("hashchange",changed)},[]);
+  useEffect(()=>{
+   if(!round?.round||manage||contestant)return;
+   if(section==="#join-crown"||section==="#leaderboard")requestAnimationFrame(()=>document.getElementById(section.slice(1))?.scrollIntoView());
+  },[section,round?.round,round?.mine,contestant?.slug]);
+  useEffect(()=>{
+   if(!round?.signedIn||!round.campaignSchedule||manage)return;
+   const destination=contestant?votePath:section==="#join-crown"?"/crown#join-crown":null;
+   if(!destination)return;
+   const t=setTimeout(()=>void progress({destination}).catch(()=>{}),350);
+   return ()=>clearTimeout(t);
+  },[round?.signedIn,round?.round,votePath,section]);
+  const reloadAge=async()=>{const next=await call();set(next);return next.contestantReady?.verified===true};
   const visibleVoteForm = Boolean(!manage && !round?.practice && contestant && open && (round?.liveCheckout || round?.sandbox));
   const prizePartner = Boolean(round?.campaignSchedule && round.liveRules?.content.split(/\r?\n/).includes("Prize partner: Global Web Stores."));
   const expandedPrizes = Boolean(!manage && !round?.practice && !round?.sandbox && round?.campaignSchedule && hasExpandedCrownPrizeRules(round.liveRules?.content));
@@ -387,7 +401,7 @@ export default function Crown() {
                 </p>
               )}
               {manage && <section><h2>{open?"Entries are open":round.end?"This round has ended":"No active round"}</h2>{round.end&&<p>{open?"Closes":"Closed"} {new Date(round.end).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</p>}{round.campaignSchedule&&<p>{round.campaignSchedule.votingOpens===null?"Voting start remains unannounced.":"Voting opens "+new Date(round.campaignSchedule.votingOpens).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT"}</p>}</section>}
-              {!manage && !contestant && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">View contestants</a>{open&&!round.mine&&!supporterOnly&&<a className="cr-cta" href={joinHref}>Join Crown</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href="/sign-in/email?return=/crown">Already a member? Sign in</a>}</div>}
+              {!manage && !contestant && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">Vote for a contestant</a>{open&&!round.mine&&!supporterOnly&&<a className="cr-cta" href={joinHref}>Enter Crown free</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href="/sign-in/email?return=%2Fcrown%23join-crown">Already a member? Sign in</a>}</div>}
               {expandedPrizes && !contestant && <CrownPrizePackage/>}
               {manage&&round.futureScheduleId&&<form onSubmit={e=>{e.preventDefault();void refresh({action:"schedule_future",id:round.futureScheduleId,opensMs:Date.parse(opening+":00+01:00"),closesMs:Date.parse(closing+":00+01:00"),rules:futureRules,confirmSchedule:true},"Future onboarding scheduled.")}}><h3>Schedule approved future round</h3><p>{round.futureScheduleId} · Do not change existing published rules. Only the independently pinned future rules can be submitted.</p><label>Onboarding opens (WAT)<input type="datetime-local" required value={opening} onChange={e=>setOpening(e.target.value)}/></label><label>Registration and voting close (WAT)<input type="datetime-local" required value={closing} onChange={e=>setClosing(e.target.value)}/></label><label>Exact approved published rules<textarea required value={futureRules} onChange={e=>setFutureRules(e.target.value)}/></label><button disabled={busy}>Confirm future round</button></form>}
               {manage&&round.campaignSchedule&&open&&round.campaignSchedule.votingOpens===null&&<section><h3>Voting start</h3>{round.canSelectVotingStart?<form onSubmit={e=>{e.preventDefault();void refresh({action:"select_voting_start",votingOpensMs:Date.parse(votingStart+":00+01:00"),confirmVotingStart:true},"Voting start selected.")}}><label>Voting opens (WAT, at least 72 hours after onboarding opens)<input type="datetime-local" required value={votingStart} onChange={e=>setVotingStart(e.target.value)}/></label><button disabled={busy}>Confirm voting start</button></form>:<p>Separate paid Crown approval and operational clearance are required before scheduling voting.</p>}</section>}
@@ -438,9 +452,9 @@ export default function Crown() {
                   {round.queue?.map((e) => (
                     <div key={e.slug} className="cr-review">
                       <img src={photo(e.photo_key)} alt={e.display_name} />
-                      <strong>{e.display_name}</strong>
+                      <strong>{e.display_name}</strong>{e.ageReady===false&&<a href="/founder#founder-today">Awaiting age verification</a>}
                       {!round.practice && <button
-                        disabled={busy}
+                        disabled={busy||e.ageReady===false}
                         onClick={() =>
                           refresh(
                             { action: "approve", slug: e.slug },
@@ -466,7 +480,7 @@ export default function Crown() {
                   ))}
                 </section>
               )}
-              {!manage&&contestant&&!visibleVoteForm&&<section id="votes"><h3>{contestant.display_name}</h3><img className="cr-preview" src={photo(contestant.photo_key)} alt={contestant.display_name}/><p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p><p>Voting is not open.</p><a href="#leaderboard">View contestants</a></section>}
+              {!manage&&contestant&&!visibleVoteForm&&<section id="votes"><h3>{contestant.display_name}</h3><img className="cr-preview" src={photo(contestant.photo_key)} alt={contestant.display_name}/><p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p><p>Voting is not open.</p><a href="/crown#leaderboard">View contestants</a></section>}
               {visibleVoteForm && contestant && (
                 <section id="votes">
                   <h3>Vote for {contestant.display_name}</h3>
@@ -508,8 +522,9 @@ export default function Crown() {
                     <p style={{whiteSpace:"pre-wrap"}}>{round.liveRules.content}</p>
                   </details>}
                   {contestant && round.liveCheckout && !round.signedIn &&
-                    <a className="cr-cta" href={"/sign-in/email?return=" + encodeURIComponent(location.pathname+location.search+location.hash)}>Sign in to support this entry</a>}
-                  {contestant && (round.sandbox || (round.liveCheckout && round.signedIn)) && open && (
+                    <div className="journey-links"><a href={"/sign-in/email?mode=signup&return="+encodeURIComponent(votePath)}>Create voter account</a><a href={"/sign-in/email?return="+encodeURIComponent(votePath)}>Sign in to vote</a></div>}
+                  {contestant&&round.liveCheckout&&round.signedIn&&round.campaignSchedule&&!verified&&<CrownAge role="vote" age={round.contestantReady?.age||0} onDone={reloadAge}/>}
+                  {contestant && (round.sandbox || (round.liveCheckout && round.signedIn&&(!round.campaignSchedule||verified))) && open && (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
@@ -540,18 +555,18 @@ export default function Crown() {
                   )}
                 </section>
               )}
-              <CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)} supporterOnly={supporterOnly}/>
+              {!manage&&!contestant&&<CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)} supporterOnly={supporterOnly}/>}
               <div id="join-crown" className="cr-join-anchor" />
               {!manage &&
                 open &&
-                !round.mine &&
+                !contestant && section!=="#leaderboard" && !round.mine &&
                 !supporterOnly &&
-                (round.signedIn && (!round.campaignSchedule||round.contestantReady?.ready) ? (
+                (round.signedIn ? (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       void refresh(
-                        { action: "enter", name, photo: pic, consent, ...(round.checkoutProvider==="paystack"?{acceptEntryRules:entryRulesAccepted,rulesDigest:round.liveRules?.digest}:{}) },
+                        { action: "enter", name, photo: pic, consent, ...(round.campaignSchedule?{woman18:woman,age:round.contestantReady?.age||Number(age)}:{}), ...(round.checkoutProvider==="paystack"?{acceptEntryRules:entryRulesAccepted,rulesDigest:round.liveRules?.digest}:{}) },
                         round.practice
                           ? "Your link is ready."
                           : "Entry sent for review.",
@@ -566,7 +581,7 @@ export default function Crown() {
                     <p>
                       {round.practice
                         ? round.memberEntry ? "For women aged 18+. Your public entry is separate from your private profile. Sign in to this account to manage it." : "Use this browser to manage or remove your entry. Registration is separate from your matchmaking account."
-                        : "For women aged 18+ with a verified adult account. Your matchmaking profile stays separate."}
+                        : "Choose one public portrait and a name. Your entry stays private until the age check and founder review are complete. No Telegram or matchmaking profile needed."}
                     </p>
                     <label>
                       Public name
@@ -579,6 +594,10 @@ export default function Crown() {
                         placeholder="First name or nickname"
                       />
                     </label>
+                    {round.campaignSchedule&&<>
+                     {round.contestantReady?.age?<p>Account age · {round.contestantReady.age}</p>:<label>Age in years<input type="number" inputMode="numeric" min={18} max={99} required value={age} onChange={e=>setAge(e.target.value)}/></label>}
+                     <label className="cr-check"><input type="checkbox" required checked={woman} onChange={e=>setWoman(e.target.checked)}/>I confirm that I’m a woman aged 18 or older.</label>
+                    </>}
                     <label>
                       Contest portrait
                       <input
@@ -639,14 +658,15 @@ export default function Crown() {
                     </button>
                   </form>
                 ) : (
-                  round.signedIn ? <div><h3>{onboardingTask.title}</h3><p>{onboardingTask.detail}</p><a className="cr-cta" href={`/app?view=profile&section=${onboardingTask.section}&from=crown`}>{onboardingTask.title}</a></div> : null
+                  section==="#join-crown"?<div className="journey-box"><h3>Enter Crown for free</h3><p>For women aged 18 or older. One portrait and a private age check.</p><div className="journey-links"><a href={joinHref}>Create contestant account</a><a href="/sign-in/email?return=%2Fcrown%23join-crown">Sign in</a></div></div>:null
                 ))}
-              {round.mine && (
+              {!contestant&&round.mine==="pending"&&round.campaignSchedule&&!verified&&<CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/>}
+              {!contestant&&round.mine && (
                 <section>
                   <h3>
                     {
                       {
-                        pending: "Awaiting review",
+                        pending: round.campaignSchedule&&!verified?"Portrait saved privately":"Awaiting founder approval",
                         approved: "Your entry is published",
                         withdrawn: "Your entry is no longer listed",
                       }[round.mine]

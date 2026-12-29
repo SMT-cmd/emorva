@@ -1,0 +1,20 @@
+.journey-box{box-sizing:border-box;grid-column:1/-1;min-width:0;width:100%;max-width:46rem;padding:clamp(.9rem,3vw,1.4rem);margin:12px auto;border:1px solid #79425d;background:#2b1626;color:#fff6f9;border-radius:18px;overflow-wrap:anywhere;text-align:left}
+.journey-box p,.founder-desk .journey-box p{margin:.5rem 0;color:#ead7e1;font-size:.9rem;line-height:1.5}
+.journey-box summary{cursor:pointer;font-weight:700;padding:5px 0}
+.journey-links,.progress-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:12px 0}
+.journey-links a,.journey-links button,.progress-tabs button,.journey-box>input{padding:.7rem .9rem;border:1px solid #955c77;border-radius:12px;min-height:42px;color:#ffe6f1;background:#412036;font:inherit;font-size:.9rem;text-decoration:none;cursor:pointer}
+.progress-tabs button[aria-pressed=true]{color:#311326;background:#ffd2e5}
+.progress-report article{border-top:1px solid #684356;padding:.8rem 0}
+.journey-box>input{width:100%;box-sizing:border-box}
+.member-panel .quick-profile{display:grid;gap:12px;max-width:34rem;margin:auto;width:100%;grid-template-columns:minmax(0,1fr)}
+.quick-profile label,.quick-profile input,.quick-profile select,.quick-profile textarea{min-width:0;width:100%;box-sizing:border-box}
+.quick-profile details summary{padding:.7rem 0;cursor:pointer}
+.crown .journey-box .account-age-declaration{margin-inline:0;max-width:100%}
+.crown .journey-box .account-age-confirmation{display:flex;align-items:flex-start}
+.crown .journey-box input[type=checkbox]{width:21px;min-height:21px}
+.crown .journey-box .age-photo{display:grid}
+.crown #join-crown{scroll-margin-top:28px}
+.crown .journey-box h3{color:#fff4f8}
+.crown .cr-primary-actions a{text-align:center}
+.welcome-crown-links{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
+.member-app .welcome-crown-links a{color:inherit;text-decoration:underline;text-underline-offset:4px;min-height:40px;display:flex;align-items:center}

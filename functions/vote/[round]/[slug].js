@@ -60,7 +60,7 @@ export async function onRequestGet({ env, params, request }) {
   const photo = escape(
     new URL("/api/crown?photo=" + entry.photo_key, url).href,
   );
-  const raw = url.searchParams.get("votes") ?? "100";
+  const raw = url.searchParams.get("votes") ?? (live?"2":"100");
   if (!/^(?:[1-9][0-9]{0,2}|1000)$/.test(raw) || (live && Number(raw)<2))
     return new Response(live?"Choose 2 to 1,000 votes.":"Choose 1 to 1,000 votes.", { status: 400 });
   const { votes } = quote(Number(raw));
