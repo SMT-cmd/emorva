@@ -87,6 +87,16 @@ test("manual review is private, consent-based, member scoped and founder decided
  assert.match(sent.at(-1).text,/verified/);
  assert.equal(sent.at(-1).chat_id,"456");
  assert.equal(sent.length,4);
+ db.exec(readFileSync(new URL("../database/staged/age-alert-checks.sql",import.meta.url),"utf8"));
+ const {deliverQueuedCheck}=await import("../functions/_lib/age-alerts.js");
+ await deliverQueuedCheck(env,transport);
+ assert.equal(sent.length,4);
+ db.exec("INSERT INTO age_alert_checks(id,founder_id,paired_at) SELECT 'check',founder_id,connected FROM age_alert_destinations");
+ await Promise.all([deliverQueuedCheck(env,transport),deliverQueuedCheck(env,transport)]);
+ assert.equal(sent.length,5);
+ assert.match(sent.at(-1).text,/Test notification/);
+ assert.equal(sent.at(-1).chat_id,"123");
+ assert.ok(db.prepare("SELECT delivered FROM age_alert_checks").get().delivered);
  assert.ok(!JSON.stringify(sent).includes("data:image"));
  assert.equal(files.size,0);
  assert.equal(db.prepare("SELECT status FROM members WHERE id=?").get("email:"+subject).status,"active");

@@ -1,3 +1,4 @@
+import {deliverQueuedCheck} from "../_lib/age-alerts.js";
 import {telegramAlbumEnabled} from "../_lib/telegram-album.js";
 const origins=["https://emorva.pages.dev","https://emorva.afrinethub.com.ng"];
 let cached;
@@ -39,10 +40,12 @@ async function status(env){
  cached={until:Date.now()+300000,pending};
  return pending;
 }
-export async function onRequestGet({env,request}){
+export async function onRequestGet(ctx){
+ const {env,request}=ctx;
  const url=new URL(request.url),production=origins.includes(url.origin);
  const guarded=env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true"&&env.WEBSITE_CONNECTIONS_ENABLED==="true";
  const check=production && url.searchParams.get("telegram")==="1"&&env.TELEGRAM_BOT_TOKEN;
+ if(check&&url.origin===origins[1]&&ctx.waitUntil)ctx.waitUntil(deliverQueuedCheck(env).catch(()=>console.warn("age_check_deferred")));
  return Response.json({ok:true,service:"emorva",environment:production?"production":"preview",
   paymentsEnabled:false,
   creditCheckoutEnabled:env.EMORVA_DIRECT_CONNECTIONS_ENABLED!=="true"&&guarded&&env.WEBSITE_CHECKOUT_ENABLED==="true"&&env.WEBSITE_CREDIT_RECEIPTS_ENABLED==="true",

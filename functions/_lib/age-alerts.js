@@ -1,6 +1,7 @@
 const sql=(env,q,...a)=>env.DB.prepare(q).bind(...a);
 const origin="https://emorva.afrinethub.com.ng";
 const copy={
+ test:["Emorva • Test notification\nYour founder Telegram alerts are working. This is a test only. No member review is needed.","Open founder dashboard","/founder#founder-today"],
  pending:["A new age review is waiting. Open your founder dashboard to review it privately.","Review submission","/founder#founder-today"],
  passed:["Your age review is complete. You’re verified! You can continue with Emorva or return to Crown.","Open Emorva","/app?view=profile&section=age"],
  retry:["Please send new photos for your age review. Make sure your face and birth date are clear. Upload only on Emorva, never in this chat.","Upload new photos","/app?view=profile&section=age"],
@@ -57,4 +58,22 @@ export async function connectAlerts(env,token,chat,transport=fetch){
  if(!r.meta.changes)return false;
  if(!await deliver(env,chat,"connected",transport))await sql(env,"UPDATE age_alert_destinations SET confirmed=unixepoch() WHERE chat=?",chat).run();
  return true;
+}
+
+// Only an operator with database access can queue a check. Never take a chat,
+// message or destination from a health request. Claim before sending once.
+export async function deliverQueuedCheck(env,transport=fetch){
+ if(!env.DB||env.TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED!=="true"||!env.TELEGRAM_BOT_TOKEN)return;
+ const next=await sql(env,`SELECT c.id,d.chat FROM age_alert_checks c
+ JOIN staged_founder_roles f ON f.member_id=c.founder_id
+ JOIN age_alert_destinations d ON d.founder_id=c.founder_id AND d.connected=c.paired_at
+ WHERE c.claimed IS NULL AND c.requested BETWEEN unixepoch()-600 AND unixepoch()
+ AND d.confirmed IS NOT NULL ORDER BY c.requested LIMIT 1`).first();
+ if(!next||!/^[1-9][0-9]{0,15}$/.test(next.chat))return;
+ const claim=await sql(env,`UPDATE age_alert_checks SET claimed=unixepoch() WHERE id=? AND claimed IS NULL
+ AND EXISTS(SELECT 1 FROM age_alert_destinations d JOIN staged_founder_roles f ON d.founder_id=f.member_id
+ WHERE d.founder_id=age_alert_checks.founder_id AND d.connected=age_alert_checks.paired_at AND d.chat=?)`,next.id,next.chat).run();
+ if(!claim.meta.changes)return;
+ const err=await deliver(env,next.chat,"test",transport);
+ await sql(env,"UPDATE age_alert_checks SET error=?,delivered=CASE WHEN ? IS NULL THEN unixepoch() END WHERE id=?",err?.code??null,err?.code??null,next.id).run();
 }
