@@ -1,7 +1,8 @@
+import {channelGuide} from "./telegram-guide.js";
 export const welcomeChannel="@Emorva";
 export const welcomeThreshold=15;
 export const welcomeCooldownMs=6*60*60*1000;
-export const welcomeText='💜 <b>WELCOME TO EMORVA!</b> 💜\n\nWhatever your kind of connection, you\'re in the right place. 😉\n\n💕 Dating &amp; serious relationships\n🥂 Friendship &amp; casual connections\n🔥 Friends with benefits &amp; fuck mates\n\nDiscover like-minded adults who share your interests, all in one place.\n\n📲 <a href="https://emorva.afrinethub.com.ng/app">Create your Emorva account</a>\n\n👑 <b>LADIES, THIS ONE IS FOR YOU!</b>\nEnter the Emorva Crown contest for FREE and compete for ₦420,000 in cash and other prizes. 💸🎁\n\n✨ <a href="https://emorva.afrinethub.com.ng/crown">Join Emorva Crown</a>\n\n🔞 Strictly 18+. Respect, privacy and mutual consent always.';
+export const welcomeText=channelGuide;
 export const isJoined=m=>["creator","administrator","member"].includes(m?.status)||(m?.status==="restricted"&&m.is_member===true);
 const isNotJoined=m=>["left","kicked"].includes(m?.status)||(m?.status==="restricted"&&m.is_member===false);
 const encoder=new TextEncoder();

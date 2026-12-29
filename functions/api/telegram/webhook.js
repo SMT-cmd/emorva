@@ -1,3 +1,4 @@
+import {guide} from "../../_lib/telegram-guide.js";
 import {connectAlerts,dispatch} from "../../_lib/age-alerts.js";
 import {handleChannelJoin} from "../../_lib/telegram-channel-welcome.js";
 import {telegramCommunityInvite} from "../../_lib/telegram-community.js";
@@ -40,9 +41,9 @@ async function send(env,chatId,text,replyMarkup){
  return telegram(env,"sendMessage",{chat_id:chatId,text,reply_markup:replyMarkup,disable_web_page_preview:true});
 }
 function menu(env){
- const url=env.MINI_APP_URL||"https://emorva.pages.dev/app";
+ const url=env.MINI_APP_URL||"https://emorva.afrinethub.com.ng/app";
  if(!/^https:\/\/[^\s]+$/.test(url))throw Error("Invalid Mini App URL");
- return keyboard([[{text:"Open Emorva Mini App",web_app:{url}}],...GROUPS.map(group=>[btn(group.label,"group:"+group.id)]),[btn("How Emorva works","about")]]);
+ return keyboard([[{text:"Open Emorva Mini App",web_app:{url}}],...GROUPS.map(group=>[btn(group.label,"group:"+group.id)]),[btn("‹ Main menu","guide")]]);
 }
 function websiteSigninMenu(env,referral){
  const configured=env.EMORVA_WEB_ORIGIN||"https://emorva.afrinethub.com.ng";
@@ -50,7 +51,7 @@ function websiteSigninMenu(env,referral){
  if(base.protocol!=="https:"||base.username||base.password)throw Error("Invalid website origin");
  const url=new URL("/app?entry=telegram-signin&view=profile",base.origin);
  if(referral)url.searchParams.set("join",referral);
- return keyboard([[{text:"Open Emorva and sign in",web_app:{url:url.href}}]]);
+ return keyboard([[{text:"Open Emorva and sign in",web_app:{url:url.href}}],[btn("More options","guide")]]);
 }
 function infoFor(id){
  const item=CATALOG.find(x=>x.id===id);
@@ -73,9 +74,7 @@ async function handleCallback(env,callback){
   return;
  }
  if(data==="back"){await send(env,chatId,"What kind of connection would you like to explore?",menu(env));return;}
- if(data==="about"){
-  await send(env,chatId,"Emorva — Where chemistry begins.\n\nFor adults 18 and over. Discover people, manage your private album and respond to requests. Both people must agree to a connection. This bot does not collect payments.",keyboard([[btn("Explore categories","back")]]));return;
- }
+ if(data==="guide"||data==="about"){const m=guide();await send(env,chatId,m.text,m.reply_markup);return;}
  if(data.startsWith("group:")){
   const group=GROUPS.find(x=>x.id===data.slice(6));
   if(!group)return;
@@ -88,8 +87,8 @@ async function handleCallback(env,callback){
  if(data.startsWith("intent:")){
   const intent=infoFor(data.slice(7));
   if(!intent)return;
-  const appUrl="https://emorva.pages.dev/app?intent="+encodeURIComponent(intent.id);
-  await send(env,chatId,intent.label+(intent.description?"\n"+intent.description:"")+"\n\nOpen Emorva to explore this category. Both people decide whether to connect. No payment is due now.",keyboard([[{text:"View in Emorva",web_app:{url:appUrl}}],[btn("Other connections","back")]]));return;
+  const appUrl="https://emorva.afrinethub.com.ng/app?intent="+encodeURIComponent(intent.id);
+  await send(env,chatId,intent.label+(intent.description?"\n"+intent.description:"")+"\n\nOpen Emorva to explore this category. Both people decide whether to connect. No payment is due now.",keyboard([[{text:"View in Emorva",web_app:{url:appUrl}}],[btn("Other connections","back"),btn("Main menu","guide")]]));return;
  }
 }
 const albumHelp="Your Telegram album can hold 5 photos and 5 videos. Send ordinary photos or short videos of yourself, with no private details. Telegram stores the files; Emorva stores file references. They are private until you use /sharealbum.\n\nSending or accepting interest does not send any files. Your selected files can be delivered only after both members agree and the website connection fee is settled. Only eligible, verified members who opted into Telegram updates can receive it. Use /privatealbum to stop future sharing or /clearalbum to remove the album from Emorva. Copies already sent in Telegram cannot be recalled. Open Settings on the website to receive Telegram updates.";
@@ -183,14 +182,11 @@ export async function onRequestPost(ctx){
    const pair=/^\/start(?:@EmorvaBot)?\s+reviews_([a-f0-9]{48})$/.exec(userText);
    if(pair&&data.message.from?.id===chatId&&!data.message.from?.is_bot){
     if(await connectAlerts(env,pair[1],String(chatId)))dispatch(ctx);
-    else await send(env,chatId,"This setup link has expired or was used. Open Age reviews in your founder dashboard for another link.");
+    else await send(env,chatId,"This setup link has expired or was used. Open Age reviews in your founder dashboard for another link.",guide().reply_markup);
     return new Response("OK");
    }
    const link=await handleAccountLink(env,data.message,userText);
    if(link!==null)return new Response(link?"OK":"Temporary error",{status:link?200:503});
-   if(/^\/(?:support|help)(?:@EmorvaBot)?$/i.test(userText)&&data.message.from?.id===chatId&&!data.message.from?.is_bot){
-    await send(env,chatId,"Need help signing up, linking Telegram or joining Emorva Crown? Contact our support team.",keyboard([[{text:"Contact Emorva Support",url:"https://t.me/EmorvaSupport"}],[{text:"Open Emorva",web_app:{url:env.MINI_APP_URL||"https://emorva.pages.dev/app"}}]]));return new Response("OK",{status:200});
-   }
    if(/^\/community(?:@EmorvaBot)?$/i.test(userText)){await offerCommunity(env,data.message,true);return new Response("OK",{status:200});}
    if(await handleAlbum(env,data.message,userText))return new Response("OK",{status:200});
    const availabilityCommand=/^\/(available|pause|availability)(?:@EmorvaBot)?$/i.exec(userText)?.[1]?.toLowerCase();
@@ -207,10 +203,9 @@ export async function onRequestPost(ctx){
       ?(action==="start"?"Availability is on for 24 hours. No credits were charged. Use /pause to switch it off.":"Your availability is on. Use /pause to switch it off.")
       :"Availability is off. Use /available to switch it on without spending credits.";
     await send(env,chatId,message,searchButton(env));
-   }else if(/^\/(?:start|help)(?:\s|$)/i.test(userText)||!userText){
-    await send(env,chatId,"Welcome to Emorva ♡\nWhere chemistry begins.\n\nExplore our connection types below. Adults 18+ only."+ (telegramAlbumEnabled(env)?"\n\nUse /album to add and control your Telegram profile photos and videos.":"")+(searchButton(env)?"\n\nUse /available to be found, or /search to look for someone.":""),menu(env));
-   }else{
-    await send(env,chatId,"Choose a category or open Emorva to see your profile and requests. Use /album to manage private photos and videos.",menu(env));
+   }else if(data.message.from?.id===chatId&&!data.message.from?.is_bot){
+    const m=guide(userText);
+    if(!await send(env,chatId,m.text,m.reply_markup))return new Response("Temporary error",{status:503});
    }
   }
   return new Response("OK",{status:200});
