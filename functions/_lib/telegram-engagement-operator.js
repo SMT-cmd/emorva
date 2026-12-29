@@ -1,4 +1,4 @@
-import {replacementAction,crownGalleryReplacementSlot} from './crown-gallery-replacement.js';
+import {replacementAction,replacementEditAction,replacementRound,crownGalleryReplacementSlot} from './crown-gallery-replacement.js';
 import {welcomeTelegram,welcomeChannel} from './telegram-channel-welcome.js';
 export const endpoint='https://emorva.pages.dev/api/telegram/engagement-post';
 const app='https://emorva.afrinethub.com.ng/app',crown='https://emorva.afrinethub.com.ng/crown';
@@ -26,14 +26,38 @@ export function dailySlot(at){
 export async function engagementPost(request,env,{publicKey='',expiresAt=0,now=Date.now(),transport=(u,o)=>globalThis.fetch(u,o)}={}){
  if(request.method!=='POST'||request.url!==endpoint||now>=expiresAt*1000||!env.DB||!env.TELEGRAM_BOT_TOKEN||!/^[a-f0-9]{64}$/.test(publicKey))return json(404,{error:'Not found.'});
  const action=request.headers.get('x-emorva-engagement-action')||'',ts=request.headers.get('x-emorva-engagement-time')||'',proof=request.headers.get('x-emorva-engagement-proof')||'';
- if(!['status','recovery','guide','daily','edit-recovery',replacementAction].includes(action)||!/^\d{10}$/.test(ts)||Math.abs(now-Number(ts)*1000)>60000||!/^[a-f0-9]{128}$/.test(proof))return json(403,{error:'Operator proof required.'});
+ if(!['status','recovery','guide','daily','edit-recovery',replacementAction,replacementEditAction].includes(action)||!/^\d{10}$/.test(ts)||Math.abs(now-Number(ts)*1000)>60000||!/^[a-f0-9]{128}$/.test(proof))return json(403,{error:'Operator proof required.'});
  try{const key=await crypto.subtle.importKey('raw',bytes(publicKey),{name:'Ed25519'},false,['verify']);if(!await crypto.subtle.verify('Ed25519',key,bytes(proof),new TextEncoder().encode(['emorva-engagement-v1','POST',endpoint,action,ts].join('\n'))))return json(403,{error:'Invalid proof.'});}catch{return json(403,{error:'Invalid proof.'});}
  const db=env.DB;
  try{
   if(action==='status'){
    const rows=await db.prepare('SELECT key,attempted_ms,confirmed_ms,message_id FROM staged_telegram_engagement_posts ORDER BY attempted_ms').bind().all();
    let replacement=null;try{replacement=await db.prepare('SELECT key,attempted_ms,confirmed_ms,message_id FROM staged_telegram_crown_gallery_replacement').bind().all();}catch{}
-   return json(200,{posts:rows.results,...(replacement?{replacementPosts:replacement.results}:{})});
+   let previewEdit=null;try{previewEdit=await db.prepare('SELECT key,attempted_ms,confirmed_ms,message_id FROM staged_telegram_crown_gallery_preview_edit').bind().all();}catch{}
+   return json(200,{posts:rows.results,...(replacement?{replacementPosts:replacement.results}:{}),...(previewEdit?{previewEdits:previewEdit.results}:{})});
+  }
+  if(action===replacementEditAction){
+   const slot=await crownGalleryReplacementSlot(env,now);
+   if(!slot)return json(409,{error:'Confirmed prior Crown announcement and current published round required.'});
+   const key=replacementEditAction+'-'+replacementRound;
+   const prior=await db.prepare('SELECT confirmed_ms,message_id FROM staged_telegram_crown_gallery_preview_edit WHERE key=?').bind(key).first();
+   if(prior)return prior.confirmed_ms?json(200,{messageId:prior.message_id,alreadyEdited:true}):json(409,{error:'Previous edit unconfirmed; never replay.'});
+   const post=await db.prepare('SELECT message_id FROM staged_telegram_crown_gallery_replacement WHERE key=? AND confirmed_ms IS NOT NULL').bind(slot.key).first();
+   if(!Number.isSafeInteger(post?.message_id)||post.message_id<=0)return json(409,{error:'Confirmed replacement message required.'});
+   const state=await db.prepare("SELECT chat_id,enabled FROM staged_telegram_channel_welcome WHERE key='main'").bind().first();
+   if(state?.enabled!==1)return json(409,{error:'Main channel unavailable.'});
+   const api=(method,body={})=>welcomeTelegram(env,method,body,transport);
+   const me=await api('getMe'),chat=await api('getChat',{chat_id:welcomeChannel});
+   if(me?.is_bot!==true||String(me.username).toLowerCase()!=='emorvabot'||chat?.type!=='channel'||String(chat.username).toLowerCase()!=='emorva'||String(chat.id)!==state.chat_id)return json(409,{error:'Channel or bot mismatch.'});
+   const member=await api('getChatMember',{chat_id:chat.id,user_id:me.id});
+   if(member?.status!=='administrator'||member.can_edit_messages!==true)return json(409,{error:'Bot cannot edit in channel.'});
+   const claim=await db.prepare('INSERT INTO staged_telegram_crown_gallery_preview_edit(key,attempted_ms,message_id) VALUES (?,?,?) ON CONFLICT(key) DO NOTHING').bind(key,now,post.message_id).run();
+   if(claim.meta?.changes!==1)return json(409,{error:'Edit already claimed; check delivery.'});
+   const {text,parse_mode,link_preview_options}=slot.content.body;
+   const result=await api('editMessageText',{chat_id:chat.id,message_id:post.message_id,text,parse_mode,link_preview_options});
+   if(String(result?.chat?.id)!==String(chat.id)||result?.message_id!==post.message_id)return json(502,{error:'Edit not confirmed; never replay.'});
+   await db.prepare('UPDATE staged_telegram_crown_gallery_preview_edit SET confirmed_ms=? WHERE key=? AND message_id=? AND confirmed_ms IS NULL').bind(now,key,post.message_id).run();
+   return json(200,{messageId:result.message_id,edited:true});
   }
   if(action==='edit-recovery'){
    const post=await db.prepare("SELECT message_id FROM staged_telegram_engagement_posts WHERE key='recovery' AND confirmed_ms IS NOT NULL").bind().first();

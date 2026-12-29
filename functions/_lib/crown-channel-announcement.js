@@ -1,6 +1,6 @@
 import {welcomeChannel,welcomeTelegram} from './telegram-channel-welcome.js';
 import {crownScheduleEnv} from './crown-onboarding-schedule.js';
-import {crownGalleryCanonical} from './crown-gallery-metadata.js';
+import {crownGalleryCanonical,crownGalleryPreviewUrl} from './crown-gallery-metadata.js';
 import {channelConsentVersion} from './crown-channel-consent.js';
 import {slugOK} from './crown-entries.js';
 const origin='https://emorva.afrinethub.com.ng';
@@ -11,9 +11,9 @@ const publicEntryUrl=(round,slug)=>origin+'/vote/'+round+'/'+slug;
 const anchor=(href,label)=>'<a href="'+escapeHTML(href)+'">'+escapeHTML(label)+'</a>';
 export function crownAnnouncementText(round,slug,name,identified,voteOpen){
  const personal=identified&&textName(name)&&slugOK(round)&&slugOK(slug);
- const page=personal?publicEntryUrl(round,slug):origin+'/crown#leaderboard';
+ const page=personal?publicEntryUrl(round,slug):crownGalleryPreviewUrl+'#leaderboard';
  const label=voteOpen?(personal?'Vote for '+name:'Vote for a contestant'):(personal?'View '+name+'’s contestant page':'View contestants');
- return '👑 EMORVA CROWN\n'+(personal?'Meet '+escapeHTML(name)+', our newly approved Crown contestant!':'A new Crown contestant has been approved!')+'\n'+
+ return '👑 EMORVA CROWN\n'+(personal?'Meet '+escapeHTML(name)+', our newest Emorva Crown contestant!':'A new contestant has joined Emorva Crown!')+'\n'+
  anchor(page,label)+'\n\nLadies aged 18+: '+anchor(origin+'/crown#join-crown','Enter Crown free')+'\nContest terms apply.';
 }
 // Caller is the authenticated founder moderation/explicit retry route, already
@@ -55,7 +55,7 @@ export async function postCrownAnnouncement({db,env,round,slug,now=Date.now(),vo
  // No direct portrait upload, byte access or private media. Named previews
  // require explicit contestant consent; generic previews are brand-only.
  const result=await api('sendMessage',{chat_id:chat.id,text,parse_mode:'HTML',
-   link_preview_options:{url:identified?publicEntryUrl(round,slug):crownGalleryCanonical,prefer_large_media:true},disable_notification:true});
+   link_preview_options:{url:identified?publicEntryUrl(round,slug):crownGalleryPreviewUrl,prefer_large_media:true},disable_notification:true});
  if(String(result?.chat?.id)!==String(chat.id)||!Number.isSafeInteger(result?.message_id)||result.message_id<=0)return 'unconfirmed';
  await db.prepare('UPDATE crown_channel_announcements SET confirmed_ms=?,message_id=? WHERE round_id=? AND slug=? AND message_id IS NULL').bind(now,result.message_id,round,slug).run();
  return 'posted';

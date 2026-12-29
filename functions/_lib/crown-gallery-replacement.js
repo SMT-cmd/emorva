@@ -1,13 +1,14 @@
-import {crownGalleryCanonical} from './crown-gallery-metadata.js';
+import {crownGalleryCanonical,crownGalleryPreviewUrl} from './crown-gallery-metadata.js';
 import {crownChannelEnabled} from './crown-channel-announcement.js';
 import {crownScheduleEnv,crownVotingWindow} from './crown-onboarding-schedule.js';
 import {CROWN_ORIGIN,liveCrownConfig,liveCrownPublic,crownStore,crownRules,crownCollecting} from './crown-build-wave.js';
 export const replacementAction='crown-first-gallery-replacement';
+export const replacementEditAction='edit-crown-first-gallery-preview-v2';
 export const replacementRound='emorva-crown-jan7-2027';
 export function galleryReplacementContent(voteOpen){
  return {method:'sendMessage',body:{
-   text:'👑 <b>EMORVA CROWN</b>\n\nMeet our approved contestants and show them your support. '+(voteOpen?'Voting is open! <a href="'+crownGalleryCanonical+'#leaderboard">Vote for your favourite</a>.':'<a href="'+crownGalleryCanonical+'#leaderboard">View contestants</a> while we wait for voting to open.')+'\n\nLadies aged 18+, think you have what it takes? <a href="'+crownGalleryCanonical+'#join-crown">Enter Crown free</a>.\n\nContest terms apply.',
-   parse_mode:'HTML',link_preview_options:{url:crownGalleryCanonical,prefer_large_media:true},disable_notification:true
+   text:'👑 <b>EMORVA CROWN</b>\n\nA new contestant has joined Emorva Crown! Show your support. '+(voteOpen?'Voting is open! <a href="'+crownGalleryPreviewUrl+'#leaderboard">Vote for your favourite</a>.':'<a href="'+crownGalleryPreviewUrl+'#leaderboard">View contestants</a> while we wait for voting to open.')+'\n\nLadies aged 18+, think you have what it takes? <a href="'+crownGalleryCanonical+'#join-crown">Enter Crown free</a>.\n\nContest terms apply.',
+   parse_mode:'HTML',link_preview_options:{url:crownGalleryPreviewUrl,prefer_large_media:true},disable_notification:true
  }};
 }
 // Fixed owner-authorized one-time replacement slot with no entrant-specific

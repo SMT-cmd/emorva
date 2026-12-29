@@ -29,8 +29,8 @@ function setup(t){
 test('approved earlier entrant is anonymous; no vote CTA while closed, no duplicates',async t=>{
  const {post,posts}=setup(t);
  assert.equal(await post(),'posted');assert.equal(await post(),'posted');
- assert.equal(posts.length,1);assert.equal(posts[0].action,'sendMessage');assert.match(posts[0].text,/new Crown contestant/);assert.doesNotMatch(posts[0].text,/Contestant|person|private-|vote:/);
- assert.deepEqual(posts[0].link_preview_options,{url:"https://emorva.afrinethub.com.ng/crown",prefer_large_media:true});assert.equal(posts[0].parse_mode,"HTML");assert.doesNotMatch(posts[0].text.replace(/<[^>]+>/g,""),/https?:/);
+ assert.equal(posts.length,1);assert.equal(posts[0].action,'sendMessage');assert.match(posts[0].text,/A new contestant has joined Emorva Crown!/);assert.doesNotMatch(posts[0].text,/Contestant|person|private-|vote:/);
+ assert.deepEqual(posts[0].link_preview_options,{url:"https://emorva.afrinethub.com.ng/crown?share=gallery-v2",prefer_large_media:true});assert.equal(posts[0].parse_mode,"HTML");assert.doesNotMatch(posts[0].text.replace(/<[^>]+>/g,""),/https?:/);
 });
 test('separate opt-in enables name and exact link, open voting CTA only',async t=>{
  const {post,posts,sql}=setup(t);
@@ -115,5 +115,5 @@ test('revocation between approval and delivery is respected by final consent rea
  const {post,posts,sql}=setup(t);sql.exec("INSERT INTO crown_channel_announcement_consents VALUES('winter','person',2,'telegram-portrait-v1')");
  let called=0;
  const result=await post({eligible:async()=>{called++;if(called===1)sql.exec("DELETE FROM crown_channel_announcement_consents");return true;}});
- assert.equal(result,'posted');assert.equal(posts[0].action,'sendMessage');assert.doesNotMatch(posts[0].text,/Contestant|person/);assert.deepEqual(posts[0].link_preview_options,{url:"https://emorva.afrinethub.com.ng/crown",prefer_large_media:true});
+ assert.equal(result,'posted');assert.equal(posts[0].action,'sendMessage');assert.doesNotMatch(posts[0].text,/Contestant|person/);assert.deepEqual(posts[0].link_preview_options,{url:"https://emorva.afrinethub.com.ng/crown?share=gallery-v2",prefer_large_media:true});
 });
