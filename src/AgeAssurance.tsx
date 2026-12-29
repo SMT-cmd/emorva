@@ -62,7 +62,7 @@ export default function AgeAssurance({init,age,onVerified}:{init:string;age:numb
  {result.state==="pending"?<>
   <h3>Awaiting review</h3><p>We received both photos. You can continue setting up your private profile. Check back here for the decision.</p>
   <button type="button" className="member-secondary" disabled={busy} onClick={()=>void update({action:"withdraw",id:result.id})}>Withdraw and remove photos</button>
- </>:!result.state||result.state==="passed"?<p>{busy?"Checking your status…":"Refresh to check your status."}</>:!age?<p>Save your private profile with your age first. You can add photos afterwards.</p>:<>
+ </>:!result.state||result.state==="passed"?<p>{busy?"Checking your status…":"Refresh to check your status."}</p>:!age?<p>Save your private profile with your age first. You can add photos afterwards.</p>:<>
   <h3>{result.state==="expired"?"Review expired. Send new photos":result.state==="retry"?"Please send clearer photos":"Confirm your age"} · {age}</h3>
   <p>Make sure your face and date of birth match your profile. You may cover your ID number, address and other unrelated details.</p>
   <form onSubmit={submit}>
