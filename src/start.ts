@@ -9,7 +9,7 @@ function recover(code:string){
  retry.textContent="Try again";
  retry.onclick=e=>{e.preventDefault();location.reload()};
  const actions=document.querySelector(".startup-actions");
- if(actions&&!actions.querySelector("[data-retry]")){retry.dataset.retry="1";actions.prepend(retry,document.createTextNode(" · "))}
+ if(actions&&!actions.querySelector("[data-retry]")){retry.dataset.retry="1";actions.insertBefore(document.createTextNode(" · "),actions.firstChild);actions.insertBefore(retry,actions.firstChild)}
 }
 const timer=setTimeout(()=>recover("slow connection"),15000);
 import("./main").then(()=>clearTimeout(timer)).catch(err=>{
