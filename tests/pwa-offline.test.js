@@ -16,6 +16,7 @@ function harness({rejectNetwork=false,cached=true,assetsOK=true}={}){
   if(cached)entries.set(PAGE,response);
   runInNewContext(script,{
     self:{
+      async skipWaiting(){},
       location:{origin},
       addEventListener(name,handler){handlers.set(name,handler);},
       clients:{async claim(){claimed=true;}},

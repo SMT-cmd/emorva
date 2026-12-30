@@ -15,6 +15,7 @@ self.addEventListener("install", event => {
     }
     const cache = await caches.open(CACHE_NAME);
     await cache.put(OFFLINE_PATH, response);
+    await self.skipWaiting();
   })());
 });
 
@@ -42,4 +43,21 @@ self.addEventListener("fetch", event => {
       return (await cache.match(OFFLINE_PATH)) || Response.error();
     }
   })());
+});
+
+self.addEventListener("push",event=>{
+ event.waitUntil(self.registration.showNotification("Emorva",{
+  body:"You have an update. Open Emorva to view it.",
+  tag:"emorva-requests",icon:"/assets/emorva-mark.png"
+ }));
+});
+self.addEventListener("notificationclick",event=>{
+ event.notification.close();
+ const url=new URL("/app?view=requests",self.location.origin).href;
+ event.waitUntil((async()=>{
+  const pages=await self.clients.matchAll({type:"window"});
+  const page=pages.find(p=>p.url===url);
+  if(page){await page.focus();page.postMessage({type:"refresh-requests"});return;}
+  await self.clients.openWindow(url);
+ })());
 });

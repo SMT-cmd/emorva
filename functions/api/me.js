@@ -29,12 +29,22 @@ export async function onRequestGet({request,env}){
    if(current)agentNetworkAssignment="active";
    else if(!await env.DB.prepare("SELECT member_id FROM referral_credit_members WHERE member_id=?").bind(m.id).first())agentNetworkAssignment="unassigned";
   }
-  return reply({id:m.id,founderCredits,...(agentNetwork?{agentNetwork:true,agentNetworkAssignment}:{}),...(direct?{directConnections:true,founderFreeConnections}:{}),status:m.status,ageAssurance:m.adult_assurance_status,identityVerification:m.identity_status,...(introTelegramRequired(env)?{telegramOnboarding:{linked:hasLinkedTelegram(m)}}:{}),introExchangeAvailable:introExchangeEnabled(env)&&(isWebsiteCandidate(request,env)||linkedRequests(request,env,m)),telegramAlbumEnabled:env.TELEGRAM_PROFILE_ALBUM_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",profile:profile||null,intents:(intents.results||[]).map(x=>x.intent_id),wallets:wallets.results||[]});
+  let waiting=false;
+  if(profile?.visibility==="hidden"){
+   try{waiting=!!await env.DB.prepare("SELECT 1 FROM discovery_waiting WHERE member_id=?").bind(m.id).first();}
+   catch(error){if(!String(error).includes("no such table: discovery_waiting"))throw error;}
+  }
+  return reply({id:m.id,discoveryWaiting:!!waiting,founderCredits,...(agentNetwork?{agentNetwork:true,agentNetworkAssignment}:{}),...(direct?{directConnections:true,founderFreeConnections}:{}),status:m.status,ageAssurance:m.adult_assurance_status,identityVerification:m.identity_status,...(introTelegramRequired(env)?{telegramOnboarding:{linked:hasLinkedTelegram(m)}}:{}),introExchangeAvailable:introExchangeEnabled(env)&&(isWebsiteCandidate(request,env)||linkedRequests(request,env,m)),telegramAlbumEnabled:env.TELEGRAM_PROFILE_ALBUM_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",profile:profile||null,intents:(intents.results||[]).map(x=>x.intent_id),wallets:wallets.results||[]});
  }catch(e){return responseError(e)}
 }
 export async function onRequestPost({request,env}){
  try{
   const m=await memberSession(request,env),data=await bodyJson(request);
+  if(data.action==="enableDiscovery"){
+   if(data.confirmed!==true||m.status!=="active"||m.adult_assurance_status!=="passed"||!hasLinkedTelegram(m))throw new ApiError(403,"Finish your age check and link Telegram first.");
+   await env.DB.prepare("INSERT OR IGNORE INTO discovery_waiting(member_id) SELECT member_id FROM member_profiles WHERE member_id=? AND visibility='hidden'").bind(m.id).run();
+   return reply({ok:true});
+  }
   const suppliedState=data.stateRegion===undefined?null:typeof data.stateRegion==="string"?data.stateRegion.trim():false;
   const stateRegion=suppliedState?canonicalState(suppliedState):suppliedState;
   const suppliedLga=data.localGovernment===undefined?null:typeof data.localGovernment==="string"?data.localGovernment.trim():false;
@@ -53,7 +63,8 @@ export async function onRequestPost({request,env}){
   await env.DB.batch([
    env.DB.prepare("INSERT INTO member_profiles (member_id,public_name,age_years,gender,city,state_region,local_government,area,bio,visibility,permits_invites) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(member_id) DO UPDATE SET public_name=excluded.public_name,age_years=excluded.age_years,gender=COALESCE(excluded.gender,member_profiles.gender),city=excluded.city,state_region=COALESCE(excluded.state_region,member_profiles.state_region),local_government=COALESCE(excluded.local_government,member_profiles.local_government),area=excluded.area,bio=excluded.bio,visibility=excluded.visibility,permits_invites=excluded.permits_invites,updated_at=datetime('now')").bind(m.id,name,age,gender,city,stateRegion,lga,area,bio,publish?"discovery":"hidden",publish?1:0),
    env.DB.prepare("DELETE FROM member_intents WHERE member_id=?").bind(m.id),
-   ...[...new Set(data.intents)].map(x=>env.DB.prepare("INSERT INTO member_intents(member_id,intent_id) VALUES (?,?)").bind(m.id,x))
+   ...[...new Set(data.intents)].map(x=>env.DB.prepare("INSERT INTO member_intents(member_id,intent_id) VALUES (?,?)").bind(m.id,x)),
+   ...(!publish&&data.autoDiscovery===true?[env.DB.prepare("INSERT OR IGNORE INTO discovery_waiting(member_id) VALUES (?)").bind(m.id)]:[])
   ]);
   return reply({ok:true,discoverable:publish,needsAgeAssurance:m.adult_assurance_status!=="passed"});
  }catch(e){return responseError(e)}

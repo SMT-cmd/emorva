@@ -22,6 +22,8 @@ const stagedReview = [
   "staged/telegram-account-link-reservation.sql",
   "staged/telegram-founder-pairing.sql",
   "staged/free-availability.sql",
+  "staged/discovery-waiting.sql",
+  "staged/browser-alerts.sql",
   "staged/telegram-media-consent.sql",
   "staged/operations-roles.sql",
   "staged/profile-media-moderation.sql",
