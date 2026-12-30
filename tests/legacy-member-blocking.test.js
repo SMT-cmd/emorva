@@ -35,7 +35,7 @@ function setup(){
   raw.prepare("INSERT INTO members(id,telegram_user_id,status,adult_assurance_status) VALUES(?,?,'active','passed')").run(id,tg);
   raw.prepare("INSERT INTO member_profiles(member_id,public_name,age_years,city,visibility,permits_invites) VALUES (?,'Synthetic member',28,'Lagos','discovery',1)").run(id);
   raw.prepare("INSERT INTO member_intents(member_id,intent_id) VALUES (?,'friends')").run(id);
-  raw.prepare("INSERT INTO member_free_availability(member_id,ends_at) VALUES (?,unixepoch()+3600)").run(id);
+  assert.ok(raw.prepare("SELECT 1 FROM member_free_availability WHERE member_id=? AND ends_at>unixepoch()").get(id));
   raw.prepare("INSERT INTO staged_website_notification_optins(member_id) VALUES(?)").run(id);
  }
  const run=(fn,tg,body,extra={},query="")=>fn({env,request:new Request(origin+"/api/fixture"+query,{

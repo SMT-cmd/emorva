@@ -21,14 +21,14 @@ import "./email-signin.css";
 type Mode="login"|"signup"|"confirm"|"recover"|"reset";
 const views:Record<Mode,{title:string;detail:string;action:string;busy:string}>={
  login:{title:"Enter your password",detail:"Use your Emorva account password to continue.",action:"Sign in with email",busy:"Signing in…"},
- signup:{title:"Create your account",detail:"Enter your email and a password. We’ll send a six-digit code.",action:"Create an account",busy:"Requesting your code…"},
+ signup:{title:"Create your account",detail:"We’ll email you a six-digit code.",action:"Create an account",busy:"Requesting your code…"},
  confirm:{title:"Confirm your email",detail:"Enter the six-digit code in your Emorva confirmation email.",action:"Confirm email",busy:"Confirming your email…"},
  recover:{title:"Reset your password",detail:"Enter your account email to request a password reset code.",action:"Send reset code",busy:"Requesting your code…"},
  reset:{title:"Choose a new password",detail:"Use a strong password that you haven’t used elsewhere.",action:"Update password",busy:"Updating your password…"},
 };
-const signupStart={title:"Create your account",detail:"Enter the email address you want to use for Emorva.",action:"Continue",busy:"Continuing…"};
+const signupStart={title:"Create your account",detail:"Enter your email.",action:"Continue",busy:"Continuing…"};
 const resetStart={title:"Enter your reset code",detail:"Use the six-digit code sent to your email.",action:"Continue",busy:"Continuing…"};
-const loginStart={title:"Sign in with email",detail:"Start with the email address you use for Emorva.",action:"Continue",busy:"Continuing…"};
+const loginStart={title:"Sign in with email",detail:"Use your Emorva email.",action:"Continue",busy:"Continuing…"};
 export async function emailAction(action:Mode|"logout",form?:{updates?:boolean;journey?:string;email:string;password:string;code:string;onboardingCode?:string;namedRecruiterSlug?:string;invite?:string;recruitmentConsent?:boolean;publicAgentSlug?:string;publicAgentConsent?:boolean}){
  return readAccountJson<{signedIn?:boolean;checkEmail?:boolean;passwordUpdated?:boolean}>("/api/email-signin",{
   method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,...form})
@@ -168,9 +168,9 @@ export default function EmailSignin(){
  <div className="email-actions">
  {emailFirst?<>
  {signupEnabled&&<p>New to Emorva? <button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("signup")}>Create an account</button></p>}
- <button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("confirm")}>I have a confirmation code</button>
+ <button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("confirm")}>Use a confirmation code</button>
  </>:!passwordStep&&<>
- {mode==="signup"&&<button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("confirm")}>I have a confirmation code</button>}
+ {mode==="signup"&&<button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("confirm")}>Use a confirmation code</button>}
  {mode==="recover"&&<button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("reset")}>I have a reset code</button>}
  {mode==="reset"&&<button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("recover")}>Request a new code</button>}
  {mode==="confirm"&&signupEnabled&&<button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("signup")}>Back to account setup</button>}

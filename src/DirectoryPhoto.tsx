@@ -33,7 +33,7 @@ export default function DirectoryPhoto({init}:{init:string}){
  }
  return <section className="member-form" aria-label="Private profile picture">
  <h3>Profile picture (optional)</h3>
- <p className="member-note">Only you and our team can see this photo. We use it to suggest matches.</p>
+ <p className="member-note">Only you and our team see this photo for matching.</p>
  {(draft||photo)&&<img alt="Your profile picture" src={draft||photo} width={100} height={120} style={{objectFit:"cover",borderRadius:12}}/>}
  <label>{photo?"Change picture":"Choose a picture"}<input type="file" style={{maxWidth:"100%"}} disabled={busy} accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" onChange={async event=>{
   const f=event.target.files?.[0];event.target.value="";if(!f)return;

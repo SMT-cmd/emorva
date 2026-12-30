@@ -77,8 +77,14 @@ test("bot Available makes a member findable on the website and Pause overrides s
   body:JSON.stringify({message:{chat:{id:10101,type:"private"},from:{id:10101},text}}),
  })});
  assert.deepEqual(await flow.discover(finder,search),[]);
+ const wallets=()=>raw.prepare("SELECT id,balance,reserved FROM wallets ORDER BY id").all();
+ const before=wallets();
+ const ledgerSize=()=>raw.prepare("SELECT count(*) n FROM ledger_entries").get().n;
+ const entries=ledgerSize();
  assert.equal((await bot("/available")).status,200);
- assert.match(calls.at(-1).text,/No credits were charged/);
+ assert.deepEqual(wallets(),before);
+ assert.equal(ledgerSize(),entries);
+ assert.match(calls.at(-1).text,/Availability stays on.*\/pause/);
  assert.equal(raw.prepare("SELECT count(*) n FROM member_free_availability WHERE member_id='ada'").get().n,0);
  assert.deepEqual((await flow.discover(finder,search)).map(x=>x.id),["tunde"]);
  assert.equal((await flow.previewLocator(finder,media)).key,"private/test-photo");

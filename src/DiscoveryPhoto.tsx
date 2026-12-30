@@ -50,7 +50,7 @@ export function DiscoveryPhoto(){
 
  return <section className="member-panel">
   <h3>Discover photo</h3>
-  <p>Choose one photo that eligible adults can see in Discover after review. Your private introduction photos and videos aren’t shown in Discover.</p>
+  <p>Only this photo appears in Discover after approval. Your other media stays private.</p>
   {state.photo?<form onSubmit={event=>void change(event,true)}>
    <p>{state.photo.status==="approved"?"Approved. It can be shown when you’re available in Discover.":state.photo.status==="pending"?"Waiting for review. This photo isn’t visible yet.":"Not approved. Remove this photo to choose a replacement."}</p>
    <button className="member-secondary" disabled={busy}>{busy?"Removing…":"Remove Discover photo"}</button>

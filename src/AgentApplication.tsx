@@ -52,18 +52,18 @@ export default function AgentApplication(){
   }finally{writing.current=false;setBusy(false);}
  }
  return <main className="connection-desk credits-workspace agent-application flagship-workspace app-task-with-dock task-screen" id="agent-application"><Ambient/>
-  <header className="credits-masthead"><a href="/" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a href="/app">Back to Home</a><AppHelp/></header>
+  <header className="credits-masthead"><a href="/" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a href="/app">Back to Home</a></header>
   <NetworkNotice/><ReconnectNotice/>
   <div className="desk-hero credits-intro task-screen-title"><h1>Agent application</h1></div>
   <section className="desk-panel agent-apply-card" aria-label="Agent application">
    {state==="loading"?<BootState title="Checking your agent application…"/>:
     state==="signin"?<>
-     <h2>Start with your Emorva account</h2><p>Sign in or create an Emorva account to apply. You’ll return here once you’re signed in.</p>
+     <h2>Start with your Emorva account</h2><p>Sign in or create an account to apply.</p>
      <a className="desk-primary credits-signin" href={emailSigninHref("/agents/apply","agent")}>Sign in</a>
     </>:state==="locked"?<Notice kind="locked" title="Agent applications aren’t available right now." detail="No application was submitted."/>:
     state==="error"?<Notice kind="error" title="Couldn’t load your application." detail="No changes were made. Try again when you’re connected." onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:
     data?.currentAgent?<>
-     <h2>Your agent account is ready</h2><p>Manage your agent profile and share your onboarding link with members.</p>
+     <h2>Your agent account is ready</h2>
      <a className="desk-primary credits-signin" href="/app/credits?from=agent#agent-sharing">Open agent dashboard</a>
      <a className="founder-light-action" href="/app/credits?from=agent#agent-payout">Set up payouts</a>
     </>:data?.application?<>

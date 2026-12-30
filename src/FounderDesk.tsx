@@ -254,11 +254,11 @@ export default function FounderDesk(){
    <section className="flagship-priority founder-pending-priority" aria-labelledby="founder-priority-heading">
     
     <h2 id="founder-priority-heading">Pending applications <span>{pendingCount===null?"—":counts.format(pendingCount)}</span></h2>
-    <p>{firstPending?`Next: ${firstPending.name}`:pendingCount===0?"No applications awaiting a decision.":"Open the application queue to check the latest count."}</p>
+    <p>{firstPending?`Next: ${firstPending.name}`:pendingCount===0?"No applications awaiting a decision.":"Check for new applications."}</p>
     <a className="flagship-primary" href={firstPending?applicationReviewHash(firstPending.id):"#founder-applications"}>{firstPending?"Review next application":"Open applications"}</a>
     {firstPending&&<a className="app-back-link" href="#founder-applications">View all applications</a>}
    </section>
-   <nav className="founder-home-actions" aria-label="Reviews"><a href="#founder-reviews">Age reviews</a><a href="#founder-community">Community Studio</a><a href="#founder-agents">Agents &amp; payouts</a></nav>
+   <nav className="founder-home-actions" aria-label="Reviews"><a href="#founder-reviews">Age reviews</a><a href="#founder-community">Community</a><a href="#founder-agents">Agents &amp; payouts</a></nav>
    <section className="founder-overview" aria-labelledby="founder-overview-title">
     <div className="founder-overview-heading"><h2 id="founder-overview-title">At a glance</h2><span>Current agent list</span></div>
     <dl className="founder-metrics">
@@ -274,7 +274,7 @@ export default function FounderDesk(){
    {view==="founder-progress"&&<ProgressTracker/>}
    {view==="founder-whatsapp"&&<WhatsAppGroup/>}
    {view==="founder-members"&&<FounderMemberDirectory/>}
-   {view==="founder-account"&&<section id="founder-account" className="task-surface" tabIndex={-1}><h2>Admin account</h2><p className="member-note">Manage your account independently of personal matchmaking verification.</p><TelegramAccountLinkSettings/></section>}
+   {view==="founder-account"&&<section id="founder-account" className="task-surface" tabIndex={-1}><TelegramAccountLinkSettings/></section>}
    {view==="founder-applications"&&<FounderApplications onRefresh={workspace}/>}
    {view==="founder-application"&&(reviewId?<FounderApplicationReview key={reviewId} id={reviewId} onRefresh={workspace}/>:<section className="desk-panel"><Notice kind="missing" title="Application not found"/><a className="desk-primary" href="#founder-applications">Back to applications</a></section>)}
 
@@ -356,8 +356,8 @@ export default function FounderDesk(){
    <section id="founder-links" hidden={view!=="founder-links"} className="desk-panel" tabIndex={-1} aria-labelledby="founder-links-title">
     <h2 id="founder-links-title">Share links</h2>
     <div className="founder-links-grid">
-     <article><h3>Invite members to my agent account</h3>{founderReferral?<a className="founder-light-action" href={applicationReviewHash(data.founderId)}>View my member onboarding link</a>:<p><a href="#founder-own-agent">Open My agent</a> to enable your agent profile and get your personal link.</p>}</article>
-     <article><h3>Recruit new agents</h3><ShareLink href={agentApplicationLink} label="Agent application link" description="Send this link to prospective agents. Their application will come to you for review. Approved agents get their own member onboarding link."/></article>
+     <article><h3>Invite members</h3>{founderReferral?<a className="founder-light-action" href={applicationReviewHash(data.founderId)}>View my invitation link</a>:<p><a href="#founder-own-agent">Open My agent</a> to enable your agent profile and get your personal link.</p>}</article>
+     <article><h3>Recruit new agents</h3><ShareLink href={agentApplicationLink} label="Agent application link" description="Share this link with prospective agents."/></article>
     </div>
    </section>
    <section id="founder-agents" hidden={view!=="founder-agents"} className="desk-panel" tabIndex={-1} aria-labelledby="founder-agents-title">

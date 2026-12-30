@@ -270,14 +270,14 @@ export default function CreditWorkspace(){
  return <main className="connection-desk credits-workspace flagship-workspace compact-workspace">
   <Ambient/><NetworkNotice/><ReconnectNotice/>
   <header className="credits-masthead"><a href={founderOrigin?originReturn.href:showAgentFirst?"#agent-workspace":"/app"} aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href={originReturn.href}>{originReturn.label}</a><AppHelp homeHref={founderOrigin?originReturn.href:showAgentFirst?"/app/credits#agent-workspace":"/app"}/></header>
-  {!data&&<div className="desk-hero credits-intro compact-wallet-heading"><h1>Wallet</h1></div>}
+  {!data&&<div className="desk-hero credits-intro compact-wallet-heading"><h1>{location.hash==="#agent-payout"?"My payout account":"Wallet"}</h1></div>}
   {data&&<CompactDock name="Wallet sections" items={dockPages} active={dockActive} navigate={navigate}/>}
   {!data&&<AccessDock/>}
   {!busy&&!selected&&notice&&notice.scope===active&&<CompletionDialog title={notice.title} detail={notice.title==="Top-up requested."?"Your request is awaiting your agent. No credits have been added yet.":undefined} onDismiss={()=>setNotice(null)}/>}
   {error&&<FailureNotice error={error} retryLabel="Refresh workspace" onRetry={()=>void refresh()} disabled={locked}/>}
   {busy&&<PendingMoment title="Submitting…"/>}
   {!data&&error instanceof ExperienceError&&error.status===401&&<a className="desk-primary credits-signin" href={onboarding?referralSignin(onboarding):emailSigninHref(location.pathname+location.search+location.hash)}>{onboarding?"Continue to Emorva":"Sign in to member space"}</a>}
-  {loading&&(data?<Notice kind="loading" title="Refreshing wallet…"/>:<BootState title="Loading wallet…"/>)}
+  {loading&&(data?<Notice kind="loading" title="Refreshing wallet…"/>:<BootState title={location.hash==="#agent-payout"?"Loading payout details…":"Loading wallet…"}/>)}
   {data&&<>
    {showAgentFirst&&agentWorkspace}
    <section className="desk-panel compact-pane" id="your-wallet" tabIndex={-1} hidden={active!=="your-wallet"}><h2>{isFounder?"Admin wallet":data.currentAgent?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{unlimited?"Unlimited":data.balance.toLocaleString()}</strong><span>{unlimited?"Admin personal credits":"credits available"}</span></p>

@@ -73,3 +73,107 @@
 #root .member-account .task-menu{gap:0}
 #root .agent-direct-workspace .referral-share{margin:0;padding-block:12px}
 #root .agent-direct-workspace #agent-sharing{gap:10px}
+/* Secondary links share a baseline and keep a full tap target. */
+#root :is(.member-app,.flagship-workspace,.app-info-screen) :is(.member-secondary,.member-inline,.founder-light-action,.founder-action,.referral-secondary,.referral-url,.app-back-link,.app-info-menu-button,.experience-retry,.desk-primary,.member-primary,.flagship-primary,.email-telegram,.app-info-primary):not([hidden]){
+ display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+ min-width:0;max-width:100%;min-height:44px;height:auto;white-space:normal;
+ overflow-wrap:anywhere;line-height:1.4;text-align:center;border-radius:8px;vertical-align:middle
+}
+#root :is(.member-app,.flagship-workspace,.app-info-screen) :is(.member-secondary,.member-inline,.founder-light-action,.founder-action,.referral-secondary,.referral-url,.app-back-link,.app-info-menu-button,.experience-retry,.age-alert-setting button,.age-queue header button,.desk-actions button,.welcome-crown-links a,.email-telegram){
+ background:none;box-shadow:none;border:0;border-radius:0;color:#f3ccba;
+ font:550 15px/1.4 "DM Sans",system-ui,sans-serif;text-decoration:underline;
+ text-decoration-color:#f3ccba88;text-underline-offset:4px;padding:10px 0;min-height:44px
+}
+#root :is(.member-home-next,.member-home-panel,.member-panel,.desk-panel,.founder-pending-priority,.app-centered-task,.task-surface)>:is(.member-primary,.desk-primary,.member-secondary,.founder-action,.flagship-primary,.app-back-link,.founder-light-action):not([hidden]){
+ display:flex;width:fit-content;margin-block:10px;max-width:100%
+}
+#root :is(.member-home-next,.app-centered-task,.member-home-panel,.agent-apply-card,.founder-pending-priority)>:is(.member-primary,.desk-primary,.flagship-primary):not([hidden]){width:min(100%,360px)}
+#root :is(.member-verified-state,.app-centered-task)>:is(a,button){margin-inline:auto}
+#root .member-home-panel>details{border-top:1px solid var(--rule);margin-top:14px}
+#root .member-home-panel>details summary{padding:14px 0;cursor:pointer}
+#root :is(.member-home-next,.member-home-panel)>.member-secondary{justify-content:flex-start;text-align:left}
+#root :is(.member-app,.flagship-workspace) .app-help summary{list-style:none;background:none;border:0;border-radius:0;min-height:44px;padding:10px 0;display:flex;align-items:center;gap:8px}
+#root .app-help summary::-webkit-details-marker{display:none}
+#root .app-help summary::after{content:"⌄";font:18px Georgia}
+#root .app-help[open] summary::after{transform:rotate(180deg)}
+#root .app-help[open]{flex-basis:100%;width:100%;max-width:100%}
+#root .app-help[open] nav{position:static;display:grid;width:100%;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:4px 16px;border:0;background:transparent;padding:0}
+#root :is(.member-header,.credits-masthead,.founder-top):has(.app-help[open]){height:auto;position:relative;flex-wrap:wrap}
+#root .member-app-signed .member-profile-sections{
+ display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;max-width:none;gap:4px 10px;margin:6px 0 16px;padding:0;overflow:visible
+}
+#root .member-app-signed .member-profile-sections button.member-secondary{
+ width:100%;min-width:0;margin:0;padding:10px 0;white-space:normal;text-decoration:none;
+ border-bottom:1px solid var(--rule);color:#ddc6cf;font-size:14px;line-height:1.35
+}
+#root .member-app-signed .member-profile-sections button[aria-current=page]{color:#ffdfb8;border-color:currentColor;font-weight:700}
+@media(max-width:510px){#root .member-app-signed .member-profile-sections{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:22px}
+ #root .member-app-signed .member-profile-sections button.member-secondary{justify-content:start;text-align:left}}
+#root :is(.member-app-signed,.flagship-workspace) :is(.member-panel .member-panel,.private-upload-card,.member-request,.member-next-card:not(.member-home-next),.journey-box,.community-studio,.age-queue,.introduction-media-item,.member-details,.member-spotlight article){
+ box-sizing:border-box;border:0;border-radius:0;border-top:1px solid var(--rule);background:none;box-shadow:none;margin:18px 0 0;padding:18px 0;max-width:100%;min-width:0
+}
+#root .member-panel details.member-next-card{border-bottom:1px solid var(--rule);padding:0;margin:8px 0 20px}
+#root :is(.member-next-card,.journey-box,.member-details,.community-studio)>summary{cursor:pointer;padding:13px 0;line-height:1.5;white-space:normal}
+#root :is(.member-panel,.task-surface,.desk-panel,.founder-view,.age-queue,.community-studio,.cr-layout) :is(form,section,article,label,fieldset,details,nav,header,div){min-width:0;overflow-wrap:anywhere}
+#root :is(.task-actions,.desk-actions,.referral-share-actions,.application-actions,.age-alert-setting,.founder-pager,.member-result-pager,.cr-primary-actions,.journey-links,.welcome-crown-links){
+ display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;max-width:100%;min-width:0
+}
+#root :is(.task-actions,.desk-actions,.referral-share-actions,.application-actions,.age-alert-setting,.founder-pager,.member-result-pager,.cr-primary-actions,.journey-links,.welcome-crown-links)>:is(button,a){
+ min-width:0;max-width:100%;height:auto;min-height:44px;margin:0;white-space:normal;overflow-wrap:anywhere;line-height:1.35;box-sizing:border-box
+}
+#root .member-app .welcome-main .welcome-crown-links a{flex:0 1 auto;display:flex;align-items:center;padding:8px 0;min-width:0;color:#ffdfcb}
+#root .member-app .welcome-crown-links{justify-content:center;gap:6px 24px}
+#root .member-app .welcome-auth-actions{gap:10px}
+#root .member-app .welcome-register a{display:inline-flex;align-items:center;min-height:44px;line-height:1.35}
+#root .email-access .email-password-field{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+#root .email-access .email-reveal{position:static;min-width:46px;padding:0}
+#root .email-access .email-card{border:none;box-shadow:none;background:none;border-radius:0}
+#root .email-access .email-link{white-space:normal;max-width:100%;height:auto}
+#root .email-access .email-actions{display:grid;gap:6px}
+#root .email-access .email-actions p{margin:0}
+#root .flagship-workspace .founder-member-directory>.member-form{grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:16px}
+#root .flagship-workspace .age-queue header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+#root .flagship-workspace .age-queue header h2{margin:0}
+#root .flagship-workspace .founder-pending-priority h2 span{display:inline;margin-inline-start:6px}
+#root .flagship-workspace .founder-metrics{gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(135px,100%),1fr))}
+#root .flagship-workspace .founder-metrics>div{padding:0}
+#root .flagship-workspace .referral-share input{min-width:0;width:100%}
+#root .crown .cr-prize-tiers li{border:0;border-top:1px solid var(--line);background:none;box-shadow:none;border-radius:0;padding:18px 0}
+#root .crown .cr-contestant{border:0;box-shadow:none;background:none;padding:0}
+#root .crown .cr-primary-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:12px}
+#root .crown .cr-primary-actions .cr-secondary{background:none;border:0;text-decoration:underline;text-underline-offset:4px}
+#root .crown :is(.cr-cta,.cr-secondary,.cr-text){height:auto;white-space:normal;max-width:100%;line-height:1.4}
+#root .emorva-site :is(.button,.nav-join){border-radius:8px;white-space:normal;line-height:1.4;min-height:46px;height:auto}
+#root .emorva-site :is(.hero-cta,.join-controls){flex-wrap:wrap;gap:14px 24px}
+#root .emorva-site .home-action-card{grid-template-columns:28px minmax(0,1fr) 22px}
+#root .emorva-site .home-action-card h3{overflow-wrap:anywhere}
+#root .em-dock.em-dock{border-radius:0;box-shadow:none;border-inline:0}
+#root .em-dock.em-dock>:is(button,a){background:none;border-radius:0;border-top:2px solid transparent}
+#root .em-dock.em-dock>[aria-current=page]{border-top-color:currentColor}
+html:has(.em-dock){scroll-padding-block-end:calc(92px + env(safe-area-inset-bottom))}
+html[data-app-keyboard-open] #root .em-dock{display:none}
+
+#root .em-dock.em-dock>button.active,#root .em-dock.em-dock>[aria-current=page]{color:#771b3c;background:transparent}
+#root .em-dock.em-dock>button.active svg{color:inherit}
+#root .member-app-signed .member-profile-sections button.member-secondary{border-radius:0}
+#root .member-panel .review-options{display:flex;flex-wrap:wrap;gap:6px 22px;justify-content:center}
+#root .member-panel .review-options :is(button,a){background:none;border:0;box-shadow:none;color:#f5cdb7;text-decoration:underline;text-underline-offset:4px;padding:10px 0;white-space:normal;min-height:44px}
+#root .flagship-workspace .agent-apply-card{justify-content:flex-start;max-width:640px}
+#root .agent-apply-card .task-form{margin-block:0}
+#root .agent-application .credits-masthead{gap:10px}
+#root .flagship-workspace .age-queue header h2{font:600 16px system-ui}
+#root .flagship-workspace .age-queue header h2 span{padding:0;background:none;color:#efc59a;font:inherit}
+#root .member-home-next{padding-bottom:4px}
+#root .member-app-signed .member-home-panel>.member-secondary{margin-block:6px}
+#root .member-home-panel>.member-secondary+.member-secondary{margin-top:8px}
+#root .agent-direct-workspace .referral-share-actions{gap:10px 20px}
+#root .agent-direct-workspace .referral-share-actions :is(button,a){margin:0;box-shadow:none;border:0;border-radius:0;background:none;color:#fad8b6;text-decoration:underline;text-underline-offset:4px;padding:10px 0;font-size:15px;min-height:44px}
+#root .agent-direct-workspace .referral-share-actions button:first-child{font-weight:700}
+#root .flagship-workspace .referral-share-actions{flex-wrap:wrap}
+#root .flagship-workspace .founder-records .desk-entry{gap:12px 18px}
+#root .flagship-workspace :is(.community-studio,.age-queue,.journey-box) button{max-width:100%;height:auto;white-space:normal;overflow-wrap:anywhere}
+#root .flagship-workspace .community-studio article button{margin:6px 12px 6px 0}
+#root .member-app .member-panel :is(.member-form,.member-panel-head,.task-actions) button{white-space:normal;line-height:1.4}
+#root .member-app .member-panel .member-form :is(input[type=file],select){max-width:100%;min-width:0}
+#root .member-app .member-panel .member-form input[type=file]{width:100%}
+#root :is(.member-app,.flagship-workspace,.crown) [hidden]{display:none!important}

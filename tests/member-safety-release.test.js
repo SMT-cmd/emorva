@@ -54,7 +54,7 @@ async function setup(t){
   raw.prepare("INSERT INTO members(id,telegram_user_id,status,adult_assurance_status) VALUES(?,?,'active',?)").run(id,String(tg),adult?"passed":"unverified");
   raw.prepare("INSERT INTO member_profiles(member_id,public_name,age_years,city,visibility,permits_invites) VALUES (?,'Private fixture',30,'Lagos','discovery',1)").run(id);
   raw.prepare("INSERT INTO member_intents(member_id,intent_id) VALUES (?,'fwb')").run(id);
-  raw.prepare("INSERT INTO member_free_availability(member_id,ends_at) VALUES (?,unixepoch()+3600)").run(id);
+  assert.equal(Boolean(raw.prepare("SELECT 1 FROM member_free_availability WHERE member_id=? AND ends_at>unixepoch()").get(id)),adult);
   return id;
  };
  const owner=member(17),peer=member(18),outsider=member(19),reviewer=member(20,false);
@@ -380,6 +380,9 @@ test("Mini App portrait goes only to the signed-in owner's private chat and webs
  const upload=(auth,bytes=jpeg)=>send({env,request:new Request(origin+"/api/telegram/album",{method:"POST",headers:{...auth,origin,"content-type":"image/jpeg","content-length":String(bytes.length)},body:bytes})});
  assert.equal((await upload(a)).status,401);
  assert.equal((await upload({authorization:"tma false"})).status,401);
+ // Private setup is available before verification. Sharing still requires approval.
+ assert.equal((await run(send,mini(20),{action:"share",confirmed:true})).status,409);
+ raw.exec("UPDATE members SET adult_assurance_status='failed' WHERE telegram_user_id='20'");
  assert.equal((await upload(mini(20))).status,403);
  assert.equal((await upload(mini(17),Buffer.alloc(200))).status,400);
  assert.equal(calls,0);
