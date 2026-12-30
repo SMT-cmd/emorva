@@ -196,8 +196,14 @@ async function handle({ request, env, waitUntil }) {
     return reply({ok:true,channelConsent:await setOwnCrownChannelConsent({db,round:id,memberId:member.id,version:body.version,optedIn:body.optedIn,now})});
   }
   if (post) {
-    const announcement=async()=>postCrownAnnouncement({db,env,round:id,slug:body.slug,now:Date.now(),rulesDigest:directDigest,voteOpen:open&&voting?.open===true&&crownCollecting(env,config),
+    const announcement=async()=>{
+      if(env.COMMUNITY_TIMER){
+       await env.DB.prepare("INSERT OR IGNORE INTO community_crown(round,slug) VALUES(?,?)").bind(id,body.slug).run();
+       return 'queued';
+      }
+      return postCrownAnnouncement({db,env,round:id,slug:body.slug,now:Date.now(),rulesDigest:directDigest,voteOpen:open&&voting?.open===true&&crownCollecting(env,config),
       eligible:async memberId=>{const applicant=await env.DB.prepare("SELECT id,status,adult_assurance_status FROM members WHERE id=?").bind(memberId).first();return Boolean(applicant&&(await crownContestantReady(env,applicant)).ready);}});
+    };
     if(admin&&future&&body.action==='announce_approved'&&open&&crownChannelEnabled(env)){
       return reply({ok:true,announcement:await announcement().catch(()=>'unconfirmed')});
     }
@@ -359,3 +365,22 @@ export async function onRequestGet(context) {
   }
 }
 export const onRequestPost = onRequestGet;
+export async function drainCrown(env,now){
+ const q=(sql,...args)=>env.DB.prepare(sql).bind(...args);
+ const item=await q("SELECT * FROM community_crown WHERE state='queued' ORDER BY created LIMIT 1").first();
+ if(!item)return "empty";
+ const config=liveCrownConfig(env,"https://emorva.afrinethub.com.ng");
+ if(!liveCrownPublic(env,config))return "disabled";
+ const db=await crownStore(config);
+ const round=await db.prepare("SELECT * FROM crown_rounds WHERE enabled=1 AND opens_ms<=? AND closes_ms>? AND id=?").bind(now,now,item.round).first();
+ let outcome="expired";
+ if(round){
+  const rules=await crownRules(db,round,env,now);
+  if(config.mode==="paystack-direct"&&!rules?.digest)return "unavailable";
+  const voting=await crownVotingWindow(db,env,round,now);
+  outcome=await postCrownAnnouncement({db,env,round:item.round,slug:item.slug,now,rulesDigest:config.mode==="paystack-direct"?rules.digest:null,voteOpen:voting?.open===true&&crownCollecting(env,config),
+   eligible:async memberId=>{const applicant=await q("SELECT id,status,adult_assurance_status FROM members WHERE id=?",memberId).first();return Boolean(applicant&&(await crownContestantReady(env,applicant)).ready);}});
+ }
+ if(!["disabled","unavailable"].includes(outcome))await q("UPDATE community_crown SET state=? WHERE round=? AND slug=?",outcome,item.round,item.slug).run();
+ return outcome;
+}

@@ -19,6 +19,7 @@ test('private request, moderation, timed delivery, consent, withdrawal',async t=
  await dm(1,'Looking for someone who loves books.',prompt);
  const card=()=>raw.prepare('select * from community_cards').get();
  assert.equal(card().state,'preview');const id=card().id;
+ await dm(1,'/requests');assert.equal(out.at(-1).reply_markup.inline_keyboard[0][0].callback_data,'cr:submit:'+id);
  await click(1,'submit:'+id);assert.equal(out.at(-2).chat_id,'77');
  await click(2,'approve:'+id);assert.equal(card().state,'review');
  await click(77,'approve:'+id);assert.equal(card().state,'queued');

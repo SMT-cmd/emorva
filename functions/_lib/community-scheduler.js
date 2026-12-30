@@ -1,7 +1,7 @@
 import {schedule,programme,screen} from "./community-plan.js";
 import {query,account,bot,base,cardText,channel,remove,notify,reviewer} from "./community.js";
 import {welcomeTelegram as tg} from "./telegram-channel-welcome.js";
-import {onRequestGet as gallery} from "../api/crown.js";
+import {onRequestGet as gallery,drainCrown} from "../api/crown.js";
 export const controls=e=>query(e,"SELECT * FROM community_controls WHERE id=1").first();
 const url=(text,path)=>({text,url:bot+path});
 const make=url("💌 Make a request","request");
@@ -19,11 +19,13 @@ export async function tick(e,now=Date.now()){
  let payload,c;
  switch(slot.type){
  case "invite":{
- const openings=["Who would you love to meet?","What would make you say yes to a first date?","Maybe someone here wants the same thing you do.","What would you love to share with someone?","Who would you like to spend the weekend with?","A little honesty can start something lovely.","What does a good match feel like to you?"];
- payload=post("💌 "+openings[slot.day]+"\n\nWrite a short note privately. We’ll review it and share approved requests from 4 PM, without your name. Replies come to you in private.\n\nVerified members · 18+ · WAT",[make],[browse]);break}
+ const today=programme(now);
+ payload=post("💌 "+today.invite+"\n\nWrite a short note privately. We’ll review it and share approved requests from 4 PM, without your name. Replies come to you in private.\n\nVerified members · 18+ · WAT",[make],[browse]);break}
  case "weekly":
- if(slot.day===2)payload=["sendPoll",{question:slot.title+" · "+slot.prompt,options:slot.prompt.replace(/\?$/,"").split(" or ").map(text=>({text})),is_anonymous:true,open_period:300}];
- else payload=post("💜 "+slot.title+"\n\n"+slot.prompt,[make,browse]);
+ payload=["sendPoll",{question:slot.title+" · "+slot.prompt,options:programme(now).options.map(text=>({text})),is_anonymous:true,open_period:600}];
+ break;
+ case "contestant":
+ if(!await q("SELECT 1 FROM community_crown WHERE state='queued'").first())return;
  break;
  case "crown":{
  const r=await gallery({env:e,request:new Request(base+"/api/crown")});
@@ -34,7 +36,7 @@ export async function tick(e,now=Date.now()){
  if(!total||await q("SELECT 1 FROM community_log WHERE post=? AND state='sent'","votes:"+b.round+":"+total).first())return;
  slot.metric="votes:"+b.round+":"+total;
  payload=post("👑 Emorva Crown\n\n"+total+" confirmed votes so far. See how your favourite is doing.",[{text:"View standings",url:base+"/crown#leaderboard"}]);break}
- case "open":payload=post("🌙 Anonymous Nights\n\nWhat’s been on your mind? Write to us privately. We’ll share selected notes without names until 11 PM. 18+ · WAT",[url("Write a note","night")]);break;
+ case "open":payload=post("🌙 Anonymous Nights\n\n"+programme(now).night+"\n\nWrite to us privately. We’ll share selected notes without names until 11 PM. 18+ · WAT",[url("Write a note","night")]);break;
  case "close":if(!await q("SELECT 1 FROM community_log WHERE slot=? AND state='sent'",slot.date+":open:0").first())return;
  payload=post("🌙 Goodnight, Emorva. Thank you for trusting us with your stories. 💜");break;
  default:{
@@ -48,6 +50,10 @@ export async function tick(e,now=Date.now()){
  const claim=await q("INSERT OR IGNORE INTO community_log(slot,at,state,post) SELECT ?,unixepoch(),'sending',? WHERE NOT EXISTS(SELECT 1 FROM community_log WHERE slot<>'heartbeat' AND at>unixepoch()-240) AND EXISTS(SELECT 1 FROM community_controls WHERE paused=0)",slot.key,c?.id||slot.metric||null).run();
  if(!claim.meta.changes)return;
  try{
+ if(slot.type==="contestant"){
+ const result=await drainCrown(e,now);
+ await q("UPDATE community_log SET state=? WHERE slot=?",result,slot.key).run();return;
+ }
  if(c&&!(await q("UPDATE community_cards SET state='sending' WHERE id=? AND state='queued' AND expires>unixepoch()",c.id).run()).meta.changes)throw Error();
  const dest=await q("SELECT chat_id FROM staged_telegram_channel_welcome WHERE key='main' AND enabled=1").first();
  if(!dest||!/^-[0-9]+$/.test(dest.chat_id))throw Error();

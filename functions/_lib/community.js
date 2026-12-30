@@ -87,15 +87,18 @@ export async function community(e,d){
   return send(op==="accept"?"You’ve agreed to share your Discover profile. Watch for their introduction in Emorva.":"Reply closed.");
  }
  if(op==="inbox"){
+  const matches=await query(e,"SELECT r.id,c.topic"+pair+" AND r.sender=? AND r.state='mutual' LIMIT 5",m.id).all();
   const rows=await query(e,"SELECT r.id,r.body"+pair+" AND c.owner=? AND r.state='pending' LIMIT 5",m.id).all();
-  return send(rows.results.length?"Choose a reply to review before sharing your profile.":"No pending replies.",...rows.results.map(r=>[key(r.body,"review:"+r.id)]));
+  return send(rows.results.length?"Choose a reply to review before sharing your profile.":matches.results.length?"Your mutual introductions":"No pending replies.",...matches.results.map(r=>[link("Continue · "+topics[r.topic],base+"/app?view=discover&mutual="+r.id)]),...rows.results.map(r=>[key(r.body,"review:"+r.id)]));
  }
  if(op==="review"){
   const r=await query(e,"SELECT r.id,r.body"+pair+" AND c.owner=? AND r.state='pending' AND r.id=?",m.id,id).first();
   return r?send(r.body+"\nIf you agree, this person can see your Discover profile while you’re available.",[key("Share my Discover profile","accept:"+id)],[key("Pass","pass:"+id),key("Block","block:"+id)]):send("Reply closed.");
  }
+ if(op==="requests"&&own?.state==="preview")return send(cardText(own)+"\n\nOur team reviews your note. If approved, this text appears publicly without your name for up to 24 hours. Readers may recognise details or take screenshots.",[key("Agree & submit for review","submit:"+own.id)],withdraw(own));
  if(op==="requests")return send(own?cardText(own)+"\nStatus: "+own.state:"💌 Who would you love to meet?",...(own?[withdraw(own)]:[[key("Make a request","request")]]),[key("Browse requests","browse"),key("My replies","inbox")],...(config.night?[[key("Anonymous Nights","night")]]:[]));
  if(op==="submit"&&own?.id===id&&own.state==="preview"){
+  if(own.kind==="night"&&(!config.night||now.minute<1290||now.minute>=1360))return send("Tonight’s submissions have closed.",withdraw(own));
   const r=await query(e,"UPDATE community_cards SET state='review',expires=(CASE WHEN kind='night' THEN unixepoch(date('now','+1 hour')||' 22:00:00') ELSE unixepoch()+172800 END) WHERE id=? AND state='preview' AND expires>unixepoch()",id).run();
   if(!r.meta.changes)return send("Preview expired.");
   const f=await reviewer(e);

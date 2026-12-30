@@ -18,6 +18,16 @@ test('one invite and five request slots, never crossing the evening',()=>{
  assert.equal(schedule(at(1380),config).type,'close');
 });
 test('six weeks of distinct prompts',()=>assert.equal(new Set(Array.from({length:42},(_,i)=>programme(day+i*86400000).prompt)).size,42));
+test('complete six-week poll and copy rotation with isolated Crown windows',()=>{
+ const days=Array.from({length:42},(_,i)=>programme(day+i*86400000));
+ for(const field of ['night','invite'])assert.equal(new Set(days.map(d=>d[field])).size,42);
+ for(const d of days){assert.ok(d.options.length>=2);assert.equal(new Set(d.options).size,d.options.length);assert.ok(d.options.every(s=>s.trim()&&s.length<100))}
+ assert.equal(schedule(at(840),config).type,'contestant');
+ assert.equal(schedule(at(870),config),null);
+ assert.equal(schedule(at(1080),config).type,'crown');
+ assert.equal(schedule(at(840),{...config,crown:0}).type,'contestant');
+ assert.equal(schedule(at(1080),{...config,crown:0}),null);
+});
 test('reject common personal data',()=>{
  for(const s of ['my number is 12345678','my email is a@b.com','visit example.com','I live on First Street','check www here'])assert.equal(screen(s),null);
  assert.equal(screen('I love   long walks.'),'I love long walks.');
