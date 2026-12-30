@@ -11,11 +11,11 @@ const paths:Record<Route,string>={home:"/",discover:"/discover",how:"/how-it-wor
 function Home(){
  const pathways=[
   {number:"01",title:"Find your people",description:"Discover friendship, dating and the connections that feel right.",href:"/discover",name:"Discover connections"},
-  {number:"02",title:"How it works",description:"Understand private introductions, mutual choice and the journey.",href:"/how-it-works",name:"See how matching works"},
-  {number:"03",title:"Emorva Crown",description:"Explore the competition, meet the contestants and see the leaderboard.",href:"/crown",name:"Explore Emorva Crown"},
-  {number:"04",title:"Your safety",description:"Learn about privacy, boundaries and thoughtful introductions.",href:"/safety",name:"Read about trust and safety"}
+  {number:"02",title:"How it works",description:"See how a mutual interest becomes an introduction.",href:"/how-it-works",name:"See how matching works"},
+  {number:"03",title:"Emorva Crown",description:"Meet the contestants and vote for your favourite.",href:"/crown",name:"Explore Emorva Crown"},
+  {number:"04",title:"Your safety",description:"Choose what to share and when.",href:"/safety",name:"Read about trust and safety"}
  ];
- return <><section className="home-hero"><Photo kind="hero" className="hero-image" alt="A stylish adult Black couple sharing an affectionate evening together"/><div className="hero-vignette"/><div className="shell hero-content"><div className="hero-text"><div className="hero-overline">A MORE MEANINGFUL WAY TO MEET</div><h1>Where <em>chemistry</em> begins.</h1><p>Meet people nearby who want the same kind of connection. You both decide when to share contact details.</p><div className="hero-cta"><a className="button button-rose" href="/app">Open member space</a><a className="underlined-link" href="/discover">Explore connections</a></div><div className="hero-small-note">For adults 18+ <span/> Private by design <span/> Mutual by choice</div></div></div></section>
+ return <><section className="home-hero"><Photo kind="hero" className="hero-image" alt="A stylish adult Black couple sharing an affectionate evening together"/><div className="hero-vignette"/><div className="shell hero-content"><div className="hero-text"><div className="hero-overline">EMORVA · 18+</div><h1>Where <em>chemistry</em> begins.</h1><p>A new friend, a first date, or something lasting. Meet people who want what you want.</p><div className="hero-cta"><a className="button button-rose" href="/app">Get started</a><a className="underlined-link" href="/discover">Explore connections</a></div><div className="hero-small-note">For adults 18+ <span/> Private by design <span/> Mutual by choice</div></div></div></section>
  <section className="home-actions shell" aria-labelledby="home-actions-heading">
   <div className="home-actions-heading">
    <div><p className="micro-label">CHOOSE YOUR OWN BEGINNING</p><h2 id="home-actions-heading">The next step is <em>yours.</em></h2></div>
@@ -30,7 +30,7 @@ function Home(){
     <div><h3>{p.title}</h3><p>{p.description}</p></div>
    </a>)}
   </div>
-  <div className="home-bottom-line"><span>For adults 18+. Built around privacy and mutual choice.</span><a href="/safety">How we keep you safe</a></div>
+  <div className="home-bottom-line"><span>Contact details stay private until you both agree.</span><a href="/safety">How we keep you safe</a></div>
  </section></>;
 }
 export default function Site(){

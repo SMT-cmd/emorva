@@ -221,7 +221,7 @@ test("bot fallback validates private webhook sender, signed Telegram consent, an
  assert.equal((await signedClaim(504)).status,409);
 });
 
-test("staged onboarding keeps an unlinked profile private and unlocks discovery after one approved link",async t=>{
+test("staged onboarding keeps an unlinked profile private and requires linking for introductions, not verified browsing",async t=>{
  const {db,env,getReq,session,read,issue,claim,confirm}=fixture();
  t.after(()=>db.close());
  env.WEBSITE_CONNECTIONS_ENABLED="true";
@@ -254,13 +254,16 @@ test("staged onboarding keeps an unlinked profile private and unlocks discovery 
  assert.deepEqual(staged.telegramOnboarding,{linked:false});
  assert.equal(staged.telegram_user_id,undefined);
  assert.equal((await call(saveProfile,a,{...profile,discoverable:false})).status,200,"private profile remains editable");
- for(const [handler,body] of [[saveProfile,profile],[search,searchBody],[postAvailability,{intent:"fwb"}],
+ for(const [handler,body] of [[saveProfile,profile],[postAvailability,{intent:"fwb"}],
   [postFreeAvailability,{action:"start"}],[introduce,{recipientId:peer,intent:"fwb",confirmIntroduction:true}]]){
   const denied=await call(handler,a,body);
   assert.equal(denied.status,403);
   assert.match((await denied.json()).error,/Link Telegram/);
  }
  assert.equal(db.prepare("SELECT count(*) n FROM search_requests WHERE member_id=?").get(viewer).n,1);
+ const browse=await call(search,a,searchBody);
+ assert.equal(browse.status,200);
+ assert.deepEqual((await browse.json()).matches,[],"unlinked targets remain private");
  const token=await issue(a);
  assert.equal((await claim(551,token)).status,200);
  assert.equal((await confirm(a,(await read(a)).pending)).status,200);

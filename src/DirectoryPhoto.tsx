@@ -32,13 +32,13 @@ export default function DirectoryPhoto({init}:{init:string}){
  }
  return <section className="member-form" aria-label="Private profile picture">
  <h3>Profile picture (optional)</h3>
- <p className="member-note">Only you and our matchmaking team can see this photo. Our team may use it to suggest introductions. You decide whether other members can discover your profile.</p>
+ <p className="member-note">Only you and our team can see this photo. We use it to suggest matches.</p>
  {(draft||photo)&&<img alt="Your profile picture" src={draft||photo} width={100} height={120} style={{objectFit:"cover",borderRadius:12}}/>}
  <label>{photo?"Change picture":"Choose a picture"}<input type="file" style={{maxWidth:"100%"}} disabled={busy} accept="image/jpeg,image/png,image/webp" onChange={async event=>{
   const f=event.target.files?.[0];event.target.value="";if(!f)return;
   wait(true);tell("");setDraft("");try{setDraft(await resize(f))}catch{tell("Choose a readable JPG, PNG or WebP under 20 MB.")}finally{wait(false)}
  }}/></label>
- {draft?<><button type="button" className="member-primary" disabled={busy} onClick={()=>void save()}>Share privately with our team</button><button type="button" className="member-secondary" disabled={busy} onClick={()=>setDraft("")}>Cancel</button></>:photo&&<button type="button" className="member-secondary" disabled={busy} onClick={()=>void save(true)}>Remove picture</button>}
+ {draft?<><button type="button" className="member-primary" disabled={busy} onClick={()=>void save()}>Save for our team</button><button type="button" className="member-secondary" disabled={busy} onClick={()=>setDraft("")}>Cancel</button></>:photo&&<button type="button" className="member-secondary" disabled={busy} onClick={()=>void save(true)}>Remove picture</button>}
  {note&&<p role="status">{note}</p>}
  </section>;
 }

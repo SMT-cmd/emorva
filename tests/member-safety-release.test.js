@@ -400,7 +400,13 @@ test("Mini App portrait goes only to the signed-in owner's private chat and webs
  const before=calls;
  assert.equal((await upload(mini(17))).status,403);
  assert.equal(calls,before,"no portrait posted to Telegram without agreement");
- raw.prepare("INSERT INTO staged_telegram_album_upload_consent(member_id,telegram_user_id,prompt_nonce,accepted_after_message_id) VALUES(?,'17','fixture',90)").run(owner);
+ const web={...a,"x-emorva-album":"v1"};
+ assert.equal((await upload(web)).status,403);
+ assert.equal((await run(send,web,{action:"agree",confirmed:true})).status,200);
+ assert.equal((await read(a)).uploadConsent,true);
+ assert.equal((await (await upload(web)).json()).result,"duplicate");
+ assert.equal((await run(send,web,{action:"share",confirmed:true})).status,403);
+ assert.equal((await read(a)).shared,0);
  assert.equal((await read(a)).uploadConsent,true);
  assert.equal((await (await upload(mini(17))).json()).result,"duplicate");
  assert.equal((await run(send,mini(17),{action:"share"})).status,400);

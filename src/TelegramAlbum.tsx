@@ -10,7 +10,7 @@ type Album = {
   result?: string;
   uploadConsent?: boolean;
 };
-type Choice = "share" | "private";
+type Choice = "agree" | "share" | "private";
 async function portrait(file: File) {
   if (
     !/^image\/(jpeg|png|webp)$/.test(file.type) ||
@@ -90,6 +90,7 @@ export default function TelegramAlbum({
         referrerPolicy: "same-origin",
         signal: AbortSignal.timeout(25000),
         headers: {
+          ...(input ? {"x-emorva-album":"v1"} : {}),
           ...(init ? { authorization: "tma " + init } : {}),
           ...(input
             ? { "content-type": upload ? "image/jpeg" : "application/json" }
@@ -115,7 +116,7 @@ export default function TelegramAlbum({
         );
       } else if (input)
         tell(
-          input === "share"
+          input === "agree" ? "You can add photos now." : input === "share"
             ? "Sharing updated for future connections."
             : "Future sharing is off.",
         );
@@ -136,7 +137,7 @@ export default function TelegramAlbum({
   const disabled = !online || busy;
   return (
     <div className="tg-album">
-      <div className="tg-album-heading"><span className="tg-album-badge">PRIVATE ALBUM</span><h3>Telegram album</h3><p>Save privately now. Choose what to share later.</p></div>
+      <div className="tg-album-heading"><span className="tg-album-badge">PRIVATE ALBUM</span><h3>Telegram album</h3><p>Add up to 5 photos and 5 videos.</p></div>
       {!eligible ? (
         <>
           <p>Finish your age check to use your private album.</p>
@@ -172,10 +173,13 @@ export default function TelegramAlbum({
                   </div>
                 ))}
               </div>
-              {!album.saved && <p className="tg-album-empty">Nothing in your album yet. Start with a clear photo.</p>}
-              {init && album.photos >= 5 && <p className="tg-album-empty">You have reached the five-photo limit.</p>}
-              {album.uploadConsent===false&&<p className="tg-album-empty">Before uploading, <a href="https://t.me/EmorvaBot?start=album" target="_blank" rel="noreferrer">open @EmorvaBot and tap Agree</a>. You can send photos or videos there, or refresh this album to add a photo here.</p>}
-              {album.uploadConsent!==false && init && album.photos < 5 && (
+              {!album.saved && album.uploadConsent!==false && <p className="tg-album-empty">Start with a clear photo of yourself.</p>}
+              {album.photos >= 5 && <p className="tg-album-empty">You have reached the five-photo limit.</p>}
+              {album.uploadConsent===false&&<>
+                <p>Telegram stores your photos and videos. Emorva saves a private reference for each file. You decide what to share with a match.</p>
+                <button type="button" className="member-primary" disabled={disabled} onClick={()=>request("agree")}>Agree to private storage</button>
+              </>}
+              {album.uploadConsent!==false && album.photos < 5 && (
                 <>
                   <label className="tg-picker">
                     <strong>{image ? "Choose another photo" : "Choose a photo"}</strong>
@@ -214,7 +218,7 @@ export default function TelegramAlbum({
                       {preview && <figure className="tg-photo-preview"><img src={preview} alt="Selected photo" /><figcaption>Preview · Not uploaded yet</figcaption></figure>}
                       <p>
                         This sends a copy to your private chat with @EmorvaBot.
-                        Only you can see it unless you choose to share it.
+                        It stays private until you choose to share it.
                       </p>
                       <button
                         type="button"
@@ -236,12 +240,12 @@ export default function TelegramAlbum({
                   )}
                 </>
               )}
-              <p>
+              {album.saved>0&&<p>
                 {album.shared
                   ? album.shared + " selected for future connections."
                   : "Sharing is off."}{" "}
-                {introExchange?"Your selected photos and videos can be sent when you express interest. They go with your display name, age and broad location, only to members who opted into Telegram delivery. Your contacts stay private.":"Photos and videos are delivered only after mutual agreement and confirmed payment, to a match who opted into Telegram updates."}
-              </p>
+                {introExchange?"You choose whether to include selected files with an introduction. Your contact details stay private.":"Photos and videos are delivered only after mutual agreement and confirmed payment, to a match who opted into Telegram updates."}
+              </p>}
               {init &&
                 album.saved > 0 &&
                 !image &&
@@ -322,8 +326,8 @@ export default function TelegramAlbum({
               Refresh album
             </button>
           )}
-          <a className="member-secondary" href="https://t.me/EmorvaBot">
-            Open @EmorvaBot
+          <a className="member-secondary" href="https://t.me/EmorvaBot?start=album">
+            Add videos in Telegram
           </a>
         </>
       )}

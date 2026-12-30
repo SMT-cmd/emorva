@@ -8,12 +8,12 @@ import {getIntent} from "../_lib/catalog.js";
 import {canonicalLga,canonicalState,locationKey} from "../../shared/nigeria-locations.ts";
 import {eligibleDiscovery,receiptMemberIds,discoveryReceiptPool,discoveryReceiptGender,discoveryReceiptJson} from "../_lib/discovery-consent.js";
 import {withDiscoveryPhotos} from "../_lib/discovery-photo.js";
-import {introTelegramRequired,requireIntroTelegram} from "../_lib/intro-telegram.js";
+import {introTelegramRequired} from "../_lib/intro-telegram.js";
 import {isStandalone} from "../_lib/website-connections.js";
 const reply=x=>Response.json(x,{headers:{"cache-control":"no-store"}});
 export async function onRequestPost({request,env}){
  try{
-  const m=await memberSession(request,env);requireAssured(m);requireIntroTelegram(env,m);
+  const m=await memberSession(request,env);requireAssured(m);
   const data=await bodyJson(request),intent=String(data.intent||""),city=String(data.city||"").trim(),minAge=Number(data.minAge||18),maxAge=Number(data.maxAge||80);
   const gender=data.gender===undefined?"any":data.gender;
   if(!["any","female","male","nonbinary"].includes(gender))throw new ApiError(400,"Choose a valid person preference.");

@@ -49,6 +49,7 @@ export async function onRequestPost({request,env}){
   // Self-declared ages and purchased credits never count as verification.
   const publish=m.status==="active"&&m.adult_assurance_status==="passed"&&data.discoverable===true;
   if(publish)requireIntroTelegram(env,m);
+  if(publish&&!data.intents.length)throw new ApiError(400,"Choose an interest to appear in Discover.");
   await env.DB.batch([
    env.DB.prepare("INSERT INTO member_profiles (member_id,public_name,age_years,gender,city,state_region,local_government,area,bio,visibility,permits_invites) VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(member_id) DO UPDATE SET public_name=excluded.public_name,age_years=excluded.age_years,gender=COALESCE(excluded.gender,member_profiles.gender),city=excluded.city,state_region=COALESCE(excluded.state_region,member_profiles.state_region),local_government=COALESCE(excluded.local_government,member_profiles.local_government),area=excluded.area,bio=excluded.bio,visibility=excluded.visibility,permits_invites=excluded.permits_invites,updated_at=datetime('now')").bind(m.id,name,age,gender,city,stateRegion,lga,area,bio,publish?"discovery":"hidden",publish?1:0),
    env.DB.prepare("DELETE FROM member_intents WHERE member_id=?").bind(m.id),

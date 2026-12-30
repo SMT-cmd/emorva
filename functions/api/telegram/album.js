@@ -1,4 +1,4 @@
-import {requiresTelegramUploadConsent,uploadConsentStatus} from "../../_lib/telegram-upload-consent.js";
+import {requiresTelegramUploadConsent,uploadConsentStatus,openUploadConsent,acceptUploadConsent} from "../../_lib/telegram-upload-consent.js";
 import {
   ApiError,
   authenticate,
@@ -51,7 +51,7 @@ async function ownChat(env, member, photo, action) {
   } else {
     data.set(
       "text",
-      action === "share"
+      action === "agree" ? "You agreed to private album storage. Send photos or short videos here, or add photos on Emorva. Sharing stays optional." : action === "share"
         ? "You requested sharing of your current album for future settled connections. Check /album for confirmation."
         : "You requested private mode. Check /album for confirmation.",
     );
@@ -103,6 +103,9 @@ async function ownChat(env, member, photo, action) {
     clearTimeout(timer);
   }
 }
+async function pendingUploadConsentForOwner(env,m,nonce){
+ return env.DB.prepare("SELECT 1 FROM staged_telegram_album_upload_consent WHERE member_id=? AND telegram_user_id=? AND prompt_nonce=? AND accepted_after_message_id IS NULL").bind(m.id,m.telegram_user_id,nonce).first();
+}
 async function handle({ env, request }) {
   if (!telegramAlbumEnabled(env))
     throw new ApiError(404, "Telegram albums are unavailable.");
@@ -117,7 +120,7 @@ async function handle({ env, request }) {
       .bind(telegramId)
       .first();
   } else {
-    if (write)
+    if (write && request.headers.get("x-emorva-album") !== "v1")
       throw new ApiError(
         401,
         "Open the Telegram Mini App to change this album.",
@@ -152,6 +155,19 @@ async function handle({ env, request }) {
   } else {
     const body = await bodyJson(request, 300);
     action = body.action;
+    if(action==="agree" && body.confirmed===true && requiresTelegramUploadConsent(env)){
+      const sender=member.telegram_user_id;
+      if(await uploadConsentStatus(env,sender,member.id)==="accepted")return reply(await read(env,member));
+      const nonce=await openUploadConsent(env,sender);
+      if(!nonce||!await pendingUploadConsentForOwner(env,member,nonce))throw new ApiError(409,"Refresh your album and try again.");
+      const receipt=await ownChat(env,member,null,"agree");
+      await acceptUploadConsent(env,sender,nonce,receipt.message_id);
+      const result=await read(env,member);
+      if(!result.uploadConsent)throw new ApiError(409,"Refresh your album to check your consent.");
+      return reply(result);
+    }
+    if(!request.headers.has("authorization"))throw new ApiError(403,"Use Telegram to change sharing.");
+
     if (!["share", "private"].includes(action) || body.confirmed !== true)
       throw new ApiError(400, "Confirm your sharing choice.");
   }
