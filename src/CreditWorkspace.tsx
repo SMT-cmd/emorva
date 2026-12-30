@@ -1,3 +1,4 @@
+import DashboardMenu from "./DashboardMenu";
 import {TaskHeading,TaskProgress} from "./TaskJourney";
 import {ActionSheet,CompletionDialog,PendingMoment} from "./CompletionDialog";
 import {walletReturn,emailSigninHref} from "../shared/app-navigation";
@@ -251,14 +252,14 @@ export default function CreditWorkspace(){
   <Ambient/><NetworkNotice/><ReconnectNotice/>
   <header className="credits-masthead"><a href="/app" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href="/app">Member account</a><AppHelp/></header>
   <div className="desk-hero credits-intro"><h1>{approvedAgent?"Agent dashboard":"My agent"}</h1>{approvedAgent&&data.application?.name&&<p>{data.application.name}</p>}</div>
-  {founderAccess&&<a className="desk-primary agent-founder-link" href="/founder">Founder dashboard</a>}
-  {approvedAgent?<><CompactDock name="Agent dashboard" items={[{id:"agent-sharing",label:"My links",icon:"share"},{id:"agent-members",label:"Members",icon:"people"},{id:"agent-payout",label:"Payout",icon:"wallet"},{id:"agent-settings",label:"Settings",icon:"shield"}]} active={["agent-members","agent-payout","agent-settings","agent-contacts"].includes(active)?active==="agent-contacts"?"agent-settings":active:"agent-sharing"} navigate={navigate}/>
-   {!["agent-members","agent-settings","agent-payout","agent-contacts"].includes(active)&&<section id="agent-sharing" className="desk-panel task-fields" tabIndex={-1}><h2>My invitation links</h2><AgentOnboardingShare compact status={data.onboarding} onRefresh={refresh}/><AgentTelegramAssistant state={data.agentTelegramAssistant}/></section>}
+  
+  {approvedAgent?<><CompactDock menu={<DashboardMenu agent founder={founderAccess}/>} name="Agent dashboard" items={[{id:"agent-sharing",label:"My links",icon:"share"},{id:"agent-members",label:"Members",icon:"people"},{id:"agent-payout",label:"Payout",icon:"wallet"}]} active={["agent-members","agent-payout","agent-settings","agent-contacts"].includes(active)?active==="agent-contacts"?"agent-settings":active:"agent-sharing"} navigate={navigate}/>
+   {!["agent-members","agent-settings","agent-payout","agent-contacts"].includes(active)&&<section id="agent-sharing" className="desk-panel task-fields" tabIndex={-1}><h2>My invitation links</h2><AgentOnboardingShare compact status={data.onboarding} onRefresh={refresh}/><details><summary>Telegram assistant</summary><AgentTelegramAssistant state={data.agentTelegramAssistant}/></details></section>}
    {active==="agent-members"&&<section id="agent-members" className="desk-panel" tabIndex={-1}><h2>Members</h2><AgentRoster/></section>}
    {active==="agent-settings"&&<section id="agent-settings" className="desk-panel" tabIndex={-1}><h2>Settings</h2><nav className="task-menu" aria-label="Settings"><a href="#agent-payout" onClick={e=>navigate(e,"agent-payout")}>Payout</a>{data.currentAgent&&<a href="#agent-contacts" onClick={e=>navigate(e,"agent-contacts")}>Contact details</a>}<a href="/app?view=profile&section=account">Account and sign out</a></nav></section>}
-   {active==="agent-payout"&&<section id="agent-payout" className="desk-panel" tabIndex={-1}><h2>Payout</h2><AgentPayoutSetup/></section>}
+   {active==="agent-payout"&&<section id="agent-payout" className="desk-panel" tabIndex={-1}><h2>My payout account</h2><AgentPayoutSetup/></section>}
    {active==="agent-contacts"&&data.currentAgent&&<section id="agent-contacts" className="desk-panel task-fields" tabIndex={-1}><a className="app-back-link" href="#agent-settings" onClick={e=>navigate(e,"agent-settings")}>Back to Settings</a><h2>Contact details</h2><form aria-label="Agent contact details" onSubmit={event=>{event.preventDefault();void submit({action:"set_agent_contacts",...contacts},"Contact details saved.");}}><AgentContactFields value={contacts} onChange={setContacts} disabled={locked}/><button className="desk-primary" disabled={locked}>Save contact details</button></form></section>}
-  </>:<section className="desk-panel task-fields"><p>Connections are paid directly after mutual agreement.</p>
+  </>:<section className="desk-panel task-fields"><AccessDock signedIn/><p>Connections are paid directly after mutual agreement.</p>
    {data.selected?<p>{data.selected.active?"Your assigned agent is "+data.selected.name+".":"Your assigned agent is unavailable."}</p>:data.agents.length>0?<form onSubmit={event=>{event.preventDefault();void submit({action:"select",agentId:agent},"Agent selected.");}}>
     <label>Choose your agent<select value={agent} onChange={event=>setAgent(event.target.value)} required><option value="">Select an agent</option>{data.agents.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button className="desk-primary" disabled={locked}>Select agent</button>
    </form>:<Notice kind="empty" title="No agents are available."/>}

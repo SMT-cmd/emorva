@@ -2,7 +2,7 @@ const sql=(env,q,...a)=>env.DB.prepare(q).bind(...a);
 const origin="https://emorva.afrinethub.com.ng";
 const copy={
  test:["Emorva • Test notification\nTelegram review alerts are active. No action is required.","Open dashboard","/founder#founder-today"],
- pending:["A new age review is ready. Open the dashboard to review the submission privately.","Review submission","/founder#founder-today"],
+ pending:["A new age review is ready. Open the dashboard to review the submission privately.","Review submission","/founder#founder-reviews"],
  passed:["Our review team has verified your age. You can continue setting up your profile or return to Crown.","Open Emorva","/app?view=profile&section=age"],
  retry:["Our review team needs new photos to verify your age. Please upload a clear selfie and an ID showing your age or date of birth. Use Emorva’s private form. Never send documents in chat.","Upload new photos","/app?view=profile&section=age"],
  connected:["Review alerts are active. We’ll notify you when someone submits photos. Documents stay on Emorva.","Open dashboard","/founder#founder-today"]

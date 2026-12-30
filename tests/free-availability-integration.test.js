@@ -299,12 +299,13 @@ test("own-agent search isolates opted-in adults, does not disclose agent IDs, an
  for(const [id,tg] of [["viewer","10"],["same","11"],["different","12"],["guest","13"],["paused","14"],["underage","15"],["agent-a",null],["agent-b",null]])create(id,tg);
  for(const id of ["same","different","guest","paused","underage"])profile(id);
  raw.exec("INSERT INTO referral_credit_agents(agent_id,referral_code) VALUES ('agent-a','test-agent-a-aaaaaaaaaaaa'),('agent-b','test-agent-b-bbbbbbbbbbbb'); INSERT INTO referral_credit_members(member_id,agent_id) VALUES ('viewer','agent-a'),('same','agent-a'),('different','agent-b'),('paused','agent-a'),('underage','agent-a');");
+ assert.equal((await run(toggle,{action:"pause"},as(14))).status,200);
  for(const tg of [11,12,13,15])assert.equal((await run(toggle,{action:"start"},as(tg))).status,200);
  raw.exec("UPDATE members SET adult_assurance_status='failed' WHERE id='underage'");
  const args={intent:"friends",city:"Lagos",minAge:18,maxAge:60};
  const q={"idempotency-key":randomUUID(),...as(10)};
  const query=(pool,auth=q,extra={})=>run(discover,{...args,...extra,pool},auth);
- const own=await (await query("own_agent",q,{agentId:"agent-b"})).json();
+ const own=await (await query("own_agent",q,{agentId:"agent-b",city:""})).json();
  assert.deepEqual(own.matches.map(x=>x.id),["same"]);
  assert.equal(own.creditsUsed,5);
  assert.deepEqual(Object.keys(own.matches[0]).sort(),["age","bio","city","id","identityStatus","name"]);
@@ -346,4 +347,18 @@ test("own-agent search on installations without referral tables never silently w
  assert.deepEqual(own.matches,[]);assert.equal(own.creditsUsed,0);
  const wide=await (await run(discover,args,{...q,"idempotency-key":randomUUID()})).json();
  assert.deepEqual(wide.matches.map(x=>x.id),["candidate"]);assert.equal(wide.creditsUsed,5);
+});
+
+test("nationwide browse respects private, paused, blocked and unverified accounts",async t=>{
+ const {raw,env,create,profile,run,as}=boot();t.after(()=>raw.close());
+ raw.exec("CREATE TABLE member_block_pairs(member_a TEXT,member_b TEXT);INSERT INTO member_block_pairs VALUES('viewer','blocked')");
+ Object.assign(env,{EMORVA_DIRECT_CONNECTIONS_ENABLED:'true',MEMBER_BLOCKING_GUARDS_REQUIRED:'true'});
+ for(const [i,id] of ["viewer","shown","hidden","paused","blocked","pending"].entries()){create(id,String(10+i));profile(id)}
+ raw.exec("UPDATE member_profiles SET visibility='hidden' WHERE member_id='hidden'; UPDATE members SET adult_assurance_status='unverified' WHERE id='pending'; DELETE FROM member_free_availability WHERE member_id='paused';UPDATE member_profiles SET state_region='Lagos' WHERE member_id='shown'");
+ const browse=async (filter={})=>(await run(discover,{browse:true,...filter},as(10))).json();
+ assert.deepEqual((await browse()).profiles,[{name:"Synthetic Member",age:30,city:"Lagos"}]);
+ assert.equal((await browse({state:"Lagos"})).profiles.length,1);
+ assert.equal((await browse({city:"Ibadan"})).profiles.length,0);
+ assert.equal((await run(discover,{browse:true},as(15))).status,403);
+ assert.equal(raw.prepare("SELECT count(*) n FROM search_requests").get().n,0);
 });

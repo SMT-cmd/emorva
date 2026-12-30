@@ -1,3 +1,4 @@
+import DashboardMenu from "./DashboardMenu";
 import WhatsAppGroup from "./WhatsAppGroup";
 import {ProgressTracker} from "./Journeys";
 import {AgeQueue} from "./AgeAssurance";
@@ -66,7 +67,8 @@ async function api(path:string,body?:object,signal?:AbortSignal){
 const teamViews=[
  ["founder-applications","Applications"],["founder-agents","Agents"],["founder-links","Links"],["founder-issuance","History"],["founder-staff","Staff"],["founder-cash-pricing","Cash pricing"],["founder-own-agent","My agent"]
 ] as const;
-const founderViews=new Set(["founder-stock","founder-funding","founder-member-requests","founder-members","founder-account",...teamViews.map(([id])=>id)]);
+const sections:Record<string,string>={"founder-community":"Community Studio","founder-reviews":"Age reviews","founder-progress":"Setup progress","founder-whatsapp":"WhatsApp group"};
+const founderViews=new Set([...Object.keys(sections),"founder-stock","founder-funding","founder-member-requests","founder-members","founder-account",...teamViews.map(([id])=>id)]);
 const getFounderView=()=>location.hash.startsWith("#founder-application=")?"founder-application":founderViews.has(location.hash.slice(1))?location.hash.slice(1):"founder-today";
 const pageSize=5;
 function FounderRecordsPager({count,page,onMove,label}:{count:number;page:number;onMove:(page:number)=>void;label:string}){
@@ -81,7 +83,7 @@ function FounderRecordsPager({count,page,onMove,label}:{count:number;page:number
 export default function FounderDesk(){
  const [note,setNote]=useState("Checking founder sign-in…"),[data,setData]=useState<Workspace|null>(null);
  const [reviewId,setReviewId]=useState(()=>applicationReviewId(location.hash));
- const [view,setView]=useState(getFounderView),[agentPage,setAgentPage]=useState(0),[historyPage,setHistoryPage]=useState(0);
+ const [view,setView]=useState(()=>new URLSearchParams(location.search).get("community")==="1"&&location.hash==="#founder-today"?"founder-community":getFounderView()),[agentPage,setAgentPage]=useState(0),[historyPage,setHistoryPage]=useState(0);
  useEffect(()=>{
   let frame=0;
   const onView=()=>{
@@ -241,16 +243,14 @@ export default function FounderDesk(){
  return <main className="connection-desk founder-desk flagship-workspace" id="founder-top" tabIndex={-1}><Ambient/>
   <header className="founder-top">
    <a className="founder-brand" href="#founder-today" aria-label="Founder home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva<span aria-hidden="true">.</span></a>
-   {data&&<div className="desk-actions"><button type="button" onClick={()=>{void api("/api/founder-signin",{action:"logout"}).then(()=>window.location.reload()).catch(e=>setNote(String(e.message)));}}>Sign out</button></div>}
-   {data&&<a href="/crown?manage=1">Crown</a>}<AppHelp homeHref="/founder#founder-today"/>
+   <AppHelp homeHref="/founder#founder-today"/>
   </header>
   <NetworkNotice/><ReconnectNotice/>
   <div className="desk-hero founder-heading founder-compact-heading">
    {view==="founder-today"&&<p className="desk-eyebrow">Private workspace</p>}
-   <h1>{view==="founder-today"?"Founder workspace":view==="founder-application"?"Agent review":view==="founder-stock"?"Fund agents":view==="founder-funding"?"Funding":view==="founder-member-requests"?"Member requests":view==="founder-members"?"Members":view==="founder-account"?"Account":teamViews.find(([id])=>id===view)?.[1]??"Founder workspace"}</h1>
+   <h1>{view==="founder-today"?"Founder workspace":view==="founder-application"?"Agent review":view==="founder-stock"?"Fund agents":view==="founder-funding"?"Funding":view==="founder-member-requests"?"Member requests":view==="founder-members"?"Members":view==="founder-account"?"Account":sections[view]??teamViews.find(([id])=>id===view)?.[1]??"Founder workspace"}</h1>
   </div>
    <section id="founder-today" className="founder-view" hidden={view!=="founder-today"} tabIndex={-1}>
-   {view==="founder-today"&&<><CommunityStudio/><AgeQueue/><nav className="founder-actions" aria-label="Switch workspace"><a className="founder-action" href="/app">Member home</a><a className="founder-action" href="/app/credits?from=founder#agent-sharing">My agent links</a></nav><WhatsAppGroup/><ProgressTracker/></>}
    <section className="flagship-priority founder-pending-priority" aria-labelledby="founder-priority-heading">
     <p className="flagship-kicker">Needs your attention</p>
     <h2 id="founder-priority-heading">Pending applications <span>{pendingCount===null?"—":counts.format(pendingCount)}</span></h2>
@@ -258,11 +258,7 @@ export default function FounderDesk(){
     <a className="flagship-primary" href={firstPending?applicationReviewHash(firstPending.id):"#founder-applications"}>{firstPending?"Review next application":"Open applications"}</a>
     {firstPending&&<a className="app-back-link" href="#founder-applications">View all applications</a>}
    </section>
-   <nav className="founder-home-actions" aria-label="Founder tasks">
-    {!data.directConnections&&<><a href="#founder-funding"><DockIcon name="fund"/>Funding</a><a href="/app/credits?from=founder#your-wallet">My wallet</a></>}
-    <a href="#founder-members"><DockIcon name="team"/>Members</a><a href="#founder-account">Account</a><a href="#founder-agents"><DockIcon name="team"/>Manage agents</a>{!data.directConnections&&<a href="#founder-stock"><DockIcon name="allocate"/>Fund agents</a>}
-    <a href="#founder-links">Onboarding links</a><a href="#founder-issuance">History</a><a href="#founder-staff">Staff access</a>
-   </nav>
+   <nav className="founder-home-actions" aria-label="Reviews"><a href="#founder-reviews">Age reviews</a><a href="#founder-community">Community Studio</a></nav>
    <section className="founder-overview" aria-labelledby="founder-overview-title">
     <div className="founder-overview-heading"><h2 id="founder-overview-title">At a glance</h2><span>From the agents shown here</span></div>
     <dl className="founder-metrics">
@@ -273,13 +269,15 @@ export default function FounderDesk(){
    </section>
    </section>
    {view!=="founder-today"&&view!=="founder-application"&&view!=="founder-applications"&&<a className="app-back-link" href="#founder-today">← Back to Home</a>}
+   {view==="founder-community"&&<CommunityStudio/>}
+   {view==="founder-reviews"&&<AgeQueue/>}
+   {view==="founder-progress"&&<ProgressTracker/>}
+   {view==="founder-whatsapp"&&<WhatsAppGroup/>}
    {view==="founder-members"&&<FounderMemberDirectory/>}
    {view==="founder-account"&&<section id="founder-account" className="task-surface" tabIndex={-1}><h2>Founder account</h2><p className="member-note">Manage your account independently of personal matchmaking verification.</p><TelegramAccountLinkSettings/></section>}
    {view==="founder-applications"&&<FounderApplications onRefresh={workspace}/>}
    {view==="founder-application"&&(reviewId?<FounderApplicationReview key={reviewId} id={reviewId} onRefresh={workspace}/>:<section className="desk-panel"><Notice kind="missing" title="Application not found"/><a className="desk-primary" href="#founder-applications">Back to applications</a></section>)}
-   {teamView&&view!=="founder-application"&&view!=="founder-applications"&&<nav className="founder-team-tabs" aria-label="Team sections">
-    {teamViews.filter(([id])=>id!=="founder-own-agent"||!hasFounderAgent||data.agencyEnabled).map(([id,label])=><a key={id} href={"#"+id} aria-current={view===id?"page":undefined}>{label}</a>)}
-   </nav>}
+
    <div role="status">{note&&<p className="desk-feedback">{note}</p>}</div>
    {view==="founder-funding"&&<section id="founder-funding" className="task-surface" tabIndex={-1} aria-labelledby="founder-funding-title">
     <h2 id="founder-funding-title">Founder credits</h2>
@@ -387,7 +385,7 @@ export default function FounderDesk(){
    <div id="founder-cash-pricing" tabIndex={-1} hidden={view!=="founder-cash-pricing"}>{view==="founder-cash-pricing"&&<FounderCashPricing/>}</div>
    <div id="founder-staff" tabIndex={-1} hidden={view!=="founder-staff"}>{view==="founder-staff"&&<StaffAccessPanel/>}</div>
    {(!hasFounderAgent||data.agencyEnabled)&&<section id="founder-own-agent" hidden={view!=="founder-own-agent"} tabIndex={-1} className="desk-panel founder-own-agent" aria-labelledby="founder-own-agent-title">
-    <h2 id="founder-own-agent-title">My agent workspace</h2>
+    <h2 id="founder-own-agent-title">My agent workspace</h2><a className="founder-action" href="/app/credits?from=agent#agent-payout">My payout account</a>
     {data.founderDirect&&!data.directConnections&&<p>You can fund your members directly. You don’t need to allocate credits to yourself or carry stock.</p>}
     {!hasFounderAgent&&<form onSubmit={ev=>{ev.preventDefault();void act({action:"enableFounderAgent",name});}}>
      <label>My agent name <input value={name} onChange={ev=>setName(ev.target.value)} required maxLength={60}/></label>
@@ -395,12 +393,11 @@ export default function FounderDesk(){
     </form>}
     {data.agencyEnabled&&<a className="founder-action" href={data.directConnections?"/app/credits?from=founder#agent-sharing":"/app/credits?from=founder#agent-workspace"}>{data.directConnections?"Open agent dashboard":data.founderDirect?"Open member top-ups":"Open agent workspace"}</a>}
    </section>}
-  {data&&<nav className="flagship-founder-dock" aria-label="Founder quick navigation">
-   <a href="#founder-today" aria-current={view==="founder-today"?"page":undefined}><DockIcon name="today"/>Home</a>
-   <a href="#founder-funding" aria-current={view==="founder-funding"||view==="founder-member-requests"?"page":undefined}><DockIcon name="fund"/>Fund</a>
-   <a href="#founder-stock" aria-current={view==="founder-stock"?"page":undefined}><DockIcon name="allocate"/>Agents</a>
-   <a href="#founder-applications" aria-current={teamView?"page":undefined}><DockIcon name="team"/>Team</a>
-   {!data.directConnections&&<a href="/app/credits?from=founder#your-wallet"><DockIcon name="fund"/>Wallet</a>}
+  {data&&<nav className="em-dock" aria-label="Founder quick navigation">
+  <a href="/founder#founder-today" aria-current={view==="founder-today"?"page":undefined}><DockIcon name="today"/>Home</a>
+  <a href="#founder-members" aria-current={view==="founder-members"?"page":undefined}><DockIcon name="team"/>Members</a>
+  <a href="#founder-agents" aria-current={teamView?"page":undefined}><DockIcon name="allocate"/>Agents</a>
+  <DashboardMenu founder agent logout={()=>api("/api/founder-signin",{action:"logout"})}/>
   </nav>}
  </main>;
 }

@@ -11,7 +11,7 @@ export default function CommunityStudio(){
  if(r.status===401){fail("Sign in with your founder email to review submissions.");return}if(!r.ok)throw Error();set(await r.json());
  }catch{fail("Refresh to check the latest status.")}finally{wait(false)}
  }
- const direct=new URLSearchParams(location.search).get("community")==="1";
+ const direct=true;
  useEffect(()=>{if(direct)void refresh()},[direct]);
  const labels={paused:"Pause all publishing",night:"Anonymous Nights · 9:30 PM",weekly:"Weekly programme · 8 PM",crown:"Crown updates · 6 PM"};
  return <details id="community-studio" open={direct||undefined} className="community-studio" onToggle={e=>{if(e.currentTarget.open&&!direct)void refresh()}}><summary>Community Studio</summary>

@@ -129,7 +129,7 @@ async function handle({ env, request }) {
   }
   if (!member) throw new ApiError(401, "Open your linked Emorva account.");
   if (!member.telegram_user_id) return reply({ linked: false });
-  if (member.status !== "active" || member.adult_assurance_status !== "passed")
+  if (!["active","pending"].includes(member.status) || !["unverified","pending","passed"].includes(member.adult_assurance_status))
     throw new ApiError(403, "Finish your age check before using the album.");
   if (!write) return reply(await read(env, member));
   sameOrigin(request);
@@ -172,7 +172,7 @@ async function handle({ env, request }) {
       throw new ApiError(400, "Confirm your sharing choice.");
   }
   const current = await env.DB.prepare(
-    "SELECT 1 FROM members WHERE id=? AND telegram_user_id=? AND " + adult,
+    "SELECT 1 FROM members WHERE id=? AND telegram_user_id=? AND " + (action==="share"?adult:"status IN ('active','pending') AND adult_assurance_status IN ('unverified','pending','passed') AND identity_status<>'rejected'"),
   )
     .bind(member.id, member.telegram_user_id)
     .first();

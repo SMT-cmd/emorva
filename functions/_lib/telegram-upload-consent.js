@@ -1,7 +1,7 @@
 import {introExchangeEnabled} from "./intro-exchange.js";
 
 export const requiresTelegramUploadConsent=env=>introExchangeEnabled(env)||env.TELEGRAM_ALBUM_UPLOAD_CONSENT_REQUIRED==="true";
-const memberEligible="m.status='active' AND m.adult_assurance_status='passed'";
+const memberEligible="m.status IN ('active','pending') AND m.adult_assurance_status IN ('unverified','pending','passed') AND m.identity_status<>'rejected'";
 const matching=" FROM staged_telegram_album_upload_consent c JOIN members m ON m.id=c.member_id AND m.telegram_user_id=c.telegram_user_id";
 export const albumUploadGate=(member,mid)=>"EXISTS(SELECT 1 FROM staged_telegram_album_upload_consent c WHERE c.member_id="+member+".id AND c.telegram_user_id="+member+".telegram_user_id AND c.accepted_after_message_id IS NOT NULL AND "+mid+">c.accepted_after_message_id)";
 export async function uploadConsentStatus(env,sender,memberId=null,mid=Number.MAX_SAFE_INTEGER){

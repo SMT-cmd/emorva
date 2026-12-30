@@ -43,16 +43,17 @@ export async function saveBotPortrait(env,owner,message){
  if(!photo?.file_id||!photo.file_unique_id||!Number.isSafeInteger(photo.file_size)||photo.file_size<1||photo.file_size>8*1024*1024)return "unsupported";
  return storeAlbumFile(env,sender,message,{type:"photo",fileId:photo.file_id,uniqueId:photo.file_unique_id},owner.id);
 }
+const privateUpload="m.status IN ('active','pending') AND m.adult_assurance_status IN ('unverified','pending','passed') AND m.identity_status<>'rejected'";
 async function storeAlbumFile(env,sender,message,file,ownerId=null){
  const db=env.DB,consent=requiresTelegramUploadConsent(env);
  if(consent){const status=await uploadConsentStatus(env,sender,ownerId,message.message_id);if(status!=="accepted")return status==="required"?"needs_agreement":status;}
  const r=await db.prepare("INSERT OR IGNORE INTO telegram_profile_album_files(id,member_id,telegram_user_id,telegram_message_id,file_id,file_unique_id,media_type)"+
-  " SELECT ?,m.id,m.telegram_user_id,?,?,?,? FROM members m WHERE m.telegram_user_id=? AND "+active("m")+
+  " SELECT ?,m.id,m.telegram_user_id,?,?,?,? FROM members m WHERE m.telegram_user_id=? AND "+privateUpload+
   " AND (? IS NULL OR m.id=?) AND ? > COALESCE((SELECT clear_through_message_id FROM telegram_profile_album_settings WHERE member_id=m.id),0)"+
   " AND (SELECT count(*) FROM telegram_profile_album_files t WHERE t.member_id=m.id AND t.media_type=?)<5"+(consent?" AND "+albumUploadGate("m","?"):""))
   .bind(crypto.randomUUID(),message.message_id,file.fileId,file.uniqueId,file.type,sender,ownerId,ownerId,message.message_id,file.type,...(consent?[message.message_id]:[])).run();
  if(change(r)===1)return "saved";
- const member=await db.prepare("SELECT id FROM members m WHERE m.telegram_user_id=? AND "+active("m")).bind(sender).first();
+ const member=await db.prepare("SELECT id FROM members m WHERE m.telegram_user_id=? AND "+privateUpload).bind(sender).first();
  if(!member)return "unavailable";
  const previous=await db.prepare("SELECT 1 AS found FROM telegram_profile_album_files WHERE member_id=? AND file_unique_id=?").bind(member.id,file.uniqueId).first();
  return previous?"duplicate":"not_saved";

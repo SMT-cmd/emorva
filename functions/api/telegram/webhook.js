@@ -103,14 +103,14 @@ const albumHelp="Your Telegram album can hold 5 photos and 5 videos. Send ordina
 const albumReplies={
  saved:"Saved privately to your Telegram album. Use /album to check it, or /sharealbum to allow sharing your current files with connection partners.",
  duplicate:"That file is already in your Telegram album.",
- unavailable:"Link your Telegram account and finish age verification on Emorva before adding album media.",
+ unavailable:"Check your Telegram link in Emorva account settings before adding media.",
  unsupported:"Send an original photo up to 8 MB or a video up to 20 MB and 30 seconds. Forwarded messages and documents aren't accepted.",
  not_saved:"This file wasn't added. The album holds up to 5 photos and 5 videos. Use /album to check or /clearalbum to start over."
 };
 
 async function askAlbumAgreement(env,chatId){
  const nonce=await openUploadConsent(env,String(chatId));
- if(!nonce)return send(env,chatId,"Link Telegram and complete your Emorva age check before uploading.");
+ if(!nonce)return send(env,chatId,"Link Telegram in your Emorva account before uploading.");
  return send(env,chatId,"Before you upload: Emorva will save a reference to each photo or video in your private album. Nothing is shared unless you agree to share it with someone you show interest in. Tap Agree, then send your media.",keyboard([[btn("Agree","album-agree:"+nonce)]]));
 }
 
@@ -212,7 +212,7 @@ export async function onRequestPost(ctx){
     const action=availabilityCommand==="available"?"start":availabilityCommand==="pause"?"pause":"status";
     const state=await changeFreeAvailability(env.DB,String(chatId),action);
     const message=state.eligible===false?"Verify your age and enable profile visibility first.":state.available
-      ?(action==="start"?"Availability is on for 24 hours. No credits were charged. Use /pause to switch it off.":"Your availability is on. Use /pause to switch it off.")
+      ?(action==="start"?"Availability stays on while your profile is visible. Use /pause to switch it off.":"Your availability is on. Use /pause to switch it off.")
       :"Availability is off. Use /available to switch it on without spending credits.";
     await send(env,chatId,message,searchButton(env));
    }else if(data.message.from?.id===chatId&&!data.message.from?.is_bot){

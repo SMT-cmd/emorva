@@ -15,6 +15,14 @@ export async function onRequestPost({request,env}){
  try{
   const m=await memberSession(request,env);requireAssured(m);
   const data=await bodyJson(request),intent=String(data.intent||""),city=String(data.city||"").trim(),minAge=Number(data.minAge||18),maxAge=Number(data.maxAge||80);
+  if(data.browse===true){
+   if(!directConnectionsEnabled(env)||env.FREE_AVAILABILITY_ENABLED!=="true"||!memberBlockingGuardEnabled(env))throw new ApiError(403,"Browsing is unavailable.");
+   const offset=data.offset??0,region=String(data.state||"").trim(),state=region?canonicalState(region):"";
+   const lga=data.lga?canonicalLga(state,String(data.lga)):"";
+   if((region&&!state)||(data.lga&&!lga)||city.length>60||!Number.isSafeInteger(offset)||offset<0||offset>12000)throw new ApiError(400,"Check your search location.");
+   const found=await eligibleDiscovery(env.DB,{intent:"",viewer:m.id,now:new Date().toISOString(),city,state,lga,minAge:18,maxAge:99,freeAvailability:true,blocking:true,telegramRequired:introTelegramRequired(env),browseOffset:offset});
+   return reply({profiles:found.slice(0,12).map(({name,age,city})=>({name,age,city})),more:found.length>12});
+  }
   const gender=data.gender===undefined?"any":data.gender;
   if(!["any","female","male","nonbinary"].includes(gender))throw new ApiError(400,"Choose a valid person preference.");
   const network=agentNetworkEnabled(env);requireAgentNetwork(env);
@@ -28,7 +36,7 @@ export async function onRequestPost({request,env}){
   const lga=suppliedLga?canonicalLga(state,suppliedLga):"";
   if(suppliedState===null||suppliedLga===null||area===null||suppliedState.length>60||suppliedLga.length>60||area.length>60||
    (suppliedState&&!state)||(suppliedLga&&!lga)||(area&&locationKey(area).length<2)||
-   (!city&&!state)||[city,state,area].some(value=>value.length===1)||
+   [city,state,area].some(value=>value.length===1)||
    !getIntent(intent)||city.length>60||!Number.isInteger(minAge)||!Number.isInteger(maxAge)||minAge<18||maxAge>99||minAge>maxAge)throw new ApiError(400,"Invalid search filters.");
   const key=String(request.headers.get("idempotency-key")||"");
   if(!/^[a-zA-Z0-9-]{16,80}$/.test(key))throw new ApiError(400,"Search request ID required.");

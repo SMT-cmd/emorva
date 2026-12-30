@@ -132,7 +132,7 @@ export default function TelegramAlbum({
     }
   }
   useEffect(() => {
-    if (eligible && online) void request();
+    if (online) void request();
   }, [init, eligible, online]);
   const disabled = !online || busy;
   return (
@@ -140,12 +140,13 @@ export default function TelegramAlbum({
       <div className="tg-album-heading"><span className="tg-album-badge">PRIVATE ALBUM</span><h3>Telegram album</h3><p>Add up to 5 photos and 5 videos.</p></div>
       {!eligible ? (
         <>
-          <p>Finish your age check to use your private album.</p>
+          <p>Add photos privately now. Verify your age before sharing.</p>
           <button type="button" className="member-secondary" onClick={onAge}>
             Check age status
           </button>
         </>
-      ) : (
+      ) : null}
+      {(
         <>
           {!online && <p role="status">Reconnect to manage your album.</p>}
           {album && !album.linked && (
@@ -280,7 +281,7 @@ export default function TelegramAlbum({
                   </div>
                 ) : (
                   <>
-                    {album.shared < album.saved && (
+                    {eligible && album.shared < album.saved && (
                       <button
                         className="member-secondary"
                         type="button"

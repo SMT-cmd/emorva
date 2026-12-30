@@ -45,11 +45,11 @@ export function useWorkspacePage(items:WorkspaceLink[],fallback:string){
  return {active,navigate};
 }
 
-export function CompactDock({items,name,active,navigate}:{items:WorkspaceLink[];name:string;active:string;navigate:(event:MouseEvent<HTMLAnchorElement>,id:string)=>void}){
- return <nav className="credits-jump compact-task-dock" aria-label={name}>
+export function CompactDock({items,name,active,navigate,menu}:{menu?:import("react").ReactNode;items:WorkspaceLink[];name:string;active:string;navigate:(event:MouseEvent<HTMLAnchorElement>,id:string)=>void}){
+ return <nav className={menu?"em-dock":"credits-jump compact-task-dock"} aria-label={name}>
   {items.map(({id,label,icon,href})=><a key={id} href={href??("#"+id)} aria-current={active===id?"page":undefined} aria-controls={href?undefined:id} onClick={href?undefined:event=>navigate(event,id)}>
    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={symbols[icon]}/></svg>{label}
-  </a>)}
+  </a>)}{menu}
  </nav>;
 }
 export function Pager({index,last,update,name}:{index:number;last:number;update:(index:number)=>void;name:string}){

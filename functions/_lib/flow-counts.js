@@ -1,7 +1,7 @@
 const tracked=new Map(Object.entries({
  "/api/email-signin":"Email sign-in","/api/me":"Profile setup","/api/age-assurance":"Age review",
  "/api/member-portrait":"Profile picture","/api/profile-media":"Private media","/api/telegram/album":"Telegram album",
- "/api/discovery-photo":"Discover photo","/api/agent-public-join":"Agent signup","/api/agent-signup-provenance":"Agent referral",
+ "/api/discovery-photo":"Discover photo","/api/agent-payout":"Payout setup","/api/agent-public-join":"Agent signup","/api/agent-signup-provenance":"Agent referral",
  "/api/telegram/account-link":"Telegram linking","/api/community-intro":"Introductions","/api/community-studio":"Community Studio"
 }));
 export function recordFlow(context,path,status){

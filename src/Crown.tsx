@@ -462,7 +462,7 @@ export default function Crown() {
                   {round.queue?.map((e) => (
                     <div key={e.slug} className="cr-review">
                       <img src={photo(e.photo_key)} alt={e.display_name} />
-                      <strong>{e.display_name}</strong>{e.ageReady===false&&<a href="/founder#founder-today">Awaiting age verification</a>}
+                      <strong>{e.display_name}</strong>{e.ageReady===false&&<a href="/founder#founder-reviews">Awaiting age verification</a>}
                       {!round.practice && <button
                         disabled={busy||e.ageReady===false}
                         onClick={() =>
@@ -664,9 +664,9 @@ export default function Crown() {
                     </button>
                   </form>
                 ) : (
-                  section==="#join-crown"?<div className="journey-box"><h3>Enter Crown for free</h3><p>For women aged 18 or older. One portrait and a private age check.</p><div className="journey-links"><a href={joinHref}>Create contestant account</a><a href="/sign-in/email?return=%2Fcrown%23join-crown">Sign in</a></div></div>:null
+                  section==="#join-crown"?<div className="journey-box"><h3>Enter Crown for free</h3><p>One Emorva account for Crown and matchmaking. Women 18+ can enter now and verify before publication.</p><div className="journey-links"><a href={joinHref}>Create Emorva account</a><a href="/sign-in/email?return=%2Fcrown%23join-crown">Sign in</a></div></div>:null
                 ))}
-              {!contestant&&section!=="#leaderboard"&&round.mine==="pending"&&round.campaignSchedule&&!verified&&<CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/>}
+              {!contestant&&section!=="#leaderboard"&&round.mine==="pending"&&round.campaignSchedule&&!verified&&<><a className="cr-cta cr-secondary" href="/app?view=profile&section=details">Continue to my Emorva profile</a><CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/></>}
               {!contestant&&round.mine && (
                 <section>
                   <h3>

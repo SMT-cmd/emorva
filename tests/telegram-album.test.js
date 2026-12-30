@@ -53,6 +53,14 @@ const setup=async(t)=>{
  return {raw,env,pay,calls,sent,update,agree,message,text,photo,video,queue,drain,request,track,accept,mockSend:fn=>{send=fn;}};
 };
 
+test("pending members can save private album files but cannot share them",async t=>{
+ const a=await setup(t);
+ a.raw.exec("UPDATE members SET status='pending',adult_assurance_status='unverified' WHERE id='ada'");
+ await a.photo(10102,6,"draft");
+ await a.text(10102,7,"/sharealbum");
+ assert.equal(a.raw.prepare("SELECT count(*) n FROM telegram_profile_album_files WHERE member_id='ada' AND share_nonce IS NULL").get().n,1);
+ assert.equal(a.sent().length,0);
+});
 test("private upload requires the signed bot, linked owner and retrieved assurance; type cap and replay are enforced",async t=>{
  const a=await setup(t);
  assert.equal((await a.update(a.message(10102,2,{photo:[{file_id:"spoof",file_unique_id:"u",file_size:100}]}),"wrong-secret")).status,403);
@@ -72,7 +80,7 @@ test("private upload requires the signed bot, linked owner and retrieved assuran
  assert.equal(a.sent().length,0);
  a.raw.exec("UPDATE members SET adult_assurance_status='failed' WHERE id='ada'");
  await a.video(10102,22,"failed");
- assert.match(a.calls.at(-1).payload.text,/finish age verification/);
+ assert.match(a.calls.at(-1).payload.text,/Check your Telegram link/);
  await a.text(10102,23,"/clearalbum");
  assert.equal(a.raw.prepare("SELECT count(*) AS n FROM telegram_profile_album_files").get().n,0);
  a.raw.exec("UPDATE members SET adult_assurance_status='passed' WHERE id='ada'");

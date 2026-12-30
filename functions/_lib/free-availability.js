@@ -15,7 +15,7 @@ async function change(db,sql,id,action,now){
   return {available:false,endsAt:null};
  }
  if(action==="start"){
-  const endsAt=now+86400;
+  const endsAt=253402300799;
   const r=await db.prepare(sql.start).bind(endsAt,id).run();
   return r.meta?.changes===1?{available:true,endsAt}:{available:false,endsAt:null,eligible:false};
  }

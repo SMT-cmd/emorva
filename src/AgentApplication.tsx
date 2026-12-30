@@ -88,6 +88,6 @@ export default function AgentApplication(){
      </div>
     </form>}
   </section>
-  <AccessDock/>
+  <AccessDock signedIn={!!data} agent={data?.application?.state==="approved"}/>
  </main>;
 }

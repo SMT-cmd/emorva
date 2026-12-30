@@ -24,3 +24,5 @@
 .agent-direct-workspace .compact-task-dock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .agent-direct-workspace .compact-task-dock a{justify-content:center;min-width:0;white-space:nowrap;font-size:12px;padding:8px 3px}
 .agent-direct-workspace .desk-panel{overflow-wrap:anywhere}
+
+.payout-guide{display:block;width:min(100%,360px);height:auto;aspect-ratio:18/25;border:0;margin:1rem auto;border-radius:14px;background:#45122b}

@@ -23,7 +23,7 @@ function areaFilter(column,key){
  if(key.length<4)return {q:text+"=?",args:[key]};
  return {q:"("+text+"=? OR instr(' '||"+text+"||' ',' '||?||' ')>0 OR (length("+text+")>=4 AND instr(' '||?||' ',' '||"+text+"||' ')>0))",args:[key,key,key]};
 }
-export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",lga="",area="",minAge,maxAge,gender="any",freeAvailability=false,blocking=false,pool="explore",telegramRequired=false,network=false},receiptIds){
+export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",lga="",area="",minAge,maxAge,gender="any",freeAvailability=false,blocking=false,pool="explore",telegramRequired=false,network=false,browseOffset=null},receiptIds){
  if(receiptIds&&receiptIds.length===0)return [];
  if(!["any","female","male","nonbinary"].includes(gender))return [];
  // Old installs may not yet have the referral ledger. An own-agent search
@@ -52,10 +52,12 @@ export async function eligibleDiscovery(db,{intent,viewer,now,city,state="",lga=
   (region?" AND "+normalized("p.state_region")+" IN ("+legacyNames.map(()=>"?").join(",")+")":"")+
   (lgaKey?" AND ("+normalized("p.local_government")+"=? OR (COALESCE(p.local_government,'')='' AND ("+normalized("p.area")+"=? OR "+normalized("p.city")+"=?)))":"")+
   (areaFields.length?" AND ("+areaFields.map(x=>x.q).join(" OR ")+")":"")+(gender==="any"?"":" AND p.gender=?");
- const args=[intent,viewer,minAge,maxAge,...(city?[locationKey(city)]:[]),...legacyNames,...(lgaKey?[lgaKey,lgaKey,lgaKey]:[]),
+ const browse=Number.isSafeInteger(browseOffset)&&browseOffset>=0&&freeAvailability&&blocking&&!receiptIds&&!network&&pool==="explore";
+ const sql=browse?visibleSql.replace("JOIN member_intents i ON i.member_id=p.member_id AND i.intent_id=? AND i.enabled=1","").replace("WHERE p.member_id<>?", "WHERE EXISTS(SELECT 1 FROM member_intents i WHERE i.member_id=p.member_id AND i.enabled=1) AND p.member_id<>?"):visibleSql;
+ const args=[...(browse?[]:[intent]),viewer,minAge,maxAge,...(city?[locationKey(city)]:[]),...legacyNames,...(lgaKey?[lgaKey,lgaKey,lgaKey]:[]),
   ...areaFields.flatMap(x=>x.args),...(gender==="any"?[]:[gender]),...availability.args,...(blocking?[viewer]:[]),...(agency?[viewer]:[])];
  const where=receiptIds?" AND p.member_id IN ("+receiptIds.map(()=>"?").join(",")+")":"";
- const found=(await db.prepare(visibleSql+location+" AND "+availability.sql+pair+agency+(telegramRequired?" AND "+introTelegramSql("m"):"")+where+" ORDER BY p.updated_at DESC LIMIT 5").bind(...args,...(receiptIds||[])).all()).results||[];
+ const found=(await db.prepare(sql+location+" AND "+availability.sql+pair+agency+(telegramRequired?" AND "+introTelegramSql("m"):"")+where+(browse?" ORDER BY p.updated_at DESC,p.member_id LIMIT 13 OFFSET ?":" ORDER BY p.updated_at DESC LIMIT 5")).bind(...args,...(browse?[browseOffset]:receiptIds||[])).all()).results||[];
  if(!receiptIds)return found.map(fields);
  const byId=new Map(found.map(v=>[v.id,fields(v)]));
  return receiptIds.map(id=>byId.get(id)).filter(Boolean);
