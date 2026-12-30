@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {community,mutual} from '../functions/_lib/community.js';
+import {tick} from '../functions/_lib/community-scheduler.js';
+test('private request, moderation, timed delivery, consent, withdrawal',async t=>{
+ const raw=new DatabaseSync(':memory:');t.after(()=>raw.close());
+ raw.exec("CREATE TABLE staged_telegram_channel_welcome(key,enabled,chat_id);INSERT INTO staged_telegram_channel_welcome VALUES('main',1,'-101');CREATE TABLE members(id TEXT PRIMARY KEY,telegram_user_id TEXT,status TEXT,adult_assurance_status TEXT); INSERT INTO members VALUES ('a','1','active','passed'),('b','2','active','passed'),('c','3','pending','unverified'); CREATE TABLE staged_founder_roles(member_id); INSERT INTO staged_founder_roles VALUES('f');CREATE TABLE age_alert_destinations(founder_id,chat,confirmed);INSERT INTO age_alert_destinations VALUES('f','77',1);CREATE TABLE member_block_pairs(member_a,member_b);CREATE TABLE member_profiles(member_id,visibility,permits_invites);CREATE TABLE member_intents(member_id,intent_id,enabled);CREATE TABLE member_free_availability(member_id,ends_at);INSERT INTO member_profiles VALUES('a','discovery',1); INSERT INTO member_intents VALUES('a','friends',1); INSERT INTO member_free_availability VALUES('a',unixepoch()+86000);");
+ raw.exec(readFileSync('database/staged/community.sql','utf8'));raw.exec("UPDATE community_controls SET paused=0");
+ const env={TELEGRAM_BOT_TOKEN:"test",DB:{prepare:s=>({bind:(...args)=>({first:async()=>raw.prepare(s).get(...args),all:async()=>({results:raw.prepare(s).all(...args)}),run:async()=>({meta:raw.prepare(s).run(...args)})})}),batch:async a=>Promise.all(a.map(x=>x.run()))}};
+ const out=[];
+ t.mock.method(globalThis,'fetch',async(u,o)=>{const b=JSON.parse(o.body);if(u.endsWith("getChat"))return Response.json({ok:true,result:{id:-101,type:"channel",username:"Emorva"}});if(b.chat_id==="-101")b.chat_id="@Emorva";out.push(b);return Response.json({ok:true,result:{message_id:out.length,chat:{username:"Emorva"}}})});
+ const dm=(id,text,reply_to_message)=>community(env,{message:{from:{id},chat:{type:'private',id},text,reply_to_message}});
+ const click=(id,data)=>community(env,{callback_query:{id:'click',from:{id},message:{chat:{id,type:'private'}},data:'cr:'+data}});
+ await dm(3,'/start request');assert.match(out.at(-1).text,/age check/);
+ await dm(1,'/start request');await click(1,'topic:friends');
+ const prompt={from:{is_bot:true},text:out.at(-1).text};
+ await dm(1,'Looking for someone who loves books.',prompt);
+ const card=()=>raw.prepare('select * from community_cards').get();
+ assert.equal(card().state,'preview');const id=card().id;
+ await click(1,'submit:'+id);assert.equal(out.at(-2).chat_id,'77');
+ await click(2,'approve:'+id);assert.equal(card().state,'review');
+ await click(77,'approve:'+id);assert.equal(card().state,'queued');
+ const time=Date.parse(new Date().toISOString().slice(0,10)+'T15:00:00Z');t.mock.method(Date,'now',()=>time);
+ raw.prepare('update community_cards set reviewed=?').run(time/1000-3600);
+ await tick(env);await tick(env);
+ assert.equal(card().state,'live');assert.equal(out.filter(x=>x.chat_id==='@Emorva').length,1);
+ await click(2,'respond:'+id+':1');const rid=raw.prepare('select id from community_replies').get().id;
+ assert.ok(!await mutual(env,rid,'b'));await click(1,'accept:'+rid);
+ assert.equal((await mutual(env,rid,'b')).owner,'a');assert.ok(!await mutual(env,rid,'c'));
+ await click(1,'withdraw:'+id);assert.ok(!await mutual(env,rid,'b'));assert.equal(card().removed,1);
+})

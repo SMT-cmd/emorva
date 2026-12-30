@@ -434,6 +434,17 @@ export default function MemberSpace(){
    else {setSetupUnknown(true);setSetupIssue("We couldn’t confirm the save. Check your saved profile before you try again.");}
   }finally{setupWrite.current=false;setBusy(false);}
  }
+ const invite=new URLSearchParams(location.search).get("mutual");
+ const [inviteNote,setInviteNote]=useState(""),[outside,setOutside]=useState(false);
+ async function openMutual(){
+  if(!invite||busy||!canDiscover)return;
+  setBusy(true);
+  try{
+   const data=await readAccountJson<{matches:Result[];intent:string;pool:SearchPool;receipt:string;confirm?:boolean}>("/api/community-intro",{method:"POST",headers:authHeaders(init),body:JSON.stringify({id:invite,cross:outside})});
+   if(data.confirm){setOutside(true);setInviteNote("Outside your network. A completed connection costs ₦2,000 extra. Viewing is free.");return}
+   setResults(data.matches);setResultIndex(0);setResultIntent(data.intent);setResultPool(data.pool);setResultReceipt(data.receipt);setSearchEditing(false);setSearchState("ready");setInviteNote("");
+  }catch(err){setInviteNote(err instanceof Error?err.message:"This introduction has closed.")}finally{setBusy(false)}
+ }
  const search=async(e:FormEvent)=>{e.preventDefault();if(!canDiscover||busy||searchWrite.current)return;
   if(searchStep===0&&member?.agentNetwork&&searchPool==="cross_agent"&&!crossNetworkConsent){setSearchDraftError("Confirm the outside-network connection surcharge first.");return;}
   if(searchStep<2){if(searchStep===1&&!searchCity.trim()&&!searchStateRegion.trim()){setSearchDraftError("Choose a state or enter a city to search.");return;}setSearchDraftError("");setSearchStep(searchStep+1);return;}
@@ -646,6 +657,7 @@ export default function MemberSpace(){
   </section>}
   {tab==="discover"&&<section className="member-panel experience-enter"><h2 className="member-screen-title">Discover</h2>{!canMatch&&<div className="app-centered-task"><div className="app-system-art"><StateGlyph kind="locked"/></div><h3>Finish your age check first</h3><p>Add a headshot and photo ID for a private 18+ check before searching.</p><button type="button" className="member-primary" onClick={()=>navigate("profile","age")}>Verify your age</button>{reviewOptions}</div>}
    {canMatch&&member?.agentNetwork&&member.agentNetworkAssignment!=="active"&&<div className="app-centered-task"><div className="app-system-art"><StateGlyph kind="locked"/></div><h3>{member.agentNetworkAssignment==="unassigned"?"Choose your agent":"Your agent network is temporarily unavailable"}</h3><p>{member.agentNetworkAssignment==="unassigned"?"Your chosen approved agent becomes your original network. It cannot be changed by using a different invitation link.":"Your original agent assignment is protected. Contact support to restore access."}</p>{member.agentNetworkAssignment==="unassigned"&&<a className="member-primary" href="/app/credits?from=discover#your-wallet">Choose an agent</a>}</div>}
+   {canDiscover&&invite&&searchEditing&&<div className="member-next-card"><h3>It’s mutual</h3>{inviteNote&&<p role="status">{inviteNote}</p>}<button type="button" className="member-primary" disabled={busy} onClick={()=>void openMutual()}>{outside?"Continue across networks":"View introduction"}</button></div>}
    {canDiscover&&searchEditing&&<form className="member-form task-form" onSubmit={search} aria-busy={busy}>
     <TaskProgress current={searchStep+1} total={3} label="Search preferences progress"/>
     <TaskHeading stage={searchStep} id="discover-search-question">{["What are you looking for?","Where would you like to meet?","Choose an age range"][searchStep]}</TaskHeading>

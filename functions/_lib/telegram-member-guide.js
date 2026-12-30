@@ -9,7 +9,7 @@ const button=(text,callback_data)=>({text,callback_data});
 const url=(text,path)=>({text,url:origin+path});
 const options=[button('💞 Matchmaking','member-guide:match'),button('👑 Enter Crown','member-guide:crown'),button('Vote in Crown','member-guide:vote')];
 const keyboard=(rows)=>({inline_keyboard:rows});
-export const privateGuideChoice={text:'What would you like to do? Emorva is for adults aged 18+. Choose a goal, and I’ll show your next step. Never send an age document or selfie here.',reply_markup:keyboard([[options[0],options[1]],[options[2]],[button('Continue my setup','member-guide:resume')],[url('Sign in','/sign-in/email?mode=login'),{text:'Support',url:'https://t.me/EmorvaSupport'}],[button('Stop reminders','member-guide:stop')]])};
+export const privateGuideChoice={text:'What would you like to do? Emorva is for adults aged 18+. Choose a goal, and I’ll show your next step. Never send an age document or selfie here.',reply_markup:keyboard([[options[0],options[1]],[options[2]],[button('Continue my setup','member-guide:resume')],[{text:"💌 Anonymous requests",url:"https://t.me/EmorvaBot?start=requests"}],[url('Sign in','/sign-in/email?mode=login'),{text:'Support',url:'https://t.me/EmorvaSupport'}],[button('Stop reminders','member-guide:stop')]])};
 export async function memberGuideInstalled(env){
  try{return !!env.DB&&!!await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='staged_telegram_member_guides'").bind().first()}catch{return false}
 }

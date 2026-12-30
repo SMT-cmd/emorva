@@ -36,6 +36,7 @@ export async function engagementPost(request,env,{publicKey='',expiresAt=0,now=D
  const db=env.DB;
  try{
   if(action==='historical-guide-recovery-v1')return json(200,await recoverHistoricalGuideInvites(env,{now,transport}));
+  if(action==='daily'&&await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='community_controls'").bind().first())return json(200,{scheduled:false});
   if(action==='historical-guide-invites')return json(200,await historicalGuideInvites(env,{now,transport}));
   if(action==='agent-checkins'){await flushAgentFlyer(env,transport,now).catch(()=>{});return json(200,await flushAgentCheckins(env,{now,transport}));}
   if(action==='member-reminders')return json(200,await flushMemberGuideReminders(env,{now,transport}));

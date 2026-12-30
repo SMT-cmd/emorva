@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS community_controls(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER DEFAULT 1,night INTEGER DEFAULT 0,weekly INTEGER DEFAULT 0,crown INTEGER DEFAULT 0,launch TEXT);
+INSERT OR IGNORE INTO community_controls(id) VALUES(1);
+CREATE TABLE IF NOT EXISTS community_clock (proof TEXT PRIMARY KEY,expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS community_log(slot TEXT PRIMARY KEY,at INTEGER NOT NULL,state TEXT NOT NULL,mid INTEGER,post TEXT);
+CREATE TABLE IF NOT EXISTS community_cards(id TEXT PRIMARY KEY,owner TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,tg TEXT NOT NULL,kind TEXT NOT NULL,topic TEXT NOT NULL,body TEXT NOT NULL DEFAULT '',state TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL,mid INTEGER,reviewed INTEGER,reviewer TEXT,removed INTEGER DEFAULT 0);
+CREATE UNIQUE INDEX IF NOT EXISTS community_single ON community_cards(owner,kind) WHERE state IN ('writing','preview','review','queued','sending','live');
+CREATE INDEX IF NOT EXISTS community_queue ON community_cards(kind,state,reviewed);
+CREATE TABLE IF NOT EXISTS community_replies(id TEXT PRIMARY KEY,card TEXT REFERENCES community_cards(id) ON DELETE CASCADE,sender TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,tg TEXT NOT NULL,body TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,UNIQUE(card,sender));
+CREATE TABLE IF NOT EXISTS community_updates(id TEXT PRIMARY KEY,at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS community_limits(owner TEXT PRIMARY KEY,until_time INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS community_reports(card TEXT,reporter TEXT,at INTEGER,PRIMARY KEY(card,reporter));

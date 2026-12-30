@@ -34,6 +34,7 @@ export async function handleChannelJoin(env,update,{now=Date.now(),transport=(ur
    !Number.isSafeInteger(c.chat.id)||c.chat.id>=0||!Number.isSafeInteger(c.date)||
    !Number.isSafeInteger(user?.id)||user.id<=0||user.is_bot!==false||old?.user?.id!==user.id||
    !isNotJoined(old)||!isJoined(next))return false;
+ if(await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='community_controls'").bind().first())return false;
  const state=await env.DB.prepare("SELECT chat_id,enabled,activated_ms FROM staged_telegram_channel_welcome WHERE key='main'").bind().first();
  if(state?.enabled!==1||String(c.chat.id)!==state.chat_id||c.date*1000<Math.floor(state.activated_ms/1000)*1000||c.date*1000>now+60000)return false;
  const id=await digest(env.TELEGRAM_WEBHOOK_SECRET,user.id,c.chat.id);

@@ -183,6 +183,7 @@ export async function onRequestPost(ctx){
  catch(error){return error instanceof ApiError?new Response("Too large",{status:error.status}):new Response("Invalid JSON",{status:400});}
  if(!data||typeof data!=="object"||Array.isArray(data))return new Response("Invalid JSON",{status:400});
  try{
+  if(await (await import("../../_lib/community.js")).community(env,data))return new Response("OK");
   if(ctx.waitUntil)ctx.waitUntil(flushAgentFlyer(env).catch(()=>{}));
   if(data.chat_member){await handleChannelJoin(env,data);await handleAgentAssistantJoin(env,data);}
   else if(data.callback_query)await handleCallback(env,data.callback_query);
