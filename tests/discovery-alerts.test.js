@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
-import {validEndpoint,sendAlert,publicKey} from "../functions/_lib/browser-alerts.js";
+import {withSigner,validEndpoint,sendAlert,publicKey} from "../functions/_lib/browser-alerts.js";
 import {notifyMember} from "../functions/_lib/notifications.js";
 const sql=name=>readFileSync(new URL("../database/staged/"+name+".sql",import.meta.url),"utf8");
 function setup(){
@@ -38,13 +38,15 @@ test("Push endpoints restricted to approved providers",()=>{
 });
 test("Empty signed alerts, no Telegram dependency, expired subscription cleanup",async t=>{
  const d=setup(),k=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]);
- const env={BROWSER_PUSH_KEY:JSON.stringify(await crypto.subtle.exportKey("jwk",k.privateKey)),DB:{prepare:q=>({bind:(...p)=>({all:async()=>({results:d.prepare(q).all(...p)}),run:async()=>d.prepare(q).run(...p)})})}};
+ d.prepare("INSERT INTO browser_alert_signer VALUES(1,?)").run(JSON.stringify(await crypto.subtle.exportKey("jwk",k.privateKey)));
+ const env={DB:{prepare:q=>({first:async()=>d.prepare(q).get(),bind:(...p)=>({all:async()=>({results:d.prepare(q).all(...p)}),run:async()=>d.prepare(q).run(...p)})})}};
+ const signer=await withSigner(env);
  d.prepare("insert into browser_alerts(endpoint,member_id) values(?,'a')").run(endpoint);
  let calls=0;
  t.mock.method(globalThis,"fetch",async(url,init)=>{
   calls++;assert.equal(url,endpoint);assert.equal(init.body,undefined);assert.equal(init.redirect,"error");
   const [token,key]=init.headers.Authorization.slice(8).split(", k=");
-  assert.equal(key,publicKey(env));
+  assert.equal(key,publicKey(signer));
   const [h,p,s]=token.split(".");
   assert.equal(JSON.parse(Buffer.from(p,"base64url")).aud,new URL(endpoint).origin);
   assert.ok(await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},k.publicKey,Buffer.from(s,"base64url"),Buffer.from(h+"."+p)));
@@ -53,6 +55,6 @@ test("Empty signed alerts, no Telegram dependency, expired subscription cleanup"
  assert.equal(await notifyMember(env,"a","private text"),false);assert.equal(calls,0);
  d.exec("UPDATE members SET status='active',adult_assurance_status='passed'");
  assert.equal(await notifyMember(env,"a","private text"),true);assert.equal(calls,1);
- assert.equal(await sendAlert(env,"a",endpoint),false);
+ assert.equal(await sendAlert(signer,"a",endpoint),false);
  assert.equal(d.prepare("select count(*) n from browser_alerts").get().n,0);d.close();
 });

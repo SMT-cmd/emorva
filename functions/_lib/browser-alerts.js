@@ -1,3 +1,9 @@
+// Cloudflare D1 is private to the server. Only publicKey() is exposed by the API.
+export async function withSigner(env){
+ if(env.BROWSER_PUSH_KEY)return env;
+ const row=await env.DB.prepare("SELECT signing_key FROM browser_alert_signer WHERE singleton=1").first();
+ return row?.signing_key?{DB:env.DB,BROWSER_PUSH_KEY:row.signing_key}:null;
+}
 // An empty push keeps names, messages and account identifiers off the lock screen.
 const encode=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 const part=data=>encode(new TextEncoder().encode(JSON.stringify(data)));
@@ -31,8 +37,11 @@ export async function sendAlert(env,id,endpoint){
  return res.ok;
 }
 export async function alertDevices(env,id,gate,args){
- if(!env.BROWSER_PUSH_KEY)return false;
+ if(!env.DB)return false;
  const {results}=await env.DB.prepare("SELECT b.endpoint FROM browser_alerts b JOIN members m ON m.id=b.member_id WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed'"+gate+" ORDER BY b.created DESC LIMIT 5").bind(id,...args).all();
- const outcomes=await Promise.allSettled(results.map(row=>sendAlert(env,id,row.endpoint)));
+ if(!results?.length)return false;
+ const signer=await withSigner(env);
+ if(!signer)return false;
+ const outcomes=await Promise.allSettled(results.map(row=>sendAlert(signer,id,row.endpoint)));
  return outcomes.some(x=>x.status==="fulfilled"&&x.value);
 }

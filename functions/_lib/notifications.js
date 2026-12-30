@@ -10,7 +10,7 @@ export async function notifyMember(env,memberId,text,context){
  try{
   const gate=blocking?" AND EXISTS (SELECT 1 FROM introduction_requests i WHERE i.id=? AND ? IN (i.requester_id,i.recipient_id) AND m.id IN (i.requester_id,i.recipient_id) AND "+
    interactionOpenSql(true,"i.id")+" AND "+unblockedPairSql(true,"i.requester_id","i.recipient_id")+")":"";
-  const push=env.BROWSER_PUSH_KEY?alertDevices(env,memberId,gate,blocking?[interactionId,fromMemberId]:[]).catch(()=>false):Promise.resolve(false);
+  const push=alertDevices(env,memberId,gate,blocking?[interactionId,fromMemberId]:[]).catch(()=>false);
   if(env.TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED!=="true"||!env.TELEGRAM_BOT_TOKEN)return push;
   const telegram=async()=>{
   const member=await env.DB.prepare("SELECT m.telegram_user_id FROM members m JOIN staged_website_notification_optins o ON o.member_id=m.id WHERE m.id=? AND m.status='active' AND m.adult_assurance_status='passed'"+gate)
