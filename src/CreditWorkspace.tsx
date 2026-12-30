@@ -281,7 +281,7 @@ export default function CreditWorkspace(){
   {data&&<>
    {showAgentFirst&&agentWorkspace}
    <section className="desk-panel compact-pane" id="your-wallet" tabIndex={-1} hidden={active!=="your-wallet"}><h2>{isFounder?"Admin wallet":data.currentAgent?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{unlimited?"Unlimited":data.balance.toLocaleString()}</strong><span>{unlimited?"Admin personal credits":"credits available"}</span></p>
-    {isFounder&&<><p>{unlimited?"Your Admin entitlement covers personal connections and searches. No personal top-up is required.":"Admin issuance and your personal wallet are separate. Unlimited personal usage is not active yet."}</p>{unlimited&&data.balance>0&&<p>Purchased balance: {credits(data.balance)} (kept intact).</p>}
+    {isFounder&&<><p>{unlimited?"Your searches and connections are included.":"Credits you issue and your personal wallet are separate. Unlimited personal usage is not active yet."}</p>{unlimited&&data.balance>0&&<p>Purchased balance: {credits(data.balance)} (kept intact).</p>}
      <nav className="task-menu" aria-label="Admin funding"><a href="#agent-workspace" onClick={e=>navigate(e,"agent-workspace")}>Fund members</a><a href="/founder#founder-stock">Fund agents</a><a href="/founder#founder-funding">Funding overview</a><a href="/app?view=home">My member account</a></nav></>}
     {!isFounder&&<>
     {data.selected?<p>{data.selected.active?"Your agent is "+data.selected.name+".":"Your assigned agent is unavailable."}</p>:<>
@@ -295,7 +295,7 @@ export default function CreditWorkspace(){
     <nav className="task-menu" aria-label="Wallet tasks">{(!isFounder||open)&&<a href="#wallet-topup" onClick={e=>navigate(e,"wallet-topup")}>{open?"View current top-up":"Request top-up"}</a>}<a href="#wallet-history" onClick={e=>navigate(e,"wallet-history")}>Top-up history</a></nav>
    </section>
    <section className="desk-panel compact-pane" id="wallet-topup" tabIndex={-1} hidden={active!=="wallet-topup"}><a className="app-back-link" href="#your-wallet" onClick={e=>navigate(e,"your-wallet")}>← Back to Wallet</a><h2>{open?"Current top-up":unlimited?"Admin entitlement":"Request a top-up"}</h2>
-    {unlimited&&<Notice kind="info" title="No personal top-up is needed." detail="Your Admin entitlement covers personal usage. Existing requests can still be cancelled or reviewed."/>}
+    {unlimited&&<Notice kind="info" title="No personal top-up is needed." detail="Your searches and connections are included. Existing requests can still be cancelled or reviewed."/>}
     {checkout&&unlimited&&<a className="desk-primary" href={checkoutConnectionReturn(checkout.connectionId)}>Return to connection</a>}
     {checkout&&!unlimited&&<p>After your top-up arrives, <a href={checkoutConnectionReturn(checkout.connectionId)}>return to this connection</a> to review the latest fee and balance.</p>}
     {data.canTopUp&&data.selected?.active&&!open?<form onSubmit={event=>void topUp(event)}>

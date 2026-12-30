@@ -337,7 +337,7 @@ export default function Crown() {
             </div>
           )}
           {!round && error && manage && (
-            <a href="/founder">Open founder sign-in</a>
+            <a href="/founder">Sign in as admin</a>
           )}
           {round && (
             <>

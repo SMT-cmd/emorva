@@ -81,7 +81,7 @@ function FounderRecordsPager({count,page,onMove,label}:{count:number;page:number
  </nav>;
 }
 export default function FounderDesk(){
- const [note,setNote]=useState("Checking founder sign-in…"),[data,setData]=useState<Workspace|null>(null);
+ const [note,setNote]=useState("Checking admin sign-in…"),[data,setData]=useState<Workspace|null>(null);
  const [reviewId,setReviewId]=useState(()=>applicationReviewId(location.hash));
  const [view,setView]=useState(()=>new URLSearchParams(location.search).get("community")==="1"&&location.hash==="#founder-today"?"founder-community":getFounderView()),[agentPage,setAgentPage]=useState(0),[historyPage,setHistoryPage]=useState(0);
  useEffect(()=>{
@@ -129,7 +129,7 @@ export default function FounderDesk(){
     if(stop)return;
     if(state.signedIn===true){await workspace();if(!stop)setNote("");return;}
     if(state.provider==="telegram"){setProvider("telegram");setNote("Open the Emorva Mini App, sign in on the website, then return here using the same browser.");return;}
-    if(state.provider==="supabase"){setProvider("supabase");setNote("Sign in with your approved founder account.");return;}
+    if(state.provider==="supabase"){setProvider("supabase");setNote("Sign in with your admin account.");return;}
     if(typeof state.clientId!=="string")throw new Error("Admin sign-in is not active yet.");
     const proof=await api("/api/founder-signin",{action:"start"});
     if(typeof proof.nonce!=="string")throw new Error("Could not prepare sign-in.");
@@ -232,7 +232,7 @@ export default function FounderDesk(){
    <div className="app-entry-heading"><p className="flagship-kicker">Private access</p><h1>Admin workspace</h1></div>
    <NetworkNotice/><ReconnectNotice/>
    <section className="desk-panel founder-access" aria-label="Admin access">
-   {booting?<BootState title="Checking founder access…"/>:loadFailed?<Notice kind="error" title="Couldn’t open the founder workspace." detail={note} onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:<p className="founder-access-note" role="status">{note}</p>}
+   {booting?<BootState title="Checking admin access…"/>:loadFailed?<Notice kind="error" title="Couldn’t open the admin dashboard." detail={note} onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:<p className="founder-access-note" role="status">{note}</p>}
    <div ref={mount} className="founder-google"/>
    {provider==="telegram"&&<a className="desk-primary founder-access-link" href={telegramSigninLink}>Open Emorva in Telegram</a>}
    {provider==="supabase"&&<a className="desk-primary founder-access-link" href={emailSigninHref("/founder"+location.hash,"founder")}>Sign in with email</a>}
@@ -281,7 +281,7 @@ export default function FounderDesk(){
    <div role="status">{note&&<p className="desk-feedback">{note}</p>}</div>
    {view==="founder-funding"&&<section id="founder-funding" className="task-surface" tabIndex={-1} aria-labelledby="founder-funding-title">
     <h2 id="founder-funding-title">Admin credits</h2>
-    <p className="credits-balance"><strong>{data.canIssue?"Unlimited":"Paused"}</strong><span>Admin issuance capacity</span></p><p>Personal credits: <strong>{data.founderCredits?.unlimited?"Unlimited":"Not active for this account"}</strong></p>
+    <p className="credits-balance"><strong>{data.canIssue?"Unlimited":"Paused"}</strong><span>Credit limit</span></p><p>Personal credits: <strong>{data.founderCredits?.unlimited?"Unlimited":"Not active for this account"}</strong></p>
     <p>Issue member credits and agent stock independently of your personal wallet. Existing receipt and eligibility rules apply.</p>
     <nav className="task-menu" aria-label="Funding tasks">
      <a href="#founder-member-requests"><span>Fund members{data.funding?` · ${counts.format(data.funding.total)} pending`:""}</span></a>
