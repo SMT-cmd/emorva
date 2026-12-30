@@ -9,6 +9,7 @@ import "./site.css";
 import "./public-navigation.css";
 import "./task-journey.css";
 import "./app-bottom-navigation.css";
+import "./editorial.css";
 
 function loadTelegram() {
  if (!isTelegramMiniApp()||window.Telegram?.WebApp) return Promise.resolve();

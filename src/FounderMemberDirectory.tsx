@@ -105,7 +105,7 @@ export default function FounderMemberDirectory(){
  const label=(g:Gender)=>groups.find(([key])=>key===g)?.[1]??"Not specified";
  const totals=data?.totals;
  return <section id="founder-members" className="task-surface founder-member-directory" tabIndex={-1} aria-label="Member directory">
-  <h2>Member directory</h2><p className="member-note">Private founder view. Only suggest introductions for verified members who have switched on discovery.</p>
+  <p className="member-note">Suggest introductions only for verified members who are discoverable.</p>
   <div className="member-form"><label>Find by name, town or area<input type="search" value={q} maxLength={60} onChange={e=>{search(e.target.value);setPage(0)}}/></label><label>Show<select value={ready?"ready":"all"} onChange={e=>{filterReady(e.target.value==="ready");setPage(0)}}><option value="all">All accounts</option><option value="ready">Verified and discoverable</option></select></label><label>Category<select value={gender} onChange={e=>{setGender(e.target.value as Gender);setPage(0);}}>{groups.map(([g,l])=><option value={g} key={g}>{l}{totals?" ("+count.format(g==="all"?Object.values(totals).reduce((a,b)=>a+b,0):totals[g])+")":""}</option>)}</select></label></div>
   {error?<Notice kind="error" title={error} onRetry={()=>setRetry(r=>r+1)} disabled={!online}/>:!data?<p role="status">Loading members…</p>:<>
    <p role="status">{count.format(data.total)} {data.total===1?"member":"members"}</p>{data.mediaUnavailable&&<Notice kind="info" title="Media lookup is temporarily unavailable." detail="You can still review account status." onRetry={()=>setRetry(r=>r+1)} disabled={!online}/>}

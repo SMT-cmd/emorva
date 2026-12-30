@@ -282,7 +282,7 @@ export default function Crown() {
           emorva.
         </a>
         <a href={manage ? "/founder" : "/app"}>
-          {manage ? "Founder desk" : "Member space"}
+          {manage ? "Admin desk" : "Member space"}
         </a>
       </header>
       <div className="cr-layout">

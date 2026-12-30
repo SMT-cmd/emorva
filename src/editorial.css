@@ -1,0 +1,75 @@
+/* Emorva • keep navigation, forms and lists on the same reading grid. */
+#root :is(.member-app-signed,.connection-desk.flagship-workspace,.email-access){
+ --rule:#efd2bc38;--paper:#fff7ef;--gold:#e8c698;--flagship-muted:#decad2;
+ background:#230f1d;color:var(--paper);font-family:"DM Sans",system-ui,sans-serif;
+}
+#root :is(.member-app-signed,.connection-desk.flagship-workspace) :is(.ambient,.app-ambient){display:none}
+#root .connection-desk.flagship-workspace{padding-inline:max(clamp(18px,5vw,52px),calc((100% - 936px)/2))}
+#root .agent-direct-workspace.flagship-workspace{padding-inline:max(clamp(18px,5vw,52px),calc((100% - 700px)/2))}
+#root .member-app-signed :is(.member-content,.member-header){box-sizing:border-box;max-width:760px;width:100%;margin-inline:auto;padding-inline:clamp(18px,5vw,40px)}
+#root :is(.member-app-signed,.flagship-workspace) :is(.member-header,.credits-masthead,.founder-top){
+ min-height:68px;border-bottom:1px solid var(--rule);padding-block:10px;background:#230f1d;gap:10px;flex-wrap:wrap
+}
+#root .agent-direct-workspace .credits-masthead>a:first-child{display:flex;align-items:center;gap:8px;font:24px Georgia,serif;text-decoration:none}
+#root .agent-direct-workspace .credits-masthead .app-back-link{margin:0 0 0 auto;font-size:14px}
+#root .flagship-workspace .desk-hero{padding:clamp(24px,4vw,42px) 0 18px;margin:0}
+#root :is(.member-app-signed,.flagship-workspace,.email-access) :is(.desk-hero h1,.member-home-panel h1,#email-title){
+ font:400 clamp(33px,5vw,48px)/1.12 "DM Serif Display",Georgia,serif;letter-spacing:-.025em;color:var(--paper);margin:0;text-wrap:balance;overflow-wrap:anywhere
+}
+#root .flagship-workspace .desk-hero p{margin:6px 0 0;color:var(--gold)}
+#root :is(.member-app-signed,.flagship-workspace) :is(.member-content>.member-panel,.desk-panel,.founder-overview,.founder-pending-priority,.founder-member-directory,.referral-share,.member-home-next){
+ border:0;border-radius:0;background:none;box-shadow:none;padding:20px 0;margin:0;width:100%;min-width:0;max-width:100%
+}
+#root .flagship-workspace :is(.desk-panel,.founder-overview,.founder-pending-priority,.referral-share){border-top:1px solid var(--rule)}
+#root :is(.flagship-workspace,.member-app-signed) :is(.desk-panel,.member-panel,.founder-overview,.founder-pending-priority) h2{
+ font:400 clamp(25px,3vw,31px)/1.18 Georgia,serif;letter-spacing:-.015em;margin:0 0 12px;color:var(--paper)
+}
+#root :is(.member-app-signed,.flagship-workspace) :is(.task-fields,.member-form,.desk-panel,.member-home-next) p{max-width:60ch;line-height:1.52;margin:0 0 14px}
+#root :is(.member-app-signed,.flagship-workspace) :is(.member-primary,.desk-primary,.flagship-primary){background:#f4d6b5;color:#371224;border:0;box-shadow:none;border-radius:10px;min-height:48px;padding:12px 20px;font-weight:650}
+#root :is(.member-app-signed,.flagship-workspace) :is(.member-primary,.desk-primary,.flagship-primary):enabled:hover{background:#ffe8ce}
+#root :is(.member-app-signed,.flagship-workspace) :is(button,a,summary,input,select):focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+#root .agent-shortcuts,#root .founder-home-actions{display:grid;gap:0;grid-template-columns:minmax(0,1fr);margin:18px 0 8px;border-top:1px solid var(--rule)}
+#root :is(.agent-shortcuts,.founder-home-actions,.member-account .task-menu)>:is(a,button){
+ display:flex;align-items:center;justify-content:space-between;text-decoration:none;text-align:left;border:0;border-bottom:1px solid var(--rule);padding:12px 0;gap:12px;min-height:54px;border-radius:0;background:none;color:var(--paper);font:550 16px/1.4 "DM Sans",system-ui;box-shadow:none
+}
+#root :is(.agent-shortcuts,.founder-home-actions,.member-account .task-menu)>:is(a,button)::after{content:"›";font:23px Georgia;color:var(--gold)}
+#root :is(.agent-shortcuts,.founder-home-actions,.member-account .task-menu)>:is(a,button):hover{color:var(--gold)}
+#root #agent-payout .task-fields{display:grid;gap:14px;max-width:550px}
+#root #agent-payout summary,#root #agent-sharing summary{cursor:pointer;color:var(--gold);padding:12px 0}
+#root #agent-payout form{display:grid;gap:18px;min-width:0}
+#root #agent-payout form :is(label,p){margin:0;max-width:none;min-width:0}
+#root #agent-payout form label:has(input[type=checkbox]){display:flex;align-items:flex-start;line-height:1.5;font-weight:400;gap:12px}
+#root #agent-payout form input[type=checkbox]{width:20px;min-height:20px;height:20px;flex:none;accent-color:#d698ac;margin:2px 0}
+#root :is(#agent-payout,.founder-member-directory,.email-access,.member-form) :is(input:not([type=checkbox],[type=file],[type=radio],[type=range]),select,textarea){
+ width:100%;max-width:100%;min-width:0;border:1px solid #806070;border-radius:9px;background:#321b2a;color:var(--paper);font:400 16px/1.4 "DM Sans",system-ui;padding:12px;min-height:48px;box-sizing:border-box
+}
+#root #agent-payout input::placeholder{color:#ceb6c1}
+#root .agent-direct-workspace .referral-share{display:grid;gap:12px;padding-block:14px 4px}
+#root .agent-direct-workspace .referral-share-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#root .agent-direct-workspace .referral-share [role=status]:empty{display:none}
+#root .agent-direct-workspace .referral-copy-field{min-width:0;width:100%}
+#root .founder-desk :is(.founder-record,.founder-metrics>div),#root #agent-members .application-summary>div{background:none;box-shadow:none;border:0;border-radius:0;padding:16px 0}
+#root .founder-desk .founder-record{border-top:1px solid var(--rule)}
+#root #agent-members .application-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:10px;margin:0}
+#root #agent-members dd{font:26px Georgia;margin:6px 0 0;color:var(--gold)}
+#root .referrals{border-collapse:collapse;width:100%;table-layout:fixed}
+#root .referrals :is(td,th){text-align:left;padding:15px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+#root .referrals th{color:var(--gold);font-size:14px}
+#root .referrals :is(td,th):last-child{text-align:right;width:42%}
+@media(min-width:680px){
+ #root .founder-member-directory>.member-form{display:grid;grid-template-columns:2fr 1fr;align-items:end;gap:20px}
+ #root .founder-member-directory>.member-form label{margin:0}
+ #root .founder-home-actions{grid-template-columns:repeat(3,minmax(0,1fr));gap:30px}
+ #root .agent-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}
+}
+#root .emorva-site .home-actions-grid{display:grid;grid-template-columns:1fr;gap:0}
+#root .emorva-site .home-action-card{display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:16px;border-radius:0;border:0;border-top:1px solid #58183435;min-height:0;padding:24px 0;background:none;color:#371629;box-shadow:none;transform:none}
+#root .emorva-site .home-action-card::after{content:"↗";position:static;font-size:21px;color:#832449}
+#root .emorva-site .home-action-card :is(h3,p){margin:0;color:inherit}
+#root .emorva-site .home-action-card p{margin-top:6px;color:#664e59}
+#root .emorva-site .home-action-card:hover h3{text-decoration:underline;text-underline-offset:5px}
+
+#root .payout-guide{aspect-ratio:720/1560}
+#root .member-account .task-menu{gap:0}
+#root .agent-direct-workspace .referral-share{margin:0;padding-block:12px}
+#root .agent-direct-workspace #agent-sharing{gap:10px}

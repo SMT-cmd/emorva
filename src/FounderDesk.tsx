@@ -130,7 +130,7 @@ export default function FounderDesk(){
     if(state.signedIn===true){await workspace();if(!stop)setNote("");return;}
     if(state.provider==="telegram"){setProvider("telegram");setNote("Open the Emorva Mini App, sign in on the website, then return here using the same browser.");return;}
     if(state.provider==="supabase"){setProvider("supabase");setNote("Sign in with your approved founder account.");return;}
-    if(typeof state.clientId!=="string")throw new Error("Founder sign-in is not active yet.");
+    if(typeof state.clientId!=="string")throw new Error("Admin sign-in is not active yet.");
     const proof=await api("/api/founder-signin",{action:"start"});
     if(typeof proof.nonce!=="string")throw new Error("Could not prepare sign-in.");
     await loadGoogle();
@@ -141,7 +141,7 @@ export default function FounderDesk(){
      void (async()=>{try{await api("/api/founder-signin",{action:"finish",credential});await workspace();setNote("");}catch(e){setNote(e instanceof Error?e.message:"Sign-in failed.");}})();
     }});
     gis.renderButton(mount.current,{theme:"outline",size:"large",text:"signin_with"});setNote("Sign in with an approved Google account.");
-   }catch(e){if(!stop){setLoadFailed(true);setNote(e instanceof Error?e.message:"Founder workspace is unavailable.");}}
+   }catch(e){if(!stop){setLoadFailed(true);setNote(e instanceof Error?e.message:"Admin dashboard is unavailable.");}}
    finally{if(!stop)setBooting(false);}
   })();
   return ()=>{stop=true;};
@@ -229,9 +229,9 @@ export default function FounderDesk(){
  if(!data)return <main className="connection-desk founder-desk flagship-workspace app-access-screen" id="founder-top" tabIndex={-1}><Ambient/>
   <div className="app-access-stage">
    <a className="founder-brand app-entry-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
-   <div className="app-entry-heading"><p className="flagship-kicker">Private access</p><h1>Founder workspace</h1></div>
+   <div className="app-entry-heading"><p className="flagship-kicker">Private access</p><h1>Admin workspace</h1></div>
    <NetworkNotice/><ReconnectNotice/>
-   <section className="desk-panel founder-access" aria-label="Founder access">
+   <section className="desk-panel founder-access" aria-label="Admin access">
    {booting?<BootState title="Checking founder access…"/>:loadFailed?<Notice kind="error" title="Couldn’t open the founder workspace." detail={note} onRetry={()=>setProbe(n=>n+1)} disabled={!online}/>:<p className="founder-access-note" role="status">{note}</p>}
    <div ref={mount} className="founder-google"/>
    {provider==="telegram"&&<a className="desk-primary founder-access-link" href={telegramSigninLink}>Open Emorva in Telegram</a>}
@@ -242,25 +242,25 @@ export default function FounderDesk(){
  </main>;
  return <main className="connection-desk founder-desk flagship-workspace" id="founder-top" tabIndex={-1}><Ambient/>
   <header className="founder-top">
-   <a className="founder-brand" href="#founder-today" aria-label="Founder home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva<span aria-hidden="true">.</span></a>
+   <a className="founder-brand" href="#founder-today" aria-label="Admin home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva<span aria-hidden="true">.</span></a>
    <AppHelp homeHref="/founder#founder-today"/>
   </header>
   <NetworkNotice/><ReconnectNotice/>
   <div className="desk-hero founder-heading founder-compact-heading">
    {view==="founder-today"&&<p className="desk-eyebrow">Private workspace</p>}
-   <h1>{view==="founder-today"?"Founder workspace":view==="founder-application"?"Agent review":view==="founder-stock"?"Fund agents":view==="founder-funding"?"Funding":view==="founder-member-requests"?"Member requests":view==="founder-members"?"Members":view==="founder-account"?"Account":sections[view]??teamViews.find(([id])=>id===view)?.[1]??"Founder workspace"}</h1>
+   <h1>{view==="founder-today"?"Admin dashboard":view==="founder-application"?"Agent review":view==="founder-stock"?"Fund agents":view==="founder-funding"?"Funding":view==="founder-member-requests"?"Member requests":view==="founder-members"?"Members":view==="founder-account"?"Account":sections[view]??teamViews.find(([id])=>id===view)?.[1]??"Admin workspace"}</h1>
   </div>
    <section id="founder-today" className="founder-view" hidden={view!=="founder-today"} tabIndex={-1}>
    <section className="flagship-priority founder-pending-priority" aria-labelledby="founder-priority-heading">
-    <p className="flagship-kicker">Needs your attention</p>
+    
     <h2 id="founder-priority-heading">Pending applications <span>{pendingCount===null?"—":counts.format(pendingCount)}</span></h2>
     <p>{firstPending?`Next: ${firstPending.name}`:pendingCount===0?"No applications awaiting a decision.":"Open the application queue to check the latest count."}</p>
     <a className="flagship-primary" href={firstPending?applicationReviewHash(firstPending.id):"#founder-applications"}>{firstPending?"Review next application":"Open applications"}</a>
     {firstPending&&<a className="app-back-link" href="#founder-applications">View all applications</a>}
    </section>
-   <nav className="founder-home-actions" aria-label="Reviews"><a href="#founder-reviews">Age reviews</a><a href="#founder-community">Community Studio</a></nav>
+   <nav className="founder-home-actions" aria-label="Reviews"><a href="#founder-reviews">Age reviews</a><a href="#founder-community">Community Studio</a><a href="#founder-agents">Agents &amp; payouts</a></nav>
    <section className="founder-overview" aria-labelledby="founder-overview-title">
-    <div className="founder-overview-heading"><h2 id="founder-overview-title">At a glance</h2><span>From the agents shown here</span></div>
+    <div className="founder-overview-heading"><h2 id="founder-overview-title">At a glance</h2><span>Current agent list</span></div>
     <dl className="founder-metrics">
      <div><dt>Awaiting review</dt><dd>{pendingCount===null?"Unavailable":counts.format(pendingCount)}</dd></div>
      <div><dt>Active agents</dt><dd>{counts.format(activeAgents.length)}</dd></div>
@@ -274,14 +274,14 @@ export default function FounderDesk(){
    {view==="founder-progress"&&<ProgressTracker/>}
    {view==="founder-whatsapp"&&<WhatsAppGroup/>}
    {view==="founder-members"&&<FounderMemberDirectory/>}
-   {view==="founder-account"&&<section id="founder-account" className="task-surface" tabIndex={-1}><h2>Founder account</h2><p className="member-note">Manage your account independently of personal matchmaking verification.</p><TelegramAccountLinkSettings/></section>}
+   {view==="founder-account"&&<section id="founder-account" className="task-surface" tabIndex={-1}><h2>Admin account</h2><p className="member-note">Manage your account independently of personal matchmaking verification.</p><TelegramAccountLinkSettings/></section>}
    {view==="founder-applications"&&<FounderApplications onRefresh={workspace}/>}
    {view==="founder-application"&&(reviewId?<FounderApplicationReview key={reviewId} id={reviewId} onRefresh={workspace}/>:<section className="desk-panel"><Notice kind="missing" title="Application not found"/><a className="desk-primary" href="#founder-applications">Back to applications</a></section>)}
 
    <div role="status">{note&&<p className="desk-feedback">{note}</p>}</div>
    {view==="founder-funding"&&<section id="founder-funding" className="task-surface" tabIndex={-1} aria-labelledby="founder-funding-title">
-    <h2 id="founder-funding-title">Founder credits</h2>
-    <p className="credits-balance"><strong>{data.canIssue?"Unlimited":"Paused"}</strong><span>Founder issuance capacity</span></p><p>Personal credits: <strong>{data.founderCredits?.unlimited?"Unlimited":"Not active for this account"}</strong></p>
+    <h2 id="founder-funding-title">Admin credits</h2>
+    <p className="credits-balance"><strong>{data.canIssue?"Unlimited":"Paused"}</strong><span>Admin issuance capacity</span></p><p>Personal credits: <strong>{data.founderCredits?.unlimited?"Unlimited":"Not active for this account"}</strong></p>
     <p>Issue member credits and agent stock independently of your personal wallet. Existing receipt and eligibility rules apply.</p>
     <nav className="task-menu" aria-label="Funding tasks">
      <a href="#founder-member-requests"><span>Fund members{data.funding?` · ${counts.format(data.funding.total)} pending`:""}</span></a>
@@ -393,7 +393,7 @@ export default function FounderDesk(){
     </form>}
     {data.agencyEnabled&&<a className="founder-action" href={data.directConnections?"/app/credits?from=founder#agent-sharing":"/app/credits?from=founder#agent-workspace"}>{data.directConnections?"Open agent dashboard":data.founderDirect?"Open member top-ups":"Open agent workspace"}</a>}
    </section>}
-  {data&&<nav className="em-dock" aria-label="Founder quick navigation">
+  {data&&<nav className="em-dock" aria-label="Admin quick navigation">
   <a href="/founder#founder-today" aria-current={view==="founder-today"?"page":undefined}><DockIcon name="today"/>Home</a>
   <a href="#founder-members" aria-current={view==="founder-members"?"page":undefined}><DockIcon name="team"/>Members</a>
   <a href="#founder-agents" aria-current={teamView?"page":undefined}><DockIcon name="allocate"/>Agents</a>

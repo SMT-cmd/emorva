@@ -1,5 +1,5 @@
 import {useEffect} from "react";
-import {GROUPS} from "../shared/catalog";
+
 import {Photo} from "./SiteShared";
 import {PublicHeader,PublicFooter,PublicBottomNav} from "./PublicNavigation";
 import {Discover} from "./SiteDiscovery";
@@ -15,15 +15,13 @@ function Home(){
   {number:"03",title:"Emorva Crown",description:"Meet the contestants and vote for your favourite.",href:"/crown",name:"Explore Emorva Crown"},
   {number:"04",title:"Your safety",description:"Choose what to share and when.",href:"/safety",name:"Read about trust and safety"}
  ];
- return <><section className="home-hero"><Photo kind="hero" className="hero-image" alt="A stylish adult Black couple sharing an affectionate evening together"/><div className="hero-vignette"/><div className="shell hero-content"><div className="hero-text"><div className="hero-overline">EMORVA · 18+</div><h1>Where <em>chemistry</em> begins.</h1><p>A new friend, a first date, or something lasting. Meet people who want what you want.</p><div className="hero-cta"><a className="button button-rose" href="/app">Get started</a><a className="underlined-link" href="/discover">Explore connections</a></div><div className="hero-small-note">For adults 18+ <span/> Private by design <span/> Mutual by choice</div></div></div></section>
+ return <><section className="home-hero"><Photo kind="hero" className="hero-image" alt="A stylish adult Black couple sharing an affectionate evening together"/><div className="hero-vignette"/><div className="shell hero-content"><div className="hero-text"><div className="hero-overline">EMORVA · 18+</div><h1>Where <em>chemistry</em> begins.</h1><p>A new friend, a first date, perhaps something lasting.</p><div className="hero-cta"><a className="button button-rose" href="/app">Get started</a><a className="underlined-link" href="/discover">Explore connections</a></div></div></div></section>
  <section className="home-actions shell" aria-labelledby="home-actions-heading">
   <div className="home-actions-heading">
-   <div><p className="micro-label">CHOOSE YOUR OWN BEGINNING</p><h2 id="home-actions-heading">The next step is <em>yours.</em></h2></div>
+   <div><h2 id="home-actions-heading">The next step is <em>yours.</em></h2></div>
 
   </div>
-  <nav className="home-category-links" aria-label="All connection categories">
-   {GROUPS.map(g=><a key={g.id} href={`/discover?group=${g.id}`} className="home-category-link"><span>{g.label}</span></a>)}
-  </nav>
+
   <div className="home-actions-grid">
    {pathways.map(p=><a className="home-action-card" href={p.href} key={p.href} aria-label={p.name}>
     <span className="home-action-number">{p.number}</span>

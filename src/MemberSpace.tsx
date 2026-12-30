@@ -1,3 +1,4 @@
+import AgentShortcuts from "./AgentShortcuts";
 import DashboardMenu from "./DashboardMenu";
 import DirectoryPhoto from "./DirectoryPhoto";
 import {Updates,progress} from "./Journeys";
@@ -565,16 +566,17 @@ export default function MemberSpace(){
   <p role="status" className="member-status">{busy?"":status}</p>
   {tab==="home"&&<section className="member-panel member-home-panel experience-enter" aria-labelledby="member-home-heading">
    <h1 id="member-home-heading">{member?.profile?.public_name?`Welcome, ${member.profile.public_name}`:"Welcome to Emorva"}</h1>
-   {showFounderEntry&&<a className="member-primary" href="/founder">Founder workspace</a>}
+   {showFounderEntry&&<a className="member-primary" href="/founder">Admin dashboard</a>}
+   {(approvedAgent||showFounderEntry)&&<AgentShortcuts/>}
    {!showFounderEntry&&<Updates init={init} home/>}
    {!showFounderEntry&&(!canMatch||isFirstProfile)&&<SetupProgress ageConfirmed={!!canMatch} profileSaved={!isFirstProfile}/>}
    {!showFounderEntry&&<div className="member-next-card member-home-next">
     <h2>{isFirstProfile?"Create your private profile":!canMatch?reviewState==="pending"?"Review in progress":reviewState==="retry"?"New photos requested":"Verify your age":"Who would you like to meet?"}</h2>
-    <p>{isFirstProfile?"Enter your age and profile details now. You can add your headshot and ID later.":!canMatch?reviewState==="pending"?"We have both photos. You can edit your profile, explore Crown or get help while we review them.":reviewState==="retry"?"Please upload a clearer headshot and ID photo. You can do this when you’re ready.":"You’re one step away from searching. Complete your age check when you’re ready. Your profile stays private.":member?.profile?.visibility==="discovery"?"Check your availability to appear in searches.":"You can browse privately."}</p>
+    <p>{isFirstProfile?"Start with your name, age and location. Add your ID later.":!canMatch?reviewState==="pending"?"Your photos are in. Keep setting up your profile while we review them.":reviewState==="retry"?"Please upload a clearer headshot and ID photo. You can do this when you’re ready.":"Verify your age to explore matches. You can add photos first.":member?.profile?.visibility==="discovery"?"A first date or a lasting connection? Start nearby.":"You can browse privately."}</p>
     <button type="button" className="member-primary" onClick={()=>isFirstProfile?navigate("profile","details"):!canMatch?navigate("profile",reviewState==="pending"?"details":"age"):navigate("discover")}>{isFirstProfile?"Set up profile":!canMatch?reviewState==="pending"?"Continue with profile":"Verify your age":"Explore matches"}</button>
     {canMatch&&!isFirstProfile&&(member?.profile?.visibility!=="discovery"||!member?.intents?.length)&&<button className="member-secondary" type="button" onClick={()=>{if(needsTelegram)navigate("profile","telegram");else{navigate("profile","details");setEditStep(2)}}}>{needsTelegram?"Link Telegram to be found":"Choose interests & visibility"}</button>}
    </div>}
-   {!canMatch&&!showFounderEntry&&<><a className="member-secondary" href="/crown#join-crown">Enter Crown</a>{!isFirstProfile&&<button type="button" className="member-secondary" onClick={()=>openProfileSection("media")}>Add photos &amp; videos</button>}{reviewOptions}<button type="button" className="member-secondary" onClick={()=>navigate("profile","account")}>Account settings</button></>}
+   {!canMatch&&!showFounderEntry&&<><a className="member-secondary" href="/crown#join-crown">Enter Crown</a>{!isFirstProfile&&<button type="button" className="member-secondary" onClick={()=>openProfileSection("media")}>Add photos &amp; videos</button>}</>}
    {standalone&&<details><summary>Invite friends</summary><MemberInvites/></details>}
   </section>}
   {standalone&&crownJourney&&tab==="profile"&&<a href="/crown#join-crown" className="app-back-link">Return to Crown</a>}
@@ -623,12 +625,13 @@ export default function MemberSpace(){
    <Notice kind="error" title="Couldn’t check your availability." onRetry={()=>setAvailabilityCheck(check=>({...check,probe:check.probe+1}))}/>}
   </section>}
   {tab==="profile"&&profileSection==="account"&&<section className="member-panel member-account member-profile-subview task-surface" aria-labelledby="profile-section-heading"><h2 id="profile-section-heading" tabIndex={-1}>Account</h2>
+   {(approvedAgent||showFounderEntry)&&<AgentShortcuts/>}
    <nav className="task-menu" aria-label="Account tools">
     <button type="button" onClick={()=>openProfileSection("age")}>Age verification</button>
     <button type="button" onClick={()=>openProfileSection("notifications")}>Notifications</button>
     <button type="button" onClick={()=>openProfileSection("privacy")}>Privacy and blocked accounts</button>
     {(member?.telegramOnboarding||(standalone&&emailWeb.signedIn)||!!init&&web.enabled)&&<button type="button" onClick={()=>openProfileSection("telegram")}>Telegram account</button>}
-    {standalone&&agencyEnabled&&<a href="/app/credits?from=profile">{member?.directConnections?"Agents":"Credits and agents"}</a>}
+    {standalone&&agencyEnabled&&!approvedAgent&&!showFounderEntry&&<a href="/app/credits?from=profile">{member?.directConnections?"Agents":"Credits and agents"}</a>}
     <button type="button" onClick={()=>openProfileSection("support")}>Help and support</button>
     {standalone&&<button type="button" onClick={()=>openProfileSection("install")}>Install Emorva</button>}
    </nav>

@@ -40,7 +40,7 @@ export function ReferralLink({token}:{token:string}){
  if(loaded?.token!==token)return <p role="status">Loading member onboarding link…</p>;
  if(!loaded.alias)return <div className="referral-share"><p role="status">The member onboarding link could not be loaded.</p>
   <button type="button" className="referral-secondary" onClick={()=>{setLoaded(null);retry(value=>value+1);}}>Try again</button></div>;
- return <ShareLink key={loaded.alias} href={officialOrigin+"/a/"+loaded.alias} label="Member onboarding link"
+ return <ShareLink key={loaded.alias} href={officialOrigin+"/a/"+loaded.alias} label="Matchmaking"
   description="New members who sign up through this link are assigned to you automatically."/>;
 }
 /** Status returned only by the authenticated agent or founder workspace. */
@@ -60,8 +60,8 @@ export function AgentOnboardingShare({status,founderMemberId,onRefresh,compact=f
    setUpdated(result.onboarding);
   }catch(e){setError(e);}finally{setBusy(false);}
  }
- if(recruitmentHref&&!href)return <><ShareLink href={recruitmentHref} label="Member invitation link" compact={compact} description="Invite men and women to your network."/><ShareLink href={recruitmentHref+"/crown"} label="Crown invitation link" compact={compact} description="Invite ladies to the Crown contest."/><button type="button" className="referral-secondary" onClick={()=>void onRefresh()}>Refresh link status</button></>;
- if(href)return <><ShareLink href={recruitmentHref||href} label="Member onboarding link" compact={compact} description="Invite men and women to your network."/>{(recruitmentHref||crownHref)&&<ShareLink href={recruitmentHref?recruitmentHref+"/crown":crownHref!} label="Crown invitation link" compact={compact} description="Invite ladies to the Crown contest."/>}{!founderMemberId&&<AgentPublicClaim/>}</>;
+ if(recruitmentHref&&!href)return <><ShareLink href={recruitmentHref} label="Matchmaking" compact={compact} description="Invite men and women to your network."/><ShareLink href={recruitmentHref+"/crown"} label="Emorva Crown" compact={compact} description="Invite ladies to the Crown contest."/><button type="button" className="referral-secondary" onClick={()=>void onRefresh()}>Refresh link status</button></>;
+ if(href)return <><ShareLink href={recruitmentHref||href} label="Matchmaking" compact={compact} description="Invite men and women to your network."/>{(recruitmentHref||crownHref)&&<ShareLink href={recruitmentHref?recruitmentHref+"/crown":crownHref!} label="Emorva Crown" compact={compact} description="Invite ladies to the Crown contest."/>}{!founderMemberId&&<AgentPublicClaim/>}</>;
  return <div className="referral-share">
   <Notice kind={current?.state==="missing-link"?"info":"locked"} title={message.title} detail={message.detail}/>
   {error!=null&&<FailureNotice error={error} onRetry={()=>void onRefresh()} disabled={!online||busy}/>}
@@ -92,7 +92,7 @@ export function ShareLink({href,label,description,compact=false}:{href:string;la
   catch(error){if(!(error instanceof DOMException)||error.name!=="AbortError")await copy();}
  }
  return <div className="referral-share">
-  <div><strong>{label}</strong><p>{description}</p></div>
+  <div><strong>{label}</strong>{!compact&&<p>{description}</p>}</div>
   <input ref={urlField} type="text" readOnly value={href} aria-label={label+" URL"} className="referral-copy-field" onFocus={e=>e.currentTarget.select()}/>
   <div className="referral-share-actions">
    <button type="button" className="desk-primary" onClick={()=>void copy()}>{compact?"Copy link":"Copy "+name}</button>

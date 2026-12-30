@@ -197,7 +197,7 @@ export default function CreditWorkspace(){
  const clippedReceiptPage=Math.min(receiptPage,lastIndex(charges?.length??0));
  const agentWorkspace=data&&(
    <section className="desk-panel compact-pane" id="agent-workspace" tabIndex={-1} hidden={active!=="agent-workspace"}><h2>{isFounder||directIssue?"Fund members":agentLanding?"Member top-ups":"Agent workspace"}</h2>
-    {isFounder&&!data.currentAgent?<div className="app-centered-task"><p>Enable your Founder agent profile to receive assigned member top-ups.</p><a className="desk-primary" href="/founder#founder-own-agent">Open my agent profile</a></div>:!data.application?<div className="app-centered-task"><p>Apply to become an agent in three short steps.</p><a className="desk-primary" href="/agents/apply">Apply to become an agent</a></div>:!data.currentAgent&&<p>{data.application.state==="pending"?"Your application is awaiting a decision.":data.application.state==="declined"?"Your application was declined.":"Your application was approved. Check your onboarding eligibility below."}</p>}
+    {isFounder&&!data.currentAgent?<div className="app-centered-task"><p>Enable your Admin agent profile to receive assigned member top-ups.</p><a className="desk-primary" href="/founder#founder-own-agent">Open my agent profile</a></div>:!data.application?<div className="app-centered-task"><p>Apply to become an agent in three short steps.</p><a className="desk-primary" href="/agents/apply">Apply to become an agent</a></div>:!data.currentAgent&&<p>{data.application.state==="pending"?"Your application is awaiting a decision.":data.application.state==="declined"?"Your application was declined.":"Your application was approved. Check your onboarding eligibility below."}</p>}
     {data.application?.state==="approved"&&!data.currentAgent&&<><AgentOnboardingShare status={data.onboarding} onRefresh={refresh}/><AgentTelegramAssistant state={data.agentTelegramAssistant}/></>}
     {data.currentAgent&&<>
      <p>{data.currentAgent.directIssue?<><strong>Unlimited issuance</strong> · You do not need to purchase stock to fund your assigned members.</>:<><strong>{credits(data.currentAgent.stock)}</strong> available in your stock</>}</p>
@@ -219,7 +219,7 @@ export default function CreditWorkspace(){
         <dl className="app-review-summary"><div><dt>Member</dt><dd>{selected.memberName||"Assigned member"}</dd></div><div><dt>Amount</dt><dd>{credits(selected.units)}</dd></div><div><dt>Requested</dt><dd>{requestDate(selected.createdAt)||"Not recorded"}</dd></div><div><dt>Request code</dt><dd style={{overflowWrap:"anywhere"}}>{selected.id}</dd></div></dl>
         {reviewStep===0?<p>This is an assigned member request. Confirm its details before funding the wallet.</p>:<>
          {directIssue&&<label><span><input type="checkbox" checked={hasPayment} onChange={event=>{setHasPayment(event.target.checked);setReviewed(false);}}/> This request was paid outside Emorva.</span></label>}
-         {directIssue&&!hasPayment&&<p>Issue Founder credits. Emorva records the request and creates its own receipt.</p>}
+         {directIssue&&!hasPayment&&<p>Issue Admin credits. Emorva records the request and creates its own receipt.</p>}
          {(!directIssue||hasPayment)&&<label>Payment or receipt reference<input value={reference} onChange={event=>setReference(event.target.value)} required pattern="[A-Za-z0-9_\-]+" minLength={3} maxLength={65} autoComplete="off"/></label>}
          <label><span><input type="checkbox" checked={reviewed} onChange={event=>setReviewed(event.target.checked)}/> {directIssue&&!hasPayment?"I confirm the member and amount.":"I confirm the member, amount and payment received."}</span></label>
         </>}
@@ -250,7 +250,7 @@ export default function CreditWorkspace(){
    </section>;
  if(data?.directConnections)return <main className="connection-desk credits-workspace flagship-workspace compact-workspace agent-direct-workspace">
   <Ambient/><NetworkNotice/><ReconnectNotice/>
-  <header className="credits-masthead"><a href="/app" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href="/app">Member account</a><AppHelp/></header>
+  <header className="credits-masthead"><a href="/app" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href="/app">Member account</a></header>
   <div className="desk-hero credits-intro"><h1>{approvedAgent?"Agent dashboard":"My agent"}</h1>{approvedAgent&&data.application?.name&&<p>{data.application.name}</p>}</div>
   
   {approvedAgent?<><CompactDock menu={<DashboardMenu agent founder={founderAccess}/>} name="Agent dashboard" items={[{id:"agent-sharing",label:"My links",icon:"share"},{id:"agent-members",label:"Members",icon:"people"},{id:"agent-payout",label:"Payout",icon:"wallet"}]} active={["agent-members","agent-payout","agent-settings","agent-contacts"].includes(active)?active==="agent-contacts"?"agent-settings":active:"agent-sharing"} navigate={navigate}/>
@@ -280,9 +280,9 @@ export default function CreditWorkspace(){
   {loading&&(data?<Notice kind="loading" title="Refreshing wallet…"/>:<BootState title="Loading wallet…"/>)}
   {data&&<>
    {showAgentFirst&&agentWorkspace}
-   <section className="desk-panel compact-pane" id="your-wallet" tabIndex={-1} hidden={active!=="your-wallet"}><h2>{isFounder?"Founder wallet":data.currentAgent?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{unlimited?"Unlimited":data.balance.toLocaleString()}</strong><span>{unlimited?"Founder personal credits":"credits available"}</span></p>
-    {isFounder&&<><p>{unlimited?"Your Founder entitlement covers personal connections and searches. No personal top-up is required.":"Founder issuance and your personal wallet are separate. Unlimited personal usage is not active yet."}</p>{unlimited&&data.balance>0&&<p>Purchased balance: {credits(data.balance)} (kept intact).</p>}
-     <nav className="task-menu" aria-label="Founder funding"><a href="#agent-workspace" onClick={e=>navigate(e,"agent-workspace")}>Fund members</a><a href="/founder#founder-stock">Fund agents</a><a href="/founder#founder-funding">Funding overview</a><a href="/app?view=home">My member account</a></nav></>}
+   <section className="desk-panel compact-pane" id="your-wallet" tabIndex={-1} hidden={active!=="your-wallet"}><h2>{isFounder?"Admin wallet":data.currentAgent?"Personal spending balance":"Your wallet"}</h2><p className="credits-balance"><strong>{unlimited?"Unlimited":data.balance.toLocaleString()}</strong><span>{unlimited?"Admin personal credits":"credits available"}</span></p>
+    {isFounder&&<><p>{unlimited?"Your Admin entitlement covers personal connections and searches. No personal top-up is required.":"Admin issuance and your personal wallet are separate. Unlimited personal usage is not active yet."}</p>{unlimited&&data.balance>0&&<p>Purchased balance: {credits(data.balance)} (kept intact).</p>}
+     <nav className="task-menu" aria-label="Admin funding"><a href="#agent-workspace" onClick={e=>navigate(e,"agent-workspace")}>Fund members</a><a href="/founder#founder-stock">Fund agents</a><a href="/founder#founder-funding">Funding overview</a><a href="/app?view=home">My member account</a></nav></>}
     {!isFounder&&<>
     {data.selected?<p>{data.selected.active?"Your agent is "+data.selected.name+".":"Your assigned agent is unavailable."}</p>:<>
      {data.agents.length>0?<form onSubmit={event=>{event.preventDefault();void submit({action:"select",agentId:agent},"Agent selected.");}}>
@@ -294,8 +294,8 @@ export default function CreditWorkspace(){
     </>}
     <nav className="task-menu" aria-label="Wallet tasks">{(!isFounder||open)&&<a href="#wallet-topup" onClick={e=>navigate(e,"wallet-topup")}>{open?"View current top-up":"Request top-up"}</a>}<a href="#wallet-history" onClick={e=>navigate(e,"wallet-history")}>Top-up history</a></nav>
    </section>
-   <section className="desk-panel compact-pane" id="wallet-topup" tabIndex={-1} hidden={active!=="wallet-topup"}><a className="app-back-link" href="#your-wallet" onClick={e=>navigate(e,"your-wallet")}>← Back to Wallet</a><h2>{open?"Current top-up":unlimited?"Founder entitlement":"Request a top-up"}</h2>
-    {unlimited&&<Notice kind="info" title="No personal top-up is needed." detail="Your Founder entitlement covers personal usage. Existing requests can still be cancelled or reviewed."/>}
+   <section className="desk-panel compact-pane" id="wallet-topup" tabIndex={-1} hidden={active!=="wallet-topup"}><a className="app-back-link" href="#your-wallet" onClick={e=>navigate(e,"your-wallet")}>← Back to Wallet</a><h2>{open?"Current top-up":unlimited?"Admin entitlement":"Request a top-up"}</h2>
+    {unlimited&&<Notice kind="info" title="No personal top-up is needed." detail="Your Admin entitlement covers personal usage. Existing requests can still be cancelled or reviewed."/>}
     {checkout&&unlimited&&<a className="desk-primary" href={checkoutConnectionReturn(checkout.connectionId)}>Return to connection</a>}
     {checkout&&!unlimited&&<p>After your top-up arrives, <a href={checkoutConnectionReturn(checkout.connectionId)}>return to this connection</a> to review the latest fee and balance.</p>}
     {data.canTopUp&&data.selected?.active&&!open?<form onSubmit={event=>void topUp(event)}>
