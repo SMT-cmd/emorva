@@ -250,7 +250,7 @@ export default function FounderDesk(){
    <h1>{view==="founder-today"?"Founder workspace":view==="founder-application"?"Agent review":view==="founder-stock"?"Fund agents":view==="founder-funding"?"Funding":view==="founder-member-requests"?"Member requests":view==="founder-members"?"Members":view==="founder-account"?"Account":teamViews.find(([id])=>id===view)?.[1]??"Founder workspace"}</h1>
   </div>
    <section id="founder-today" className="founder-view" hidden={view!=="founder-today"} tabIndex={-1}>
-   {view==="founder-today"&&<><AgeQueue/><CommunityStudio/><WhatsAppGroup/><ProgressTracker/></>}
+   {view==="founder-today"&&<><CommunityStudio/><AgeQueue/><nav className="founder-actions" aria-label="Switch workspace"><a className="founder-action" href="/app">Member home</a><a className="founder-action" href="/app/credits?from=founder#agent-sharing">My agent links</a></nav><WhatsAppGroup/><ProgressTracker/></>}
    <section className="flagship-priority founder-pending-priority" aria-labelledby="founder-priority-heading">
     <p className="flagship-kicker">Needs your attention</p>
     <h2 id="founder-priority-heading">Pending applications <span>{pendingCount===null?"—":counts.format(pendingCount)}</span></h2>

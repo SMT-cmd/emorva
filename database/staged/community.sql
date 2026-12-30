@@ -13,3 +13,4 @@ CREATE TABLE IF NOT EXISTS community_optin(member TEXT PRIMARY KEY REFERENCES me
 CREATE TABLE IF NOT EXISTS community_admire(id TEXT PRIMARY KEY,actor TEXT REFERENCES members(id) ON DELETE CASCADE,target TEXT REFERENCES members(id) ON DELETE CASCADE,created INTEGER,state TEXT,UNIQUE(actor,target));
 CREATE TABLE IF NOT EXISTS community_reports(card TEXT,reporter TEXT,at INTEGER,PRIMARY KEY(card,reporter));
 CREATE TABLE IF NOT EXISTS community_spotlight(card TEXT PRIMARY KEY REFERENCES community_cards(id) ON DELETE CASCADE,photo TEXT NOT NULL,consent INTEGER);
+CREATE TABLE IF NOT EXISTS community_flow_counts(day TEXT NOT NULL, area TEXT NOT NULL, status INTEGER NOT NULL, hits INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(day,area,status));

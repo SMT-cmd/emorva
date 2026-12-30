@@ -1,3 +1,4 @@
+import {decodePhoto} from "./AgeAssurance";
 import { useEffect, useRef, useState } from "react";
 import { useOnline } from "./ExperienceState";
 import "./telegram-album.css";
@@ -13,11 +14,10 @@ type Album = {
 type Choice = "agree" | "share" | "private";
 async function portrait(file: File) {
   if (
-    !/^image\/(jpeg|png|webp)$/.test(file.type) ||
     file.size > 12 * 1024 * 1024
   )
     throw Error("Choose a JPG, PNG or WebP up to 12 MB.");
-  const image = await createImageBitmap(file);
+  const image = await decodePhoto(file);
   const canvas = document.createElement("canvas"),
     scale = Math.min(1, 1280 / Math.max(image.width, image.height));
   canvas.width = Math.round(image.width * scale);
@@ -34,7 +34,7 @@ async function portrait(file: File) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   } finally {
-    image.close();
+    if("close" in image)image.close();
   }
   const blob = await new Promise<Blob | null>((done) =>
     canvas.toBlob(done, "image/jpeg", 0.84),
@@ -188,7 +188,7 @@ export default function TelegramAlbum({
                       type="file"
                       aria-label={image ? "Choose another photo" : "Choose a photo"}
                       aria-describedby="tg-photo-formats"
-                      accept="image/jpeg,image/png,image/webp"
+                      accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif"
                       disabled={disabled}
                       onChange={async (e) => {
                         const file = e.currentTarget.files?.[0];

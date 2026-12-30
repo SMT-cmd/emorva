@@ -35,7 +35,8 @@ async function nextStep(env,m,goal){
  if(!['active','pending'].includes(m.status)||m.adult_assurance_status==='failed'||(m.age_years!=null&&m.age_years<18))return {text:'This account cannot continue this step here. Open Emorva for your account status or contact support.',path:'/app?view=profile',label:'My account',terminal:true};
  if(goal==='crown'&&m.gender&&m.gender!=='female')return {text:'Crown entry is free for eligible women aged 18+. You can join matchmaking or support published contestants instead.',path:'/crown#leaderboard',label:'View contestants',terminal:true};
  if(!m.age_years||m.age_years>99||(goal==='match'&&(!m.profile_ready||!m.gender||!m.intents_ready)))return {text:goal==='match'?'Next: save your name, age, location, gender and interests on Emorva. Your profile stays private until you choose to publish.':goal==='crown'?'Next: open Crown, confirm your age and complete the entry details.':'Open Crown.',path:g.path,label:'Continue setup'};
- if(m.adult_assurance_status==='pending')return {text:'Your private age review is awaiting a decision. Check its status on Emorva. Do not send documents here.',path:g.path,label:'Check my status',awaiting:true};
+ const awaiting=m.adult_assurance_status==='unverified'&&await env.DB.prepare("SELECT 1 FROM manual_age_reviews WHERE member_id=? AND state='pending' AND submitted>? LIMIT 1").bind(m.id,Date.now()-604800000).first().catch(()=>null);
+ if(awaiting||m.adult_assurance_status==='pending')return {text:'Your private age review is awaiting a decision. Check its status on Emorva. Do not send documents here.',path:g.path,label:'Check my status',awaiting:true};
  if(m.adult_assurance_status!=='passed'||m.status!=='active')return {text:'Next: complete your private age check on Emorva. Use its secure form; never send an ID or selfie in Telegram.',path:g.path,label:'Continue privately'};
  if(goal==='crown'){
   const entry=await ownCrown(env,m.id);

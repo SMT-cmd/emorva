@@ -23,7 +23,7 @@ function timed<T>(work:Promise<T>,ms:number){
   work.then(resolve,reject).finally(()=>clearTimeout(timer));
  });
 }
-async function decodePhoto(file:File):Promise<ImageBitmap|HTMLImageElement>{
+export async function decodePhoto(file:File):Promise<ImageBitmap|HTMLImageElement>{
  // Some mobile pickers omit MIME types or return generic content URIs.
  // Read the bytes before releasing the file input and only decode raster images.
  const raw=await timed(new Promise<ArrayBuffer>((resolve,reject)=>{

@@ -1,9 +1,10 @@
+import {decodePhoto} from "./AgeAssurance";
 import {useEffect,useState} from "react";
 import {readAccountJson} from "./ExperienceState";
 
 async function resize(file:File){
- if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>20*1024*1024)throw Error("Choose a JPG, PNG or WebP under 20 MB.");
- const image=await createImageBitmap(file);
+ if(file.size>20*1024*1024)throw Error("Choose a JPG, PNG or WebP under 20 MB.");
+ const image=await decodePhoto(file);
  try{
   const canvas=document.createElement("canvas"),scale=Math.min(1,720/Math.max(image.width,image.height));
   canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
@@ -13,7 +14,7 @@ async function resize(file:File){
    if(src.length<260000)return src;
   }
   throw Error("Choose a smaller photo.");
- }finally{image.close()}
+ }finally{if("close" in image)image.close()}
 }
 export default function DirectoryPhoto({init}:{init:string}){
  const [photo,setPhoto]=useState(""),[draft,setDraft]=useState(""),[busy,wait]=useState(true),[note,tell]=useState("");
@@ -34,7 +35,7 @@ export default function DirectoryPhoto({init}:{init:string}){
  <h3>Profile picture (optional)</h3>
  <p className="member-note">Only you and our team can see this photo. We use it to suggest matches.</p>
  {(draft||photo)&&<img alt="Your profile picture" src={draft||photo} width={100} height={120} style={{objectFit:"cover",borderRadius:12}}/>}
- <label>{photo?"Change picture":"Choose a picture"}<input type="file" style={{maxWidth:"100%"}} disabled={busy} accept="image/jpeg,image/png,image/webp" onChange={async event=>{
+ <label>{photo?"Change picture":"Choose a picture"}<input type="file" style={{maxWidth:"100%"}} disabled={busy} accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" onChange={async event=>{
   const f=event.target.files?.[0];event.target.value="";if(!f)return;
   wait(true);tell("");setDraft("");try{setDraft(await resize(f))}catch{tell("Choose a readable JPG, PNG or WebP under 20 MB.")}finally{wait(false)}
  }}/></label>

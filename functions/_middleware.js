@@ -1,3 +1,4 @@
+import {recordFlow} from "./_lib/flow-counts.js";
 import {crownGalleryMetadata} from "./_lib/crown-gallery-metadata.js";
 import {namedRecruitmentResponse} from "./_lib/agent-recruitment-links.js";
 import {publicAgentDocument} from "./_lib/agent-public-document.js";
@@ -68,7 +69,9 @@ export async function onRequest(context){
    if(invited)return invited;
   }
  }
- const next=await context.next();
+ let next;
+ try{next=await context.next()}catch(error){recordFlow(context,canonical,500);throw error}
+ recordFlow(context,canonical,next.status);
  if(canonical==="/crown"&&read)return crownGalleryMetadata(next,request);
  // Pages' default SPA fallback may return the app shell with 200. The shell
  // already renders the branded missing-page UI, so correct only its status

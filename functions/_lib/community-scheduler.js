@@ -13,6 +13,7 @@ export async function tick(e,now=Date.now()){
  q("UPDATE community_cards AS c SET state='expired' WHERE state IN ('live','sending','queued','review','preview','writing') AND (expires<=unixepoch() OR NOT EXISTS(SELECT 1 FROM members m WHERE m.id=c.owner AND "+account+"))"),
  q("DELETE FROM community_cards WHERE expires<unixepoch()-604800 AND (mid IS NULL OR removed=1)"),
  q("DELETE FROM community_spotlight WHERE card IN (SELECT id FROM community_cards WHERE state IN ('declined','expired','withdrawn','removed'))"),
+ q("DELETE FROM community_flow_counts WHERE day<date('now','+1 hour','-6 days')"),
  q("DELETE FROM community_log WHERE at<unixepoch()-7776000")]);
  for(const c of (await q("SELECT * FROM community_cards WHERE mid IS NOT NULL AND removed=0 AND state IN ('expired','withdrawn','removed') LIMIT 4").all()).results)await remove(e,c);
  const settings=await controls(e),slot=schedule(now,settings);

@@ -34,7 +34,7 @@ export async function community(e,d){
  if(msg?.chat?.type!=="private"||!from||from.is_bot||msg.chat.id!==from.id||msg.forward_origin||msg.via_bot)return false;
  const chat=String(from.id),raw=msg.text?.trim()||"";
  if(cb&&!cb.data?.startsWith("cr:"))return false;
- const cmd=cb?cb.data.slice(3):raw.match(/^\/(?:start )?(requests?|spotlight|night|anonymous|browse|interest_[a-f0-9-]{36}|report_[a-f0-9-]{36}|cancelrequest)$/i)?.[1]?.toLowerCase();
+ const cmd=cb?cb.data.slice(3):raw.match(/^\/(?:start )?(reviews|requests?|spotlight|night|anonymous|browse|interest_[a-f0-9-]{36}|report_[a-f0-9-]{36}|cancelrequest)$/i)?.[1]?.toLowerCase();
  const portrait=!cb&&msg.reply_to_message?.from?.is_bot&&msg.reply_to_message.text?.startsWith("📸 Spotlight photo");
  if(!cb&&msg.reply_to_message?.from?.is_bot&&msg.reply_to_message.text?.startsWith("💌 Write your note")&&msg.photo){await say(e,chat,"Anonymous notes are text only. Your photo wasn’t submitted. Reply to the prompt with text.");return true}
  if(!cmd&&!cb&&msg.reply_to_message?.from?.is_bot&&msg.reply_to_message.text?.startsWith("📸 Spotlight photo")&&!msg.photo){await say(e,chat,"Please reply with one photo and a short caption, or use /requests to withdraw.");return true}
@@ -47,7 +47,23 @@ export async function community(e,d){
  if(["approve","decline","hide"].includes(op)){
   const f=await reviewer(e);
   if(f?.chat!==chat)return true;
-  return send(await moderate(e,id,op,f.founder_id)?"Review saved.":"Already handled or expired.");
+  return send(await moderate(e,id,op,f.founder_id)?"Review saved.":"Already handled or expired.",[key("Next submission","reviews")]);
+ }
+ if(op==="reviews"){
+  const f=await reviewer(e);
+  if(f?.chat!==chat)return send("This inbox is for the review team. Use /requests to see your own notes.");
+  const {results}=await query(e,"SELECT c.* FROM community_cards c JOIN members m ON m.id=c.owner WHERE "+account+" AND c.state='review' AND c.expires>unixepoch() ORDER BY c.created LIMIT 1").all();
+  const c=results[0];
+  const dashboard=[link("Community Studio",base+"/founder?community=1#founder-today")];
+  if(!c)return send("No anonymous notes or photos are waiting for review.",dashboard);
+  const buttons=[[key("Approve for queue","approve:"+c.id),key("Decline","decline:"+c.id)],dashboard];
+  if(c.kind==="spotlight"){
+   const file=await query(e,"SELECT photo FROM community_spotlight WHERE card=? AND consent IS NOT NULL",c.id).first();
+   if(!file)return send("Photo unavailable. Review this submission in Community Studio.",dashboard);
+   await tg(e,"sendPhoto",{chat_id:chat,photo:file.photo,caption:cardText(c)+"\n\nCheck for one adult, no ID, private details or bystanders.",protect_content:true,reply_markup:{inline_keyboard:buttons}});
+   return true;
+  }
+  return send(cardText(c)+"\n\nCheck for identifying details before approval.",...buttons);
  }
  const m=await user(e,chat);
  if(!m)return send("To take part, complete your age check and link Telegram to Emorva. If you’ve already submitted your photos, check your review status.",[link("Open Emorva",base+"/app")]);
@@ -134,6 +150,7 @@ export async function community(e,d){
  }
  if(op==="requests"){
   const rows=[];
+  if((await reviewer(e))?.chat===chat)rows.push([key("Review submissions","reviews")]);
   for(const c of cards){
    if(c.state==="preview"&&c.kind==="spotlight")rows.push([key("Check photo & consent","featurepreview:"+c.id)]);
    else if(c.state==="preview")rows.push([key("Agree & submit for review · "+title(c),"submit:"+c.id)]);

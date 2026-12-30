@@ -13,6 +13,7 @@ test('private request, moderation, timed delivery, consent, withdrawal',async t=
  t.mock.method(globalThis,'fetch',async(u,o)=>{const b=JSON.parse(o.body);if(u.endsWith("getChat"))return Response.json({ok:true,result:{id:-101,type:"channel",username:"Emorva"}});if(b.chat_id==="-101")b.chat_id="@Emorva";out.push(b);return Response.json({ok:true,result:{message_id:out.length,chat:{username:"Emorva"}}})});
  const dm=(id,text,reply_to_message)=>community(env,{message:{from:{id},chat:{type:'private',id},text,reply_to_message}});
  const click=(id,data)=>community(env,{callback_query:{id:'click',from:{id},message:{chat:{id,type:'private'}},data:'cr:'+data}});
+ await dm(77,'/start reviews');assert.match(out.at(-1).text,/No anonymous/);
  await dm(3,'/start request');assert.match(out.at(-1).text,/age check/);
  await dm(1,'/start request');await click(1,'topic:friends');
  const prompt={from:{is_bot:true},text:out.at(-1).text};
@@ -21,6 +22,9 @@ test('private request, moderation, timed delivery, consent, withdrawal',async t=
  assert.equal(card().state,'preview');const id=card().id;
  await dm(1,'/requests');assert.equal(out.at(-1).reply_markup.inline_keyboard[0][0].callback_data,'cr:submit:'+id);
  await click(1,'submit:'+id);assert.equal(out.at(-2).chat_id,'77');
+ await dm(2,'/reviews');assert.match(out.at(-1).text,/review team/);
+ await dm(77,'/reviews');assert.match(out.at(-1).text,/loves books/);
+ assert.equal(out.at(-1).reply_markup.inline_keyboard[0][0].callback_data,"cr:approve:"+id);
  await click(2,'approve:'+id);assert.equal(card().state,'review');
  await click(77,'approve:'+id);assert.equal(card().state,'queued');
  let time=Date.parse(new Date().toISOString().slice(0,10)+'T15:00:00Z');t.mock.method(Date,'now',()=>time);
@@ -67,6 +71,7 @@ test('private request, moderation, timed delivery, consent, withdrawal',async t=
  await click(2,"publishphoto:"+fid);assert.equal(feature().state,"preview");
  await click(1,"publishphoto:"+fid);assert.equal(feature().state,"review");
  assert.equal(out.at(-2).photo,"fixture");assert.equal(out.at(-2).chat_id,"77");
+ await dm(77,"/reviews");assert.equal(out.at(-1).photo,"fixture");assert.equal(out.at(-1).protect_content,true);
  await click(2,"approve:"+fid);assert.equal(feature().state,"review");
  await click(77,"approve:"+fid);assert.equal(feature().state,"queued");
  time=Date.parse("2030-01-05T19:20:00Z");raw.exec("UPDATE community_log SET at=at-600");
