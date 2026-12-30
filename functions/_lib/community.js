@@ -4,28 +4,29 @@ export const base="https://emorva.afrinethub.com.ng", bot="https://t.me/EmorvaBo
 export const query=(e,s,...args)=>e.DB.prepare(s).bind(...args);
 export const topics={serious:"A relationship",casual:"Casual dating",friends:"Friendship",marriage:"Marriage",activity:"A shared hobby",night:"Anonymous Nights"};
 export const account="m.status='active' AND m.adult_assurance_status='passed' AND m.telegram_user_id=c.tg";
-const note=["I'd love to get to know you.","We seem to want the same thing.","Let's start with a conversation."];
+const note=["I'd love to get to know you.","We seem to want the same thing.","Let's start with a conversation.","A secret admirer · Your words made me smile.","A secret admirer · I’d love to know your story."];
 const key=(text,id)=>({text,callback_data:"cr:"+id}),link=(text,url)=>({text,url});
 export const say=(env,chat_id,text,...rows)=>tg(env,"sendMessage",{chat_id,text,protect_content:true,link_preview_options:{is_disabled:true},...(rows.length?{reply_markup:{inline_keyboard:rows}}:{})});
 export const notify=async(...args)=>{try{await say(...args);return true}catch{return false}};
 export const reviewer=e=>query(e,"SELECT chat,founder_id FROM age_alert_destinations d JOIN staged_founder_roles f ON f.member_id=d.founder_id WHERE confirmed IS NOT NULL AND chat IS NOT NULL LIMIT 1").first();
-export const cardText=c=>(c.kind==="night"?"🌙 Anonymous Nights":"💌 "+topics[c.topic])+" · "+c.id.slice(0,6)+"\n\n"+c.body;
+export const cardText=c=>(c.kind==="night"?"🌙 Anonymous Nights":c.kind==="spotlight"?"📸 Singles Spotlight · "+topics[c.topic]:"💌 "+topics[c.topic])+" · "+c.id.slice(0,6)+"\n\n"+c.body;
 const user=(e,id)=>query(e,"SELECT id FROM members WHERE telegram_user_id=? AND status='active' AND adult_assurance_status='passed'",id).first();
 const pair=" FROM community_replies r JOIN community_cards c ON c.id=r.card JOIN members m ON m.id=c.owner JOIN members u ON u.id=r.sender WHERE "+account+" AND u.status='active' AND u.adult_assurance_status='passed' AND u.telegram_user_id=r.tg AND c.state='live' AND c.expires>unixepoch() AND NOT EXISTS(SELECT 1 FROM member_block_pairs WHERE member_a=c.owner AND member_b=r.sender)";
 export const mutual=(e,id,viewer)=>query(e,"SELECT c.owner,c.topic,r.sender,c.tg"+pair+" AND r.id=? AND r.sender=? AND r.state='mutual'",id,viewer).first();
 export async function moderate(e,id,action,founder){
  const states={approve:"queued",decline:"declined",hide:"removed"};
  if(!Object.hasOwn(states,action))return false;
+ if(action==="approve"&&!await query(e,"SELECT 1 FROM community_cards c WHERE id=? AND (kind<>'spotlight' OR EXISTS(SELECT 1 FROM community_spotlight WHERE card=c.id AND consent IS NOT NULL))",id).first())return false;
  const c=await query(e,"UPDATE community_cards SET state=?,reviewed=unixepoch(),reviewer=? WHERE id=? AND state IN ("+(action==="hide"?"'queued','live','sending'":"'review'")+") AND expires>unixepoch() RETURNING *",states[action],founder,id).first();
  if(!c)return false;
  if(action==="hide")await remove(e,c);
- await notify(e,c.tg,action==="approve"?"Approved 💜 You’re in the queue for the next available "+(c.kind==="night"?"Anonymous Nights":"4 PM")+" session. Use /requests to check or withdraw.":action==="decline"?"We couldn't publish your note. Try a new version without names, contact details or identifying clues.":"Your post has been closed.");
+ await notify(e,c.tg,action==="approve"?"Approved 💜 You’re in the queue for the next available "+(c.kind==="night"?"Anonymous Nights":c.kind==="spotlight"?"Saturday Spotlight":"4 PM")+" session. Use /requests to check or withdraw.":action==="decline"?"We couldn't publish your note. Try a new version without names, contact details or identifying clues.":"Your post has been closed.");
  return true;
 }
 export async function remove(e,c){
  if(!c.mid)return;
  try{await tg(e,"deleteMessage",{chat_id:channel,message_id:c.mid})}
- catch{try{await tg(e,"editMessageText",{chat_id:channel,message_id:c.mid,text:"This post has closed."})}catch{return}}
+ catch{if(c.kind==="spotlight")return;try{await tg(e,"editMessageText",{chat_id:channel,message_id:c.mid,text:"This post has closed."})}catch{return}}
  await query(e,"UPDATE community_cards SET removed=1 WHERE id=?",c.id).run();
 }
 export async function community(e,d){
@@ -33,9 +34,12 @@ export async function community(e,d){
  if(msg?.chat?.type!=="private"||!from||from.is_bot||msg.chat.id!==from.id||msg.forward_origin||msg.via_bot)return false;
  const chat=String(from.id),raw=msg.text?.trim()||"";
  if(cb&&!cb.data?.startsWith("cr:"))return false;
- const cmd=cb?cb.data.slice(3):raw.match(/^\/(?:start )?(requests?|night|anonymous|browse|interest_[a-f0-9-]{36}|report_[a-f0-9-]{36}|cancelrequest)$/i)?.[1]?.toLowerCase();
- if(!cmd&&(!raw||raw.startsWith("/")||!msg.reply_to_message?.from?.is_bot||!msg.reply_to_message.text?.startsWith("💌 Write your note")))return false;
- const [op,id,opt]=(cmd||"write").split(/[:_]/);
+ const cmd=cb?cb.data.slice(3):raw.match(/^\/(?:start )?(requests?|spotlight|night|anonymous|browse|interest_[a-f0-9-]{36}|report_[a-f0-9-]{36}|cancelrequest)$/i)?.[1]?.toLowerCase();
+ const portrait=!cb&&msg.reply_to_message?.from?.is_bot&&msg.reply_to_message.text?.startsWith("📸 Spotlight photo");
+ if(!cb&&msg.reply_to_message?.from?.is_bot&&msg.reply_to_message.text?.startsWith("💌 Write your note")&&msg.photo){await say(e,chat,"Anonymous notes are text only. Your photo wasn’t submitted. Reply to the prompt with text.");return true}
+ if(!cmd&&!cb&&msg.reply_to_message?.from?.is_bot&&msg.reply_to_message.text?.startsWith("📸 Spotlight photo")&&!msg.photo){await say(e,chat,"Please reply with one photo and a short caption, or use /requests to withdraw.");return true}
+ if(!cmd&&!portrait&&(!raw||raw.startsWith("/")||!msg.reply_to_message?.from?.is_bot||!msg.reply_to_message.text?.startsWith("💌 Write your note")))return false;
+ const [op,id,opt]=(cmd||(portrait?"portrait":"write")).split(/[:_]/);
  if(cb)await tg(e,"answerCallbackQuery",{callback_query_id:cb.id}).catch(()=>{});
  const send=async(...args)=>{await say(e,chat,...args);return true};
  const config=await query(e,"SELECT * FROM community_controls WHERE id=1").first();
@@ -47,10 +51,15 @@ export async function community(e,d){
  }
  const m=await user(e,chat);
  if(!m)return send("To take part, complete your age check and link Telegram to Emorva. If you’ve already submitted your photos, check your review status.",[link("Open Emorva",base+"/app")]);
- const own=await query(e,"SELECT * FROM community_cards WHERE owner=? AND tg=? AND state IN ('writing','preview','review','queued','sending','live') ORDER BY created DESC",m.id,chat).first();
+ const cards=(await query(e,"SELECT * FROM community_cards WHERE owner=? AND tg=? AND expires>unixepoch() AND state IN ('writing','preview','review','queued','sending','live') ORDER BY created DESC",m.id,chat).all()).results;
+ const kind=["spotlight","feature","portrait"].includes(op)?"spotlight":op==="night"||op==="topic"&&id==="night"?"night":"request";
+ const own=op==="write"||op==="portrait"?cards.find(c=>msg.reply_to_message?.text?.endsWith(c.id.slice(0,8))):
+   op==="submit"||op==="resume"||op==="featurepreview"||op==="publishphoto"?cards.find(c=>c.id===id):cards.find(c=>c.kind===kind);
+ const title=c=>c.kind==="night"?"Night note":c.kind==="spotlight"?"Spotlight":"Request";
  const withdraw=c=>[key("Withdraw","withdraw:"+c.id)];
+ if(op==="cancelrequest"&&cards.length>1)return send("Which note would you like to withdraw?",...cards.map(c=>[key(title(c),"withdraw:"+c.id)]));
  if(op==="withdraw"||op==="cancelrequest"){
-  const c=await query(e,"UPDATE community_cards SET state='withdrawn' WHERE id=? AND owner=? AND tg=? AND state IN ('writing','preview','review','queued','sending','live') RETURNING *",id||own?.id||"",m.id,chat).first();
+  const c=await query(e,"UPDATE community_cards SET state='withdrawn' WHERE id=? AND owner=? AND tg=? AND state IN ('writing','preview','review','queued','sending','live') RETURNING *",id||cards[0]?.id||"",m.id,chat).first();
   if(c)await remove(e,c);
   return send(c?"Your note is closed. No new responses will be accepted.":"No active note found.");
  }
@@ -63,14 +72,14 @@ export async function community(e,d){
  if(config.paused)return send("Submissions are paused. Please check back later.");
  const now=programme(Date.now());
  if(op==="browse"){
-  const list=await query(e,"SELECT c.* FROM community_cards c JOIN members m ON m.id=c.owner WHERE "+account+" AND c.kind='request' AND c.state='live' AND c.expires>unixepoch() AND c.owner<>? AND NOT EXISTS(SELECT 1 FROM member_block_pairs WHERE member_a=c.owner AND member_b=?) ORDER BY c.created DESC LIMIT 5",m.id,m.id).all();
+  const list=await query(e,"SELECT c.* FROM community_cards c JOIN members m ON m.id=c.owner WHERE "+account+" AND c.kind IN ('request','spotlight') AND c.state='live' AND c.expires>unixepoch() AND c.owner<>? AND NOT EXISTS(SELECT 1 FROM member_block_pairs WHERE member_a=c.owner AND member_b=?) ORDER BY c.created DESC LIMIT 5",m.id,m.id).all();
   return send(list.results.length?"💌 Open requests":"No open requests yet. Be the first to write one.",...list.results.map(c=>[key(topics[c.topic]+" · "+c.body.slice(0,32),"interest:"+c.id)]),[key("Make a request","request")]);
  }
  if(op==="interest"||op==="respond"){
-  const c=await query(e,"SELECT c.* FROM community_cards c JOIN members m ON m.id=c.owner WHERE "+account+" AND c.id=? AND c.owner<>? AND c.kind='request' AND c.state='live' AND c.expires>unixepoch() AND NOT EXISTS(SELECT 1 FROM member_block_pairs WHERE member_a=c.owner AND member_b=?)",id,m.id,m.id).first();
+  const c=await query(e,"SELECT c.* FROM community_cards c JOIN members m ON m.id=c.owner WHERE "+account+" AND c.id=? AND c.owner<>? AND c.kind IN ('request','spotlight') AND c.state='live' AND c.expires>unixepoch() AND NOT EXISTS(SELECT 1 FROM member_block_pairs WHERE member_a=c.owner AND member_b=?)",id,m.id,m.id).first();
   if(!c)return send("This request isn’t available.");
-  if(op==="interest")return send(cardText(c)+"\n\nChoose a private reply. Your profile stays hidden at this step.",...note.map((n,i)=>[key(n,"respond:"+id+":"+i)]),[key("Report","report:"+id)]);
-  if(!/^[012]$/.test(opt))return true;
+  if(op==="interest")return send(cardText(c)+"\n\nChoose a private reply. Your profile stays hidden at this step.",...note.slice(0,config.weekly&&now.day===3?5:3).map((n,i)=>[key(n,"respond:"+id+":"+i)]),[key("Report","report:"+id)]);
+  if(!/^[012]$/.test(opt)&&!(config.weekly&&now.day===3&&/^[34]$/.test(opt)))return true;
   const rid=crypto.randomUUID();
   const r=await query(e,"INSERT OR IGNORE INTO community_replies SELECT ?,?,?,?,?, 'pending',unixepoch() WHERE (SELECT count(*) FROM community_replies WHERE sender=? AND created>unixepoch()-86400)<5",rid,id,m.id,chat,note[opt],m.id).run();
   if(!r.meta.changes)return send("Already replied or daily limit reached.");
@@ -95,8 +104,50 @@ export async function community(e,d){
   const r=await query(e,"SELECT r.id,r.body"+pair+" AND c.owner=? AND r.state='pending' AND r.id=?",m.id,id).first();
   return r?send(r.body+"\nIf you agree, this person can see your Discover profile while you’re available.",[key("Share my Discover profile","accept:"+id)],[key("Pass","pass:"+id),key("Block","block:"+id)]):send("Reply closed.");
  }
- if(op==="requests"&&own?.state==="preview")return send(cardText(own)+"\n\nOur team reviews your note. If approved, this text appears publicly without your name for up to 24 hours. Readers may recognise details or take screenshots.",[key("Agree & submit for review","submit:"+own.id)],withdraw(own));
- if(op==="requests")return send(own?cardText(own)+"\nStatus: "+own.state:"💌 Who would you love to meet?",...(own?[withdraw(own)]:[[key("Make a request","request")]]),[key("Browse requests","browse"),key("My replies","inbox")],...(config.night?[[key("Anonymous Nights","night")]]:[]));
+ if(op==="resume"&&own?.state==="writing")return prompt(own.id,own.topic,own.kind);
+ if(op==="portrait"||op==="featurepreview"||op==="publishphoto"){
+  if(!config.weekly||own?.kind!=="spotlight")return send("Check /requests to open your Spotlight draft.");
+  if(op==="portrait"&&own.state==="writing"){
+   const photo=msg.photo?.at(-1)?.file_id,body=screen(msg.caption);
+   if(!photo||!body||msg.media_group_id)return send("Reply to the Spotlight prompt with one photo and a short caption of 12–280 characters. Leave out contact details.");
+   await e.DB.batch([
+    query(e,"INSERT OR IGNORE INTO community_spotlight(card,photo) SELECT id,? FROM community_cards WHERE id=? AND state='writing'",photo,own.id),
+    query(e,"UPDATE community_cards SET state='preview',body=? WHERE id=? AND state='writing'",body,own.id)
+   ]);
+  }
+  const draft=await query(e,"SELECT c.*,s.photo FROM community_cards c JOIN community_spotlight s ON s.card=c.id WHERE c.id=? AND c.state='preview' AND c.expires>unixepoch()",own.id).first();
+  if(!draft)return send("This draft has closed. Check /requests.");
+  if(op!=="publishphoto"){
+   await tg(e,"sendPhoto",{chat_id:chat,photo:draft.photo,protect_content:true,caption:cardText(draft)+"\n\nYour face can identify you. Confirm this is your own photo and you agree to team review and public posting on @Emorva for up to 24 hours. People may save copies. Withdraw via /requests.",reply_markup:{inline_keyboard:[[key("I agree · Submit photo","publishphoto:"+own.id)],withdraw(own)]}});
+   return true;
+  }
+  const f=await reviewer(e);
+  if(!f)return send("Review is temporarily unavailable. Your photo has not been submitted.");
+  const updates=await e.DB.batch([
+   query(e,"UPDATE community_spotlight SET consent=unixepoch() WHERE card=? AND consent IS NULL",own.id),
+   query(e,"UPDATE community_cards SET state='review',expires=unixepoch()+691200 WHERE id=? AND state='preview' AND expires>unixepoch()",own.id)
+  ]);
+  if(!updates[1].meta.changes)return send("Check /requests for your latest status.");
+  try{await tg(e,"sendPhoto",{chat_id:f.chat,photo:draft.photo,caption:cardText(draft)+"\n\nConfirm one adult, no ID, private details or bystanders.",protect_content:true,reply_markup:{inline_keyboard:[[key("Approve for Saturday","approve:"+own.id),key("Decline","decline:"+own.id)]]}})}
+  catch{await query(e,"UPDATE community_cards SET state='preview' WHERE id=? AND state='review'",own.id).run();return send("Review delivery failed. Try again from /requests.",withdraw(own))}
+  return send("Submitted for Saturday review. You can withdraw at any time.",withdraw(own));
+ }
+ if(op==="requests"){
+  const rows=[];
+  for(const c of cards){
+   if(c.state==="preview"&&c.kind==="spotlight")rows.push([key("Check photo & consent","featurepreview:"+c.id)]);
+   else if(c.state==="preview")rows.push([key("Agree & submit for review · "+title(c),"submit:"+c.id)]);
+   if(c.state==="writing")rows.push([key("Continue writing · "+title(c),"resume:"+c.id)]);
+   rows.push([key("Withdraw · "+title(c),"withdraw:"+c.id)]);
+  }
+  if(!own)rows.push([key("Make a request","request")]);
+  if(config.weekly&&!cards.some(c=>c.kind==="spotlight"))rows.push([key("Saturday Spotlight","spotlight")]);
+  if(config.night&&!cards.some(c=>c.kind==="night"))rows.push([key("Anonymous Nights","night")]);
+  rows.push([key("Browse requests","browse"),key("My replies","inbox")]);
+  return send(cards.length?cards.map(c=>cardText(c)+"\n"+(c.kind==="spotlight"&&c.state==="preview"?"Photo preview · Public if approved":({writing:"Draft",preview:"Preview · Our team reviews your note. If approved, this text appears publicly without your name for up to 24 hours. Readers may recognise details or take screenshots.",review:"Awaiting review",queued:"Approved · waiting for a time slot",sending:"Checking delivery",live:"Published"})[c.state])).join("\n\n"):"💌 Who would you love to meet?",...rows);
+ }
+ if(op==="resume"||op==="submit"&&own?.state!=="preview")return send("That draft has closed. Check /requests for your latest notes.");
+ if(op==="submit"&&own?.kind==="spotlight")return send("Use the photo consent button in /requests.");
  if(op==="submit"&&own?.id===id&&own.state==="preview"){
   if(own.kind==="night"&&(!config.night||now.minute<1290||now.minute>=1360))return send("Tonight’s submissions have closed.",withdraw(own));
   const r=await query(e,"UPDATE community_cards SET state='review',expires=(CASE WHEN kind='night' THEN unixepoch(date('now','+1 hour')||' 22:00:00') ELSE unixepoch()+172800 END) WHERE id=? AND state='preview' AND expires>unixepoch()",id).run();
@@ -106,7 +157,7 @@ export async function community(e,d){
   return send("Sent for review. Approved notes wait for the next available session.",withdraw(own));
  }
  if(op==="write"){
-  if(!own||own.state!=="writing"||!msg.reply_to_message.text.endsWith(own.id.slice(0,8)))return send("Start a fresh request with /requests.");
+  if(!own||own.kind==="spotlight"||own.state!=="writing"||!msg.reply_to_message.text.endsWith(own.id.slice(0,8)))return send("Start a fresh request with /requests.");
   const body=screen(raw);
   if(!body)return send("Use 12–280 characters. Leave out numbers, links, addresses and contact details. Reply to the original prompt to retry.");
   const r=await query(e,"UPDATE community_cards SET body=?,state='preview' WHERE id=? AND state='writing' AND expires>unixepoch()",body,own.id).run();
@@ -115,12 +166,21 @@ export async function community(e,d){
  }
  if(own)return send("You already have a note in progress. Use /requests to check it.",withdraw(own));
  if(op==="request"||op==="anonymous")return send("What would you like to find? Your name stays off the channel. Our team can trace submissions for safety.",...Object.entries(topics).slice(0,-1).map(([k,v])=>[key(v,"topic:"+k)]));
+ if(kind==="spotlight"&&!config.weekly)return send("Spotlight is paused.");
+ if(op==="spotlight")return send("📸 Saturday Spotlight · Share your own portrait and a short introduction publicly on @Emorva. Choose what you’re looking for.",...Object.entries(topics).slice(0,-1).map(([k,v])=>[key(v,"feature:"+k)]));
+ if(!["topic","night","feature"].includes(op))return send("Use /requests to begin.");
  const topic=op==="night"?"night":id;
- if(!Object.hasOwn(topics,topic))return send("Use /requests to begin.");
+ if(!Object.hasOwn(topics,topic)||topic==="night"&&op!=="night")return send("Use /requests to begin.");
  if(topic==="night"&&(!config.night||now.minute<1290||now.minute>=1360))return send("Anonymous Nights opens at 9:30 PM WAT when scheduled.");
  const uid=crypto.randomUUID();
- const r=await query(e,"INSERT OR IGNORE INTO community_cards(id,owner,tg,kind,topic,state,created,expires) SELECT ?,?,?,?,?,'writing',unixepoch(),unixepoch()+1800 WHERE NOT EXISTS(SELECT 1 FROM community_cards WHERE owner=? AND created>unixepoch()-86400 GROUP BY owner HAVING count(*)>=8)",uid,m.id,chat,topic==="night"?"night":"request",topic,m.id).run();
+ const r=await query(e,"INSERT OR IGNORE INTO community_cards(id,owner,tg,kind,topic,state,created,expires) SELECT ?,?,?,?,?,'writing',unixepoch(),unixepoch()+1800 WHERE NOT EXISTS(SELECT 1 FROM community_cards WHERE owner=? AND created>unixepoch()-86400 GROUP BY owner HAVING count(*)>=8)",uid,m.id,chat,kind,topic,m.id).run();
  if(!r.meta.changes)return send("Please check /requests before starting another note.");
+ return prompt(uid,topic,kind);
+ async function prompt(uid,topic,mode){
+ if(mode==="spotlight"){
+ await tg(e,"sendMessage",{chat_id:chat,text:"📸 Spotlight photo · "+topics[topic]+"\n\nReply with one photo of yourself and a short caption. No IDs, contact details or other people. You’ll preview it before agreeing to publication.\n\nRef "+uid.slice(0,8),reply_markup:{force_reply:true},protect_content:true});return true;
+ }
  await tg(e,"sendMessage",{chat_id:chat,text:"💌 Write your note · "+topics[topic]+"\n\nReply here in your own words. No names, phone numbers, addresses or links. Our team reviews each note. Use /cancelrequest to stop.\n\nRef "+uid.slice(0,8),reply_markup:{force_reply:true,input_field_placeholder:"Write a short note…"},protect_content:true});
  return true;
+}
 }

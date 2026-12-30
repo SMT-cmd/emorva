@@ -17,13 +17,13 @@ export default function CommunityStudio(){
  <button disabled={busy} onClick={()=>void refresh()} type="button">Refresh</button>
  {data&&<>
  <h3>{data.today.title}</h3><p>{data.today.prompt}</p>
- <p>Requests at 4 PM · Cutoff 3:30 PM WAT</p>
+ <p>Requests at 4 PM · Cutoff 3:30 PM WAT</p><p>Thursday admirer notes · Saturday photo reviews in Telegram · Spotlight from 8:20 PM</p>
  <p>Last 24 hours · {data.stats.replies} replies · {data.stats.mutual} mutual</p>
  {(Object.keys(labels) as Control[]).map(k=><label key={k}><input type="checkbox" checked={!!data.settings[k]} disabled={busy} onChange={ev=>void refresh({action:k,value:ev.target.checked})}/> {labels[k]}</label>)}
  <h3>Review &amp; schedule</h3>
  {!data.cards.length&&<p>No active submissions.</p>}
  {data.cards.map(c=><article key={c.id}><small>{c.state} · {c.reports} reports</small><p>{c.text}</p>
- {(c.state==="review"?["approve","decline"]:["hide"]).map(action=><button type="button" key={action} disabled={busy} onClick={()=>void refresh({action,id:c.id})}>{action==="approve"?"Approve for queue":action==="hide"?"Remove":"Decline"}</button>)}</article>)}
+ {(c.state==="review"?(c.text.startsWith("📸")?["decline"]:["approve","decline"]):["hide"]).map(action=><button type="button" key={action} disabled={busy} onClick={()=>void refresh({action,id:c.id})}>{action==="approve"?"Approve for queue":action==="hide"?"Remove":"Decline"}</button>)}</article>)}
  <details><summary>Delivery history</summary>{data.history.map(h=><p key={h.slot}>{h.slot} · {h.state} {h.mid&&<a href={"https://t.me/Emorva/"+h.mid}>View</a>}</p>)}</details>
  </>}</details>
 }

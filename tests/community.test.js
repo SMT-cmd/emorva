@@ -38,3 +38,16 @@ test('duplicate slots are impossible and rollout begins paused',()=>{
  const claim=db.prepare("insert or ignore into community_log(slot,at,state) values ('day',1,'sending')");
  assert.equal(claim.run().changes,1);assert.equal(claim.run().changes,0);db.close();
 })
+test("all six weeks reserve separate windows and respect each switch",()=>{
+ for(let n=0;n<42;n++){
+ const when=m=>at(n*1440+m),sat=programme(when(0)).day===5;
+ assert.equal(schedule(when(1220),config)?.type,sat?"spotlight":undefined);
+ for(const [minute,toggle,type] of [[1200,"weekly","weekly"],[1290,"night","open"],[1300,"night","night"],[1080,"crown","crown"]]){
+ assert.equal(schedule(when(minute),config).type,type);
+ assert.equal(schedule(when(minute),{...config,[toggle]:0}),null);
+ }
+ assert.equal(schedule(when(1219),config),null);
+ assert.equal(schedule(when(1250),config),null);
+ assert.equal(schedule(when(1390),config),null);
+ }
+});

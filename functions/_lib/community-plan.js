@@ -37,6 +37,7 @@ export function schedule(now,c){
  if(m>=960&&m<1005)return item('request',Math.floor((m-960)/10));
  if(c.crown&&m>=1080&&m<1095)return item('crown');
  if(c.weekly&&m>=1200&&m<1215)return item('weekly');
+ if(c.weekly&&day===5&&m>=1220&&m<1250)return item('spotlight',Math.floor((m-1220)/10));
  if(c.night&&m>=1290&&m<1300)return item('open');
  if(c.night&&m>=1300&&m<1370)return item('night',Math.floor((m-1300)/10));
  if(c.night&&m>=1380&&m<1390)return item('close');

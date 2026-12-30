@@ -12,3 +12,4 @@ CREATE TABLE IF NOT EXISTS community_crown(round TEXT,slug TEXT,created INTEGER 
 CREATE TABLE IF NOT EXISTS community_optin(member TEXT PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,tg TEXT NOT NULL,ends INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS community_admire(id TEXT PRIMARY KEY,actor TEXT REFERENCES members(id) ON DELETE CASCADE,target TEXT REFERENCES members(id) ON DELETE CASCADE,created INTEGER,state TEXT,UNIQUE(actor,target));
 CREATE TABLE IF NOT EXISTS community_reports(card TEXT,reporter TEXT,at INTEGER,PRIMARY KEY(card,reporter));
+CREATE TABLE IF NOT EXISTS community_spotlight(card TEXT PRIMARY KEY REFERENCES community_cards(id) ON DELETE CASCADE,photo TEXT NOT NULL,consent INTEGER);
