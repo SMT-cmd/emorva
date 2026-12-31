@@ -49,6 +49,7 @@ test("manual review is private, consent-based, member scoped and founder decided
  assert.equal(await connectAlerts(env,token,"555",transport),false);
  const first=await (await post(author,input)).json();
  assert.equal(first.state,"pending");
+ for(const action of ["view","verify","retry"])assert.equal((await post(another,{action,id:first.id,agent:true})).status,403);
  await flushAlerts(env,async()=>Response.json({ok:false,parameters:{retry_after:5}},{status:429}));
  assert.equal(db.prepare("SELECT error FROM age_alerts").get().error,"telegram_429");
  await flushAlerts(env,transport);

@@ -39,7 +39,7 @@ import {PrivateContactSettings,WebsiteContactConsent} from "./WebsiteContactCons
 import WebsiteCheckout from "./WebsiteCheckout";
 import {checkoutConnectionTarget} from "./CheckoutWalletLink";
 import AgeAssurance,{isAgeCheckReturn} from "./AgeAssurance";
-type Member={id:string;discoveryWaiting?:boolean;agentNetwork?:boolean;agentNetworkAssignment?:"active"|"unassigned"|"unavailable";directConnections?:boolean;founderFreeConnections?:boolean;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;introExchangeAvailable?:boolean;telegramOnboarding?:{linked:boolean};profile:{public_name?:string;age_years?:number;gender?:string;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
+type Member={id:string;discoveryWaiting?:boolean;matchmakingReviewPending?:boolean;agentNetwork?:boolean;agentNetworkAssignment?:"active"|"unassigned"|"unavailable";directConnections?:boolean;founderFreeConnections?:boolean;founderCredits?:{founder:boolean;unlimited:boolean};status:string;ageAssurance:string;identityVerification:string;telegramAlbumEnabled?:boolean;introExchangeAvailable?:boolean;telegramOnboarding?:{linked:boolean};profile:{public_name?:string;age_years?:number;gender?:string;city?:string;state_region?:string;local_government?:string;area?:string;bio?:string;visibility?:string}|null;intents:string[];wallets:{kind:string;balance:number;reserved:number}[]};
 type Result={id:string;name:string;age:number;city:string;bio:string;identityStatus:string;photoUrl?:string};
 type Intro={id:string;intent_id:string;state:string;direction:string;created_at:string;expires_at:string;websiteCheckout?:boolean;introExchange?:boolean;buildWaveCheckout?:boolean;buildWaveReserved?:boolean;directCheckout?:boolean;founderFreeConnection?:boolean;checkoutMode?:"two_payer"|"requester_only"};
 declare global {interface Window {Telegram?:{WebApp?:{initData?:string;ready?:()=>void;expand?:()=>void;openLink?:(url:string)=>void}}}}
@@ -349,7 +349,7 @@ export default function MemberSpace(){
    announcedAgeReturn.current=true;
    if(currentTab()==="profile"&&currentProfileSection()==="age"){setAgeConfirmedHere(true);setStatus("");}
   }
-  return confirmed;
+  return confirmed&&updated.status==="active";
  };
  
  const startAccount=async()=>{setAccountState("loading");setStatus("");setAccountFailure(null);try{await load();}catch(e){setAccountFailure(e);setAccountState(e instanceof ExperienceError&&e.status===401?"expired":e instanceof ExperienceError&&e.status===403?"locked":"error");setStatus(e instanceof Error?e.message:"Unable to load your account.");}};
@@ -542,14 +542,14 @@ export default function MemberSpace(){
   finally{setBusy(false);}
  };
  const discoveryChoice=<><label className="member-discovery"><input type="checkbox" checked={discoverable} onChange={e=>setDiscoverable(e.target.checked)}/><span>Show me in Discover when I’m ready</span></label>
-  <p className="member-note">{discoverable?"After age approval, Telegram linking and an interest, you’ll appear automatically. Pause anytime.":"Your profile stays private."}</p></>;
+  <p className="member-note">{discoverable?"After your review is approved, Telegram is linked and an interest is selected, you’ll appear automatically. Pause anytime.":"Your profile stays private."}</p></>;
  async function enableDiscovery(){
   if(busy)return;
   setBusy(true);setStatus("");
   try{
    await readAccountJson("/api/me",{method:"POST",headers:authHeaders(init),body:JSON.stringify({action:"enableDiscovery",confirmed:true})});
    const fresh=await load();
-   setStatus(fresh.profile?.visibility==="discovery"?"You’re now in Discover.":"Check your profile details to finish setup.");
+   setStatus(fresh.profile?.visibility==="discovery"?"You’re now in Discover.":fresh.matchmakingReviewPending?"Your profile is saved. Matchmaking is awaiting our review team.":"Check your profile details to finish setup.");
   }catch{setStatus("Couldn’t update visibility. Please try again.")}finally{setBusy(false)}
  }
  const reviewOptions=<nav className="review-options" aria-label="Other things you can do">
@@ -606,6 +606,7 @@ export default function MemberSpace(){
    {profileSections.map(section=><button type="button" className="member-secondary" key={section.id} aria-current={profileSection===section.id||section.id==="details"&&profileSection==="age"||section.id==="account"&&["notifications","privacy","support","telegram","install"].includes(profileSection)?"page":undefined} onClick={()=>openProfileSection(section.id)}>{section.label}</button>)}
   </nav>}
   {tab==="profile"&&profileSection==="details"&&<section className={"member-panel experience-enter"+(isFirstProfile?" member-setup-screen":"")}><div className="member-panel-head"><h2 id="member-profile-title" tabIndex={-1}>{isFirstProfile?"Set up your profile":"Your profile"}</h2>{!isFirstProfile&&<span className="member-verification">{member?.ageAssurance==="passed"?"Age verified":reviewState==="pending"?"Review pending":"Age verification needed"}</span>}</div>
+  {member?.matchmakingReviewPending&&<p role="status">Your profile can be edited while matchmaking clearance is under review.</p>}
   {!isFirstProfile&&<p className="member-note">{ageVerified?"You choose whether your profile is discoverable.":"Your profile stays private until you verify your age and choose to be discoverable."}</p>}
   {!canMatch&&!isFirstProfile&&<button type="button" className="member-secondary" onClick={()=>openProfileSection("age")}>{reviewState==="pending"?"Check review status":"Verify your age"}</button>}
   {!isFirstProfile&&<DirectoryPhoto key={member?.id} init={init}/>}

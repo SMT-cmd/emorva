@@ -25,20 +25,24 @@ try{
    assert.equal(await p.locator(".public-header,.public-footer,.home-hero,.interior-intro,.creator-hero,.early-intro").count(),0,path);
    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),path+" horizontal overflow at "+width);
    const nav=p.getByRole("navigation",{name:"App help and navigation"});
-   assert.deepEqual(await nav.getByRole("link").allTextContents(),["Home","Safety","Privacy","Terms"]);
+   assert.deepEqual(await nav.getByRole("link").allTextContents(),["Home","Safety","Privacy"]);
    assert.ok((await nav.getByRole("link",{name:"Home",exact:true}).boundingBox()).height>=44);
   };
   await p.goto(origin+"/app");
   await p.locator(".member-welcome").waitFor();
   assert.equal(await p.getByText("Your age is confirmed by a trusted provider, never by a tick box.",{exact:false}).count(),0);
   const brand=await p.locator(".member-entry-branding .member-brand").boundingBox(),age=await p.locator(".member-age-label").boundingBox();
-  assert.ok(age.y>=brand.y+brand.height);
+  assert.ok(age.x>=brand.x+brand.width-1&&age.y<brand.y+brand.height&&age.y+age.height>brand.y,"18+ badge sits beside brand without overlap");
   const dock=p.getByRole("navigation",{name:"App help and navigation"});
-  for(const [label,path] of [["Safety","/safety"],["Privacy","/privacy"],["Terms","/terms"]]){
+  for(const [label,path] of [["Safety","/safety"],["Privacy","/privacy"]]){
    await dock.getByRole("link",{name:label,exact:true}).click();
    await p.waitForURL(origin+path);await appCheck(path);
    assert.equal(await dock.getByRole("link",{name:label,exact:true}).getAttribute("aria-current"),"page");
   }
+  await dock.getByRole("button",{name:"Menu"}).click();
+  await p.getByRole("dialog",{name:"Dashboard menu"}).getByText("Information",{exact:true}).click();
+  await p.getByRole("dialog",{name:"Dashboard menu"}).getByRole("link",{name:"Terms",exact:true}).click();
+  await p.waitForURL(origin+"/terms");await appCheck("/terms");
   for(const path of ["/how-it-works","/about","/creators","/early-access","/discover"]){
    await p.getByRole("button",{name:"More",exact:true}).click();
    await p.locator("#app-info-menu").locator('a[href="'+path+'"]').click();
@@ -65,7 +69,8 @@ try{
   await p.getByRole("link",{name:/Back to /}).click();
   await p.getByRole("navigation",{name:"Connection options"}).waitFor();
   await p.goto(origin+"/privacy#age-check-privacy");await p.getByRole("heading",{name:"Media and verification",exact:true}).waitFor();
-  assert.match(await p.locator(".app-info-topic").innerText(),/ProofAge/);
+  assert.match(await p.locator(".app-info-topic").innerText(),/ID photo and selfie privately/);
+  assert.match(await p.locator(".app-info-topic").innerText(),/7 days/);
   await p.getByRole("link",{name:"Back to Privacy"}).click();
   await p.getByRole("navigation",{name:"Privacy topics"}).waitFor();
   await p.getByRole("link",{name:"Financial and contact data",exact:true}).click();

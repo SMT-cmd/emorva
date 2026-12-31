@@ -3,29 +3,33 @@ import {assigned,finishCrown} from "./review-tasks.js";
 export async function reminders(env){
  if(env.TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED!=="true")return;
  const founder=await env.DB.prepare("SELECT chat FROM age_alert_destinations d JOIN staged_founder_roles f ON f.member_id=d.founder_id WHERE chat IS NOT NULL LIMIT 1").first();
- const {results}=await env.DB.prepare(`SELECT t.*,a.display_name,am.telegram_user_id chat,unixepoch()-t.created elapsed
- FROM review_tasks t LEFT JOIN website_verified_credit_agents a ON a.agent_id=t.agent
+ const {results}=await env.DB.prepare(`SELECT t.*,a.display_name,am.telegram_user_id chat,unixepoch()-t.created elapsed,(SELECT decision FROM review_recommendations WHERE task_id=t.id) recommendation
+ FROM review_tasks t LEFT JOIN staged_agent_applications a ON a.member_id=t.agent
  LEFT JOIN members am ON am.id=t.agent AND EXISTS(SELECT 1 ${assigned.replace("review_tasks t ","review_tasks t2 ").replaceAll("t.","t2.")} WHERE t2.id=t.id)
  WHERE t.seen IS NULL AND t.created>unixepoch()-604800 AND (t.outcome IS NULL OR t.outcome IN ('passed','retry','approve','decline'))
- AND NOT EXISTS(SELECT 1 FROM review_delivery WHERE event=(CASE WHEN t.outcome IS NULL THEN 'backup:' ELSE 'done:' END)||t.id)
+ AND (NOT EXISTS(SELECT 1 FROM review_delivery WHERE event=(CASE WHEN t.outcome IS NULL THEN 'backup:' ELSE 'done:' END)||t.id) OR (t.outcome IS NULL AND EXISTS(SELECT 1 FROM review_recommendations r WHERE r.task_id=t.id) AND NOT EXISTS(SELECT 1 FROM review_delivery WHERE event='recommendation:'||t.id)))
+ AND (t.round<>'match' OR EXISTS(SELECT 1 FROM manual_age_reviews r WHERE r.id=substr(t.ref,7) AND r.state IN ('pending','passed')))
+ AND (t.outcome IS NOT NULL OR EXISTS(SELECT 1 FROM review_recommendations r WHERE r.task_id=t.id) OR t.flagged IS NOT NULL OR am.telegram_user_id IS NULL OR unixepoch()-t.created>=900 OR NOT EXISTS(SELECT 1 FROM review_delivery WHERE event='task:'||t.id))
  ORDER BY t.created LIMIT 10`).all();
  for(const t of results){
+
   if(!t.outcome&&t.kind==="crown"){
    const e=await env.CROWN_BUILD_WAVE_DB.prepare("SELECT e.withdrawn_ms,e.approved_ms,r.decision,r.reviewer FROM crown_entries e LEFT JOIN crown_reviews r ON r.photo_key=e.photo_key WHERE e.round_id=? AND e.slug=? AND e.member_id=?").bind(t.round,t.ref,t.applicant).first();
    if(!e||e.withdrawn_ms||e.approved_ms){await finishCrown(env,t.round,t.ref,e?.decision||"withdraw",e?.reviewer||null);continue}
   }
-  const label=t.kind==="age"?"Age check":"Crown portrait";
+  const label=t.round==="match"?"Matchmaking clearance":t.kind==="age"?"Age check":"Crown portrait";
   const notify=(type,owner,text)=>{
    const chat=owner?founder?.chat:t.chat;
-   if(chat)return once(env,type+":"+t.id,()=>direct(env,chat,text,"Open reviews",owner?"/founder#founder-reviews":"/app/credits?from=agent#agent-members"));
+   if(chat)return once(env,type+":"+t.id,()=>direct(env,chat,text,"Open reviews",owner?(t.kind==="crown"&&!t.outcome?"/crown?manage=1#review-entries":"/founder#founder-reviews"):"/app/credits?from=agent#agent-members"));
   };
   if(t.outcome){
    const byAgent=t.actor===t.agent;
    await notify("done",byAgent,label+" reviewed by "+(byAgent?t.display_name||"the assigned agent":"the founder")+". Open the result to mark it seen"+(byAgent?" or flag it.":"."));
   }else{
-   if(t.chat)await notify("task",false,label+" ready. Please review your member’s submission privately on Emorva.");
-   if(t.elapsed>=900||!t.chat){
-    if(t.kind==="crown")await notify("backup",true,"A Crown portrait is waiting for your review.");
+   if(t.chat&&!t.flagged&&!t.recommendation)await notify("task",false,label+" ready. Please review your member’s submission privately on Emorva.");
+   if(t.recommendation)await notify("recommendation",true,label+" recommendation received. The final decision is yours.");
+   if((t.elapsed>=900||!t.chat||t.flagged)&&!t.recommendation){
+    if(t.kind==="crown"||t.round==="match")await notify("backup",true,label+" is waiting for your review.");
     else await once(env,"backup:"+t.id,async()=>1); // Existing age_alerts handles escalation.
    }
   }

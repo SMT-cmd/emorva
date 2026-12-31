@@ -21,13 +21,13 @@ try{
  const p=await c.newPage();
  await p.goto(origin+"/",{waitUntil:"commit"});
  await p.waitForURL(origin+"/app");
- const signIn=p.getByRole("link",{name:"Sign in with email",exact:true});
+ const signIn=p.getByRole("link",{name:"Sign in",exact:true});
  const register=p.getByRole("link",{name:"Create an account",exact:true});
  await signIn.waitFor();
  assert.equal(await p.locator(".home-hero,.public-header,.public-footer").count(),0);
  assert.equal(await p.title(),"Emorva");
  const dock=p.getByRole("navigation",{name:"App help and navigation"});
- assert.deepEqual(await dock.getByRole("link").allTextContents(),["Home","Safety","Privacy","Terms"]);
+ assert.deepEqual(await dock.getByRole("link").allTextContents(),["Home","Safety","Privacy"]);
  await register.click();
  await p.getByRole("heading",{name:"Create your account",exact:true}).waitFor();
  assert.equal(new URL(p.url()).searchParams.get("mode"),"signup");
@@ -43,7 +43,7 @@ try{
  await p.getByRole("link",{name:"Back to app"}).click();
  await p.waitForURL(origin+"/app?join=fixture-invite");
  await signIn.waitFor();
- assert.equal(await p.getByRole("link",{name:"Continue with Telegram"}).getAttribute("href"),"https://t.me/EmorvaBot?start=join_fixture-invite");
+ assert.equal(new URL(await signIn.getAttribute("href"),origin).searchParams.get("join"),"fixture-invite");
  await signIn.click();
  await p.getByRole("heading",{name:"Sign in with email",exact:true}).waitFor();
  assert.equal(new URL(p.url()).searchParams.get("join"),"fixture-invite");

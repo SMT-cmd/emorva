@@ -92,3 +92,7 @@
 
 .email-form .email-referral-consent{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:10px;font-size:0.875rem;line-height:1.45}
 .email-form .email-referral-consent input{width:18px;height:18px;margin:2px 0 0;accent-color:#f5cc88}
+
+/* Authentication screens use an in-flow dock so the shared fixed menu cannot cover submit controls on short viewports. */
+#root main.email-access.app-access-screen:has(>.em-dock){padding-bottom:0}
+#root main.email-access.app-access-screen>.em-dock.em-dock{position:static;inset:auto;transform:none;width:100%;max-width:none;margin:0;align-self:stretch;grid-template-columns:repeat(4,minmax(0,105px));justify-content:center;border-radius:0;box-shadow:none}

@@ -12,19 +12,20 @@ try{
   const pageHeight=width===320?540:844;
   const c=await browser.newContext({viewport:{width,height:pageHeight},hasTouch:width<768,serviceWorkers:"block",reducedMotion:"no-preference"});
   await c.route("https://**/*",r=>r.abort());
-  let verified=false,available=false,requests=[],writes=0,releaseWrite,fail=false;
+  let verified=false,available=false,requests=[],writes=0,releaseWrite,fail=false,checkNext=false,checks=0;
   let hold=new Promise(resolve=>{releaseWrite=resolve;});
   const wallet=()=>({application:null,currentAgent:null,selected:{id:"fixture-agent",name:"Fixture agent",active:1},agents:[],balance:0,requests,queue:[],canTopUp:true,canFulfil:false});
   await c.route(origin+"/api/**",async r=>{
    const path=new URL(r.request().url()).pathname,write=r.request().method()==="POST",ok=json=>r.fulfill({json});
    if(path==="/api/email-signin")return ok({enabled:true,signedIn:true,signupEnabled:true});
    if(path==="/api/telegram-web-signin")return ok({enabled:false,signedIn:false});
-   if(path==="/api/me")return ok({id:"fixture-member",status:verified?"active":"pending",ageAssurance:verified?"passed":"unverified",profile:{public_name:"Fixture member",age_years:25,city:"Lagos",visibility:"discovery"},intents:[],wallets:[]});
+   if(path==="/api/me")return ok({id:"fixture-member",status:verified?"active":"pending",ageAssurance:verified?"passed":"unverified",profile:{public_name:"Fixture member",age_years:25,city:"Lagos",visibility:"discovery"},intents:["friendship"],wallets:[],telegramOnboarding:{linked:true}});
    if(path==="/api/age-declaration")return ok({recorded:true});
    if(path==="/api/age-assurance"){
-    if(!write)return ok({enabled:true,state:verified?"passed":"pending"});
-    writes++;await hold;if(fail)return r.fulfill({status:503,json:{error:"Fixture unavailable"}});
-    verified=true;return ok({state:"passed"});
+    if(write)throw Error("Age status must be read only");
+    if(!checkNext)return ok({enabled:true,mode:"manual",state:verified?"passed":"pending",id:"fixture-age"});
+    checkNext=false;checks++;await hold;if(fail)return r.fulfill({status:503,json:{error:"Fixture unavailable"}});
+    verified=true;return ok({mode:"manual",state:"passed"});
    }
    if(path==="/api/free-availability"){if(write){writes++;await hold;available=r.request().postDataJSON().action==="start";}return ok({available,endsAt:available?Math.floor(Date.now()/1000)+86400:null});}
    if(path==="/api/credits"){if(write){writes++;await hold;const data=r.request().postDataJSON();const item={id:data.requestId,units:data.units,state:"requested",receiptId:null};requests=[item];return ok({...wallet(),request:item});}return ok(wallet());}
@@ -33,15 +34,20 @@ try{
   const p=await c.newPage();
   try{
    await p.goto(origin+"/app?view=profile&section=age");
-   const check=p.getByRole("button",{name:"Check verification",exact:true});
-   await check.waitFor();
-   fail=true;
-   await check.click();await p.getByRole("dialog",{name:"Checking with the verification provider…",exact:true}).waitFor();
+   const card=p.getByRole("region",{name:"18+ age verification"});
+   const check=card.getByRole("button",{name:"Refresh status",exact:true});
+   await card.getByRole("heading",{name:"Awaiting review"}).waitFor();
+   await p.waitForFunction(()=>document.querySelector(".age-verification-card")?.getAttribute("aria-busy")==="false");
+   assert.equal(await check.isEnabled(),true);
+   fail=true;checkNext=true;
+   await check.click();await p.waitForFunction(()=>document.querySelector(".age-verification-card")?.getAttribute("aria-busy")==="true");
    assert.equal(await p.locator("dialog.experience-celebration").count(),0);
-   releaseWrite();await p.getByText("Couldn’t confirm your age-check status. Try again when connected.",{exact:true}).waitFor();
+   releaseWrite();await card.getByText("Fixture unavailable",{exact:true}).waitFor();
    assert.equal(await p.locator("dialog.experience-celebration").count(),0);
-   fail=false;hold=new Promise(resolve=>{releaseWrite=resolve;});
-   await check.click();await p.getByRole("dialog",{name:"Checking with the verification provider…",exact:true}).waitFor();assert.equal(await p.locator("dialog.experience-celebration").count(),0);
+   await p.waitForFunction(()=>document.querySelector(".age-verification-card")?.getAttribute("aria-busy")==="false");
+   fail=false;checkNext=true;hold=new Promise(resolve=>{releaseWrite=resolve;});
+   await check.click();await p.waitForFunction(()=>document.querySelector(".age-verification-card")?.getAttribute("aria-busy")==="true");
+   assert.equal(await p.locator("dialog.experience-celebration").count(),0);
    releaseWrite();
    const result=p.getByRole("dialog",{name:"Age verification complete",exact:true});
    await result.waitFor();assert.equal(await result.evaluate(el=>el.matches(":modal")),true);
@@ -75,7 +81,7 @@ try{
    await p.getByRole("heading",{name:"Agent workspace",exact:true}).waitFor();
    assert.equal(await p.getByText("Top-up requested.",{exact:true}).count(),0);
    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-   assert.equal(writes,4);
+   assert.equal(writes,2);assert.equal(checks,2);
    console.log(engine+" "+width+"px: failure without success, verified age, separate pending and success layers, dismissal, no replay, availability, wallet, reduced motion, no stale banners");
   }finally{releaseWrite?.();await c.close();}
  }

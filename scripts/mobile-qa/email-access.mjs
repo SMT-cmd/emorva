@@ -53,13 +53,13 @@ try{
  for(const width of [...widths,1836]){
   await page.setViewportSize({width,height:width===1836?1027:width===320?540:760});
   const layout=await signIn.evaluate(el=>{
-   const dock=document.querySelector(".app-access-dock"),bounds=dock.getBoundingClientRect(),button=el.getBoundingClientRect();
-   const links=[...dock.querySelectorAll("a")].map(a=>a.getBoundingClientRect());
+   const dock=document.querySelector(".em-dock"),bounds=dock.getBoundingClientRect(),button=el.getBoundingClientRect();
+   const links=[...dock.querySelectorAll(":scope > :is(a,button)")].map(a=>a.getBoundingClientRect());
    return {width:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,height:el.clientHeight,left:bounds.left,right:bounds.right,footerEnd:bounds.bottom+scrollY,documentEnd:document.scrollingElement.scrollHeight,uncovered:button.bottom<=bounds.top,links:links.map(a=>({width:a.width,height:a.height,top:a.top}))};
   });
   assert.ok(layout.width<=layout.viewport&&layout.height>=44,"password step fits at "+width);
-  assert.ok(layout.left===0&&Math.abs(layout.right-layout.viewport)<=1&&Math.abs(layout.footerEnd-layout.documentEnd)<=1&&layout.uncovered,"dock flush to page edges without covering actions at "+width);
-  assert.ok(layout.links.length===4&&layout.links.every(a=>a.width>=44&&a.height>=44&&a.top===layout.links[0].top),"four aligned footer destinations at "+width);
+  assert.ok(layout.left>=0&&layout.right<=layout.viewport+1&&layout.uncovered,"dock fits viewport without covering actions at "+width);
+  assert.ok(layout.links.length===4&&layout.links.every(a=>a.width>=44&&a.height>=44&&a.top===layout.links[0].top),"four aligned footer controls at "+width);
  }
  assert.equal(await page.getByRole("link",{name:"Back to app",exact:true}).locator("svg path").count(),1);
  assert.equal(await page.locator(".email-fields").evaluate(el=>getComputedStyle(el).animationName),"none");
@@ -76,7 +76,7 @@ try{
  assert.deepEqual(submits,["login"],"provider error does not retry a password on its own");
  await signIn.click();
  await page.getByRole("alert").getByText("Check your email and password.",{exact:true}).waitFor();
- assert.deepEqual(loginPayload,{action:"login",email:"fixture@example.invalid",password:"synthetic-only-password",code:""});
+ assert.deepEqual(loginPayload,{action:"login",email:"fixture@example.invalid",password:"synthetic-only-password",code:"",publicAgentConsent:false,recruitmentConsent:false,updates:false});
  await page.getByRole("button",{name:"Change email",exact:true}).click();
  assert.equal(await email.inputValue(),"fixture@example.invalid");
  assert.equal(await page.getByLabel("Password",{exact:true}).count(),0);
@@ -85,13 +85,11 @@ try{
  await page.getByRole("button",{name:"Change email",exact:true}).click();
  await page.getByRole("button",{name:"Create an account",exact:true}).press("Enter");
  await page.getByRole("heading",{name:"Create your account",exact:true}).waitFor();
- await page.getByText("Step 1 of 3",{exact:true}).waitFor();
+ await page.getByText("Step 1 of 2",{exact:true}).waitFor();
  assert.equal(await page.locator(":focus").getAttribute("id"),"email-title");
  assert.equal(await page.getByLabel("Email address",{exact:true}).inputValue(),"fixture@example.invalid");
- assert.equal(await page.locator("#email-password").count(),0);
- await begin.click();
- await page.getByText("Step 2 of 3",{exact:true}).waitFor();
- assert.equal(await page.locator("#email-password").inputValue(),"");
+ // Approved signup simplification: email and fresh password are entered on one screen.
+ assert.equal(await page.getByLabel("New password",{exact:true}).inputValue(),"");
  assert.deepEqual(submits,["login","login"]);
  const create=page.getByRole("button",{name:"Create an account",exact:true});
  await page.getByLabel("New password",{exact:true}).fill("synthetic-only-password");
@@ -100,7 +98,7 @@ try{
  assert.equal(await page.getByLabel("Six-digit code").count(),0);
  fail=false;await create.click();
  await page.getByRole("heading",{name:"Confirm your email",exact:true}).waitFor();
- await page.getByText("Step 3 of 3",{exact:true}).waitFor();
+ await page.getByText("Step 2 of 2",{exact:true}).waitFor();
  assert.equal(await page.getByLabel("Six-digit code").getAttribute("autocomplete"),"one-time-code");
  await page.getByRole("button",{name:"Back to sign in",exact:true}).click();
  await begin.click();

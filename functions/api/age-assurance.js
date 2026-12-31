@@ -1,4 +1,4 @@
-import {assign,assigned,requireTask} from "../_lib/review-tasks.js";
+import {eligible} from "../_lib/review-tasks.js";
 import {dispatch} from "../_lib/age-alerts.js";
 import {ApiError,bodyJson,responseError,authenticate} from "../_lib/auth.js";
 import {sameOrigin,telegramMember} from "../_lib/telegram-web-session.js";
@@ -65,9 +65,17 @@ async function submit(env,m,b){
  await env.REVIEW_PHOTOS.put(key(id),JSON.stringify({document:b.document,selfie:b.selfie}),{httpMetadata:{contentType:"application/json",cacheControl:"private, no-store"}});
  let result;
  try{
-  result=await sql(env,`INSERT OR IGNORE INTO manual_age_reviews(id,member_id,age,consent_version,submitted,state)
+  const insert=sql(env,`INSERT OR IGNORE INTO manual_age_reviews(id,member_id,age,consent_version,submitted,state)
    SELECT ?,m.id,p.age_years,?,?,'pending' FROM members m JOIN member_profiles p ON p.member_id=m.id
-   WHERE m.id=? AND p.age_years=? AND ${active}`,id,b.telegram===true?"manual-v1-telegram":b.version,now,m.id,b.age).run();
+   WHERE m.id=? AND p.age_years=? AND ${active}`,id,b.telegram===true?"manual-v1-telegram":b.version,now,m.id,b.age);
+  if(b.matchAgent){
+   const task=sql(env,`INSERT INTO review_tasks(id,kind,applicant,ref,round,agent)
+    SELECT ?,'age',member_id,?,'match',agent_id FROM (${eligible}) WHERE agent_id=? AND changes()=1
+    AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='clearance_hold')`,crypto.randomUUID(),"match:"+id,m.id,b.matchAgent);
+   const delay=sql(env,`UPDATE age_alerts SET due=unixepoch()+900 WHERE review_id=? AND kind='pending'
+    AND EXISTS(SELECT 1 FROM review_tasks t JOIN members a ON a.id=t.agent AND a.telegram_user_id IS NOT NULL WHERE t.ref=? AND t.round='match')`,id,"match:"+id);
+   [result]=await env.DB.batch([insert,task,delay]);
+  }else result=await insert.run();
  }catch(e){
   if(!(await sql(env,"SELECT id FROM manual_age_reviews WHERE id=?",id).first()))await env.REVIEW_PHOTOS.delete(key(id));
   throw e;
@@ -76,16 +84,15 @@ async function submit(env,m,b){
   await env.REVIEW_PHOTOS.delete(key(id));
   throw new ApiError(409,"Refresh to check your profile age and review status.");
  }
- await assign(env,"age",m.id,id,"",b.reviewAgent).catch(()=>console.warn("Team review retained"));
+
  return reply({state:"pending",id});
 }
 async function review(request,env,b){
- const delegated=b.agent===true;
- const actor=delegated?(await account(request,env)).id:await owner(request,env);
- const task=delegated?await requireTask(env,actor,"age",b.id):null;
+ requireCheck(b.agent!==true,403,"Only the Founder can access private age evidence or decide.");
+ const actor=await owner(request,env);
  const r=await sql(env,`SELECT r.member_id,r.age,p.age_years FROM manual_age_reviews r JOIN members m ON m.id=r.member_id
   JOIN member_profiles p ON p.member_id=m.id WHERE r.id=? AND r.state='pending' AND r.submitted>? AND m.id<>? AND ${active}`,b.id,cutoff(),actor).first();
- requireCheck(r&&(!task||task.applicant===r.member_id),409,"Review unavailable. Refresh the list.");
+ requireCheck(r,409,"Review unavailable. Refresh the list.");
  if(b.action==="view"){
   let obj,photos;
   try{
@@ -104,7 +111,7 @@ async function review(request,env,b){
  const state=pass?"passed":"retry";
  const ops=[sql(env,`UPDATE manual_age_reviews SET state=?,decided=?,reviewer=? WHERE id=? AND state='pending' AND submitted>?
   AND EXISTS(SELECT 1 FROM members m JOIN member_profiles p ON p.member_id=m.id WHERE m.id=? AND ${active} AND (?='retry' OR p.age_years=?))
-  AND EXISTS(${delegated?"SELECT 1 "+assigned+" WHERE t.ref=manual_age_reviews.id AND t.kind='age' AND t.outcome IS NULL AND t.agent=?":"SELECT 1 FROM staged_founder_roles WHERE member_id=?"})`,state,Date.now(),actor,b.id,cutoff(),r.member_id,state,r.age,actor)];
+  AND EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=?)`,state,Date.now(),actor,b.id,cutoff(),r.member_id,state,r.age,actor)];
  if(pass)ops.push(sql(env,"UPDATE members SET status='active',adult_assurance_status='passed',age_assured_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND changes()=1",r.member_id));
  ops.push(sql(env,"INSERT INTO admin_audit(id,actor,action,subject) SELECT ?,?,?,? WHERE changes()=1",crypto.randomUUID(),actor,"age:"+state,b.id));
  const out=await env.DB.batch(ops);

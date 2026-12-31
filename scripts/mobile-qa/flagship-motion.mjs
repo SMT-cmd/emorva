@@ -40,7 +40,7 @@ function monitor(page,label){
   if(output)await writeFile(output+"/"+engine+"-"+label+"-failure.json",JSON.stringify(data,null,2));
  }};
 }
-const welcomeSelectors=[".welcome-heart svg",".app-ambient>span",".app-ambient>i",".welcome-main"];
+const welcomeSelectors=[".app-ambient>span",".app-ambient>i",".welcome-main"];
 async function assertReduced(page,selectors){
  // Read all nodes in one document snapshot. A missing node is a failure, not
  // an animation that was silently skipped by the test.
@@ -91,14 +91,20 @@ try{
    const image=await photo.boundingBox(),brand=await page.locator(".member-entry-branding").boundingBox();
    assert.ok(image&&brand&&brand.y>image.y+image.height-35,"Brand follows the photographic welcome");
    await diagnostic.mark("before-heart-evaluation");
-   assert.equal(await animation(page,".welcome-heart svg"),"velvet-heartbeat");
+   assert.equal(await page.locator(".welcome-heart").count(),0,"The intentionally simplified photographic welcome has no overlaid heart");
+   assert.equal(await animation(page,".welcome-main"),"welcome-reveal");
    assert.equal(await animation(page,".app-ambient>span"),"velvet-drift");
    assert.equal(await animation(page,".app-ambient>i"),"velvet-ember");
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`Overflow at ${width}`);
-   await page.getByRole("link",{name:"Sign in with email",exact:true}).focus();
-   assert.ok(await page.getByRole("link",{name:"Sign in with email",exact:true}).evaluate(el=>el===document.activeElement));
+   await page.getByRole("link",{name:"Sign in",exact:true}).focus();
+   assert.ok(await page.getByRole("link",{name:"Sign in",exact:true}).evaluate(el=>el===document.activeElement));
    assert.equal(await page.getByRole("link",{name:"Create an account",exact:true}).count(),1);
-   assert.equal(await page.getByRole("navigation",{name:"App help and navigation"}).getByRole("link").count(),4);
+   const dock=page.getByRole("navigation",{name:"App help and navigation"});
+   assert.deepEqual(await dock.getByRole("link").allTextContents(),["Home","Safety","Privacy"]);
+   await dock.getByRole("button",{name:"Menu"}).click();
+   await page.getByRole("dialog",{name:"Dashboard menu"}).getByText("Information",{exact:true}).click();
+   await page.getByRole("dialog",{name:"Dashboard menu"}).getByRole("link",{name:"Terms",exact:true}).waitFor();
+   await page.getByRole("button",{name:"Close menu"}).click();
    if(width===390)await screenshot(page,"welcome");
    // Check live preference changes on the representative mobile viewport.
    // WebKit has intermittently lost the document during repeated media overrides
@@ -174,7 +180,7 @@ try{
   assert.equal(await animation(page,".experience-celebration .experience-check-ring"),"none");
   await page.getByRole("dialog",{name:"Application approved"}).getByRole("button",{name:"Done",exact:true}).click();
   await page.locator("dialog.app-completion").waitFor({state:"detached"});
-  await page.getByRole("navigation",{name:"Founder quick navigation"}).getByRole("link",{name:"Home",exact:true}).click();
+  await page.getByRole("navigation",{name:"Admin quick navigation"}).getByRole("link",{name:"Home",exact:true}).click();
   await page.getByRole("link",{name:"Open applications"}).waitFor();
   assert.equal(writes,1);
   console.log(`${engine}: founder review only animates after confirmed server response; Home reachable with no additional write`);

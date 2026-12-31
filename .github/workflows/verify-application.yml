@@ -91,23 +91,31 @@ jobs:
             start_preview
           fi
           trap 'kill "$server" 2>/dev/null || true' EXIT
+          # Run every check and preserve each failure; the release gate still fails if any check fails.
+          qa_failed=0
+          qa() { if "$@"; then echo "QA PASS: $*"; else echo "QA FAIL: $*"; qa_failed=1; fi; }
+          # Focused Founder/agent review safety and queue navigation gate.
+          qa env EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/founder-agent-recommendations.mjs
+          qa env EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/founder-agent-recommendations.mjs
           # Candidate reproductions and full functional gate are mandatory.
-          EMORVA_REPRO_VARIANT=candidate EMORVA_REPRO_MODE=alone node scripts/mobile-qa/webkit-heart-repro.mjs
-          EMORVA_REPRO_VARIANT=candidate EMORVA_REPRO_MODE=fifth node scripts/mobile-qa/webkit-heart-repro.mjs
-          EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/flagship-motion.mjs
-          EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/flagship-motion.mjs
-          node scripts/mobile-qa/email-access.mjs
-          EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/mobile-root-entry.mjs
-          EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/mobile-root-entry.mjs
-          EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/mobile-information.mjs
-          EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/mobile-information.mjs
-          node scripts/mobile-qa/remote-age-return.mjs
-          node scripts/mobile-qa/flagship-profile-setup.mjs
-          node scripts/mobile-qa/checkout-wallet.mjs
-          EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/completion-moments.mjs
-          EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/completion-moments.mjs
-          EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/flagship-review-journeys.mjs
-          EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/flagship-review-journeys.mjs
+          qa env EMORVA_REPRO_VARIANT=candidate EMORVA_REPRO_MODE=alone node scripts/mobile-qa/webkit-heart-repro.mjs
+          qa env EMORVA_REPRO_VARIANT=candidate EMORVA_REPRO_MODE=fifth node scripts/mobile-qa/webkit-heart-repro.mjs
+          qa env EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/flagship-motion.mjs
+          qa env EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/flagship-motion.mjs
+          qa node scripts/mobile-qa/email-access.mjs
+          qa env EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/mobile-root-entry.mjs
+          qa env EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/mobile-root-entry.mjs
+          qa env EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/mobile-information.mjs
+          qa env EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/mobile-information.mjs
+          qa node scripts/mobile-qa/remote-age-return.mjs
+          qa node scripts/mobile-qa/flagship-profile-setup.mjs
+          qa node scripts/mobile-qa/checkout-wallet.mjs
+          qa env EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/completion-moments.mjs
+          qa env EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/completion-moments.mjs
+          qa env EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/flagship-review-journeys.mjs
+          qa env EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/flagship-review-journeys.mjs
+          test "$qa_failed" -eq 0
+
       - name: Save synthetic browser evidence
         if: always() && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
