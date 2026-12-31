@@ -36,12 +36,15 @@ try{
    await p.goto(origin+"/app?view=profile&section=age");
    const card=p.getByRole("region",{name:"18+ age verification"});
    const check=card.getByRole("button",{name:"Refresh status",exact:true});
-   await check.waitFor();
+   await card.getByRole("heading",{name:"Awaiting review"}).waitFor();
+   await p.waitForFunction(()=>document.querySelector(".age-verification-card")?.getAttribute("aria-busy")==="false");
+   assert.equal(await check.isEnabled(),true);
    fail=true;checkNext=true;
    await check.click();await p.waitForFunction(()=>document.querySelector(".age-verification-card")?.getAttribute("aria-busy")==="true");
    assert.equal(await p.locator("dialog.experience-celebration").count(),0);
    releaseWrite();await card.getByText("Fixture unavailable",{exact:true}).waitFor();
    assert.equal(await p.locator("dialog.experience-celebration").count(),0);
+   await p.waitForFunction(()=>document.querySelector(".age-verification-card")?.getAttribute("aria-busy")==="false");
    fail=false;checkNext=true;hold=new Promise(resolve=>{releaseWrite=resolve;});
    await check.click();await p.waitForFunction(()=>document.querySelector(".age-verification-card")?.getAttribute("aria-busy")==="true");
    assert.equal(await p.locator("dialog.experience-celebration").count(),0);
