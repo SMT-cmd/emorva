@@ -152,4 +152,13 @@ test("pending age-unverified contestant is visible only in authenticated Founder
  const approval=await onRequestPost({env,request:new Request(CROWN_ORIGIN+"/api/crown?manage=1",{method:"POST",headers:{cookie,origin:CROWN_ORIGIN,"content-type":"application/json"},body:JSON.stringify({round:round.id,action:"approve",slug:"entrant"})})});
  assert.equal(approval.status,403);
  assert.equal(f.raw.prepare("SELECT approved_ms FROM crown_entries").get().approved_ms,null);
+ const agentSubject="efd04a91-ffd5-44ae-9892-8b371b8f5863";
+ const agentCookie=emailCookie(await emailSession(env,{id:agentSubject,email_confirmed_at:"2026-01-01"},{enroll:true})).split(";")[0];
+ for(const action of ["approve","decline"]){
+  const resp=await onRequestPost({env,request:new Request(CROWN_ORIGIN+"/api/crown",{method:"POST",headers:{cookie:agentCookie,origin:CROWN_ORIGIN,"content-type":"application/json"},body:JSON.stringify({round:round.id,action,slug:"entrant",agent:true})})});
+  assert.equal(resp.status,403);
+ }
+ assert.equal(f.raw.prepare("SELECT approved_ms FROM crown_entries").get().approved_ms,null);
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM crown_photos").get().n,1);
+ assert.equal((await (await get()).json()).entries.length,0);
 });

@@ -72,7 +72,9 @@ async function submit(env,m,b){
    const task=sql(env,`INSERT INTO review_tasks(id,kind,applicant,ref,round,agent)
     SELECT ?,'age',member_id,?,'match',agent_id FROM (${eligible}) WHERE agent_id=? AND changes()=1
     AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='clearance_hold')`,crypto.randomUUID(),"match:"+id,m.id,b.matchAgent);
-   [result]=await env.DB.batch([insert,task]);
+   const delay=sql(env,`UPDATE age_alerts SET due=unixepoch()+900 WHERE review_id=? AND kind='pending'
+    AND EXISTS(SELECT 1 FROM review_tasks t JOIN members a ON a.id=t.agent AND a.telegram_user_id IS NOT NULL WHERE t.ref=? AND t.round='match')`,id,"match:"+id);
+   [result]=await env.DB.batch([insert,task,delay]);
   }else result=await insert.run();
  }catch(e){
   if(!(await sql(env,"SELECT id FROM manual_age_reviews WHERE id=?",id).first()))await env.REVIEW_PHOTOS.delete(key(id));

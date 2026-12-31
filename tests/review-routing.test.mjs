@@ -2,27 +2,33 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {assign,requireTask,finishCrown} from "../functions/_lib/review-tasks.js";
+import {assign,requireTask,finishCrown,recommend} from "../functions/_lib/review-tasks.js";
 import {once} from "../functions/_lib/review-delivery.js";
 import {reminders} from "../functions/_lib/review-reminders.js";
 test("private routing, agent revocation, first decision and single receipt",async()=>{
  const db=new DatabaseSync(":memory:");
- db.exec(`CREATE TABLE members(id,status,adult_assurance_status,telegram_user_id);
+ db.exec(`CREATE TABLE members(id,status,adult_assurance_status,telegram_user_id,identity_status);
  CREATE TABLE referral_credit_members(member_id,agent_id);
  CREATE TABLE agent_signup_provenance(member_id,agent_id,source,consent_version);
  CREATE TRIGGER proof AFTER INSERT ON referral_credit_members BEGIN INSERT INTO agent_signup_provenance VALUES(NEW.member_id,NEW.agent_id,'verified_email_signup',1); END;
  CREATE TABLE website_verified_credit_agents(agent_id,display_name);
+ CREATE TABLE referral_credit_agents(agent_id,state);
+ CREATE TABLE staged_agent_applications(member_id,state,display_name);
+ CREATE TRIGGER approved AFTER INSERT ON website_verified_credit_agents BEGIN
+ INSERT INTO referral_credit_agents VALUES(NEW.agent_id,'active'); INSERT INTO staged_agent_applications VALUES(NEW.agent_id,'approved',NEW.display_name); END;
+ CREATE VIEW staged_agent_network_assignments AS SELECT * FROM referral_credit_members;
  CREATE TABLE member_block_pairs(member_a,member_b);
  CREATE TABLE manual_age_reviews(id,state,reviewer);
  CREATE TABLE age_alerts(review_id,kind,due);
  CREATE TABLE age_alert_destinations(founder_id,chat);
  CREATE TABLE staged_founder_roles(member_id);
- INSERT INTO members VALUES ('m','pending','pending',null),('a','active','passed','123');
+ INSERT INTO members VALUES ('m','pending','pending',null,null),('a','pending','pending','123',null);
  INSERT INTO referral_credit_members VALUES ('m','a');
  INSERT INTO website_verified_credit_agents VALUES ('a','Agent');
  INSERT INTO manual_age_reviews VALUES ('r','pending',null);
  INSERT INTO age_alerts VALUES ('r','pending',0);`);
  for(const name of ["review-tasks","review-delivery"])db.exec(readFileSync(name+".sql","utf8"));
+ db.exec("CREATE TABLE review_recommendations(task_id PRIMARY KEY,reviewer,decision,created,seen)");
  const wrap=(stmt,args=[])=>({bind:(...a)=>wrap(stmt,a),first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})});
  const env={DB:{prepare:s=>wrap(db.prepare(s)),batch:a=>a.map(x=>x.run())}};
  for(const choice of [undefined,"other"]){
@@ -49,7 +55,7 @@ test("private routing, agent revocation, first decision and single receipt",asyn
  assert.equal(n,1);
 });
 
-test("only a direct agent or Founder can clear a verified, consenting match, without changing a private preference",async()=>{
+test("agent recommendation never clears matchmaking; only Founder decides, without changing a private preference",async()=>{
  const {clearMatch}=await import("../functions/_lib/review-tasks.js");
  const db=new DatabaseSync(":memory:");
  db.exec(`CREATE TABLE members(id,status,adult_assurance_status,telegram_user_id,identity_status);
@@ -57,12 +63,18 @@ test("only a direct agent or Founder can clear a verified, consenting match, wit
  CREATE TABLE agent_signup_provenance(member_id,agent_id,source,consent_version);
  CREATE TRIGGER proof AFTER INSERT ON referral_credit_members BEGIN INSERT INTO agent_signup_provenance VALUES(NEW.member_id,NEW.agent_id,'verified_email_signup',1); END;
  CREATE TABLE website_verified_credit_agents(agent_id,display_name);
+ CREATE TABLE referral_credit_agents(agent_id,state);
+ CREATE TABLE staged_agent_applications(member_id,state,display_name);
+ CREATE TRIGGER approved AFTER INSERT ON website_verified_credit_agents BEGIN
+ INSERT INTO referral_credit_agents VALUES(NEW.agent_id,'active'); INSERT INTO staged_agent_applications VALUES(NEW.agent_id,'approved',NEW.display_name); END;
+ CREATE VIEW staged_agent_network_assignments AS SELECT * FROM referral_credit_members;
  CREATE TABLE member_block_pairs(member_a,member_b);
+ CREATE TABLE admin_audit(actor,action,subject);
  CREATE TABLE manual_age_reviews(id,state,reviewer,member_id,age);
  CREATE TABLE staged_founder_roles(member_id);
  CREATE TABLE member_profiles(member_id,public_name,age_years,visibility,permits_invites);
  CREATE TABLE member_intents(member_id,enabled);
- INSERT INTO members VALUES ('m','pending','pending','123',null),('a','active','passed','345',null),('b','active','passed','456',null);
+ INSERT INTO members VALUES ('m','pending','pending','123',null),('a','pending','pending','345',null),('b','active','passed','456',null);
  INSERT INTO referral_credit_members VALUES ('m','a');
  INSERT INTO website_verified_credit_agents VALUES ('a','Agent'),('b','Other');
  INSERT INTO manual_age_reviews VALUES ('r','pending',null,'m',23);
@@ -78,19 +90,26 @@ test("only a direct agent or Founder can clear a verified, consenting match, wit
  const decide=(who,owner=false,action="approve")=>clearMatch(env,who,owner,id,action);
  const visible=()=>db.prepare("SELECT visibility FROM member_profiles").get().visibility;
  await assert.rejects(decide("a"));
+ await recommend(env,"a",id,"approve");
+ await recommend(env,"a",id,"approve"); // replay has no new effect
+ await assert.rejects(recommend(env,"a",id,"decline"));
+ assert.equal(db.prepare("SELECT outcome FROM review_tasks").get().outcome,null);
+ assert.equal(visible(),"hidden");
  db.exec("INSERT INTO discovery_waiting VALUES('m'); UPDATE manual_age_reviews SET state='passed',reviewer='owner'; UPDATE members SET status='active',adult_assurance_status='passed' WHERE id='m'; UPDATE member_profiles SET visibility='discovery',permits_invites=1");
  assert.equal(visible(),"hidden");
- for(const other of ["b","member","m"])await assert.rejects(decide(other));
+ for(const other of ["b","member","m"])await assert.rejects(recommend(env,other,id,"approve"));
  await assert.rejects(decide("a",true));
- db.exec("INSERT INTO member_block_pairs VALUES('m','a')");
- await assert.rejects(decide("a"));
- db.exec("DELETE FROM member_block_pairs");
- await decide("a");
- assert.equal(visible(),"discovery");
- await assert.rejects(decide("owner",true,"decline"));
- db.exec("UPDATE member_profiles SET visibility='hidden',permits_invites=0; UPDATE review_tasks SET outcome=NULL,flagged=1");
- await assert.rejects(decide("a"));
- await decide("owner",true);
+ db.exec("UPDATE review_recommendations SET seen=unixepoch()");
  assert.equal(visible(),"hidden");
+ await decide("owner",true,"decline");
+ assert.equal(visible(),"hidden");
+ assert.equal(db.prepare("SELECT outcome FROM review_tasks").get().outcome,"decline");
+ await assert.rejects(recommend(env,"a",id,"approve"));
+ // Independent Founder approval over a negative agent recommendation.
+ db.exec("UPDATE review_tasks SET outcome=NULL,actor=NULL; DELETE FROM review_recommendations; INSERT OR IGNORE INTO discovery_waiting VALUES('m')");
+ await recommend(env,"a",id,"decline");
+ assert.equal(visible(),"hidden");
+ await decide("owner",true,"approve");
+ assert.equal(visible(),"discovery");
  db.close();
 });

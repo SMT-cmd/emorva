@@ -1,4 +1,4 @@
-import {assign,requireTask,finishCrown} from "../_lib/review-tasks.js";
+import {assign,finishCrown} from "../_lib/review-tasks.js";
 import {changePosition} from "../_lib/crown-portrait-position.js";
 import {channelConsentVersion,ownCrownChannelConsent,setOwnCrownChannelConsent} from "../_lib/crown-channel-consent.js";
 import {crownChannelEnabled,postCrownAnnouncement} from "../_lib/crown-channel-announcement.js";
@@ -208,20 +208,16 @@ async function handle({ request, env, waitUntil }) {
     if(admin&&future&&body.action==='announce_approved'&&open&&crownChannelEnabled(env)){
       return reply({ok:true,announcement:await announcement().catch(()=>'unconfirmed')});
     }
-    const delegated=!admin&&future&&member&&body.agent===true;
-    if ((admin||delegated) && ["approve", "decline"].includes(body.action)) {
+    if (!admin && body.agent===true && ["approve","decline"].includes(body.action))
+      throw new ApiError(403,"Agents submit recommendations; only the Founder can decide.");
+    if (admin && ["approve", "decline"].includes(body.action)) {
       if (!open) throw new ApiError(409, "The round has ended.");
       const entry=future?await db.prepare("SELECT member_id FROM crown_entries WHERE round_id=? AND slug=? AND withdrawn_ms IS NULL").bind(id,body.slug).first():null;
-      if(delegated){
-       if(!entry||entry.member_id===member.id)throw new ApiError(403,"Review unavailable.");
-       const task=await requireTask(env,member.id,"crown",body.slug,id,entry.member_id);
-       if(!await env.DB.prepare("SELECT 1 FROM admin_audit WHERE actor=? AND action='crown:view' AND subject=?").bind(member.id,task.id).first())throw new ApiError(409,"View the portrait first.");
-      }
       if(future&&body.action==="approve"){
         const applicant=entry&&await env.DB.prepare("SELECT id,status,adult_assurance_status FROM members WHERE id=?").bind(entry.member_id).first();
         if(!applicant||!(await crownContestantReady(env,applicant)).ready)throw new ApiError(403,"Complete the private adult review before publishing this portrait.");
       }
-      const actor=admin?founder.memberId:member.id;
+      const actor=founder.memberId;
       await moderate(db, id, body.slug, body.action, actor, now);
       if(future)await finishCrown(env,id,body.slug,body.action,actor).catch(()=>{});
       if(future&&body.action==='approve'&&crownChannelEnabled(env)){
@@ -287,7 +283,7 @@ async function handle({ request, env, waitUntil }) {
       ).results
     : undefined;
   if(queue){
-   const eligible=new Set(),checks=new Map();
+   const eligible=new Set(),checks=new Map(),recommendations=new Map();
    if(future)for(let i=0;i<queue.length;i+=80){
     const ids=queue.slice(i,i+80).map(e=>e.member_id);
     const rows=await env.DB.prepare("SELECT m.id FROM members m JOIN member_profiles p ON m.id=p.member_id WHERE m.status='active' AND m.adult_assurance_status='passed' AND p.age_years BETWEEN 18 AND 99 AND coalesce(p.gender,'')<>'male' AND m.id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();
@@ -301,7 +297,19 @@ async function handle({ request, env, waitUntil }) {
      }catch{console.warn("Age queue status unavailable");}
     }
    }
-   queue=queue.map(({member_id,...e})=>({...e,ageStage:checks.get(member_id),ageReady:!future||eligible.has(member_id)})).sort((a,b)=>Number(b.ageReady)-Number(a.ageReady)).slice(0,30);
+   if(future&&queue.length){
+    try{
+     const slugs=queue.map(e=>e.slug);
+     for(let i=0;i<slugs.length;i+=80){
+      const batch=slugs.slice(i,i+80);
+      const rows=await env.DB.prepare(`SELECT t.ref,r.decision,p.display_name,t.flagged FROM review_tasks t
+       LEFT JOIN review_recommendations r ON r.task_id=t.id LEFT JOIN staged_agent_applications p ON p.member_id=t.agent
+       WHERE t.kind='crown' AND t.round=? AND t.outcome IS NULL AND t.ref IN (${batch.map(()=>"?").join(",")})`).bind(id,...batch).all();
+      rows.results.forEach(r=>recommendations.set(r.ref,{decision:r.decision,agent:r.display_name,flagged:!!r.flagged}));
+     }
+    }catch{console.warn("Crown recommendation status unavailable");}
+   }
+   queue=queue.map(({member_id,...e})=>({...e,ageStage:checks.get(member_id),ageReady:!future||eligible.has(member_id),recommendation:recommendations.get(e.slug)})).sort((a,b)=>Number(b.ageReady)-Number(a.ageReady)).slice(0,30);
   }
   const reference = url.searchParams.get("reference");
   let receipt;

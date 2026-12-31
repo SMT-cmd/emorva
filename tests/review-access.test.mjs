@@ -16,6 +16,11 @@ test("signed-in Founder, direct agent, unrelated agent and ordinary member have 
  CREATE TABLE agent_signup_provenance(member_id,agent_id,source,consent_version);
  CREATE TRIGGER proof AFTER INSERT ON referral_credit_members BEGIN INSERT INTO agent_signup_provenance VALUES(NEW.member_id,NEW.agent_id,'verified_email_signup',1); END;
  CREATE TABLE website_verified_credit_agents(agent_id,display_name);
+ CREATE TABLE referral_credit_agents(agent_id,state);
+ CREATE TABLE staged_agent_applications(member_id,state,display_name);
+ CREATE TRIGGER approved AFTER INSERT ON website_verified_credit_agents BEGIN
+ INSERT INTO referral_credit_agents VALUES(NEW.agent_id,'active'); INSERT INTO staged_agent_applications VALUES(NEW.agent_id,'approved',NEW.display_name); END;
+ CREATE VIEW staged_agent_network_assignments AS SELECT * FROM referral_credit_members;
  CREATE TABLE member_block_pairs(member_a,member_b);
  ALTER TABLE member_profiles ADD COLUMN gender TEXT;
  ALTER TABLE member_profiles ADD COLUMN state_region TEXT;`);
@@ -32,6 +37,7 @@ test("signed-in Founder, direct agent, unrelated agent and ordinary member have 
  db.prepare("INSERT INTO referral_credit_members VALUES(?,?)").run(m.id,a.id);
  for(const agent of [a,b])db.prepare("INSERT INTO website_verified_credit_agents VALUES(?,'Agent')").run(agent.id);
  db.exec("UPDATE members SET status='active',adult_assurance_status='passed'");
+ db.prepare("UPDATE members SET status='pending',adult_assurance_status='pending' WHERE id=?").run(a.id);
  db.prepare("INSERT INTO member_profiles(member_id,public_name,gender,age_years) VALUES(?,'Fixture','female',25)").run(m.id);
  const request=async(who,action="list",id,owner=who===founder)=>{
   const origin="https://emorva.example";
@@ -51,22 +57,25 @@ test("signed-in Founder, direct agent, unrelated agent and ordinary member have 
  assert.equal((await request(a,"list",id,true)).status,403);
  crown.exec("INSERT INTO crown_rounds VALUES('round',1,500,1); INSERT INTO crown_photos VALUES('photo',x'ffd8ffd9')");
  crown.prepare("INSERT INTO crown_entries VALUES('round','entry',?,'Fixture','photo',1,NULL,NULL)").run(m.id);
+ assert.equal((await request(a,"recommend-approve",id)).status,409,"must review portrait first");
  assert.equal((await request(a,"portrait",id)).status,200);
  assert.equal((await request(founder,"seen",id)).status,409);
- crown.exec("UPDATE crown_entries SET approved_ms=2");
- crown.prepare("INSERT INTO crown_reviews VALUES('photo','approve',?,2)").run(a.id);
- await finishCrown(env,"round","entry","approve",a.id);
- assert.notEqual((await request(a,"flag",id)).status,200);
+ assert.equal((await request(b,"recommend-approve",id)).status,403);
+ assert.equal((await request(a,"recommend-approve",id)).status,200);
+ assert.equal((await request(a,"recommend-approve",id)).status,200);
+ assert.equal((await request(a,"recommend-decline",id)).status,409);
+ assert.equal(crown.prepare("SELECT approved_ms FROM crown_entries").get().approved_ms,null);
+ assert.equal(db.prepare("SELECT outcome FROM review_tasks").get().outcome,null);
  assert.equal((await request(founder,"seen",id)).status,200);
- assert.equal(crown.prepare("SELECT approved_ms FROM crown_entries").get().approved_ms,2);
+ assert.equal(crown.prepare("SELECT approved_ms FROM crown_entries").get().approved_ms,null);
+ assert.equal(db.prepare("SELECT outcome FROM review_tasks").get().outcome,null);
+ assert.notEqual((await request(a,"flag",id)).status,200);
  assert.equal((await request(founder,"flag",id)).status,200);
  assert.equal(crown.prepare("SELECT approved_ms FROM crown_entries").get().approved_ms,null);
- assert.equal((await request(founder,"flag",id)).status,403);
- const next=(await (await request(a)).json()).rows[0];
- assert.ok(next.flagged);
- assert.equal((await request(a,"portrait",next.id)).status,409);
+ assert.equal((await request(a,"portrait",id)).status,409);
+ // Actual Crown API moderation is tested separately; own recommendation must not decide.
  await finishCrown(env,"round","entry","decline",founder.id);
- assert.equal((await request(a,"seen",next.id)).status,200);
+ assert.equal((await request(a,"seen",id)).status,200);
  assert.equal(db.prepare("SELECT outcome FROM review_tasks").get().outcome,"decline");
  db.exec("DELETE FROM agent_signup_provenance");
  assert.deepEqual((await (await request(a)).json()).rows,[]);

@@ -26,3 +26,12 @@ WHEN NEW.state='passed' AND OLD.state='pending'
 BEGIN
  UPDATE review_tasks SET created=unixepoch() WHERE kind='age' AND round='match' AND ref='match:'||NEW.id AND outcome IS NULL;
 END;
+
+-- Agent observations are separate from final decisions. Both tables remain private.
+CREATE TABLE IF NOT EXISTS review_recommendations (
+ task_id TEXT PRIMARY KEY REFERENCES review_tasks(id),
+ reviewer TEXT NOT NULL,
+ decision TEXT NOT NULL CHECK(decision IN ('approve','decline')),
+ created INTEGER NOT NULL DEFAULT(unixepoch()),
+ seen INTEGER
+);

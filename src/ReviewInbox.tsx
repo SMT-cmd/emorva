@@ -11,9 +11,9 @@ export function Reviewer({select}:{select?:(id:string)=>void}){
  const [option,set]=useState<{name:string;agent:string}>()
  useEffect(()=>{let live=true;post<{name:string;agent:string}>({action:"option"}).then(v=>{if(live)set(v)}).catch(()=>{});return()=>{live=false}},[])
  if(!option?.agent)return null
- return <label className={select?"cr-check":"account-age-confirmation"}><input type="checkbox" name="reviewAgent" value={option.agent} onChange={e=>select?.(e.target.checked?option.agent:"")}/><span>{select?<>Allow {option.name} to review my Crown name and portrait and publish my entry after my private age check.</>:<>Allow {option.name} to see my profile name and verified status and decide my matchmaking clearance after the Founder verifies my age. My ID and selfie stay private.</>} Optional. Otherwise the Founder handles review.</span></label>
+ return <label className={select?"cr-check":"account-age-confirmation"}><input type="checkbox" name="reviewAgent" value={option.agent} onChange={e=>select?.(e.target.checked?option.agent:"")}/><span>{select?<>Allow {option.name} to review my Crown name and portrait and make a recommendation to Emorva’s review team.</>:<>Allow {option.name} to review my profile name and age-check status and make a matchmaking recommendation. Only Emorva’s review team can see my private ID and selfie and make the final decision.</>} Optional. Otherwise the Founder handles review.</span></label>
 }
-type Task={id:string;ref:string;round:string;kind:string;name?:string;ready:number;outcome:string;byAgent:number;reviewer:string;seen:number;flagged:number}
+type Task={id:string;ref:string;round:string;kind:string;name?:string;ready:number;outcome:string;byAgent:number;reviewer:string;seen:number;flagged:number;recommendation?:string;recommendationSeen?:number;agentName?:string}
 export function ReviewInbox({owner=false}:{owner?:boolean}){
  const [profiles,people]=useState<{name:string;gender:string;age:number;city:string;region:string;status:string}[]>([])
  const [rows,set]=useState<Task[]>([]),[busy,lock]=useState(false),[error,warn]=useState(""),[counts,count]=useState<{total:number;men:number;women:number}>()
@@ -23,8 +23,7 @@ export function ReviewInbox({owner=false}:{owner?:boolean}){
   lock(true);warn("");show(undefined)
   try{
    if(t){
-    const path="crown"
-    const data=t.round==="match"||["seen","flag","portrait"].includes(action)?await post({owner,action,id:t.id}):await post({action,id:t.ref,slug:t.ref,round:t.round,agent:!owner},path)
+    const data=await post({owner,action,id:t.id})
     if(data.selfie){show({...data,id:t.id,selfie:data.selfie});return}
    }
    await load()
@@ -32,12 +31,12 @@ export function ReviewInbox({owner=false}:{owner?:boolean}){
  }
  useEffect(()=>{void act()},[owner])
  useEffect(()=>{if(view){const timer=setTimeout(()=>show(undefined),120000);return()=>clearTimeout(timer)}},[view])
- const list=rows.filter(t=>!t.outcome||Boolean(t.byAgent)===owner)
+ const list=rows.filter(t=>!t.outcome||Boolean(t.byAgent)===owner||owner&&!!t.recommendation)
  return <section className="task-fields">
  <h3>{owner?"Agent decisions and matchmaking":"Member reviews"}</h3>
- {counts&&<p>{counts.total} direct referrals · Shared profiles: {counts.women} women · {counts.men} men</p>}
+ {counts&&<p>{counts.total} attributed members · Shared profiles: {counts.women} women · {counts.men} men</p>}
  {profiles.map((p,i)=><p key={i}><strong>{p.name||"Member"}</strong> · {[p.gender,p.age,p.city,p.region,p.status==="passed"?"Age verified":"Awaiting verification"].filter(Boolean).join(" · ")}</p>)}
- {!owner&&<p>The Founder verifies age privately. Your clearance or publication takes effect immediately.</p>}
+ {!owner&&<p>Review your consenting members. Your recommendation is private and waits for the Founder’s decision.</p>}
  {error&&<p role="alert">{error}</p>}
  {!busy&&!error&&!list.length&&<p>No reviews waiting.</p>}
  {list.map(t=>{
@@ -46,16 +45,19 @@ export function ReviewInbox({owner=false}:{owner?:boolean}){
  return <article key={t.id} style={{paddingBlock:12,borderBottom:"1px solid #af947854"}}>
  <strong>{match?"Matchmaking":t.kind==="age"?"Age check":"Crown portrait"} · {t.name||t.ref.slice(-6)}</strong>
  {t.outcome?<><p>{t.reviewer} · {t.outcome}{t.seen?" · Seen":""}</p>
- <p>Seen acknowledges the decision without changing it.</p>
- <div className="application-actions">{!t.seen&&button("seen","Seen")}{owner&&!t.flagged&&(match||t.outcome==="approve")&&button("flag","Flag, hide and reopen")}</div></>
+ <p>Seen acknowledges the final decision without changing it.</p>
+ <div className="application-actions">{!t.seen&&Boolean(t.byAgent)===owner&&button("seen","Seen")}{owner&&!t.flagged&&t.byAgent===1&&(match||t.outcome==="approve")&&button("flag","Flag, hide and reopen")}</div></>
  :t.flagged&&!owner?<p>Flagged for Founder review.</p>
- :match?<><p>{t.flagged?"Flagged · ":""}{t.ready?"Age verified privately":"Awaiting private age verification"}</p>
- {t.ready?<div className="application-actions">{button("approve","Clear for matchmaking")}{button("decline","Decline clearance")}</div>:null}</>
- :owner?<a href="/crown?manage=1#review-entries">Open Crown Review</a>
+ :owner?<><p>{t.flagged?"Flagged · ":""}{t.recommendation?((t.agentName||"Agent")+" recommends "+(t.recommendation==="approve"?"approval":"decline")+(t.recommendationSeen?" · Seen":"")):"Awaiting agent recommendation"}</p>
+ <div className="application-actions">{t.recommendation&&!t.recommendationSeen&&button("seen","Seen")}{!t.flagged&&button("flag","Flag for review")}</div>
+ {match?<><p>{t.ready?"Age verified privately":"Awaiting private age verification"}</p><div className="application-actions">{t.ready&&button("approve","Approve matchmaking")}{button("decline","Decline matchmaking")}</div></>:<a href={"/crown?manage=1#review-"+encodeURIComponent(t.ref)}>Open Crown Review</a>}</>
+ :t.recommendation?<p>Recommendation: {t.recommendation==="approve"?"Approve":"Decline"}. Awaiting the Founder’s final decision.</p>
+ :match?<><p>{t.ready?"Age verified privately":"Private age verification pending. You can recommend from the consented profile only."}</p><div className="application-actions">{button("recommend-approve","Recommend approval")}{button("recommend-decline","Recommend decline")}</div></>
  :open&&view?<><p>{view.name}</p>
  <img style={{display:"block",width:"100%",maxHeight:"55vh",objectFit:"contain",marginBlock:12}} src={view.selfie} alt="Contestant"/>
- <div className="application-actions">{t.ready?button("approve","Approve and publish"):<p>Awaiting private age verification</p>}{button("decline","Decline and delete portrait")}<button type="button" onClick={()=>show(undefined)}>Close</button></div></>
+ <div className="application-actions">{button("recommend-approve","Recommend approval")}{button("recommend-decline","Recommend decline")}<button type="button" onClick={()=>show(undefined)}>Close</button></div></>
  :<div className="application-actions">{button("portrait","Review portrait")}</div>}
+
  </article>})}
  <button type="button" className="founder-light-action" disabled={busy} onClick={()=>void act()}>{busy?"Loading…":"Refresh reviews"}</button>
  </section>
