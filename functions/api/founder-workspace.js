@@ -69,7 +69,7 @@ export async function onRequestGet({request,env}){
       for(const item of data.results){const row=rows.results.find(r=>r.id===item.member_id);if(row)apply(row,item)}
      }catch(err){if(!/no such (table|column)/i.test(String(err)))console.warn("directory_optional_lookup_failed")}
     };
-    const contacts=await env.DB.prepare(`SELECT s.member_id,m.telegram_user_id,c.phone_encrypted,c.phone_iv FROM review_sharing s JOIN members m ON m.id=s.member_id LEFT JOIN member_private_contacts c ON c.member_id=s.member_id WHERE s.contacts=1 AND m.status IN ('active','pending') AND s.member_id IN (${marks})`).bind(...ids).all().catch(()=>({results:[]}));
+    const contacts=await Promise.resolve().then(()=>env.DB.prepare(`SELECT s.member_id,m.telegram_user_id,c.phone_encrypted,c.phone_iv FROM review_sharing s JOIN members m ON m.id=s.member_id LEFT JOIN member_private_contacts c ON c.member_id=s.member_id WHERE s.contacts=1 AND m.status IN ('active','pending') AND s.member_id IN (${marks})`).bind(...ids).all()).catch(()=>({results:[]}));
     for(const c of contacts.results){
      const row=rows.results.find(r=>r.id===c.member_id);
      if(!row)continue;
