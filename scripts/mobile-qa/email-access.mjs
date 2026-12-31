@@ -76,7 +76,7 @@ try{
  assert.deepEqual(submits,["login"],"provider error does not retry a password on its own");
  await signIn.click();
  await page.getByRole("alert").getByText("Check your email and password.",{exact:true}).waitFor();
- assert.deepEqual(loginPayload,{action:"login",email:"fixture@example.invalid",password:"synthetic-only-password",code:""});
+ assert.deepEqual(loginPayload,{action:"login",email:"fixture@example.invalid",password:"synthetic-only-password",code:"",publicAgentConsent:false,recruitmentConsent:false,updates:false});
  await page.getByRole("button",{name:"Change email",exact:true}).click();
  assert.equal(await email.inputValue(),"fixture@example.invalid");
  assert.equal(await page.getByLabel("Password",{exact:true}).count(),0);

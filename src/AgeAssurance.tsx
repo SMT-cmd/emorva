@@ -108,10 +108,10 @@ export default function AgeAssurance({init,age,onVerified,linked,onSubmitted,onC
   try{
    const data=await api(init,body);
    if(!data.state)throw Error("Age review is currently unavailable.");
+   if(data.state==="passed"&&!await onVerified()){setError("Your account status hasn’t updated yet. Refresh status.");return;}
    setResult(data);
    if(data.state==="pending"&&body&&"action" in body&&body.action==="submit")onSubmitted?.();
    if(data.state==="pending"||data.state==="passed"){setHeadshot(emptyPhoto);setIdPhoto(emptyPhoto);setAccepted(false)}
-   if(data.state==="passed")await onVerified();
   }catch(e){setError(message(e))}
   finally{setBusy(false)}
  }
@@ -124,8 +124,8 @@ export default function AgeAssurance({init,age,onVerified,linked,onSubmitted,onC
    try{
     const data=await api(init);
     if(!active||!data.state||data.state==="pending")return;
-    setResult(data);
-    if(data.state==="passed")await onVerified();
+    if(data.state==="passed"&&!await onVerified()){if(active)setError("Your account status hasn’t updated yet. Refresh status.");return;}
+    if(active)setResult(data);
    }catch{/* Preserve the last confirmed status when offline. */}
   };
   const t=setInterval(poll,45000);

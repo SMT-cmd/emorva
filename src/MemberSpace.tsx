@@ -349,7 +349,7 @@ export default function MemberSpace(){
    announcedAgeReturn.current=true;
    if(currentTab()==="profile"&&currentProfileSection()==="age"){setAgeConfirmedHere(true);setStatus("");}
   }
-  return confirmed;
+  return confirmed&&updated.status==="active";
  };
  
  const startAccount=async()=>{setAccountState("loading");setStatus("");setAccountFailure(null);try{await load();}catch(e){setAccountFailure(e);setAccountState(e instanceof ExperienceError&&e.status===401?"expired":e instanceof ExperienceError&&e.status===403?"locked":"error");setStatus(e instanceof Error?e.message:"Unable to load your account.");}};
