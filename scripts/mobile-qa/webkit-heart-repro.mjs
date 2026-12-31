@@ -15,7 +15,7 @@ const variant=process.env.EMORVA_REPRO_VARIANT||"candidate";
 const output=process.env.EMORVA_QA_ARTIFACTS?process.env.EMORVA_QA_ARTIFACTS+"/"+variant:undefined;
 if(output)await mkdir(output,{recursive:true});
 const animation=async(page,selector)=>page.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName);
-const welcomeSelectors=[".welcome-heart svg",".app-ambient>span",".app-ambient>i",".welcome-main"];
+const welcomeSelectors=[".app-ambient>span",".app-ambient>i",".welcome-main"];
 async function assertReduced(page,selectors){
  // Read all nodes in one document snapshot. A missing node is a failure, not
  // an animation that was silently skipped by the test.
@@ -84,15 +84,20 @@ try{
    note("before-evaluation",{route:snapshot.route,width:snapshot.width,height:snapshot.height,heart:snapshot.heart,visibility:snapshot.visibility});
    stage="heart-evaluation";
    // Same locator.evaluate as the failed run, not a DOM existence substitute.
-   assert.equal(await animation(page,".welcome-heart svg"),"velvet-heartbeat");
+   assert.equal(await page.locator(".welcome-heart").count(),0,"The intentionally simplified photographic welcome has no overlaid heart");
+   assert.equal(await animation(page,".welcome-main"),"welcome-reveal");
    stage="after-heart-evaluation";
    assert.equal(await animation(page,".app-ambient>span"),"velvet-drift");
    assert.equal(await animation(page,".app-ambient>i"),"velvet-ember");
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),`Overflow at ${width}`);
-   await page.getByRole("link",{name:"Sign in with email",exact:true}).focus();
-   assert.ok(await page.getByRole("link",{name:"Sign in with email",exact:true}).evaluate(el=>el===document.activeElement));
+   await page.getByRole("link",{name:"Sign in",exact:true}).focus();
+   assert.ok(await page.getByRole("link",{name:"Sign in",exact:true}).evaluate(el=>el===document.activeElement));
    assert.equal(await page.getByRole("link",{name:"Create an account",exact:true}).count(),1);
-   assert.equal(await page.getByRole("navigation",{name:"App help and navigation"}).getByRole("link").count(),4);
+   const dock=page.getByRole("navigation",{name:"App help and navigation"});
+   assert.deepEqual(await dock.getByRole("link").allTextContents(),["Home","Safety","Privacy"]);
+   await dock.getByRole("button",{name:"Menu"}).click();
+   await page.getByRole("dialog",{name:"Dashboard menu"}).getByRole("link",{name:"Terms",exact:true}).waitFor();
+   await page.getByRole("button",{name:"Close menu"}).click();
 
    // Check live preference changes on the representative mobile viewport.
    // WebKit has intermittently lost the document during repeated media overrides

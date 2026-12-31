@@ -91,6 +91,9 @@ jobs:
             start_preview
           fi
           trap 'kill "$server" 2>/dev/null || true' EXIT
+          # Focused Founder/agent review safety and queue navigation gate.
+          EMORVA_QA_ENGINE=chromium node scripts/mobile-qa/founder-agent-recommendations.mjs
+          EMORVA_QA_ENGINE=webkit node scripts/mobile-qa/founder-agent-recommendations.mjs
           # Candidate reproductions and full functional gate are mandatory.
           EMORVA_REPRO_VARIANT=candidate EMORVA_REPRO_MODE=alone node scripts/mobile-qa/webkit-heart-repro.mjs
           EMORVA_REPRO_VARIANT=candidate EMORVA_REPRO_MODE=fifth node scripts/mobile-qa/webkit-heart-repro.mjs
