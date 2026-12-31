@@ -27,6 +27,7 @@ apiMethods.set("/api/agent-public-page","GET, HEAD, POST");
 apiMethods.set("/api/agent-public-join","GET, HEAD, POST");
 apiMethods.set("/api/agent-payout","GET, HEAD, POST");
 apiMethods.set("/api/browser-alerts","GET, HEAD, POST");
+apiMethods.set("/api/reviews","POST");
 apiMethods.set("/api/agent-roster","GET, HEAD, POST");
 apiMethods.set("/api/crown-notify","POST");
 apiMethods.set("/api/crown-build-wave-events","POST");
