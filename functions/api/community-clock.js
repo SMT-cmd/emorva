@@ -1,6 +1,7 @@
 import {tick} from "../_lib/community-scheduler.js";
 import {query} from "../_lib/community.js";
 export async function onRequestPost({request,env}){
+ if(request.headers.has("x-attachment-33"))return attachTutorial(request,env);
  const token=request.headers.get("x-community-clock");
  if(!token||token.length!==72)return new Response(null,{status:403});
  const proof=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),b=>b.toString(16).padStart(2,"0")).join("");
@@ -67,4 +68,40 @@ async function tutorials(e,now){
   if(!result?.message_id||String(result.chat.id)!==dest.chat_id)throw Error();
   await q("UPDATE community_log SET state='sent',mid=?,at=unixepoch() WHERE slot=?",result.message_id,key).run();
  }catch{await q("UPDATE community_log SET state='check' WHERE slot=? AND state='sending'",key).run()}
+}
+
+async function attachTutorial(request,e){
+ const deny=()=>new Response(null,{status:403});
+ const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
+ if(Date.now()>Date.parse('2026-12-31T11:05:00+01:00')||request.headers.get('content-length')!=='5561160'||await hash(new TextEncoder().encode(request.headers.get('x-attachment-33')))!=='02a475f0e99534c7894b0e18664371f14c6150b07a79f74c8585c6bfe609b842')return deny();
+ const bytes=await request.arrayBuffer();
+ if(await hash(bytes)!=='b5726b16c0803117e8ebd1c73d20b933206305dd398ef0625b6cd80cd63abdb3')return deny();
+ const q=(sql,...args)=>query(e,sql,...args),key='tutorial-20261231-Matchmaking-reply33';
+ const dest=await q("SELECT chat_id FROM staged_telegram_channel_welcome WHERE key='main' AND enabled=1").first();
+ if(!dest)return deny();
+ const chat=await welcomeTelegram(e,'getChat',{chat_id:dest.chat_id});
+ const me=await welcomeTelegram(e,'getMe');
+ if(chat?.type!=='channel'||chat.username?.toLowerCase()!=='emorva'||String(chat.id)!==dest.chat_id||me?.username?.toLowerCase()!=='emorvabot')return deny();
+ const form=new FormData();
+ form.set('chat_id',dest.chat_id);
+ form.set('reply_parameters',JSON.stringify({message_id:33,allow_sending_without_reply:false}));
+ form.set('video',new Blob([bytes],{type:'video/mp4'}),'Emorva-Matchmaking-Mobile.mp4');
+ form.set('caption','💜 Watch how to set up your profile, add your photos and discover people near you.\n\n<a href="https://t.me/Emorva/33">Follow the step-by-step guide</a>');
+ form.set('parse_mode','HTML');
+ form.set('supports_streaming','true');
+ form.set('reply_markup',JSON.stringify({inline_keyboard:[[{text:'Set up matchmaking',url:'https://emorva.afrinethub.com.ng/app'}]]}));
+ const claim=await q("INSERT OR IGNORE INTO community_log(slot,at,state) SELECT ?,unixepoch(),'sending' WHERE EXISTS(SELECT 1 FROM community_log WHERE slot='tutorial-20261231-Matchmaking' AND state='sent' AND mid=33) AND EXISTS(SELECT 1 FROM community_controls WHERE id=1 AND paused=0)",key).run();
+ if(!claim.meta.changes)return new Response(null,{status:409});
+ try{
+  const r=await fetch('https://api.telegram.org/bot'+e.TELEGRAM_BOT_TOKEN+'/sendVideo',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(45000)});
+  const a=await r.json(),m=a.result;
+  if(a.ok===false){await q("UPDATE community_log SET state='rejected' WHERE slot=?",key).run();return Response.json({status:a.error_code,reason:String(a.description).slice(0,120)},{status:422})}
+  if(!a.ok||!m?.video||!m.message_id||String(m.chat.id)!==dest.chat_id)throw Error();
+  const reply=m.reply_to_message?.message_id;
+  await q("UPDATE community_log SET state=?,mid=?,at=unixepoch(),post=? WHERE slot=?",reply===33?'sent':'check',m.message_id,JSON.stringify({reply:reply??null,duration:m.video.duration}),key).run();
+  return Response.json({mid:m.message_id,reply:reply??null,duration:m.video.duration});
+ }catch{
+  await q("UPDATE community_log SET state='check' WHERE slot=? AND state='sending'",key).run();
+  return new Response(null,{status:502});
+ }
 }
