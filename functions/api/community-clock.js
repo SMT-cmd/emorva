@@ -1,3 +1,5 @@
+import {deliverResults} from "../_lib/review-delivery.js";
+import {flushAlerts} from "../_lib/age-alerts.js";
 import {tick} from "../_lib/community-scheduler.js";
 import {query} from "../_lib/community.js";
 export async function onRequestPost({request,env}){
@@ -10,6 +12,8 @@ export async function onRequestPost({request,env}){
   if(!ready.ok)return new Response(null,{status:503});
   return Response.json(await ready.json());
  }
+ await flushAlerts(env).catch(()=>console.warn("age alerts deferred"));
+ await deliverResults(env).catch(()=>console.warn("review delivery deferred"));
  await tick(env);
  await tutorials(env,Date.now()).catch(()=>console.warn("Tutorial preflight incomplete"));
  await query(env,"INSERT OR REPLACE INTO community_log(slot,at,state) VALUES('heartbeat',unixepoch(),'ok')").run();
