@@ -12,6 +12,29 @@ const key=id=>"age-evidence/"+id;
 const sql=(env,q,...args)=>env.DB.prepare(q).bind(...args);
 const cutoff=()=>Date.now()-604800000;
 const active="m.status IN ('active','pending') AND m.adult_assurance_status<>'passed'";
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const pageSize=50;
+function page(value){return /^\d{1,5}$/.test(value||"")?Number(value):0}
+// Founder-only metadata. Closed submissions never expose their deleted photos.
+// Missing or changed profile data must not hide a valid pending review.
+async function queue(env,actor,params){
+ const expires=cutoff(),pageIndex=page(params.get("page")),historyPage=page(params.get("historyPage")),selectedId=params.get("review");
+ const rows=`WITH reviews AS (
+ SELECT r.id,r.age,r.submitted,r.decided,coalesce(nullif(p.public_name,''),'Member') name,p.age_years currentAge,
+ CASE WHEN r.state='pending' AND r.submitted<=? THEN 'expired'
+ WHEN r.state='pending' AND (m.id=? OR NOT (${active})) THEN 'unavailable'
+ ELSE r.state END state
+ FROM manual_age_reviews r JOIN members m ON m.id=r.member_id LEFT JOIN member_profiles p ON p.member_id=m.id
+ )`;
+ const query=(s,...args)=>sql(env,rows+s,expires,actor,...args);
+ const [pending,history,counts,selected]=await Promise.all([
+ query("SELECT * FROM reviews WHERE state='pending' ORDER BY submitted,id LIMIT ? OFFSET ?",pageSize,pageIndex*pageSize).all(),
+ query("SELECT * FROM reviews WHERE state<>'pending' ORDER BY coalesce(decided,submitted) DESC,id DESC LIMIT ? OFFSET ?",pageSize,historyPage*pageSize).all(),
+ query("SELECT count(*) total,coalesce(sum(state='pending'),0) pending FROM reviews").first(),
+ selectedId&&uuid.test(selectedId)?query("SELECT * FROM reviews WHERE id=?",selectedId).first():Promise.resolve(null),
+ ]);
+ return {items:pending.results,history:history.results,pendingTotal:counts.pending,historyTotal:counts.total-counts.pending,page:pageIndex,historyPage,pageSize,selected:selected??undefined};
+}
 const requireCheck=(test,status,message)=>{if(!test)throw new ApiError(status,message)};
 const latest=(env,id)=>sql(env,"SELECT id,state,age,submitted FROM manual_age_reviews WHERE member_id=? ORDER BY submitted DESC,rowid DESC LIMIT 1",id).first();
 async function account(request,env){
@@ -37,12 +60,10 @@ export async function onRequestGet(ctx){
   if(!ageFlowEnabled(env))return reply({enabled:false});
   if(new URL(request.url).searchParams.has("queue")){
    const actor=await owner(request,env);
-   const {results}=await sql(env,`SELECT r.id,r.age,r.submitted,p.public_name AS name,p.age_years AS currentAge
-    FROM manual_age_reviews r JOIN members m ON m.id=r.member_id JOIN member_profiles p ON p.member_id=m.id
-    WHERE r.state='pending' AND r.submitted>? AND m.id<>? AND ${active} ORDER BY r.submitted LIMIT 50`,cutoff(),actor).all();
+   const reviews=await queue(env,actor,new URL(request.url).searchParams);
    const dest=await sql(env,"SELECT chat,confirmed,expires>unixepoch() AS pairPending FROM age_alert_destinations WHERE founder_id=?",actor).first();
    dispatch(ctx);
-   return reply({items:results,connected:!!dest?.chat,pairPending:!!dest?.pairPending,confirmed:!!dest?.confirmed});
+   return reply({...reviews,connected:!!dest?.chat,pairPending:!!dest?.pairPending,confirmed:!!dest?.confirmed});
   }
   const m=await account(request,env);
   const row=await latest(env,m.id);
@@ -91,7 +112,7 @@ async function review(request,env,b){
  requireCheck(b.agent!==true,403,"Only the Founder can access private age evidence or decide.");
  const actor=await owner(request,env);
  const r=await sql(env,`SELECT r.member_id,r.age,p.age_years FROM manual_age_reviews r JOIN members m ON m.id=r.member_id
-  JOIN member_profiles p ON p.member_id=m.id WHERE r.id=? AND r.state='pending' AND r.submitted>? AND m.id<>? AND ${active}`,b.id,cutoff(),actor).first();
+  LEFT JOIN member_profiles p ON p.member_id=m.id WHERE r.id=? AND r.state='pending' AND r.submitted>? AND m.id<>? AND ${active}`,b.id,cutoff(),actor).first();
  requireCheck(r,409,"Review unavailable. Refresh the list.");
  if(b.action==="view"){
   let obj,photos;
@@ -110,7 +131,7 @@ async function review(request,env,b){
  }
  const state=pass?"passed":"retry";
  const ops=[sql(env,`UPDATE manual_age_reviews SET state=?,decided=?,reviewer=? WHERE id=? AND state='pending' AND submitted>?
-  AND EXISTS(SELECT 1 FROM members m JOIN member_profiles p ON p.member_id=m.id WHERE m.id=? AND ${active} AND (?='retry' OR p.age_years=?))
+  AND EXISTS(SELECT 1 FROM members m LEFT JOIN member_profiles p ON p.member_id=m.id WHERE m.id=? AND ${active} AND (?='retry' OR p.age_years=?))
   AND EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=?)`,state,Date.now(),actor,b.id,cutoff(),r.member_id,state,r.age,actor)];
  if(pass)ops.push(sql(env,"UPDATE members SET status='active',adult_assurance_status='passed',age_assured_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND changes()=1",r.member_id));
  ops.push(sql(env,"INSERT INTO admin_audit(id,actor,action,subject) SELECT ?,?,?,? WHERE changes()=1",crypto.randomUUID(),actor,"age:"+state,b.id));

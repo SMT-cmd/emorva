@@ -184,3 +184,25 @@ test("guest can pay once with an adult declaration and receives votes only on ve
  await f.capture();await f.capture();
  assert.equal(await f.tally(),2);
 });
+
+import {loadFylCrownCandidate} from '../functions/_lib/crown-fyl-delivery.js';
+test('FYL public portrait preview preserves FYL through vote, free entry, standings and sharing without payments',async t=>{
+ const f=fixture(t);t.mock.method(Date,'now',()=>created);
+ const url=CROWN_ORIGIN+'/vote/'+round.id+'/'+body.slug+'?agentInvite=fyl-connect';
+ const r=await contestantPage({params:{round:round.id,slug:body.slug},request:new Request(url),env:f.env});assert.equal(r.status,200);const html=await r.text();
+ assert.match(html,/og:image" content="https:\/\/emorva.afrinethub.com.ng\/api\/crown\?photo=fixture.jpg/);
+ assert.match(html,/og:url" content="https:\/\/emorva.afrinethub.com.ng\/vote\/christmas-2026\/entrant\?agentInvite=fyl-connect/);
+ assert.match(html,/href="\/fyl-connect\?return=%2Fcrown"/);assert.match(html,/href="\/fyl-connect\/crown#leaderboard"/);assert.match(html,/&amp;agentInvite=fyl-connect#votes/);assert.equal(f.requests(),0);
+});
+test('exact approved main receipt and fresh FYL-specific permission required for named mirror',async t=>{
+ const f=fixture(t);for(const file of ['crown-channel-announcements.sql','crown-fyl-announcement-consents.sql'])f.raw.exec(readFileSync('database/staged/'+file,'utf8'));
+ const m=new DatabaseSync(':memory:');t.after(()=>m.close());m.exec("CREATE TABLE members(id TEXT,status TEXT,adult_assurance_status TEXT); CREATE TABLE member_profiles(member_id TEXT,gender TEXT,age_years INTEGER); INSERT INTO members VALUES('contestant','active','passed'); INSERT INTO member_profiles VALUES('contestant','female',21)");
+ const env={...f.env,DB:binding(m),CROWN_CHANNEL_ANNOUNCEMENTS:'approved'},event={round:round.id,slug:body.slug},chat='-123';
+ const load=()=>loadFylCrownCandidate(env,event,chat,created);
+ f.raw.prepare('INSERT INTO crown_channel_announcement_consents VALUES(?,?,?,?)').run(round.id,body.slug,created-1,'telegram-portrait-v1');
+ f.raw.prepare('INSERT INTO crown_channel_announcements VALUES(?,?,?,?,?)').run(round.id,body.slug,created-2,created-1,99);assert.equal(await load(),null);
+ f.raw.prepare('INSERT INTO crown_fyl_announcement_consents VALUES(?,?,?,?,?)').run(round.id,body.slug,created-1,'fyl-portrait-v1','-456');assert.equal(await load(),null);
+ f.raw.prepare('UPDATE crown_fyl_announcement_consents SET chat_id=?').run(chat);assert.equal((await load())?.name,'Contestant');
+ f.raw.exec('UPDATE crown_channel_announcements SET confirmed_ms=NULL');assert.equal(await load(),null);
+ f.raw.prepare('UPDATE crown_channel_announcements SET confirmed_ms=?').run(created-1);m.exec("UPDATE members SET adult_assurance_status='pending'");assert.equal(await load(),null);
+});

@@ -108,3 +108,16 @@
 .account-age-declaration.age-verification-card .age-photo[data-state=ready]{grid-template-columns:clamp(64px,21vw,94px) minmax(0,1fr) auto}
 .age-verification-card [data-state=ready] .age-photo-preview{width:100%;height:88px}
 .age-verification-card .age-photo-copy{overflow-wrap:anywhere}
+
+/* Age review history is a flat list, not a second card grid. */
+#root .founder-desk .age-queue{display:grid;gap:12px}
+#root .founder-desk .age-queue .age-row{gap:10px;padding:10px 0;align-items:center}
+#root .founder-desk .age-queue .age-row strong{min-width:0;flex:1 1 160px}
+#root .founder-desk .age-queue .age-row .age-text-action{padding:8px 0;min-height:44px;border:0;border-radius:0;background:transparent;color:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;margin:0}
+#root .founder-desk .age-queue .age-row-state{font-size:.9rem;font-weight:600;color:inherit}
+#root .founder-desk .age-queue .age-notified-review{padding-inline-start:10px;border-inline-start:3px solid #c9a66b}
+#root .founder-desk .age-queue .age-notified-review>p{margin:0;font-weight:600}
+#root .founder-desk .age-queue .age-history{border-top:1px solid #ad937766;padding-top:12px}
+#root .founder-desk .age-queue .age-history summary{font-weight:600;cursor:pointer;padding:4px 0}
+#root .founder-desk .age-queue .age-history>p{font-size:.86rem;margin:.5rem 0}
+#root .founder-desk .age-queue .age-pager{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}

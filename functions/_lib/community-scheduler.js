@@ -58,7 +58,7 @@ export async function tick(e,now=Date.now()){
  if(!claim.meta.changes)return;
  try{
  if(slot.type==="contestant"){
- const result=await drainCrown(e,now);
+ const result=await drainCrown(e,now,slot.key);
  await q("UPDATE community_log SET state=? WHERE slot=?",result,slot.key).run();return;
  }
  if(c&&!(await q("UPDATE community_cards SET state='sending' WHERE id=? AND state='queued' AND expires>unixepoch()",c.id).run()).meta.changes)throw Error();

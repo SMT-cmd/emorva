@@ -6,6 +6,7 @@ import {crownCommunityEligible,crownCommunityUrl} from "../shared/crown-communit
 import {CompletionDialog} from "./CompletionDialog";
 import {crownReferralAlias,namedCrownReferral} from "../shared/onboarding-link-status";
 import { CrownGallery } from "./CrownGallery";
+import { CrownReviewCard } from "./CrownReviewCard";
 import CrownAgentSurplusReview from "./CrownAgentSurplusReview";
 import { amounts, qualifier } from "../shared/crown-rules";
 import { expandedCrownValue, expandedCrownCash, hasExpandedCrownPrizeRules } from "../shared/crown-prizes";
@@ -17,6 +18,8 @@ import "./crown.css";
 type Entry = {
  ageReady?:boolean;
  ageStage?:string;
+ ageReviewId?:string;
+ eligibility?:"declared"|"required"|"conflict";
  recommendation?:{decision?:string;agent?:string;flagged?:boolean};
   slug: string;
   display_name: string;
@@ -34,9 +37,13 @@ type Round = {
   receipt?: { votes: number; amount: number; status: string; confirmed?:boolean; slug?:string; round?:string };
   campaignSchedule?:{onboardingOpens:number;votingOpens:number|null;registrationOpen:boolean};
   channelAnnouncementAvailable?:boolean;
+  fylAnnouncementAvailable?:boolean;
+  fylAnnouncementConsentVersion?:string;
+  ownFylAnnouncementConsent?:{optedIn:boolean;version:string}|null;
   channelAnnouncementConsentVersion?:string;
   ownChannelAnnouncementConsent?:{optedIn:boolean;version:string}|null;
-  contestantReady?:{ready:boolean;verified?:boolean;age?:number;next?:"signup"|"age"|"profile"|"telegram"|"media"|"supporter"};
+  contestantReady?:{ready:boolean;verified?:boolean;age?:number;eligibility?:"declared"|"required"|"conflict";next?:"signup"|"age"|"profile"|"telegram"|"media"|"supporter"|"eligibility"};
+  ownAgeStage?:string;
   futureScheduleId?:string;
   canSelectVotingStart?:boolean;
   sandbox?: boolean;
@@ -121,6 +128,7 @@ export default function Crown() {
     [consent, agree] = useState(false),
     [reviewAgent,setReviewAgent]=useState(""),
     [channelConsent, agreeChannel] = useState(false),
+    [fylConsent, agreeFyl] = useState(false),
     [entryRulesAccepted, acceptEntryRules] = useState(false),
     [search, find] = useState("");
   const [qty, amount] = useState(query.get("votes") || "2"),
@@ -287,10 +295,10 @@ export default function Crown() {
   const prizePartner = Boolean(round?.campaignSchedule && round.liveRules?.content.split(/\r?\n/).includes("Prize partner: Global Web Stores."));
   const expandedPrizes = Boolean(!manage && !round?.practice && !round?.sandbox && round?.campaignSchedule && hasExpandedCrownPrizeRules(round.liveRules?.content));
   return (
-    <main className="crown">
+    <main className={manage?"crown crown-manage":"crown"}>
       {communityPrompt&&communityEligible&&communityHref&&<CompletionDialog title={round?.mine==="pending"?"Entry received":"You’re in!"} detail="While you wait for voting to begin, join the Emorva Crown community for contest updates and announcements." primary={{label:"Join Telegram community",href:communityHref}} secondary={{label:"Not now"}} onDismiss={()=>setCommunityPrompt(false)}/>}
       <header>
-        <a href="/" className="cr-logo">
+        <a href={namedInvite==="fyl-connect"?"/fyl-connect/crown":"/"} className="cr-logo">
           <img src="/assets/emorva-mark.png" width="31" height="31" alt="" />
           emorva.
         </a>
@@ -472,35 +480,9 @@ export default function Crown() {
                 <section id="review-entries" style={{scrollMarginTop:80}}>
                   <h3>{round.practice ? "Manage published entries" : "Crown Review"} · {round.queue?.length||0} pending</h3>
                   {!round.queue?.length && <p>You’re caught up.</p>}
-                  {round.queue?.map((e) => (
-                    <div key={e.slug} id={"review-"+e.slug} className="cr-review" style={{scrollMarginTop:80}}>
-                      <img src={photo(e.photo_key)} alt={e.display_name} />
-                      <strong>{e.display_name}</strong>{e.recommendation&&<p>{e.recommendation.flagged?"Flagged · ":""}{e.recommendation.decision?(e.recommendation.agent||"Agent")+" recommends "+(e.recommendation.decision==="approve"?"approval":"decline"):"Awaiting agent recommendation"}. Final decision remains yours.</p>}{e.ageReady===false&&<div>{e.ageStage==="pending"?<a href="/founder#founder-reviews">Age photos submitted · Open private age reviews</a>:e.ageStage==="missing"||["expired","withdrawn","retry"].includes(e.ageStage||"")?<><p>{e.ageStage==="missing"?"No private age submission yet.":"New age photos needed."} The entrant must use the same account.</p><button type="button" onClick={async ev=>{const btn=ev.currentTarget;try{await navigator.clipboard.writeText(location.origin+"/crown#join-crown");btn.textContent="Link copied"}catch{btn.textContent=location.origin+"/crown#join-crown"}}}>Copy private age check link</button></>:<a href="/founder#founder-reviews">Check age and profile eligibility</a>}</div>}
-                      {!round.practice && <button
-                        disabled={busy||e.ageReady===false}
-                        onClick={() =>
-                          refresh(
-                            { action: "approve", slug: e.slug },
-                            "Entry published.",
-                          )
-                        }
-                      >
-                        Approve and publish
-                      </button>}
-                      <button
-                        className="cr-text"
-                        disabled={busy}
-                        onClick={() =>
-                          (!round.practice || window.confirm("Remove this practice entry, picture and votes?")) && refresh(
-                            { action: "decline", slug: e.slug },
-                            "Entry removed.",
-                          )
-                        }
-                      >
-                        {round.practice ? "Remove entry" : "Decline"}
-                      </button>
-                    </div>
-                  ))}
+                  <div className="cr-review-list">{round.queue?.map(e=><CrownReviewCard key={e.slug} entry={e} photoUrl={photo(e.photo_key)} busy={busy} practice={!!round.practice}
+                    onApprove={()=>void refresh({action:"approve",slug:e.slug},"Entry published.")}
+                    onDecline={()=>{if(!round.practice||window.confirm("Remove this practice entry, picture and votes?"))void refresh({action:"decline",slug:e.slug},"Entry removed.")}}/>)}</div>
                 </section>
               )}
               {!manage&&contestant&&!visibleVoteForm&&<section id="votes"><h3>{contestant.display_name}</h3><CrownPortrait src={photo(contestant.photo_key)} alt={"Contest portrait of "+contestant.display_name} focus={contestant.focus} large/><p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p><p>Voting is not open.</p><a href={crownStandings}>View contestants</a></section>}
@@ -578,16 +560,21 @@ export default function Crown() {
               )}
               {!manage&&!contestant&&!reference&&<CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)} supporterOnly={supporterOnly} agentInvite={namedInvite}/>}
               <div id="join-crown" className="cr-join-anchor" />
+              {!manage&&!contestant&&!reference&&section!=="#leaderboard"&&open&&round.signedIn&&round.campaignSchedule&&!supporterOnly&&!round.mine&&<div className="cr-entry-steps">
+                <p><b>Age verification:</b> {verified?"Verified.":round.ownAgeStage==="pending"?"Photos received. Review pending.":"Not verified yet."} Your Crown portrait can be saved privately while your age check is pending.</p>
+                {!verified&&<details><summary>{round.ownAgeStage==="pending"?"View age review status":"Start private age verification"}</summary><CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/></details>}
+              </div>}
+              {!manage&&!contestant&&!reference&&round.campaignSchedule&&round.signedIn&&supporterOnly&&<p className="cr-eligibility-help">Crown entry is for women aged 18 or older. Your current account details do not meet this requirement. You can still view and support contestants. If your recorded account details are incorrect, <a href="/app?view=profile&section=support">contact support</a>.</p>}
               {!manage &&
                 open &&
                 !contestant && !reference && section!=="#leaderboard" && !round.mine &&
                 !supporterOnly &&
                 (round.signedIn ? (
-                  <form
+                  <form id="crown-entry-form"
                     onSubmit={(e) => {
                       e.preventDefault();
                       void refresh(
-                        { action: "enter", reviewAgent, name, photo: pic, focus, consent, channelAnnouncementConsent:round.channelAnnouncementAvailable&&channelConsent, channelAnnouncementConsentVersion:round.channelAnnouncementConsentVersion, ...(round.campaignSchedule?{woman18:woman,age:round.contestantReady?.age||Number(age)}:{}), ...(round.checkoutProvider==="paystack"?{acceptEntryRules:entryRulesAccepted,rulesDigest:round.liveRules?.digest}:{}) },
+                        { action: "enter", reviewAgent, name, photo: pic, focus, consent, channelAnnouncementConsent:round.channelAnnouncementAvailable&&channelConsent, channelAnnouncementConsentVersion:round.channelAnnouncementConsentVersion,fylAnnouncementConsent:round.fylAnnouncementAvailable&&fylConsent,fylAnnouncementConsentVersion:round.fylAnnouncementConsentVersion, ...(round.campaignSchedule?{woman18:woman,age:round.contestantReady?.age||Number(age)}:{}), ...(round.checkoutProvider==="paystack"?{acceptEntryRules:entryRulesAccepted,rulesDigest:round.liveRules?.digest}:{}) },
                         round.practice
                           ? "Your link is ready."
                           : "Entry sent for review.",
@@ -664,6 +651,7 @@ export default function Crown() {
                     </label>
                     <Reviewer select={setReviewAgent}/>
                     {round.channelAnnouncementAvailable&&<label className="cr-check"><input type="checkbox" checked={channelConsent} onChange={e=>agreeChannel(e.target.checked)}/>Optional: after approval, let EmorvaBot announce my approved Crown portrait, public contestant name and link in the official Emorva Telegram channel. Copies shared there may remain online.</label>}
+                    {round.fylAnnouncementAvailable&&<label className="cr-check"><input type="checkbox" checked={fylConsent} onChange={e=>agreeFyl(e.target.checked)}/>Optional: allow my approved Crown portrait, public name and contestant link to be announced in FYL Connect, Emorva’s partner Telegram group. Copies may remain online.</label>}
                     {error && <p role="alert">{error}</p>}
                     {round.checkoutProvider==="paystack" && round.liveRules && <>
                       <details><summary>Published entry and contest rules</summary>
@@ -671,7 +659,7 @@ export default function Crown() {
                       <label className="cr-check"><input type="checkbox" required checked={entryRulesAccepted}
                         onChange={e=>acceptEntryRules(e.target.checked)}/>I have read and accept the published contest rules.</label>
                     </>}
-                    <button disabled={busy || !pic || !consent || (round.checkoutProvider==="paystack"&&!entryRulesAccepted)}>
+                    <button disabled={busy || !pic || !consent || (!!round.campaignSchedule&&!woman) || (round.checkoutProvider==="paystack"&&!entryRulesAccepted)}>
                       {round.practice
                         ? "Register and get my link"
                         : "Send for review"}
@@ -680,7 +668,8 @@ export default function Crown() {
                 ) : (
                   section==="#join-crown"?<div className="journey-box"><h3>Enter Crown for free</h3><p>One Emorva account for Crown and matchmaking. Women 18+ can enter now and verify before publication.</p><div className="journey-links"><a href={joinHref}>Create Emorva account</a><a href={attributedSignin}>Sign in</a></div></div>:null
                 ))}
-              {!contestant&&section!=="#leaderboard"&&round.mine==="pending"&&round.campaignSchedule&&!verified&&<><a className="cr-cta cr-secondary" href="/app?view=profile&section=details">Continue to my Emorva profile</a><CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/></>}
+              {!contestant&&section!=="#leaderboard"&&round.mine==="pending"&&round.campaignSchedule&&!verified&&<div className="cr-entry-steps"><p><b>Age verification:</b> {round.ownAgeStage==="pending"?"Photos received. Review pending.":"Still needed before publication."}</p><details open={round.ownAgeStage!=="pending"}><summary>{round.ownAgeStage==="pending"?"View age review status":"Complete private age check"}</summary><CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/></details></div>}
+              {!contestant&&(round.mine==="pending"||round.mine==="approved")&&round.campaignSchedule&&round.contestantReady?.eligibility==="required"&&<section className="cr-entry-steps"><h3>Confirm Crown eligibility</h3><p>Women aged 18 or older may enter. This confirmation does not change your matchmaking profile.</p><label className="cr-check"><input type="checkbox" checked={woman} onChange={e=>setWoman(e.target.checked)}/>I confirm that I’m a woman aged 18 or older.</label><button type="button" disabled={busy||!woman} onClick={()=>void refresh({action:"declare_eligibility",woman18:woman},"Crown eligibility confirmed.")}>Confirm eligibility</button></section>}
               {!contestant&&round.mine && (
                 <section>
                   <h3>
@@ -695,6 +684,7 @@ export default function Crown() {
                   {(round.mine==="pending"||round.mine==="approved")&&round.ownChannelAnnouncementConsent&&<div className="cr-community"><h4>Optional Telegram announcement</h4><p>After approval, EmorvaBot can share your approved Crown portrait, public contestant name and link in the official Emorva Telegram channel. Copies shared there may remain online. Changing this preference will not send or resend a post. This does not affect your entry or eligibility.</p>
                     <button type="button" disabled={busy} onClick={()=>void refresh({action:"channel_announcement_consent",version:round.ownChannelAnnouncementConsent?.version,optedIn:!round.ownChannelAnnouncementConsent?.optedIn},"Announcement preference saved.")}>{round.ownChannelAnnouncementConsent.optedIn?"Turn off Telegram announcement":"Allow Telegram portrait announcement"}</button>
                     <p>{round.ownChannelAnnouncementConsent.optedIn?"Your optional photo announcement is enabled.":"Your photo and name will not be automatically announced on Telegram."}</p></div>}
+                  {(round.mine==="pending"||round.mine==="approved")&&round.ownFylAnnouncementConsent&&<div className="cr-community"><h4>FYL Connect portrait announcement</h4><p>Let EmorvaBot share your approved public portrait and name in FYL Connect. If a generic announcement already exists, it can be updated in place. This is optional and does not affect eligibility. Copies may remain online.</p><button type="button" disabled={busy} onClick={()=>void refresh({action:"fyl_announcement_consent",version:round.ownFylAnnouncementConsent?.version,optedIn:!round.ownFylAnnouncementConsent?.optedIn},"FYL announcement preference saved.")}>{round.ownFylAnnouncementConsent.optedIn?"Turn off FYL portrait announcement":"Allow FYL portrait announcement"}</button></div>}
                   {communityEligible&&communityHref&&<div className="cr-community"><p>Stay up to date with the contest.</p><a className="cr-cta cr-secondary" href={communityHref} target="_blank" rel="noopener noreferrer">Join Telegram community</a></div>}
                   {url && (
                     <>

@@ -1,14 +1,19 @@
 import {Reviewer} from "./ReviewInbox";
+import {ageReviewId} from "../shared/app-navigation";
 import {useEffect,useId,useRef,useState,type FormEvent} from "react";
 import "./age-declaration.css";
 
 export function isAgeCheckReturn(value:Location|URL=window.location){
  return /^\/app\/?$/.test(value.pathname)&&new URLSearchParams(value.search).get("age-check")==="return";
 }
-type Review={id:string;age:number;currentAge:number;name:string;submitted:number};
-type Result={connected?:boolean;confirmed?:boolean;url?:string;pairPending?:boolean;linked?:boolean;state?:string;id?:string;items?:Review[];document?:string;selfie?:string;error?:string};
-async function api(init:string,body?:object,queue=false):Promise<Result>{
- const r=await fetch("/api/age-assurance"+(queue?"?queue=1":""),{
+type ReviewState="pending"|"passed"|"retry"|"withdrawn"|"expired"|"unavailable";
+type Review={id:string;age:number;currentAge:number|null;name:string;submitted:number;decided?:number|null;state?:ReviewState};
+type ReviewQuery={page:number;historyPage:number;target:string|null};
+type Result={connected?:boolean;confirmed?:boolean;url?:string;pairPending?:boolean;linked?:boolean;state?:string;id?:string;items?:Review[];history?:Review[];pendingTotal?:number;historyTotal?:number;pageSize?:number;selected?:Review;document?:string;selfie?:string;error?:string};
+async function api(init:string,body?:object,queue:boolean|ReviewQuery=false):Promise<Result>{
+ const params=queue?new URLSearchParams({queue:"1"}):null;
+ if(params&&typeof queue==="object"){params.set("page",String(queue.page));params.set("historyPage",String(queue.historyPage));if(queue.target)params.set("review",queue.target)}
+ const r=await fetch("/api/age-assurance"+(params?"?"+params.toString():""),{
   method:body?"POST":"GET",cache:"no-store",credentials:"same-origin",
   headers:{"Content-Type":"application/json",...(init?{Authorization:"tma "+init}:{})},
   body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(60000)
@@ -169,11 +174,13 @@ export default function AgeAssurance({init,age,onVerified,linked,onSubmitted,onC
 
 export function AgeQueue(){
  const [paired,setPaired]=useState(false),[url,setUrl]=useState(""),[notice,setNotice]=useState("");
- const [rows,setRows]=useState<Review[]>([]),[item,setItem]=useState<Review>(),[photos,setPhotos]=useState<Result>(),[busy,setBusy]=useState(false),[error,setError]=useState(""),[loaded,setLoaded]=useState<{document:boolean;selfie:boolean}>({document:false,selfie:false});
+ const [query,setQuery]=useState<ReviewQuery>(()=>({page:0,historyPage:0,target:ageReviewId(location.hash)}));
+ const [rows,setRows]=useState<Review[]>([]),[history,setHistory]=useState<Review[]>([]),[selected,setSelected]=useState<Review>(),[pendingTotal,setPendingTotal]=useState(0),[historyTotal,setHistoryTotal]=useState(0),[pageSize,setPageSize]=useState(50),[queueLoaded,setQueueLoaded]=useState(false);
+ const [item,setItem]=useState<Review>(),[photos,setPhotos]=useState<Result>(),[busy,setBusy]=useState(false),[error,setError]=useState(""),[loaded,setLoaded]=useState<{document:boolean;selfie:boolean}>({document:false,selfie:false});
  const requestVersion=useRef(0), reviewHeading=useRef<HTMLHeadingElement>(null);
  function close(){requestVersion.current++;setItem(undefined);setPhotos(undefined);setLoaded({document:false,selfie:false})}
- async function act(action="list",row?:Review){
-  if(busy)return;
+ async function act(action="list",row?:Review,options=query,force=false){
+  if(busy&&!force)return;
   setBusy(true);setError("");close();
   const version=requestVersion.current;
   try{
@@ -190,13 +197,19 @@ export function AgeQueue(){
     await api("",{action,id:row.id});
     setNotice(action==="verify"?"Age verified.":"New photos requested.");
    }
-   const data=await api("",undefined,true);
-   setRows(data.items||[]);setPaired(!!data.confirmed);
+   const data=await api("",undefined,options);
+   if(version!==requestVersion.current)return;
+   setRows(data.items||[]);setHistory(data.history||[]);setSelected(data.selected);setQueueLoaded(true);
+   setPendingTotal(data.pendingTotal??data.items?.length??0);setHistoryTotal(data.historyTotal??data.history?.length??0);setPageSize(data.pageSize??50);setPaired(!!data.confirmed);
    if(url&&!data.pairPending)setUrl("");
+   const maxPage=Math.max(0,Math.ceil((data.pendingTotal??data.items?.length??0)/(data.pageSize??50))-1),maxHistoryPage=Math.max(0,Math.ceil((data.historyTotal??data.history?.length??0)/(data.pageSize??50))-1);
+   if(options.page>maxPage||options.historyPage>maxHistoryPage)setQuery({...options,page:Math.min(options.page,maxPage),historyPage:Math.min(options.historyPage,maxHistoryPage)});
   }catch(e){if(version===requestVersion.current)setError(message(e))}
   finally{setBusy(false)}
  }
- useEffect(()=>{void act();return ()=>{requestVersion.current++}},[]);
+ useEffect(()=>()=>{requestVersion.current++},[]);
+ useEffect(()=>{void act("list",undefined,query,true)},[query]);
+ useEffect(()=>{const update=()=>setQuery(q=>{const target=ageReviewId(location.hash);return q.target===target?q:{page:0,historyPage:0,target}});window.addEventListener("hashchange",update);return()=>window.removeEventListener("hashchange",update)},[]);
  useEffect(()=>{if(item){reviewHeading.current?.focus();reviewHeading.current?.scrollIntoView({block:"start"});}},[item]);
  useEffect(()=>{
   if(item||busy)return;
@@ -212,8 +225,21 @@ export function AgeQueue(){
   document.addEventListener("visibilitychange",hide);
   return ()=>{if(timer!==undefined)clearTimeout(timer);document.removeEventListener("visibilitychange",hide)};
  },[item,photos]);
- return <section className="age-queue">
- <header><h2>Age reviews <span>{rows.length}{rows.length===50?"+":""}</span></h2>
+ const when=(value:number)=>new Date(value).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT";
+ const stateLabel=(state:ReviewState|undefined)=>({pending:"Awaiting review",passed:"Verified",retry:"New photos requested",withdrawn:"Withdrawn",expired:"Expired",unavailable:"No longer actionable"})[state||"pending"];
+ const reviewRow=(r:Review,highlight=false)=>{
+  const actionable=(r.state||"pending")==="pending";
+  return <div className={"age-row"+(highlight?" age-row-selected":"")} key={r.id}>
+   <strong>{r.name||"Member"} · {r.age}<small>Submitted {when(r.submitted)}{r.decided&&r.state!=="pending"?" · Updated "+when(r.decided):""}</small></strong>
+   {actionable?<button type="button" className="age-text-action" disabled={busy} onClick={()=>void act("view",r)}>View document &amp; selfie</button>:<span className="age-row-state">{stateLabel(r.state)}</span>}
+  </div>;
+ };
+ const pager=(total:number,current:number,field:"page"|"historyPage",label:string)=>{
+  const pages=Math.max(1,Math.ceil(total/pageSize));if(pages<2)return null;
+  return <nav className="age-pager" aria-label={label}><button type="button" disabled={busy||current===0} onClick={()=>setQuery(q=>({...q,[field]:current-1}))}>Previous</button><span>Page {current+1} of {pages}</span><button type="button" disabled={busy||current+1>=pages} onClick={()=>setQuery(q=>({...q,[field]:current+1}))}>Next</button></nav>;
+ };
+ return <section className="age-queue" aria-label="Private age review queue">
+ <header><h2>Age reviews <span>{pendingTotal} pending</span></h2>
  {!item&&<button type="button" disabled={busy} onClick={()=>void act()}>{busy?"Updating…":"Refresh"}</button>}</header>
  {notice&&!item&&<p role="status">{notice}</p>}
  {!item&&<div className="age-alert-setting">
@@ -229,8 +255,18 @@ export function AgeQueue(){
  <button className="age-approve" disabled={busy||!loaded.document||!loaded.selfie||item.age!==item.currentAge} onClick={()=>void act("verify",item)}>Verify</button>
  <button disabled={busy} onClick={()=>void act("retry",item)}>Request new photos</button>
  <button type="button" onClick={close}>Close</button></>:<>
- {!rows.length&&!busy&&!error&&<p>No reviews waiting.</p>}
- {rows.map(r=><div className="age-row" key={r.id}><strong>{r.name} · {r.age}<small>{new Date(r.submitted).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</small></strong> <button disabled={busy} onClick={()=>void act("view",r)}>View document &amp; selfie</button></div>)}
+ {query.target&&queueLoaded&&!busy&&!error&&(selected?.id===query.target?<div className="age-notified-review"><p>Review from your notification</p>{reviewRow(selected,true)}</div>:<p role="status">This notification’s review is no longer available. Check the current queue and history below.</p>)}
+ <h3>Awaiting review</h3>
+ {!pendingTotal&&queueLoaded&&!busy&&!error&&<p>No reviews waiting.</p>}
+ {rows.filter(r=>!query.target||r.id!==selected?.id).map(r=>reviewRow(r))}
+ {pager(pendingTotal,query.page,"page","Pending age reviews")}
+ <details className="age-history" open={pendingTotal===0||!!selected&&selected.state!=="pending"}>
+  <summary>Review history · {historyTotal}</summary>
+  <p>Completed or closed submissions remain visible here. Private images are never reopened from history.</p>
+  {!historyTotal&&queueLoaded&&!busy&&!error&&<p>No review history yet.</p>}
+  {history.filter(r=>!query.target||r.id!==selected?.id).map(r=>reviewRow(r))}
+  {pager(historyTotal,query.historyPage,"historyPage","Age review history")}
+ </details>
  </>}
  </section>
 }

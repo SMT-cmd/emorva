@@ -1,5 +1,6 @@
 import {validateFocus,insertFocus} from "./crown-portrait-position.js";
 import {channelConsentVersion} from "./crown-channel-consent.js";
+import {fylConsentVersion} from "./crown-fyl-consent.js";
 import { ApiError } from "./auth.js";
 export const slugOK = (x) =>
   typeof x === "string" && /^[a-z0-9-]{1,48}$/.test(x);
@@ -42,10 +43,11 @@ export function validatePortrait(data) {
     throw new ApiError(400, "Choose a valid JPEG photo.");
   return { name, bytes };
 }
-export async function submitEntry(db, round, member, data, now, directRules=null, channelEnabled=false) {
+export async function submitEntry(db, round, member, data, now, directRules=null, channelEnabled=false, fylChatId=null) {
   const { name, bytes } = validatePortrait(data);
   const focus=validateFocus(data.focus);
   if(channelEnabled&&data.channelAnnouncementConsent===true&&data.channelAnnouncementConsentVersion!==channelConsentVersion)throw new ApiError(409,"Confirm the current optional Telegram announcement preference.");
+  if(data.fylAnnouncementConsent===true&&(!fylChatId||data.fylAnnouncementConsentVersion!==fylConsentVersion))throw new ApiError(409,"Confirm the current optional FYL Connect announcement preference.");
   const key = crypto.randomUUID() + ".jpg",
     slug = crypto.randomUUID().slice(0, 13);
   if(directRules&&(!/^[a-f0-9]{64}$/.test(directRules.digest||"")||data.acceptEntryRules!==true||data.rulesDigest!==directRules.digest))
@@ -65,6 +67,7 @@ export async function submitEntry(db, round, member, data, now, directRules=null
     ...insertFocus(db,key,focus,"crown_entries"),
     ...(channelEnabled&&data.channelAnnouncementConsent===true?[db.prepare(`INSERT INTO crown_channel_announcement_consents(round_id,slug,consent_ms,consent_version)
       SELECT round_id,slug,?,? FROM crown_entries WHERE photo_key=?`).bind(now,channelConsentVersion,key)]:[]),
+    ...(fylChatId&&data.fylAnnouncementConsent===true?[db.prepare(`INSERT INTO crown_fyl_announcement_consents(round_id,slug,consent_ms,consent_version,chat_id) SELECT round_id,slug,?,?,? FROM crown_entries WHERE photo_key=?`).bind(now,fylConsentVersion,fylChatId,key)]:[]),
     ...(directRules?[db.prepare(`INSERT INTO crown_direct_entry_consents(round_id,slug,rules_digest,accepted_ms)
       SELECT round_id,slug,?,? FROM crown_entries WHERE photo_key=?`).bind(directRules.digest,now,key)]:[]),
   ]);

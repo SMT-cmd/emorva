@@ -9,12 +9,12 @@ const textName=n=>typeof n==='string' && /^[\p{L}][\p{L}\p{M} ’'-]{1,35}$/u.te
 const escapeHTML=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const publicEntryUrl=(round,slug)=>origin+'/vote/'+round+'/'+slug;
 const anchor=(href,label)=>'<a href="'+escapeHTML(href)+'">'+escapeHTML(label)+'</a>';
-export function crownAnnouncementText(round,slug,name,identified,voteOpen){
+export function crownAnnouncementText(round,slug,name,identified,voteOpen,links=null){
  const personal=identified&&textName(name)&&slugOK(round)&&slugOK(slug);
- const page=personal?publicEntryUrl(round,slug):crownGalleryPreviewUrl+'#leaderboard';
+ const page=personal?(links?.page??publicEntryUrl(round,slug)):crownGalleryPreviewUrl+'#leaderboard';
  const label=voteOpen?(personal?'Vote for '+name:'Vote for a contestant'):(personal?'View '+name+'’s contestant page':'View contestants');
  return '👑 EMORVA CROWN\n'+(personal?'Meet '+escapeHTML(name)+', our newest Emorva Crown contestant!':'A new contestant has joined Emorva Crown!')+'\n'+
- anchor(page,label)+'\n\nLadies aged 18+: '+anchor(origin+'/crown#join-crown','Enter Crown free')+'\nContest terms apply.';
+ anchor(page,label)+'\n\nLadies aged 18+: '+anchor(links?.enter??origin+'/crown#join-crown','Enter Crown free')+'\nContest terms apply.';
 }
 // Caller is the authenticated founder moderation/explicit retry route, already
 // scoped to the live round. Recheck eligibility and consent before claiming.

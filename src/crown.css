@@ -236,22 +236,37 @@
 .cr-rank span {
   font-size: 14px;
 }
-.cr-time,
-.cr-review strong {
+.cr-time {
   display: block;
   font-variant-numeric: tabular-nums;
   margin: 10px 0;
 }
-.cr-review img,
 .cr-preview {
   display: block;
   max-height: 330px;
   margin: 15px auto;
 }
-.cr-review + .cr-review {
-  border-top: 1px solid var(--line);
-  margin-top: 20px;
-}
+#review-entries .cr-review-list { display: grid; gap: 0; }
+#review-entries .cr-review { min-width: 0; padding: 22px 0; border-bottom: 1px solid var(--line); }
+#review-entries .cr-review-main { display: grid; grid-template-columns: 88px minmax(0,1fr); gap: 16px; align-items: start; }
+#review-entries .cr-review-photo { display: block; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+#review-entries .cr-review-photo img { display: block; width: 100%; aspect-ratio: 4/5; object-fit: contain; background: #eee5df; }
+#review-entries .cr-review-summary { min-width: 0; }
+#review-entries .cr-review-summary h4 { margin: 0 0 5px; font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
+#review-entries .cr-review-summary p { margin: 0 0 6px; font-size: 13px; line-height: 1.5; color: #805123; }
+#review-entries .cr-review-summary p[data-passed="true"] { color: #216341; font-weight: 600; }
+#review-entries .cr-review-link { display: inline-flex; align-items: center; flex-wrap: wrap; max-width: 100%; min-height: 34px; padding: 2px 0; text-decoration: underline; text-underline-offset: 3px; color: var(--berry); background: none; border: 0; border-radius: 0; font: 600 13px/1.5 "DM Sans", Arial, sans-serif; }
+#review-entries .cr-review-link:not(:disabled):hover { background: transparent; color: #551732; }
+#review-entries .cr-review-details, #review-entries .cr-review-recommendation { margin: 12px 0 0; font-size: 13px; color: #66505b; }
+#review-entries .cr-review-details p { margin: 4px 0; }
+#review-entries .cr-review-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 14px; }
+#review-entries .cr-review-actions button { margin: 0; min-width: 0; max-width: 100%; white-space: normal; }
+#review-entries .cr-review-held { font-weight: 600; font-size: 13px; color: #805123; }
+.cr-entry-steps { margin: 16px 0; min-width: 0; }
+.cr-entry-steps > details { margin: 12px 0; padding-top: 12px; }
+.cr-entry-steps > details > summary { color: var(--berry); text-decoration: underline; text-underline-offset: 3px; }
+.cr-entry-steps .journey-box { margin-top: 0; border: 0; padding: 0; background: transparent; }
+@media (max-width: 360px) { #review-entries .cr-review-main { grid-template-columns: 64px minmax(0,1fr); gap: 10px; } }
 .crown section > a + button {
   margin-left: 12px;
 }
@@ -323,3 +338,9 @@
 .cr-prize-package h2{font-size:30px;margin:0 0 8px}.cr-prize-tiers{list-style:none;margin:18px 0 12px;padding:0;display:grid;gap:10px}.cr-prize-tiers li{border:1px solid var(--line);background:#fffdfa;border-radius:9px;padding:14px 16px}.cr-prize-tiers li:first-child{border-color:#be9683;background:#fff9f0}.cr-tier-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.cr-tier-heading h3{font-size:21px;margin:0}.cr-tier-heading strong{color:var(--berry);font-size:19px;font-variant-numeric:tabular-nums;white-space:nowrap}.cr-prize-tiers li p{font-size:13px;margin:5px 0}.cr-prize-tiers .cr-tier-cash{font-weight:700;color:var(--ink);font-size:15px}.cr-prize-package small{color:#6e5762;font-size:12px}
 
 .cr-contestant{padding:7px;min-width:0;box-shadow:0 2px 10px #3217280b}.cr-contestant .cr-card-copy{padding:11px 5px 5px;min-width:0;gap:5px}.cr-contestant .cr-card-copy strong{overflow-wrap:anywhere}.cr-contestant .cr-card-copy span{display:flex;justify-content:center;align-items:center;min-height:40px;background:#882848;color:white;border-radius:6px;text-align:center}.cr-contestant:hover .cr-card-copy span{background:#551732}
+
+/* The review desk is an operational list, not a public contest landing page. */
+.crown-manage .cr-layout { display: block; max-width: 760px; margin-inline: auto; }
+.crown-manage .cr-layout > aside { display: none; }
+.crown-manage .cr-layout > article > section > h2,
+.crown-manage .cr-layout > article > section > h3 { font: 600 24px/1.35 "DM Sans", Arial, sans-serif; letter-spacing: -.025em; min-height: 32px; }

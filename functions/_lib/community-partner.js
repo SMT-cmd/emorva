@@ -1,6 +1,7 @@
 import {agentAssistantEnabled,eligible,verifyChat} from './telegram-agent-assistant.js';
 import {welcomeTelegram} from './telegram-channel-welcome.js';
 import {programme,schedule,screen} from './community-plan.js';
+import {fylAnnouncementBody,loadFylCrownCandidate} from './crown-fyl-delivery.js';
 const origin='https://emorva.afrinethub.com.ng';
 export const fylSignup=origin+'/fyl-connect';
 export const fylCrown=fylSignup+'/crown';
@@ -51,7 +52,21 @@ export async function removePartnerCard(e,card,transport){
  for(const row of rows){try{await welcomeTelegram(e,'deleteMessage',{chat_id:Number(row.chat_id),message_id:row.mid},transport);await q(e,'UPDATE community_partner_log SET removed=1 WHERE agent_id=? AND slot=? AND mid=?',row.agent_id,row.slot,row.mid).run()}catch{}}
  }catch{}
 }
-export async function tickPartner(e,now=Date.now(),transport){
+async function pendingCrownEdit(e,p){
+ try{return await q(e,`SELECT c.*,l.mid,l.chat_id FROM community_partner_crown_posts c JOIN community_partner_log l ON l.agent_id=c.agent_id AND l.slot=c.slot WHERE c.agent_id=? AND l.chat_id=? AND l.state='sent' AND l.mid IS NOT NULL AND c.edit_version>c.edit_claim ORDER BY c.edit_version LIMIT 1`,p.agent_id,p.chat_id).first()}catch{return null}
+}
+export async function editFylCrownPost(e,p,row,verified,now,load=loadFylCrownCandidate){
+ const claim=await q(e,"UPDATE community_partner_crown_posts SET edit_claim=?,edit_status='editing' WHERE agent_id=? AND slot=? AND edit_version=? AND edit_claim<?",row.edit_version,p.agent_id,row.slot,row.edit_version,row.edit_version).run();if(!claim.meta.changes)return;
+ try{
+  const candidate=await load(e,row,p.chat_id,now),payload=fylAnnouncementBody(row,candidate);
+  if(payload.displayState!==row.display_state){
+   const result=await verified.api('editMessageText',{...payload.body,chat_id:verified.chat.id,message_id:row.mid});
+   if(result?.chat?.id!==verified.chat.id||result.message_id!==row.mid)throw Error();
+  }
+  await q(e,"UPDATE community_partner_crown_posts SET display_state=?,edit_status='done' WHERE agent_id=? AND slot=? AND edit_claim=?",payload.displayState,p.agent_id,row.slot,row.edit_version).run();
+ }catch{await q(e,"UPDATE community_partner_crown_posts SET edit_status='check',display_state='unknown' WHERE agent_id=? AND slot=? AND edit_claim=?",p.agent_id,row.slot,row.edit_version).run()}
+}
+export async function tickPartner(e,now=Date.now(),transport,loadCrown=loadFylCrownCandidate){
  // Cleanup even after central pause, owner disconnect or member deletion.
  const stale=(await q(e,`SELECT DISTINCT l.card FROM community_partner_log l LEFT JOIN community_cards c ON c.id=l.card LEFT JOIN members m ON m.id=c.owner WHERE l.card IS NOT NULL AND l.removed=0 AND l.state='sent' AND (c.id IS NULL OR m.id IS NULL OR c.state<>'live' OR c.expires<=unixepoch() OR m.status<>'active' OR m.adult_assurance_status<>'passed' OR m.telegram_user_id IS NOT c.tg) LIMIT 4`).all()).results;
  for(const v of stale)await removePartnerCard(e,v.card,transport);
@@ -64,27 +79,42 @@ export async function tickPartner(e,now=Date.now(),transport){
  let due=slot&&main&&(['sent','posted'].includes(main.state))&&!await q(e,'SELECT 1 FROM community_partner_log WHERE agent_id=? AND slot=?',p.agent_id,slot.key).first();
  // One guide after activation, not a repeat of the earlier flyer; regular slots take priority.
  if(!due&&!await q(e,"SELECT 1 FROM community_partner_log WHERE agent_id=? AND slot='fyl-launch-guide-v1'",p.agent_id).first()){slot={type:'guide',key:'fyl-launch-guide-v1'};main={state:'sent'};due=true;}
- if(!due&&p.checked_at&&Math.floor(now/1000)-p.checked_at<3600)return;
+ const edit=await pendingCrownEdit(e,p);
+ if(!due&&!edit&&p.checked_at&&Math.floor(now/1000)-p.checked_at<3600)return;
  let verified;try{verified=await authorized(e,p,transport)}catch{return}
  await q(e,'UPDATE community_partner SET checked_at=?,check_state=? WHERE agent_id=? AND chat_id=? AND revision=?',Math.floor(now/1000),verified?'verified':'unavailable',p.agent_id,p.chat_id,p.revision).run();
- if(!verified||!due)return;
+ if(!verified)return;
+ if(edit&&!due){const fresh=await partnerConfigured(e);if(fresh?.agent_id===p.agent_id&&fresh.chat_id===p.chat_id&&fresh.revision===p.revision)await editFylCrownPost(e,p,edit,verified,now,loadCrown);return;}
+ if(!due)return;
  let card=null,photo=null;
  if(['request','night','spotlight'].includes(slot.type)){
   card=await q(e,`SELECT c.* FROM community_cards c JOIN community_partner_consent pc ON pc.card=c.id JOIN members m ON m.id=c.owner WHERE c.id=? AND pc.agent_id=? AND pc.chat_id=? AND c.state='live' AND c.expires>unixepoch() AND m.status='active' AND m.adult_assurance_status='passed' AND m.telegram_user_id=c.tg`,main.post,p.agent_id,p.chat_id).first();
   if(!card)return;
   if(card.kind==='spotlight')photo=(await q(e,'SELECT photo FROM community_spotlight WHERE card=? AND consent IS NOT NULL',card.id).first())?.photo;
  }
- const payload=partnerPayload(slot,now,main,card,photo);if(!payload)return;
+ let payload=partnerPayload(slot,now,main,card,photo);if(!payload)return;
+ let crownEvent=null;
+ if(slot.type==='contestant'){try{crownEvent=await q(e,'SELECT round,slug FROM community_crown_slots WHERE slot=?',slot.key).first()}catch{} }
+
  const fresh=await partnerConfigured(e);if(fresh?.agent_id!==p.agent_id||fresh.chat_id!==p.chat_id||fresh.revision!==p.revision )return;
  const latestSettings=await q(e,'SELECT * FROM community_controls WHERE id=1').first();
  if(latestSettings?.paused||(slot.type!=='guide'&&schedule(Date.now(),latestSettings)?.key!==slot.key))return;
  const claim=await q(e,`INSERT OR IGNORE INTO community_partner_log(agent_id,slot,chat_id,at,state,card) VALUES(?,?,?,?,'sending',?)`,p.agent_id,slot.key,p.chat_id,Math.floor(now/1000),card?.id??null).run();
  if(!claim.meta.changes)return;
+ let crownState='generic';
  try{
+  if(crownEvent){
+   const exactClaim=await q(e,"INSERT OR IGNORE INTO community_partner_crown_posts(agent_id,slot,round,slug,display_state) VALUES(?,?,?,?,'generic')",p.agent_id,slot.key,crownEvent.round,crownEvent.slug).run();
+   if(!exactClaim.meta.changes)throw Error();
+   const candidate=await loadCrown(e,crownEvent,p.chat_id,Date.now()).catch(()=>null);
+   const rendered=fylAnnouncementBody(crownEvent,candidate);crownState=rendered.displayState;
+   if(crownState==='identified')payload=['sendMessage',rendered.body];
+  }
   if(card&&!await q(e,`SELECT 1 FROM community_cards c JOIN community_partner_consent pc ON pc.card=c.id JOIN members m ON m.id=c.owner WHERE c.id=? AND pc.agent_id=? AND pc.chat_id=? AND c.state='live' AND c.expires>unixepoch() AND m.status='active' AND m.adult_assurance_status='passed' AND m.telegram_user_id=c.tg`,card.id,p.agent_id,p.chat_id).first())throw Error();
   const r=await verified.api(payload[0],{...payload[1],chat_id:verified.chat.id,protect_content:true,disable_notification:true});
   if(r?.chat?.id!==verified.chat.id||!Number.isSafeInteger(r.message_id)||r.message_id<=0)throw Error();
-  await q(e,"UPDATE community_partner_log SET state='sent',mid=? WHERE agent_id=? AND slot=? AND state='sending'",r.message_id,p.agent_id,slot.key).run();
+  if(crownEvent)await e.DB.batch([q(e,"UPDATE community_partner_log SET state='sent',mid=? WHERE agent_id=? AND slot=? AND state='sending'",r.message_id,p.agent_id,slot.key),q(e,"UPDATE community_partner_crown_posts SET display_state=? WHERE agent_id=? AND slot=?",crownState,p.agent_id,slot.key)]);
+  else await q(e,"UPDATE community_partner_log SET state='sent',mid=? WHERE agent_id=? AND slot=? AND state='sending'",r.message_id,p.agent_id,slot.key).run();
   if(card&&!await q(e,"SELECT 1 FROM community_cards WHERE id=? AND state='live' AND expires>unixepoch()",card.id).first())await removePartnerCard(e,card.id,transport);
  }catch{await q(e,"UPDATE community_partner_log SET state='check' WHERE agent_id=? AND slot=? AND state='sending'",p.agent_id,slot.key).run()}
 }
