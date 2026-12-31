@@ -14,7 +14,7 @@ try{
   await c.route("https://**/*",r=>r.abort());
   await c.route(origin+"/api/**",async r=>{
    const url=new URL(r.request().url()),ok=json=>r.fulfill({json});
-   if(url.pathname==="/api/credits")return ok({application:{state:"approved",name:"Fixture agent"},currentAgent:{stock:0,directIssue:true},selected:null,agents:[],balance:0,requests:[],queue:[],canTopUp:false,canFulfil:false});
+   if(url.pathname==="/api/credits")return ok({directConnections:true,application:{state:"approved",name:"Fixture agent"},currentAgent:{stock:0,directIssue:true},selected:null,agents:[],balance:0,requests:[],queue:[],canTopUp:false,canFulfil:false});
    if(url.pathname==="/api/agent-roster")return ok({verifiedSignupTotal:1,counts:{total:1,male:0,female:1,nonbinary:0,notShared:0},members:[{id:"fixture",label:"Fixture member",gender:"female"}],page:0,pageSize:20});
    if(url.pathname === "/api/founder-signin")return ok({signedIn:true,provider:"telegram"});
    if(url.pathname === "/api/founder-workspace")return ok({founderId:"fixture-owner",pendingCount:0,agents:[],issuance:[],canIssue:false,agencyEnabled:false});
@@ -33,6 +33,7 @@ try{
    return r.fulfill({status:404,json:{error:"Synthetic fixture unavailable"}});
   });
   const p=await c.newPage();
+  try{
   await p.goto(origin+"/app/credits?from=agent#agent-members");
   await p.getByRole("heading",{name:"Member reviews"}).waitFor();
   assert.equal(await p.getByRole("button",{name:"Approve matchmaking",exact:true}).count(),0);
@@ -55,6 +56,6 @@ try{
   assert.ok(await p.getByRole("button",{name:/approve/i}).first().isDisabled());
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   console.log(engine+" "+width+": scoped agent recommendation, inert Seen, Founder override, direct Crown queue.");
-  await c.close();
+  }catch(e){console.error("Founder / agent QA snapshot",p.url(),await p.locator("body").innerText());throw e;}finally{await c.close();}
  }
 }finally{await browser.close();}
