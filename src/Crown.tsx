@@ -225,7 +225,10 @@ export default function Crown() {
       const target = new URL(result.url);
       if (target.origin !== (live ? (round?.checkoutProvider==="paystack" ? "https://checkout.paystack.com" : "https://buildwave.slttradehub.trade") : "https://checkout.korapay.com"))
         throw Error("Checkout unavailable.");
-      if (live) sessionStorage.removeItem(attemptKey);
+      if (live) {
+        if(namedInvite&&purchaseId&&round?.checkoutProvider==="paystack")sessionStorage.setItem("crown-agent:crown-direct-"+purchaseId,namedInvite);
+        sessionStorage.removeItem(attemptKey);
+      }
       location.assign(target.href);
     } catch (e) {
       fail(
@@ -249,8 +252,12 @@ export default function Crown() {
       ? location.origin + "/vote/" + round.round + "/" + round.slug
       : "";
   const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty) && (!round?.liveRules || Number(qty)>=2);
-  const crownAlias=crownReferralAlias(location.search), namedInvite=namedCrownReferral(location.search);
+  const crownAlias=crownReferralAlias(location.search);
+  const namedInvite=namedCrownReferral(location.search)??(()=>{if(!reference)return null;try{const stored=sessionStorage.getItem("crown-agent:"+reference);return stored?namedCrownReferral("?agentInvite="+encodeURIComponent(stored)):null}catch{return null}})();
+  const crownStandings=namedInvite?"/crown?agentInvite="+encodeURIComponent(namedInvite)+"#leaderboard":"/crown#leaderboard";
   const joinHref = round?.signedIn ? "#join-crown" : namedInvite?"/"+namedInvite+"?return=%2Fcrown":crownAlias ? "/a/"+crownAlias+"?return=%2Fcrown" : "/sign-in/email?mode=signup&return=%2Fcrown%23join-crown";
+  const attributedSignin = namedInvite?"/"+namedInvite+"?return=%2Fcrown&mode=login":"/sign-in/email?return=%2Fcrown%23join-crown";
+  const attributedMatch = namedInvite?"/"+namedInvite:"/sign-in/email?mode=signup&return=%2Fapp";
   const onboardingStep = round?.contestantReady?.next;
   const supporterOnly = Boolean(round?.signedIn && onboardingStep === "supporter");
   useEffect(() => {
@@ -287,7 +294,7 @@ export default function Crown() {
           <img src="/assets/emorva-mark.png" width="31" height="31" alt="" />
           emorva.
         </a>
-        <a href={manage ? "/founder" : "/app"}>
+        <a href={manage ? "/founder" : namedInvite&&!round?.signedIn?attributedMatch:"/app"}>
           {manage ? "Admin desk" : "Member space"}
         </a>
       </header>
@@ -360,9 +367,9 @@ export default function Crown() {
                   <small>{reference}</small>
                   {round.receipt.confirmed&&round.liveRules&&<div>
                     <p>Your payment was independently verified and your votes were counted.</p>
-                    {round.liveCheckout&&round.receipt.slug&&round.receipt.round===round.round&&<a className="cr-cta" href={"/vote/"+round.receipt.round+"/"+round.receipt.slug}>Vote again for this contestant</a>}
-                    {round.liveCheckout&&<a className="cr-cta" href="/crown#leaderboard">Choose another contestant</a>}
-                    {round.signedIn?<a href="/app?view=discover">Explore Emorva connections (optional)</a>:<a className="cr-cta" href="/sign-in/email?mode=signup&return=%2Fapp">Join Emorva matchmaking (optional)</a>}
+                    {round.liveCheckout&&round.receipt.slug&&round.receipt.round===round.round&&<a className="cr-cta" href={namedInvite?"/crown?round="+encodeURIComponent(round.receipt.round??"")+"&entry="+encodeURIComponent(round.receipt.slug)+"&votes=2&agentInvite="+encodeURIComponent(namedInvite)+"#votes":"/vote/"+round.receipt.round+"/"+round.receipt.slug}>Vote again for this contestant</a>}
+                    {round.liveCheckout&&<a className="cr-cta" href={crownStandings}>Choose another contestant</a>}
+                    {round.signedIn?<a href="/app?view=discover">Explore Emorva connections (optional)</a>:<a className="cr-cta" href={attributedMatch}>Join Emorva matchmaking (optional)</a>}
                   </div>}
                 </section>
               )}
@@ -417,7 +424,7 @@ export default function Crown() {
                 </p>
               )}
               {manage && <section><h2>{open?"Entries are open":round.end?"This round has ended":"No active round"}</h2>{round.end&&<p>{open?"Closes":"Closed"} {new Date(round.end).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</p>}{round.campaignSchedule&&<p>{round.campaignSchedule.votingOpens===null?"Voting start remains unannounced.":"Voting opens "+new Date(round.campaignSchedule.votingOpens).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT"}</p>}</section>}
-              {!manage && !contestant && !reference && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">Vote for a contestant</a>{open&&!round.mine&&!supporterOnly&&<a className="cr-cta" href={joinHref}>Enter Crown free</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href="/sign-in/email?return=%2Fcrown%23join-crown">Already a member? Sign in</a>}</div>}
+              {!manage && !contestant && !reference && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">Vote for a contestant</a>{open&&!round.mine&&!supporterOnly&&<a className="cr-cta" href={joinHref}>Enter Crown free</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href={attributedSignin}>Already a member? Sign in</a>}</div>}
               {expandedPrizes && !contestant && !reference && <CrownPrizePackage/>}
               {manage&&round.futureScheduleId&&<form onSubmit={e=>{e.preventDefault();void refresh({action:"schedule_future",id:round.futureScheduleId,opensMs:Date.parse(opening+":00+01:00"),closesMs:Date.parse(closing+":00+01:00"),rules:futureRules,confirmSchedule:true},"Future onboarding scheduled.")}}><h3>Schedule approved future round</h3><p>{round.futureScheduleId} · Do not change existing published rules. Only the independently pinned future rules can be submitted.</p><label>Onboarding opens (WAT)<input type="datetime-local" required value={opening} onChange={e=>setOpening(e.target.value)}/></label><label>Registration and voting close (WAT)<input type="datetime-local" required value={closing} onChange={e=>setClosing(e.target.value)}/></label><label>Exact approved published rules<textarea required value={futureRules} onChange={e=>setFutureRules(e.target.value)}/></label><button disabled={busy}>Confirm future round</button></form>}
               {manage&&round.campaignSchedule&&open&&round.campaignSchedule.votingOpens===null&&<section><h3>Voting start</h3>{round.canSelectVotingStart?<form onSubmit={e=>{e.preventDefault();void refresh({action:"select_voting_start",votingOpensMs:Date.parse(votingStart+":00+01:00"),confirmVotingStart:true},"Voting start selected.")}}><label>Voting opens (WAT, at least 72 hours after onboarding opens)<input type="datetime-local" required value={votingStart} onChange={e=>setVotingStart(e.target.value)}/></label><button disabled={busy}>Confirm voting start</button></form>:<p>Separate paid Crown approval and operational clearance are required before scheduling voting.</p>}</section>}
@@ -496,7 +503,7 @@ export default function Crown() {
                   ))}
                 </section>
               )}
-              {!manage&&contestant&&!visibleVoteForm&&<section id="votes"><h3>{contestant.display_name}</h3><CrownPortrait src={photo(contestant.photo_key)} alt={"Contest portrait of "+contestant.display_name} focus={contestant.focus} large/><p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p><p>Voting is not open.</p><a href="/crown#leaderboard">View contestants</a></section>}
+              {!manage&&contestant&&!visibleVoteForm&&<section id="votes"><h3>{contestant.display_name}</h3><CrownPortrait src={photo(contestant.photo_key)} alt={"Contest portrait of "+contestant.display_name} focus={contestant.focus} large/><p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p><p>Voting is not open.</p><a href={crownStandings}>View contestants</a></section>}
               {visibleVoteForm && contestant && (
                 <section id="votes">
                   <h3>Vote for {contestant.display_name}</h3>
@@ -569,7 +576,7 @@ export default function Crown() {
                   )}
                 </section>
               )}
-              {!manage&&!contestant&&!reference&&<CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)} supporterOnly={supporterOnly}/>}
+              {!manage&&!contestant&&!reference&&<CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)} supporterOnly={supporterOnly} agentInvite={namedInvite}/>}
               <div id="join-crown" className="cr-join-anchor" />
               {!manage &&
                 open &&
@@ -671,7 +678,7 @@ export default function Crown() {
                     </button>
                   </form>
                 ) : (
-                  section==="#join-crown"?<div className="journey-box"><h3>Enter Crown for free</h3><p>One Emorva account for Crown and matchmaking. Women 18+ can enter now and verify before publication.</p><div className="journey-links"><a href={joinHref}>Create Emorva account</a><a href="/sign-in/email?return=%2Fcrown%23join-crown">Sign in</a></div></div>:null
+                  section==="#join-crown"?<div className="journey-box"><h3>Enter Crown for free</h3><p>One Emorva account for Crown and matchmaking. Women 18+ can enter now and verify before publication.</p><div className="journey-links"><a href={joinHref}>Create Emorva account</a><a href={attributedSignin}>Sign in</a></div></div>:null
                 ))}
               {!contestant&&section!=="#leaderboard"&&round.mine==="pending"&&round.campaignSchedule&&!verified&&<><a className="cr-cta cr-secondary" href="/app?view=profile&section=details">Continue to my Emorva profile</a><CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/></>}
               {!contestant&&round.mine && (

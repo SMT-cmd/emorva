@@ -102,6 +102,8 @@ test("approved email-verified recruiter with pending adult check can share named
  assert.ok(!crown.headers.get("location").includes("fixture"));
  const signup=await handle("/north-connect?return=%2Fcrown");
  assert.equal(signup.headers.get("location"),"/sign-in/email?join=private-ref-fixture-pending-agent&mode=signup&agentInvite=north-connect&return=%2Fcrown");
+ const login=await handle("/north-connect?return=%2Fcrown&mode=login");
+ assert.equal(login.headers.get("location"),"/sign-in/email?join=private-ref-fixture-pending-agent&mode=login&agentInvite=north-connect&return=%2Fcrown");
  await emailSession(f.env,confirmed(first),{enroll:true,onboardingCode:"private-ref-fixture-pending-agent",namedRecruiterSlug:"north-connect",recruitmentConsent:true});
  assert.equal(f.assigned(first),"pending-agent");
  assert.equal(f.provenance(first),"pending-agent");
