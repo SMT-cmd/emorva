@@ -85,13 +85,11 @@ try{
  await page.getByRole("button",{name:"Change email",exact:true}).click();
  await page.getByRole("button",{name:"Create an account",exact:true}).press("Enter");
  await page.getByRole("heading",{name:"Create your account",exact:true}).waitFor();
- await page.getByText("Step 1 of 3",{exact:true}).waitFor();
+ await page.getByText("Step 1 of 2",{exact:true}).waitFor();
  assert.equal(await page.locator(":focus").getAttribute("id"),"email-title");
  assert.equal(await page.getByLabel("Email address",{exact:true}).inputValue(),"fixture@example.invalid");
- assert.equal(await page.locator("#email-password").count(),0);
- await begin.click();
- await page.getByText("Step 2 of 3",{exact:true}).waitFor();
- assert.equal(await page.locator("#email-password").inputValue(),"");
+ // Approved signup simplification: email and fresh password are entered on one screen.
+ assert.equal(await page.getByLabel("New password",{exact:true}).inputValue(),"");
  assert.deepEqual(submits,["login","login"]);
  const create=page.getByRole("button",{name:"Create an account",exact:true});
  await page.getByLabel("New password",{exact:true}).fill("synthetic-only-password");
@@ -100,7 +98,7 @@ try{
  assert.equal(await page.getByLabel("Six-digit code").count(),0);
  fail=false;await create.click();
  await page.getByRole("heading",{name:"Confirm your email",exact:true}).waitFor();
- await page.getByText("Step 3 of 3",{exact:true}).waitFor();
+ await page.getByText("Step 2 of 2",{exact:true}).waitFor();
  assert.equal(await page.getByLabel("Six-digit code").getAttribute("autocomplete"),"one-time-code");
  await page.getByRole("button",{name:"Back to sign in",exact:true}).click();
  await begin.click();
