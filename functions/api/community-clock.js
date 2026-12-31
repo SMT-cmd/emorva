@@ -99,18 +99,24 @@ async function attachTutorial(request,e){
  form.set('parse_mode','HTML');
  form.set('supports_streaming','true');
  form.set('reply_markup',JSON.stringify({inline_keyboard:[[{text:'Set up matchmaking',url:'https://emorva.afrinethub.com.ng/app'}]]}));
- const claim=await q("INSERT OR IGNORE INTO community_log(slot,at,state) SELECT ?,unixepoch(),'sending' WHERE EXISTS(SELECT 1 FROM community_log WHERE slot='tutorial-20261231-Matchmaking' AND state='sent' AND mid=33) AND EXISTS(SELECT 1 FROM community_controls WHERE id=1 AND paused=0)",key).run();
+ const wire=new Response(form);
+ const body=await wire.arrayBuffer();
+ const claim=await q("UPDATE community_log SET at=unixepoch(),state='uploading' WHERE slot=? AND state='check' AND mid IS NULL AND EXISTS(SELECT 1 FROM community_log WHERE slot='tutorial-20261231-Matchmaking' AND state='sent' AND mid=33) AND EXISTS(SELECT 1 FROM community_controls WHERE id=1 AND paused=0)",key).run();
  if(!claim.meta.changes)return new Response(null,{status:409});
+ let phase='upload';
  try{
-  const r=await fetch('https://api.telegram.org/bot'+e.TELEGRAM_BOT_TOKEN+'/sendVideo',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(45000)});
+  const r=await fetch('https://api.telegram.org/bot'+e.TELEGRAM_BOT_TOKEN+'/sendVideo',{method:'POST',headers:{'content-type':wire.headers.get('content-type')},body,redirect:'manual'});
+  phase='telegram-'+r.status;
   const a=await r.json(),m=a.result;
+  phase='receipt-'+String(m?.message_id||0);
   if(a.ok===false){await q("UPDATE community_log SET state='rejected' WHERE slot=?",key).run();return Response.json({status:a.error_code,reason:String(a.description).slice(0,120)},{status:422})}
   if(!a.ok||!m?.video||!m.message_id||String(m.chat.id)!==dest.chat_id)throw Error();
-  const reply=m.reply_to_message?.message_id;
+  const reply=m.reply_to_message?.message_id;phase='record-'+m.message_id;
   await q("UPDATE community_log SET state=?,mid=?,at=unixepoch(),post=? WHERE slot=?",reply===33?'sent':'check',m.message_id,JSON.stringify({reply:reply??null,duration:m.video.duration}),key).run();
   return Response.json({mid:m.message_id,reply:reply??null,duration:m.video.duration});
- }catch{
-  await q("UPDATE community_log SET state='check' WHERE slot=? AND state='sending'",key).run();
-  return new Response(null,{status:502});
+ }catch(err){
+  const info={phase,error:err.name,detail:String(err.message).replaceAll(e.TELEGRAM_BOT_TOKEN,'[redacted]').slice(0,120)};
+  await q("UPDATE community_log SET state='inspect',post=? WHERE slot=? AND state='uploading'",JSON.stringify({phase}),key).run();
+  return Response.json(info,{status:502});
  }
 }
