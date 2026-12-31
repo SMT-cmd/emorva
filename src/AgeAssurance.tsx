@@ -136,7 +136,7 @@ export default function AgeAssurance({init,age,onVerified,linked,onSubmitted,onC
   e.preventDefault();if(busy||!ready||!accepted)return;
   const f=new FormData(e.currentTarget);
   if(idPhoto.data===headshot.data){setError("Please use a separate headshot and ID photo.");return}
-  await update({action:"submit",reviewAgent:f.get("reviewAgent"),telegram:f.has("telegram"),age,document:idPhoto.data,selfie:headshot.data,consent:accepted,version:"manual-v1"});
+  await update({action:"submit",matchAgent:f.get("reviewAgent"),telegram:f.has("telegram"),age,document:idPhoto.data,selfie:headshot.data,consent:accepted,version:"manual-v1"});
  }
  return <section className="account-age-declaration age-verification-card" aria-label="18+ age verification" aria-busy={busy}>
  {result.state==="pending"?<>

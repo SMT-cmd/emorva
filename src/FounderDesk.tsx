@@ -81,6 +81,20 @@ function FounderRecordsPager({count,page,onMove,label}:{count:number;page:number
   <button type="button" className="founder-light-action" disabled={page>=pages-1} onClick={()=>onMove(page+1)}>Next</button>
  </nav>;
 }
+function CrownLink(){
+ const [queue,set]=useState<{photo_key:string}[]>()
+ useEffect(()=>{
+  const controller=new AbortController()
+  fetch("/api/crown?manage=1",{cache:"no-store",signal:controller.signal})
+   .then(async r=>{if(r.ok){const v=await r.json() as {admin?:boolean;queue?:{photo_key:string}[]};if(v.admin&&Array.isArray(v.queue))set(v.queue)}})
+   .catch(()=>{})
+  return ()=>controller.abort()
+ },[])
+ return <a href="/crown?manage=1#review-entries">
+  {queue?.[0]&&<img width="36" height="42" style={{borderRadius:6,objectFit:"cover"}} alt="" src={"/api/crown?manage=1&photo="+encodeURIComponent(queue[0].photo_key)}/>}
+  Crown Review {queue&&<strong style={{marginInlineStart:6}}>{queue.length}{queue.length===30?"+":""} pending</strong>}
+ </a>
+}
 export default function FounderDesk(){
  const [note,setNote]=useState("Checking admin sign-in…"),[data,setData]=useState<Workspace|null>(null);
  const [reviewId,setReviewId]=useState(()=>applicationReviewId(location.hash));
@@ -259,7 +273,7 @@ export default function FounderDesk(){
     <a className="flagship-primary" href={firstPending?applicationReviewHash(firstPending.id):"#founder-applications"}>{firstPending?"Review next application":"Open applications"}</a>
     {firstPending&&<a className="app-back-link" href="#founder-applications">View all applications</a>}
    </section>
-   <nav className="founder-home-actions" aria-label="Reviews"><a href="#founder-reviews">Age reviews</a><a href="#founder-community">Community</a><a href="#founder-agents">Agents &amp; payouts</a></nav>
+   <nav className="founder-home-actions" aria-label="Reviews"><CrownLink/><a href="#founder-reviews">Age reviews &amp; matchmaking</a><a href="#founder-community">Community</a><a href="#founder-agents">Agents &amp; payouts</a></nav>
    <section className="founder-overview" aria-labelledby="founder-overview-title">
     <div className="founder-overview-heading"><h2 id="founder-overview-title">At a glance</h2><span>Current agent list</span></div>
     <dl className="founder-metrics">

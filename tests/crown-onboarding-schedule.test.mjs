@@ -117,7 +117,7 @@ test("pending age-unverified contestant is visible only in authenticated Founder
  const f=fixture(t);await f.create();
  t.mock.method(Date,"now",()=>open+1000);
  const raw=new DatabaseSync(":memory:");t.after(()=>raw.close());
- for(const file of ["schema.sql","staged/email-web-session.sql"])raw.exec(readFileSync(new URL("../database/"+file,import.meta.url),"utf8"));
+ for(const file of ["schema.sql","staged/email-web-session.sql","staged/manual-age.sql"])raw.exec(readFileSync(new URL("../database/"+file,import.meta.url),"utf8"));
  raw.exec("CREATE TABLE staged_founder_roles(member_id TEXT PRIMARY KEY); ALTER TABLE member_profiles ADD COLUMN gender TEXT;");
  const subject="3f81afe7-fc7a-4786-9739-df4e0303f439";
  const env={...f.env,DB:binding(raw),EMAIL_SIGNIN_ENABLED:"true",EMORVA_AUTH_URL:"https://fixture.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_fixture",FOUNDER_SUPABASE_SIGNIN_ENABLED:"true",FOUNDER_SUPABASE_SUBJECT:subject};
@@ -143,6 +143,9 @@ test("pending age-unverified contestant is visible only in authenticated Founder
  assert.equal(board.admin,true);
  assert.equal(board.queue.length,1);
  assert.equal(board.queue[0].ageReady,false);
+ assert.equal(board.queue[0].ageStage,"missing");
+ raw.prepare("INSERT INTO manual_age_reviews(id,member_id,age,consent_version,submitted,state) VALUES('test','entry-member',22,'manual-v1',?,'pending')").run(open);
+ assert.equal((await (await get("?manage=1",true)).json()).queue[0].ageStage,"pending");
  assert.equal(board.queue[0].member_id,undefined);
  assert.equal(board.entries.length,0);
  assert.equal((await get("?manage=1&photo=fixture.jpg",true)).status,200);

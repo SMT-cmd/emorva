@@ -33,6 +33,7 @@ const stagedReview = [
   "staged/member-blocking.sql",
   "staged/member-age-assurance.sql",
   "staged/manual-age.sql",
+  "staged/review-clearance.sql",
   "staged/signup-progress.sql",
   "staged/whatsapp-group.sql",
   "staged/community.sql",

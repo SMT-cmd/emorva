@@ -8,24 +8,27 @@ export async function reminders(env){
  LEFT JOIN members am ON am.id=t.agent AND EXISTS(SELECT 1 ${assigned.replace("review_tasks t ","review_tasks t2 ").replaceAll("t.","t2.")} WHERE t2.id=t.id)
  WHERE t.seen IS NULL AND t.created>unixepoch()-604800 AND (t.outcome IS NULL OR t.outcome IN ('passed','retry','approve','decline'))
  AND NOT EXISTS(SELECT 1 FROM review_delivery WHERE event=(CASE WHEN t.outcome IS NULL THEN 'backup:' ELSE 'done:' END)||t.id)
+ AND (t.round<>'match' OR EXISTS(SELECT 1 FROM manual_age_reviews r WHERE r.id=substr(t.ref,7) AND r.state='passed'))
+ AND (t.outcome IS NOT NULL OR t.flagged IS NOT NULL OR am.telegram_user_id IS NULL OR unixepoch()-t.created>=900 OR NOT EXISTS(SELECT 1 FROM review_delivery WHERE event='task:'||t.id))
  ORDER BY t.created LIMIT 10`).all();
  for(const t of results){
+
   if(!t.outcome&&t.kind==="crown"){
    const e=await env.CROWN_BUILD_WAVE_DB.prepare("SELECT e.withdrawn_ms,e.approved_ms,r.decision,r.reviewer FROM crown_entries e LEFT JOIN crown_reviews r ON r.photo_key=e.photo_key WHERE e.round_id=? AND e.slug=? AND e.member_id=?").bind(t.round,t.ref,t.applicant).first();
    if(!e||e.withdrawn_ms||e.approved_ms){await finishCrown(env,t.round,t.ref,e?.decision||"withdraw",e?.reviewer||null);continue}
   }
-  const label=t.kind==="age"?"Age check":"Crown portrait";
+  const label=t.round==="match"?"Matchmaking clearance":t.kind==="age"?"Age check":"Crown portrait";
   const notify=(type,owner,text)=>{
    const chat=owner?founder?.chat:t.chat;
-   if(chat)return once(env,type+":"+t.id,()=>direct(env,chat,text,"Open reviews",owner?"/founder#founder-reviews":"/app/credits?from=agent#agent-members"));
+   if(chat)return once(env,type+":"+t.id,()=>direct(env,chat,text,"Open reviews",owner?(t.kind==="crown"&&!t.outcome?"/crown?manage=1#review-entries":"/founder#founder-reviews"):"/app/credits?from=agent#agent-members"));
   };
   if(t.outcome){
    const byAgent=t.actor===t.agent;
    await notify("done",byAgent,label+" reviewed by "+(byAgent?t.display_name||"the assigned agent":"the founder")+". Open the result to mark it seen"+(byAgent?" or flag it.":"."));
   }else{
-   if(t.chat)await notify("task",false,label+" ready. Please review your member’s submission privately on Emorva.");
-   if(t.elapsed>=900||!t.chat){
-    if(t.kind==="crown")await notify("backup",true,"A Crown portrait is waiting for your review.");
+   if(t.chat&&!t.flagged)await notify("task",false,label+" ready. Please review your member’s submission privately on Emorva.");
+   if(t.elapsed>=900||!t.chat||t.flagged){
+    if(t.kind==="crown"||t.round==="match")await notify("backup",true,label+" is waiting for your review.");
     else await once(env,"backup:"+t.id,async()=>1); // Existing age_alerts handles escalation.
    }
   }

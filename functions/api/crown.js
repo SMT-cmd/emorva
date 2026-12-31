@@ -212,16 +212,16 @@ async function handle({ request, env, waitUntil }) {
     if ((admin||delegated) && ["approve", "decline"].includes(body.action)) {
       if (!open) throw new ApiError(409, "The round has ended.");
       const entry=future?await db.prepare("SELECT member_id FROM crown_entries WHERE round_id=? AND slug=? AND withdrawn_ms IS NULL").bind(id,body.slug).first():null;
+      if(delegated){
+       if(!entry||entry.member_id===member.id)throw new ApiError(403,"Review unavailable.");
+       const task=await requireTask(env,member.id,"crown",body.slug,id,entry.member_id);
+       if(!await env.DB.prepare("SELECT 1 FROM admin_audit WHERE actor=? AND action='crown:view' AND subject=?").bind(member.id,task.id).first())throw new ApiError(409,"View the portrait first.");
+      }
       if(future&&body.action==="approve"){
         const applicant=entry&&await env.DB.prepare("SELECT id,status,adult_assurance_status FROM members WHERE id=?").bind(entry.member_id).first();
         if(!applicant||!(await crownContestantReady(env,applicant)).ready)throw new ApiError(403,"Complete the private adult review before publishing this portrait.");
       }
       const actor=admin?founder.memberId:member.id;
-      if(delegated){
-       if(!entry||entry.member_id===actor)throw new ApiError(403,"Review unavailable.");
-       const task=await requireTask(env,actor,"crown",body.slug,id,entry.member_id);
-       if(!await env.DB.prepare("SELECT 1 FROM admin_audit WHERE actor=? AND action='crown:view' AND subject=?").bind(actor,task.id).first())throw new ApiError(409,"View the portrait first.");
-      }
       await moderate(db, id, body.slug, body.action, actor, now);
       if(future)await finishCrown(env,id,body.slug,body.action,actor).catch(()=>{});
       if(future&&body.action==='approve'&&crownChannelEnabled(env)){
@@ -287,13 +287,21 @@ async function handle({ request, env, waitUntil }) {
       ).results
     : undefined;
   if(queue){
-   const eligible=new Set();
+   const eligible=new Set(),checks=new Map();
    if(future)for(let i=0;i<queue.length;i+=80){
     const ids=queue.slice(i,i+80).map(e=>e.member_id);
     const rows=await env.DB.prepare("SELECT m.id FROM members m JOIN member_profiles p ON m.id=p.member_id WHERE m.status='active' AND m.adult_assurance_status='passed' AND p.age_years BETWEEN 18 AND 99 AND coalesce(p.gender,'')<>'male' AND m.id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();
     rows.results.forEach(r=>eligible.add(r.id));
+    if(ids.some(id=>!eligible.has(id))){
+     try{
+      const states=await env.DB.prepare(`SELECT m.id,CASE WHEN m.adult_assurance_status='passed' OR m.status NOT IN ('pending','active') THEN 'eligibility'
+      ELSE coalesce((SELECT CASE WHEN state='pending' AND submitted<=? THEN 'expired' ELSE state END FROM manual_age_reviews WHERE member_id=m.id ORDER BY submitted DESC LIMIT 1),'missing') END stage
+      FROM members m WHERE m.id IN (${ids.map(()=>"?").join(",")})`).bind(now-604800000,...ids).all();
+      states.results.forEach(r=>checks.set(r.id,r.stage));
+     }catch{console.warn("Age queue status unavailable");}
+    }
    }
-   queue=queue.map(({member_id,...e})=>({...e,ageReady:!future||eligible.has(member_id)})).sort((a,b)=>Number(b.ageReady)-Number(a.ageReady)).slice(0,30);
+   queue=queue.map(({member_id,...e})=>({...e,ageStage:checks.get(member_id),ageReady:!future||eligible.has(member_id)})).sort((a,b)=>Number(b.ageReady)-Number(a.ageReady)).slice(0,30);
   }
   const reference = url.searchParams.get("reference");
   let receipt;

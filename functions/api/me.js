@@ -58,6 +58,7 @@ export async function onRequestPost({request,env}){
   if(!Array.isArray(data.intents)||data.intents.length>valid.size||data.intents.some(x=>typeof x!=="string"||!valid.has(x)))throw new ApiError(400,"Choose valid connection intentions.");
   // Self-declared ages and purchased credits never count as verification.
   const publish=m.status==="active"&&m.adult_assurance_status==="passed"&&data.discoverable===true;
+  if(publish&&await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='clearance_hold'").bind().first()&&await env.DB.prepare("SELECT 1 FROM review_tasks t JOIN manual_age_reviews r ON r.id=substr(t.ref,7) AND r.member_id=t.applicant WHERE t.applicant=? AND t.round='match' AND r.state='passed' AND coalesce(t.outcome,'')<>'approve'").bind(m.id).first())throw new ApiError(409,"Your matchmaking clearance is still pending. Please contact the Founder if you need help.");
   if(publish)requireIntroTelegram(env,m);
   if(publish&&!data.intents.length)throw new ApiError(400,"Choose an interest to appear in Discover.");
   await env.DB.batch([

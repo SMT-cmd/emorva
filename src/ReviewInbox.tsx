@@ -11,9 +11,9 @@ export function Reviewer({select}:{select?:(id:string)=>void}){
  const [option,set]=useState<{name:string;agent:string}>()
  useEffect(()=>{let live=true;post<{name:string;agent:string}>({action:"option"}).then(v=>{if(live)set(v)}).catch(()=>{});return()=>{live=false}},[])
  if(!option?.agent)return null
- return <label className={select?"cr-check":"account-age-confirmation"}><input type="checkbox" name="reviewAgent" value={option.agent} onChange={e=>select?.(e.target.checked?option.agent:"")}/><span>Allow {option.name} to review my {select?"Crown name and portrait":"ID, age and selfie"}. Optional. Otherwise, only Emorva’s review team will review them.</span></label>
+ return <label className={select?"cr-check":"account-age-confirmation"}><input type="checkbox" name="reviewAgent" value={option.agent} onChange={e=>select?.(e.target.checked?option.agent:"")}/><span>{select?<>Allow {option.name} to review my Crown name and portrait and publish my entry after my private age check.</>:<>Allow {option.name} to see my profile name and verified status and decide my matchmaking clearance after the Founder verifies my age. My ID and selfie stay private.</>} Optional. Otherwise the Founder handles review.</span></label>
 }
-type Task={id:string;ref:string;round:string;kind:string;age:number;outcome:string;byAgent:number;reviewer:string;seen:number;flagged:number}
+type Task={id:string;ref:string;round:string;kind:string;name?:string;ready:number;outcome:string;byAgent:number;reviewer:string;seen:number;flagged:number}
 export function ReviewInbox({owner=false}:{owner?:boolean}){
  const [profiles,people]=useState<{name:string;gender:string;age:number;city:string;region:string;status:string}[]>([])
  const [rows,set]=useState<Task[]>([]),[busy,lock]=useState(false),[error,warn]=useState(""),[counts,count]=useState<{total:number;men:number;women:number}>()
@@ -23,8 +23,8 @@ export function ReviewInbox({owner=false}:{owner?:boolean}){
   lock(true);warn("");show(undefined)
   try{
    if(t){
-    const age=t.kind==="age",path=age?"age-assurance":"crown"
-    const data=["seen","flag","portrait"].includes(action)?await post({owner,action,id:t.id}):await post({action,id:t.ref,slug:t.ref,round:t.round,agent:!owner},path+(!age&&owner?"?manage=1":""))
+    const path="crown"
+    const data=t.round==="match"||["seen","flag","portrait"].includes(action)?await post({owner,action,id:t.id}):await post({action,id:t.ref,slug:t.ref,round:t.round,agent:!owner},path)
     if(data.selfie){show({...data,id:t.id,selfie:data.selfie});return}
    }
    await load()
@@ -34,20 +34,28 @@ export function ReviewInbox({owner=false}:{owner?:boolean}){
  useEffect(()=>{if(view){const timer=setTimeout(()=>show(undefined),120000);return()=>clearTimeout(timer)}},[view])
  const list=rows.filter(t=>!t.outcome||Boolean(t.byAgent)===owner)
  return <section className="task-fields">
- <h3>Reviews</h3>
- {counts&&<p>{counts.total} members · {counts.women} women · {counts.men} men</p>}
+ <h3>{owner?"Agent decisions and matchmaking":"Member reviews"}</h3>
+ {counts&&<p>{counts.total} direct referrals · Shared profiles: {counts.women} women · {counts.men} men</p>}
  {profiles.map((p,i)=><p key={i}><strong>{p.name||"Member"}</strong> · {[p.gender,p.age,p.city,p.region,p.status==="passed"?"Age verified":"Awaiting verification"].filter(Boolean).join(" · ")}</p>)}
- {!owner&&<p>Review only matching photos. Keep documents private. After 15 minutes, we’ll also notify the review team.</p>}
+ {!owner&&<p>The Founder verifies age privately. Your clearance or publication takes effect immediately.</p>}
  {error&&<p role="alert">{error}</p>}
  {!busy&&!error&&!list.length&&<p>No reviews waiting.</p>}
  {list.map(t=>{
- const age=t.kind==="age",open=view?.id===t.id
+ const match=t.round==="match",open=view?.id===t.id
  const button=(action:string,label:string)=><button type="button" className="founder-light-action" disabled={busy} onClick={()=>void act(t,action)}>{label}</button>
  return <article key={t.id} style={{paddingBlock:12,borderBottom:"1px solid #af947854"}}>
- <strong>{age?"Age check":"Crown portrait"} · {t.ref.slice(0,6)}</strong>
- {t.outcome?<><p>{t.reviewer} · {t.outcome}{t.flagged?" · Flagged":t.seen?" · Seen":""}</p><div className="application-actions">{!t.seen&&button("seen","Seen")}{owner&&!t.flagged&&button("flag","Flag for follow-up")}</div></>:open&&view?<><p>{age?"Confirm age "+t.age+" and check that both photos match.":view.name}</p>
- {[view.selfie,view.document].map((src,i)=>src&&<img key={i} style={{display:"block",width:"100%",maxHeight:"55vh",objectFit:"contain",marginBlock:12}} src={src} alt={i?"ID document":age?"Selfie":"Contestant"}/>)}
- <div className="application-actions">{button(age?"verify":"approve",age?"Verify age":"Publish")}{button(age?"retry":"decline",age?"Request new photos":"Decline")}<button type="button" onClick={()=>show(undefined)}>Close</button></div></>:<div className="application-actions">{button(age?"view":"portrait","Review")}</div>}
+ <strong>{match?"Matchmaking":t.kind==="age"?"Age check":"Crown portrait"} · {t.name||t.ref.slice(-6)}</strong>
+ {t.outcome?<><p>{t.reviewer} · {t.outcome}{t.seen?" · Seen":""}</p>
+ <p>Seen acknowledges the decision without changing it.</p>
+ <div className="application-actions">{!t.seen&&button("seen","Seen")}{owner&&!t.flagged&&(match||t.outcome==="approve")&&button("flag","Flag, hide and reopen")}</div></>
+ :t.flagged&&!owner?<p>Flagged for Founder review.</p>
+ :match?<><p>{t.flagged?"Flagged · ":""}{t.ready?"Age verified privately":"Awaiting private age verification"}</p>
+ {t.ready?<div className="application-actions">{button("approve","Clear for matchmaking")}{button("decline","Decline clearance")}</div>:null}</>
+ :owner?<a href="/crown?manage=1#review-entries">Open Crown Review</a>
+ :open&&view?<><p>{view.name}</p>
+ <img style={{display:"block",width:"100%",maxHeight:"55vh",objectFit:"contain",marginBlock:12}} src={view.selfie} alt="Contestant"/>
+ <div className="application-actions">{t.ready?button("approve","Approve and publish"):<p>Awaiting private age verification</p>}{button("decline","Decline and delete portrait")}<button type="button" onClick={()=>show(undefined)}>Close</button></div></>
+ :<div className="application-actions">{button("portrait","Review portrait")}</div>}
  </article>})}
  <button type="button" className="founder-light-action" disabled={busy} onClick={()=>void act()}>{busy?"Loading…":"Refresh reviews"}</button>
  </section>

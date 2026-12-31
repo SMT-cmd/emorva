@@ -16,6 +16,7 @@ import "./crown.css";
 
 type Entry = {
  ageReady?:boolean;
+ ageStage?:string;
   slug: string;
   display_name: string;
   photo_key: string;
@@ -237,9 +238,11 @@ export default function Crown() {
   const open =
     round?.phase === "open" && (round.practice || Number(round.end) > now);
   useEffect(() => {
+    if (manage && open && location.hash === "#review-entries")
+      document.getElementById("review-entries")?.scrollIntoView();
     if (contestant && location.hash === "#votes")
       document.getElementById("votes")?.scrollIntoView();
-  }, [contestant?.slug]);
+  }, [contestant?.slug,open]);
   const url =
     round?.mine === "approved"
       ? location.origin + "/vote/" + round.round + "/" + round.slug
@@ -458,13 +461,13 @@ export default function Crown() {
                 </form>
               )}
               {round.admin && open && (
-                <section>
-                  <h3>{round.practice ? "Manage published entries" : "Review entries"}</h3>
+                <section id="review-entries" style={{scrollMarginTop:80}}>
+                  <h3>{round.practice ? "Manage published entries" : "Crown Review"} · {round.queue?.length||0} pending</h3>
                   {!round.queue?.length && <p>You’re caught up.</p>}
                   {round.queue?.map((e) => (
                     <div key={e.slug} className="cr-review">
                       <img src={photo(e.photo_key)} alt={e.display_name} />
-                      <strong>{e.display_name}</strong>{e.ageReady===false&&<a href="/founder#founder-reviews">Awaiting age verification</a>}
+                      <strong>{e.display_name}</strong>{e.ageReady===false&&<div>{e.ageStage==="pending"?<a href="/founder#founder-reviews">Age photos submitted · Open private age reviews</a>:e.ageStage==="missing"||["expired","withdrawn","retry"].includes(e.ageStage||"")?<><p>{e.ageStage==="missing"?"No private age submission yet.":"New age photos needed."} The entrant must use the same account.</p><button type="button" onClick={async ev=>{const btn=ev.currentTarget;try{await navigator.clipboard.writeText(location.origin+"/crown#join-crown");btn.textContent="Link copied"}catch{btn.textContent=location.origin+"/crown#join-crown"}}}>Copy private age check link</button></>:<a href="/founder#founder-reviews">Check age and profile eligibility</a>}</div>}
                       {!round.practice && <button
                         disabled={busy||e.ageReady===false}
                         onClick={() =>
