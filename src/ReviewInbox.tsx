@@ -1,13 +1,15 @@
 import {useEffect,useState} from "react"
-async function post(body:object,path="reviews"){
+type Preview={name?:string;selfie?:string;document?:string}
+type List={rows:Task[];counts?:{total:number;men:number;women:number};profiles?:{name:string;gender:string;age:number;city:string;region:string;status:string}[]}
+async function post<T=Preview>(body:object,path="reviews"){
  const r=await fetch("/api/"+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)})
- const v=await r.json()
+ const v=await r.json() as T & {error?:string}
  if(!r.ok)throw Error(v.error||"Refresh your reviews and try again.")
  return v
 }
 export function Reviewer({select}:{select?:(id:string)=>void}){
  const [option,set]=useState<{name:string;agent:string}>()
- useEffect(()=>{let live=true;post({action:"option"}).then(v=>{if(live)set(v)}).catch(()=>{});return()=>{live=false}},[])
+ useEffect(()=>{let live=true;post<{name:string;agent:string}>({action:"option"}).then(v=>{if(live)set(v)}).catch(()=>{});return()=>{live=false}},[])
  if(!option?.agent)return null
  return <label className={select?"cr-check":"account-age-confirmation"}><input type="checkbox" name="reviewAgent" value={option.agent} onChange={e=>select?.(e.target.checked?option.agent:"")}/><span>Allow {option.name} to review my {select?"Crown name and portrait":"ID, age and selfie"}. Optional. Otherwise, only Emorva’s review team will review them.</span></label>
 }
@@ -16,14 +18,14 @@ export function ReviewInbox({owner=false}:{owner?:boolean}){
  const [profiles,people]=useState<{name:string;gender:string;age:number;city:string;region:string;status:string}[]>([])
  const [rows,set]=useState<Task[]>([]),[busy,lock]=useState(false),[error,warn]=useState(""),[counts,count]=useState<{total:number;men:number;women:number}>()
  const [view,show]=useState<{id:string;name?:string;selfie:string;document?:string}>()
- async function load(){const v=await post({action:"list",owner});set(v.rows);count(v.counts);people(v.profiles||[])}
+ async function load(){const v=await post<List>({action:"list",owner});set(v.rows);count(v.counts);people(v.profiles||[])}
  async function act(t?:Task,action=""){
   lock(true);warn("");show(undefined)
   try{
    if(t){
     const age=t.kind==="age",path=age?"age-assurance":"crown"
     const data=["seen","flag","portrait"].includes(action)?await post({owner,action,id:t.id}):await post({action,id:t.ref,slug:t.ref,round:t.round,agent:!owner},path+(!age&&owner?"?manage=1":""))
-    if(data.selfie){show({...data,id:t.id});return}
+    if(data.selfie){show({...data,id:t.id,selfie:data.selfie});return}
    }
    await load()
   }catch(e){warn(e instanceof Error?e.message:"Try again.")}finally{lock(false)}
@@ -53,11 +55,11 @@ export function ReviewInbox({owner=false}:{owner?:boolean}){
 type Sharing={agent?:string;name?:string;share:boolean;contacts:boolean}
 export function DirectorySharing(){
  const [s,set]=useState<Sharing>(),[note,tell]=useState("")
- useEffect(()=>{post({action:"sharing"}).then(set).catch(()=>{})},[])
+ useEffect(()=>{post<Sharing>({action:"sharing"}).then(set).catch(()=>{})},[])
  if(!s)return null
  async function update(share:boolean,contacts:boolean){
   tell("Saving…")
-  try{set(await post({action:"sharing",save:true,agent:share?s?.agent:null,contacts}));tell("Saved")}catch{tell("Please try again.")}
+  try{set(await post<Sharing>({action:"sharing",save:true,agent:share?s?.agent:null,contacts}));tell("Saved")}catch{tell("Please try again.")}
  }
  return <section className="task-fields"><h3>Member privacy</h3>
  {s.agent&&<label><input type="checkbox" disabled={note==="Saving…"} checked={s.share} onChange={e=>void update(e.target.checked,s.contacts)}/> Show my profile name, age, gender, city, state and age status to {s.name}.</label>}
