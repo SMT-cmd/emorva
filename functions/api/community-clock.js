@@ -73,7 +73,7 @@ async function tutorials(e,now){
 async function attachTutorial(request,e){
  const deny=()=>new Response(null,{status:403});
  const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
- if(Date.now()>Date.parse('2026-12-31T11:05:00+01:00')||request.headers.get('content-length')!=='5561160'||await hash(new TextEncoder().encode(request.headers.get('x-attachment-33')))!=='02a475f0e99534c7894b0e18664371f14c6150b07a79f74c8585c6bfe609b842')return deny();
+ if(Date.now()>Date.parse('2026-12-31T11:05:00+01:00')||request.headers.get('content-length')!=='5561160'||await hash(new TextEncoder().encode(request.headers.get('x-attachment-33')))!=='86f7f51c5b39c972d9a2bb6224f082a294ece9192d23c0b21adce090d90b7027')return deny();
  const bytes=await request.arrayBuffer();
  if(await hash(bytes)!=='b5726b16c0803117e8ebd1c73d20b933206305dd398ef0625b6cd80cd63abdb3')return deny();
  const q=(sql,...args)=>query(e,sql,...args),key='tutorial-20261231-Matchmaking-reply33';
