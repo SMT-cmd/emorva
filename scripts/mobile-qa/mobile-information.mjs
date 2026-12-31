@@ -40,6 +40,7 @@ try{
    assert.equal(await dock.getByRole("link",{name:label,exact:true}).getAttribute("aria-current"),"page");
   }
   await dock.getByRole("button",{name:"Menu"}).click();
+  await p.getByRole("dialog",{name:"Dashboard menu"}).getByText("Information",{exact:true}).click();
   await p.getByRole("dialog",{name:"Dashboard menu"}).getByRole("link",{name:"Terms",exact:true}).click();
   await p.waitForURL(origin+"/terms");await appCheck("/terms");
   for(const path of ["/how-it-works","/about","/creators","/early-access","/discover"]){

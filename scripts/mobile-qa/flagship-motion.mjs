@@ -102,6 +102,7 @@ try{
    const dock=page.getByRole("navigation",{name:"App help and navigation"});
    assert.deepEqual(await dock.getByRole("link").allTextContents(),["Home","Safety","Privacy"]);
    await dock.getByRole("button",{name:"Menu"}).click();
+   await page.getByRole("dialog",{name:"Dashboard menu"}).getByText("Information",{exact:true}).click();
    await page.getByRole("dialog",{name:"Dashboard menu"}).getByRole("link",{name:"Terms",exact:true}).waitFor();
    await page.getByRole("button",{name:"Close menu"}).click();
    if(width===390)await screenshot(page,"welcome");
