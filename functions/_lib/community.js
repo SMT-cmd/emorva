@@ -1,5 +1,6 @@
 import {welcomeTelegram as tg} from "./telegram-channel-welcome.js";
 import {programme,screen} from "./community-plan.js";
+import {fylSignup,partnerConfigured,removePartnerCard} from "./community-partner.js";
 export const base="https://emorva.afrinethub.com.ng", bot="https://t.me/EmorvaBot?start=", channel="@Emorva";
 export const query=(e,s,...args)=>e.DB.prepare(s).bind(...args);
 export const topics={serious:"A relationship",casual:"Casual dating",friends:"Friendship",marriage:"Marriage",activity:"A shared hobby",night:"Anonymous Nights"};
@@ -24,6 +25,7 @@ export async function moderate(e,id,action,founder){
  return true;
 }
 export async function remove(e,c){
+ await removePartnerCard(e,c.id);
  if(!c.mid)return;
  try{await tg(e,"deleteMessage",{chat_id:channel,message_id:c.mid})}
  catch{if(c.kind==="spotlight")return;try{await tg(e,"editMessageText",{chat_id:channel,message_id:c.mid,text:"This post has closed."})}catch{return}}
@@ -34,7 +36,9 @@ export async function community(e,d){
  if(msg?.chat?.type!=="private"||!from||from.is_bot||msg.chat.id!==from.id||msg.forward_origin||msg.via_bot)return false;
  const chat=String(from.id),raw=msg.text?.trim()||"";
  if(cb&&!cb.data?.startsWith("cr:"))return false;
- const cmd=cb?cb.data.slice(3):raw.match(/^\/(?:start )?(reviews|requests?|spotlight|night|anonymous|browse|interest_[a-f0-9-]{36}|report_[a-f0-9-]{36}|cancelrequest)$/i)?.[1]?.toLowerCase();
+ const command=cb?cb.data.slice(3):raw.match(/^\/(?:start )?((?:fyl_)?(?:requests?|spotlight|night|anonymous|browse|interest_[a-f0-9-]{36}|report_[a-f0-9-]{36}|cancelrequest)|reviews)$/i)?.[1]?.toLowerCase();
+ const fromFyl=!cb&&command?.startsWith("fyl_");
+ const cmd=fromFyl?command.slice(4):command;
  const portrait=!cb&&msg.reply_to_message?.from?.is_bot&&msg.reply_to_message.text?.startsWith("📸 Spotlight photo");
  if(!cb&&msg.reply_to_message?.from?.is_bot&&msg.reply_to_message.text?.startsWith("💌 Write your note")&&msg.photo){await say(e,chat,"Anonymous notes are text only. Your photo wasn’t submitted. Reply to the prompt with text.");return true}
  if(!cmd&&!cb&&msg.reply_to_message?.from?.is_bot&&msg.reply_to_message.text?.startsWith("📸 Spotlight photo")&&!msg.photo){await say(e,chat,"Please reply with one photo and a short caption, or use /requests to withdraw.");return true}
@@ -66,13 +70,20 @@ export async function community(e,d){
   return send(cardText(c)+"\n\nCheck for identifying details before approval.",...buttons);
  }
  const m=await user(e,chat);
- if(!m)return send("To take part, complete your age check and link Telegram to Emorva. If you’ve already submitted your photos, check your review status.",[link("Open Emorva",base+"/app")]);
+ const partner=await partnerConfigured(e);
+ if(!m)return send("To take part, create or sign in to your Emorva account, complete your age check and link Telegram. Return here to continue.",[link(fromFyl?"Join through FYL Connect":"Open Emorva",fromFyl?fylSignup:base+"/app")]);
+ if(fromFyl&&!partner)return send("FYL Connect’s community programme is temporarily unavailable.",[link("Open your FYL invitation",fylSignup)]);
  const cards=(await query(e,"SELECT * FROM community_cards WHERE owner=? AND tg=? AND expires>unixepoch() AND state IN ('writing','preview','review','queued','sending','live') ORDER BY created DESC",m.id,chat).all()).results;
  const kind=["spotlight","feature","portrait"].includes(op)?"spotlight":op==="night"||op==="topic"&&id==="night"?"night":"request";
  const own=op==="write"||op==="portrait"?cards.find(c=>msg.reply_to_message?.text?.endsWith(c.id.slice(0,8))):
-   op==="submit"||op==="resume"||op==="featurepreview"||op==="publishphoto"?cards.find(c=>c.id===id):cards.find(c=>c.kind===kind);
+   ["submit","submitboth","resume","featurepreview","publishphoto","publishphotoboth"].includes(op)?cards.find(c=>c.id===id):cards.find(c=>c.kind===kind);
  const title=c=>c.kind==="night"?"Night note":c.kind==="spotlight"?"Spotlight":"Request";
  const withdraw=c=>[key("Withdraw","withdraw:"+c.id)];
+ const submitButtons=(c,photo=false)=>[[key(photo?"Submit photo · Emorva only":"Agree & submit · Emorva only",(photo?"publishphoto:":"submit:")+c.id)],...(partner?[[key("Agree & submit · Emorva + FYL Connect",(photo?"publishphotoboth:":"submitboth:")+c.id)]]:[]),withdraw(c)];
+ const audience=partner?"Choose to publish on Emorva only or both @Emorva and FYL Connect. ":"Publication is on @Emorva only. ";
+ const both=op==="submitboth"||op==="publishphotoboth";
+ if(both&&!partner)return send("Publishing to both communities is temporarily unavailable. You may choose Emorva only or wait.");
+ const crossConsent=(c)=>query(e,`INSERT OR IGNORE INTO community_partner_consent(card,agent_id,chat_id,consent_at) SELECT id,?,?,unixepoch() FROM community_cards WHERE id=? AND state='review' AND changes()=1`,partner.agent_id,partner.chat_id,c.id);
  if(op==="cancelrequest"&&cards.length>1)return send("Which note would you like to withdraw?",...cards.map(c=>[key(title(c),"withdraw:"+c.id)]));
  if(op==="withdraw"||op==="cancelrequest"){
   const c=await query(e,"UPDATE community_cards SET state='withdrawn' WHERE id=? AND owner=? AND tg=? AND state IN ('writing','preview','review','queued','sending','live') RETURNING *",id||cards[0]?.id||"",m.id,chat).first();
@@ -121,7 +132,7 @@ export async function community(e,d){
   return r?send(r.body+"\nIf you agree, this person can see your Discover profile while you’re available.",[key("Share my Discover profile","accept:"+id)],[key("Pass","pass:"+id),key("Block","block:"+id)]):send("Reply closed.");
  }
  if(op==="resume"&&own?.state==="writing")return prompt(own.id,own.topic,own.kind);
- if(op==="portrait"||op==="featurepreview"||op==="publishphoto"){
+ if(["portrait","featurepreview","publishphoto","publishphotoboth"].includes(op)){
   if(!config.weekly||own?.kind!=="spotlight")return send("Check /requests to open your Spotlight draft.");
   if(op==="portrait"&&own.state==="writing"){
    const photo=msg.photo?.at(-1)?.file_id,body=screen(msg.caption);
@@ -133,19 +144,20 @@ export async function community(e,d){
   }
   const draft=await query(e,"SELECT c.*,s.photo FROM community_cards c JOIN community_spotlight s ON s.card=c.id WHERE c.id=? AND c.state='preview' AND c.expires>unixepoch()",own.id).first();
   if(!draft)return send("This draft has closed. Check /requests.");
-  if(op!=="publishphoto"){
-   await tg(e,"sendPhoto",{chat_id:chat,photo:draft.photo,protect_content:true,caption:cardText(draft)+"\n\nYour face can identify you. Confirm this is your own photo and you agree to team review and public posting on @Emorva for up to 24 hours. People may save copies. Withdraw via /requests.",reply_markup:{inline_keyboard:[[key("I agree · Submit photo","publishphoto:"+own.id)],withdraw(own)]}});
+  if(!["publishphoto","publishphotoboth"].includes(op)){
+   await tg(e,"sendPhoto",{chat_id:chat,photo:draft.photo,protect_content:true,caption:cardText(draft)+"\n\nYour face can identify you. Confirm this is your own photo and you agree to team review and public posting for up to 24 hours. "+audience+"People may save copies. Withdraw via /requests.",reply_markup:{inline_keyboard:submitButtons(own,true)}});
    return true;
   }
   const f=await reviewer(e);
   if(!f)return send("Review is temporarily unavailable. Your photo has not been submitted.");
   const updates=await e.DB.batch([
    query(e,"UPDATE community_spotlight SET consent=unixepoch() WHERE card=? AND consent IS NULL",own.id),
-   query(e,"UPDATE community_cards SET state='review',expires=unixepoch()+691200 WHERE id=? AND state='preview' AND expires>unixepoch()",own.id)
+   query(e,"UPDATE community_cards SET state='review',expires=unixepoch()+691200 WHERE id=? AND state='preview' AND expires>unixepoch()",own.id),
+   ...(both?[crossConsent(own)]:[])
   ]);
   if(!updates[1].meta.changes)return send("Check /requests for your latest status.");
   try{await tg(e,"sendPhoto",{chat_id:f.chat,photo:draft.photo,caption:cardText(draft)+"\n\nConfirm one adult, no ID, private details or bystanders.",protect_content:true,reply_markup:{inline_keyboard:[[key("Approve for Saturday","approve:"+own.id),key("Decline","decline:"+own.id)]]}})}
-  catch{await query(e,"UPDATE community_cards SET state='preview' WHERE id=? AND state='review'",own.id).run();return send("Review delivery failed. Try again from /requests.",withdraw(own))}
+  catch{await e.DB.batch([query(e,"UPDATE community_cards SET state='preview' WHERE id=? AND state='review'",own.id),...(both?[query(e,"DELETE FROM community_partner_consent WHERE card=?",own.id)]:[])]);return send("Review delivery failed. Try again from /requests.",withdraw(own))}
   return send("Submitted for Saturday review. You can withdraw at any time.",withdraw(own));
  }
  if(op==="requests"){
@@ -153,7 +165,7 @@ export async function community(e,d){
   if((await reviewer(e))?.chat===chat)rows.push([key("Review submissions","reviews")]);
   for(const c of cards){
    if(c.state==="preview"&&c.kind==="spotlight")rows.push([key("Check photo & consent","featurepreview:"+c.id)]);
-   else if(c.state==="preview")rows.push([key("Agree & submit for review · "+title(c),"submit:"+c.id)]);
+   else if(c.state==="preview")rows.push(...submitButtons(c).slice(0,-1));
    if(c.state==="writing")rows.push([key("Continue writing · "+title(c),"resume:"+c.id)]);
    rows.push([key("Withdraw · "+title(c),"withdraw:"+c.id)]);
   }
@@ -161,13 +173,14 @@ export async function community(e,d){
   if(config.weekly&&!cards.some(c=>c.kind==="spotlight"))rows.push([key("Saturday Spotlight","spotlight")]);
   if(config.night&&!cards.some(c=>c.kind==="night"))rows.push([key("Anonymous Nights","night")]);
   rows.push([key("Browse requests","browse"),key("My replies","inbox")]);
-  return send(cards.length?cards.map(c=>cardText(c)+"\n"+(c.kind==="spotlight"&&c.state==="preview"?"Photo preview · Public if approved":({writing:"Draft",preview:"Preview · Our team reviews your note. If approved, this text appears publicly without your name for up to 24 hours. Readers may recognise details or take screenshots.",review:"Awaiting review",queued:"Approved · waiting for a time slot",sending:"Checking delivery",live:"Published"})[c.state])).join("\n\n"):"💌 Who would you love to meet?",...rows);
+  return send(cards.length?cards.map(c=>cardText(c)+"\n"+(c.kind==="spotlight"&&c.state==="preview"?"Photo preview · Public if approved":({writing:"Draft",preview:"Preview · Our team reviews your note. If approved, this text appears publicly without your name for up to 24 hours. "+audience+"Readers may recognise details or take screenshots.",review:"Awaiting review",queued:"Approved · waiting for a time slot",sending:"Checking delivery",live:"Published"})[c.state])).join("\n\n"):"💌 Who would you love to meet?",...rows);
  }
- if(op==="resume"||op==="submit"&&own?.state!=="preview")return send("That draft has closed. Check /requests for your latest notes.");
- if(op==="submit"&&own?.kind==="spotlight")return send("Use the photo consent button in /requests.");
- if(op==="submit"&&own?.id===id&&own.state==="preview"){
+ if(op==="resume"||["submit","submitboth"].includes(op)&&own?.state!=="preview")return send("That draft has closed. Check /requests for your latest notes.");
+ if(["submit","submitboth"].includes(op)&&own?.kind==="spotlight")return send("Use the photo consent button in /requests.");
+ if(["submit","submitboth"].includes(op)&&own?.id===id&&own.state==="preview"){
   if(own.kind==="night"&&(!config.night||now.minute<1290||now.minute>=1360))return send("Tonight’s submissions have closed.",withdraw(own));
-  const r=await query(e,"UPDATE community_cards SET state='review',expires=(CASE WHEN kind='night' THEN unixepoch(date('now','+1 hour')||' 22:00:00') ELSE unixepoch()+172800 END) WHERE id=? AND state='preview' AND expires>unixepoch()",id).run();
+  const statement=query(e,"UPDATE community_cards SET state='review',expires=(CASE WHEN kind='night' THEN unixepoch(date('now','+1 hour')||' 22:00:00') ELSE unixepoch()+172800 END) WHERE id=? AND state='preview' AND expires>unixepoch()",id);
+  const r=both?(await e.DB.batch([statement,crossConsent(own)]))[0]:await statement.run();
   if(!r.meta.changes)return send("Preview expired.");
   const f=await reviewer(e);
   if(f)await notify(e,f.chat,cardText(own)+"\n\nCheck for identifying details before approving.",[key("Approve for queue","approve:"+id),key("Decline","decline:"+id)]);
@@ -179,7 +192,7 @@ export async function community(e,d){
   if(!body)return send("Use 12–280 characters. Leave out numbers, links, addresses and contact details. Reply to the original prompt to retry.");
   const r=await query(e,"UPDATE community_cards SET body=?,state='preview' WHERE id=? AND state='writing' AND expires>unixepoch()",body,own.id).run();
   if(!r.meta.changes)return send("Please start again with /requests.");
-  return send(cardText({...own,body})+"\n\nOur team reviews your note. If approved, this exact text will appear publicly for up to 24 hours without your name. Readers may recognise details or take screenshots.",[key("Agree & submit for review","submit:"+own.id)],withdraw(own));
+  return send(cardText({...own,body})+"\n\nOur team reviews your note. If approved, this exact text will appear publicly for up to 24 hours without your name. "+audience+"Readers may recognise details or take screenshots.",...submitButtons(own));
  }
  if(own)return send("You already have a note in progress. Use /requests to check it.",withdraw(own));
  if(op==="request"||op==="anonymous")return send("What would you like to find? Your name stays off the channel. Our team can trace submissions for safety.",...Object.entries(topics).slice(0,-1).map(([k,v])=>[key(v,"topic:"+k)]));

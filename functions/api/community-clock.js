@@ -2,6 +2,7 @@ import {reminders,missed} from "../_lib/review-reminders.js";
 import {deliverResults} from "../_lib/review-delivery.js";
 import {flushAlerts} from "../_lib/age-alerts.js";
 import {tick} from "../_lib/community-scheduler.js";
+import {tickPartner} from "../_lib/community-partner.js";
 import {query} from "../_lib/community.js";
 export async function onRequestPost({request,env}){
  const token=request.headers.get("x-community-clock");
@@ -18,6 +19,7 @@ export async function onRequestPost({request,env}){
  await reminders(env).catch(()=>console.warn("review reminders deferred"));
  await missed(env).catch(()=>console.warn("follow-up deferred"));
  await tick(env);
+ await tickPartner(env).catch(()=>console.warn("Partner community delivery deferred"));
  await tutorials(env,Date.now()).catch(()=>console.warn("Tutorial preflight incomplete"));
  await query(env,"INSERT OR REPLACE INTO community_log(slot,at,state) VALUES('heartbeat',unixepoch(),'ok')").run();
  return new Response(null,{status:204});

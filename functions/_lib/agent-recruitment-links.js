@@ -43,5 +43,6 @@ export async function namedRecruitmentResponse({env,request},slug,crownLanding=f
  if(crownLanding)return new Response(null,{status:302,headers:{...onboardingLinkHeaders,location:"/crown?agentInvite="+slug}});
  const params=new URL(request.url).searchParams;
  const next=params.getAll("return").length===1&&params.get("return")==="/crown";
- return new Response(null,{status:302,headers:{...onboardingLinkHeaders,location:"/sign-in/email?join="+encodeURIComponent(recruiter.code)+"&mode=signup&agentInvite="+slug+(next?"&return=%2Fcrown":"")}});
+ const mode=params.getAll("mode").length===1&&params.get("mode")==="login"?"login":"signup";
+ return new Response(null,{status:302,headers:{...onboardingLinkHeaders,location:"/sign-in/email?join="+encodeURIComponent(recruiter.code)+"&mode="+mode+"&agentInvite="+slug+(next?"&return=%2Fcrown":"")}});
 }

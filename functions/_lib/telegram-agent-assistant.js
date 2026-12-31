@@ -22,13 +22,13 @@ export function invitationLinks(status){
  const base=validRecruitmentSlug(status?.recruitmentSlug)?origin+'/'+status.recruitmentSlug:status?.state==='ready'&&onboardingAliasPattern.test(status.alias)?origin+'/a/'+status.alias:null;
  return base?{match:base,crown:base+'/crown'}:null;
 }
-async function eligible(env,user){const agent=await exactAgent(env,user);if(!agent)return null;const links=invitationLinks(await agentOnboardingStatus(env,agent.id));return links?{...agent,links}:null;}
+export async function eligible(env,user){const agent=await exactAgent(env,user);if(!agent)return null;const links=invitationLinks(await agentOnboardingStatus(env,agent.id));return links?{...agent,links}:null;}
 export async function historicalAgentInviteEligible(env,memberId,chatId){
  if(!agentAssistantEnabled(env))return false;
  return (await eligible(env,chatId))?.id===memberId;
 }
 function apiFor(env,transport){return (method,body)=>welcomeTelegram(env,method,body,transport);}
-async function verifyChat(env,agent,id,api,expectedType=null){
+export async function verifyChat(env,agent,id,api,expectedType=null){
  if(!validChatId(id))return null;
  const me=await api('getMe'),chat=await api('getChat',{chat_id:id});
  if(me?.is_bot!==true||String(me.username).toLowerCase()!=='emorvabot'||!Number.isSafeInteger(me.id)||chat?.id!==id||!['group','supergroup','channel'].includes(chat.type)||reserved(chat)||(expectedType!==null&&((expectedType==='channel')!==(chat.type==='channel'))))return null;
