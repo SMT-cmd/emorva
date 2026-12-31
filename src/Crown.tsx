@@ -1,3 +1,4 @@
+import {Reviewer} from "./ReviewInbox";
 import {CrownPortrait,PortraitEditor,SavedPortraitEditor} from "./CrownPortrait";
 import {DEFAULT_FOCUS,type PortraitFocus} from "../shared/crown-portrait";
 import {CrownAge,progress} from "./Journeys";
@@ -116,6 +117,7 @@ export default function Crown() {
     [pic, preview] = useState(""),
     [focus,setFocus]=useState<PortraitFocus>({...DEFAULT_FOCUS}),
     [consent, agree] = useState(false),
+    [reviewAgent,setReviewAgent]=useState(""),
     [channelConsent, agreeChannel] = useState(false),
     [entryRulesAccepted, acceptEntryRules] = useState(false),
     [search, find] = useState("");
@@ -574,7 +576,7 @@ export default function Crown() {
                     onSubmit={(e) => {
                       e.preventDefault();
                       void refresh(
-                        { action: "enter", name, photo: pic, focus, consent, channelAnnouncementConsent:round.channelAnnouncementAvailable&&channelConsent, channelAnnouncementConsentVersion:round.channelAnnouncementConsentVersion, ...(round.campaignSchedule?{woman18:woman,age:round.contestantReady?.age||Number(age)}:{}), ...(round.checkoutProvider==="paystack"?{acceptEntryRules:entryRulesAccepted,rulesDigest:round.liveRules?.digest}:{}) },
+                        { action: "enter", reviewAgent, name, photo: pic, focus, consent, channelAnnouncementConsent:round.channelAnnouncementAvailable&&channelConsent, channelAnnouncementConsentVersion:round.channelAnnouncementConsentVersion, ...(round.campaignSchedule?{woman18:woman,age:round.contestantReady?.age||Number(age)}:{}), ...(round.checkoutProvider==="paystack"?{acceptEntryRules:entryRulesAccepted,rulesDigest:round.liveRules?.digest}:{}) },
                         round.practice
                           ? "Your link is ready."
                           : "Entry sent for review.",
@@ -649,6 +651,7 @@ export default function Crown() {
                         : "I own this photo and agree to display my name and photo publicly on the leaderboard and shared links after approval."}{" "}
                       Copies already shared may remain online.
                     </label>
+                    <Reviewer select={setReviewAgent}/>
                     {round.channelAnnouncementAvailable&&<label className="cr-check"><input type="checkbox" checked={channelConsent} onChange={e=>agreeChannel(e.target.checked)}/>Optional: after approval, let EmorvaBot announce my approved Crown portrait, public contestant name and link in the official Emorva Telegram channel. Copies shared there may remain online.</label>}
                     {error && <p role="alert">{error}</p>}
                     {round.checkoutProvider==="paystack" && round.liveRules && <>

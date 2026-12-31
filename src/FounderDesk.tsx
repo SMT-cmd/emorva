@@ -1,3 +1,4 @@
+import {ReviewInbox} from "./ReviewInbox";
 import DashboardMenu from "./DashboardMenu";
 import WhatsAppGroup from "./WhatsAppGroup";
 import {ProgressTracker} from "./Journeys";
@@ -270,7 +271,7 @@ export default function FounderDesk(){
    </section>
    {view!=="founder-today"&&view!=="founder-application"&&view!=="founder-applications"&&<a className="app-back-link" href="#founder-today">← Back to Home</a>}
    {view==="founder-community"&&<CommunityStudio/>}
-   {view==="founder-reviews"&&<AgeQueue/>}
+   {view==="founder-reviews"&&<><ReviewInbox owner/><AgeQueue/></>}
    {view==="founder-progress"&&<ProgressTracker/>}
    {view==="founder-whatsapp"&&<WhatsAppGroup/>}
    {view==="founder-members"&&<FounderMemberDirectory/>}

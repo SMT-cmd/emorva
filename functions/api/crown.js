@@ -1,3 +1,4 @@
+import {assign,requireTask,finishCrown} from "../_lib/review-tasks.js";
 import {changePosition} from "../_lib/crown-portrait-position.js";
 import {channelConsentVersion,ownCrownChannelConsent,setOwnCrownChannelConsent} from "../_lib/crown-channel-consent.js";
 import {crownChannelEnabled,postCrownAnnouncement} from "../_lib/crown-channel-announcement.js";
@@ -207,14 +208,22 @@ async function handle({ request, env, waitUntil }) {
     if(admin&&future&&body.action==='announce_approved'&&open&&crownChannelEnabled(env)){
       return reply({ok:true,announcement:await announcement().catch(()=>'unconfirmed')});
     }
-    if (admin && ["approve", "decline"].includes(body.action)) {
+    const delegated=!admin&&future&&member&&body.agent===true;
+    if ((admin||delegated) && ["approve", "decline"].includes(body.action)) {
       if (!open) throw new ApiError(409, "The round has ended.");
       const entry=future?await db.prepare("SELECT member_id FROM crown_entries WHERE round_id=? AND slug=? AND withdrawn_ms IS NULL").bind(id,body.slug).first():null;
       if(future&&body.action==="approve"){
         const applicant=entry&&await env.DB.prepare("SELECT id,status,adult_assurance_status FROM members WHERE id=?").bind(entry.member_id).first();
         if(!applicant||!(await crownContestantReady(env,applicant)).ready)throw new ApiError(403,"Complete the private adult review before publishing this portrait.");
       }
-      await moderate(db, id, body.slug, body.action, founder.memberId, now);
+      const actor=admin?founder.memberId:member.id;
+      if(delegated){
+       if(!entry||entry.member_id===actor)throw new ApiError(403,"Review unavailable.");
+       const task=await requireTask(env,actor,"crown",body.slug,id,entry.member_id);
+       if(!await env.DB.prepare("SELECT 1 FROM admin_audit WHERE actor=? AND action='crown:view' AND subject=?").bind(actor,task.id).first())throw new ApiError(409,"View the portrait first.");
+      }
+      await moderate(db, id, body.slug, body.action, actor, now);
+      if(future)await finishCrown(env,id,body.slug,body.action,actor).catch(()=>{});
       if(future&&body.action==='approve'&&crownChannelEnabled(env)){
         const posting=announcement().catch(()=>{console.error(JSON.stringify({event:'crown_announcement_unconfirmed'}));});
         if(typeof waitUntil==='function')waitUntil(posting);else await posting;
@@ -225,6 +234,7 @@ async function handle({ request, env, waitUntil }) {
       await changePosition(db,{round:id,slug:body.slug,memberId:member.id,focus:body.focus});
     } else if (member && body.action === "withdraw") {
       await moderate(db, id, body.slug, "withdraw", member.id, now);
+      if(future)await finishCrown(env,id,body.slug,"withdraw",member.id).catch(()=>{});
     } else if (member && open && body.action === "enter") {
       if(future){
         if(body.woman18!==true||contestantReady?.next==="supporter"||!["pending","active"].includes(member.status))throw new ApiError(403,"Entry is for women aged 18 or older.");
@@ -249,7 +259,8 @@ async function handle({ request, env, waitUntil }) {
           "This round is for women aged 18 or over. Check your profile and age verification in Member space.",
         );
       }
-      await submitEntry(db, id, member, body, now,live&&config.mode==="paystack-direct"?rules:null,future&&crownChannelEnabled(env));
+      const slug=await submitEntry(db, id, member, body, now,live&&config.mode==="paystack-direct"?rules:null,future&&crownChannelEnabled(env));
+      if(future)await assign(env,"crown",member.id,slug,id,body.reviewAgent).catch(()=>console.warn("Team review retained"));
     } else
       throw new ApiError(
         403,

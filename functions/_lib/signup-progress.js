@@ -27,10 +27,13 @@ export async function saveEmailPreference(env,user,choice,raw){
  if(!row)return;
  const id=row.member_id;
  if(raw)await remember(env,id,raw);
- if(choice!==true)return;
+
  const key=await crypto.subtle.importKey("raw",Uint8Array.from(atob(env.JOURNEY_KEY),v=>v.charCodeAt(0)),"AES-GCM",false,["encrypt"]);
  const iv=crypto.getRandomValues(new Uint8Array(12));
  const box=base(iv)+"."+base(await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:encode(id)},key,encode(user.email)));
+ await q(env,`INSERT INTO review_mail(member_id,email_box,expires) VALUES(?,?,unixepoch()+2592000)
+ ON CONFLICT(member_id) DO UPDATE SET email_box=excluded.email_box,expires=excluded.expires`,id,box).run();
+ if(choice!==true)return;
  await q(env,`INSERT INTO signup_progress(member_id,email_box,consent_at) VALUES(?,?,unixepoch())
  ON CONFLICT(member_id) DO UPDATE SET email_box=excluded.email_box,consent_at=unixepoch()`,id,box).run();
 }

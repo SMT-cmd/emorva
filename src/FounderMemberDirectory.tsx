@@ -8,7 +8,7 @@ type Gender=typeof groups[number][0];
 type MediaRef={source:"telegram"|"website";id:string};
 type Flag="policy_violation"|"wrong_person"|"other";
 type MediaItem=MediaRef&{type:"photo"|"video";moderation:string|null;flag:Flag|null};
-type Row={age?:number;city?:string;area?:string;lga?:string;region?:string;visibility?:string;interests?:string;portraitRef?:string;hasPortrait?:boolean;crownPhoto?:string;name:string;gender:Exclude<Gender,"all">;status:string;registeredAt:string;ageStatus:string;telegramLinked:number;media?:{count:number;anchor:MediaRef|null;photo:MediaRef|null}};
+type Row={phone?:string;telegramId?:string;age?:number;city?:string;area?:string;lga?:string;region?:string;visibility?:string;interests?:string;portraitRef?:string;hasPortrait?:boolean;crownPhoto?:string;name:string;gender:Exclude<Gender,"all">;status:string;registeredAt:string;ageStatus:string;telegramLinked:number;media?:{count:number;anchor:MediaRef|null;photo:MediaRef|null}};
 type Directory={total:number;page:number;mediaUnavailable?:boolean;totals:Record<Exclude<Gender,"all">,number>;members:Row[]};
 type MediaList={total:number;page:number;items:MediaItem[]};
 const count=new Intl.NumberFormat("en-NG");
@@ -117,7 +117,7 @@ export default function FounderMemberDirectory(){
       <div className="founder-member-detail"><strong>{m.name}{m.age?" · "+m.age:" · Age not provided"}</strong>
        <span>{[...new Set([m.area,m.city,m.lga,m.region].filter(Boolean))].join(", ")||"Location not provided"}</span>
        <small>{m.visibility==="discovery"&&m.ageStatus==="passed"&&m.status==="active"?"Discoverable":"Private"}</small>
-       {m.visibility==="discovery"&&m.ageStatus==="passed"&&m.interests&&<small>{INTENTS.filter(i=>m.interests?.split(",").includes(i.id)).map(i=>i.label).join(" · ")}</small>}<small>{label(m.gender)} · {statuses[m.status]??"Unavailable"}</small><small>{ageLabel[m.ageStatus]??"Age status unavailable"} · {m.telegramLinked?"Telegram linked":"Telegram not linked"}</small>
+       {m.visibility==="discovery"&&m.ageStatus==="passed"&&m.interests&&<small>{INTENTS.filter(i=>m.interests?.split(",").includes(i.id)).map(i=>i.label).join(" · ")}</small>}<small>{label(m.gender)} · {statuses[m.status]??"Unavailable"}</small><small>{ageLabel[m.ageStatus]??"Age status unavailable"} · {m.telegramLinked?"Telegram linked":"Telegram not linked"}</small>{m.telegramId&&<a href={"tg://user?id="+encodeURIComponent(m.telegramId)}>Telegram · {m.telegramId}</a>}{m.phone&&<a href={"tel:"+m.phone}>{m.phone}</a>}
        {anchor?<button type="button" className="founder-light-action founder-media-open" aria-expanded={open===rowKey} onClick={()=>setOpen(current=>current===rowKey?"":rowKey)}>{open===rowKey?"Hide media":"Review media"} · {m.media?.count??0}</button>:<small>{data.mediaUnavailable?"Media lookup unavailable":"No album uploads"}</small>}
       </div>
      </div>

@@ -9,6 +9,7 @@ test("supporter registration is private, age checked and scoped to a safe destin
  const db=new DatabaseSync(':memory:'); t.after(()=>db.close());
  for(const f of ["schema.sql","staged/email-web-session.sql","staged/manual-age.sql","staged/signup-progress.sql"])db.exec(readFileSync(new URL("../database/"+f,import.meta.url),"utf8"));
  db.exec("INSERT INTO members(id) VALUES ('voter');INSERT INTO email_member_identities(member_id,provider_subject) VALUES('voter','abc')");
+ db.exec(readFileSync("review-mail.sql","utf8"));
  const env={DB:binding(db),JOURNEY_KEY:btoa("x".repeat(32))};
  await assert.rejects(storeAge(env,"voter",17));await storeAge(env,"voter",23);
  await assert.rejects(storeAge(env,"voter",24));
@@ -42,4 +43,10 @@ test("supporter registration is private, age checked and scoped to a safe destin
  db.exec("UPDATE manual_age_reviews SET state='passed'");
  await processMail(env,mock);
  assert.equal(delivered.length,2);
+ db.exec("UPDATE signup_progress SET consent_at=NULL,email_box=NULL; INSERT INTO manual_age_reviews(id,member_id,age,consent_version,submitted,state) VALUES('id2','voter',23,'manual-v1',2,'pending'); UPDATE manual_age_reviews SET state='passed' WHERE id='id2'");
+ await processMail(env,mock);
+ await processMail(env,mock);
+ assert.equal(delivered.length,3);
+ assert.match(delivered[2].subject,/age review/);
+ assert.equal((await progress(env,"voter")).updates,false);
 });

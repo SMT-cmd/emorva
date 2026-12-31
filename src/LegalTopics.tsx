@@ -4,7 +4,7 @@ export const privacyTopics:LegalTopic[]=[
   {
     "id": "privacy-1",
     "heading": "Information and choice",
-    "body": "When you create an Emorva account, Emorva uses your account and profile settings, selected connection intentions and age-assurance status to operate your account. We remember your signup path to help you resume. Authorized members of our team can see your registration progress, referral source and payment status. Crown portraits stay private until approved for publication. If you opt in, Emorva stores your confirmed email encrypted and uses Resend for review updates and one unfinished registration reminder. Turn these off in Account → Notifications."
+    "body": "When you create an Emorva account, Emorva uses your account and profile settings, selected connection intentions and age-assurance status to operate your account. We remember your signup path to help you resume. Authorized members of our team can see your registration progress, referral source and payment status. Crown portraits stay private until approved for publication. We keep an encrypted copy of your verified sign-in email for 30 days after sign-in to deliver requested age and Crown decisions through Resend. If you opt in to a setup reminder, we keep that email separately until you turn reminders off in Account → Notifications. Your assigned agent can review private submissions only with your permission."
   },
   {
     "id": "age-check-privacy",

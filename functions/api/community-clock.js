@@ -1,3 +1,4 @@
+import {reminders,missed} from "../_lib/review-reminders.js";
 import {deliverResults} from "../_lib/review-delivery.js";
 import {flushAlerts} from "../_lib/age-alerts.js";
 import {tick} from "../_lib/community-scheduler.js";
@@ -14,6 +15,8 @@ export async function onRequestPost({request,env}){
  }
  await flushAlerts(env).catch(()=>console.warn("age alerts deferred"));
  await deliverResults(env).catch(()=>console.warn("review delivery deferred"));
+ await reminders(env).catch(()=>console.warn("review reminders deferred"));
+ await missed(env).catch(()=>console.warn("follow-up deferred"));
  await tick(env);
  await tutorials(env,Date.now()).catch(()=>console.warn("Tutorial preflight incomplete"));
  await query(env,"INSERT OR REPLACE INTO community_log(slot,at,state) VALUES('heartbeat',unixepoch(),'ok')").run();

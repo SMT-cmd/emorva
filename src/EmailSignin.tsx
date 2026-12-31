@@ -161,7 +161,7 @@ export default function EmailSignin(){
  <input type="checkbox" checked={recruitmentConsent} onChange={e=>setRecruitmentConsent(e.target.checked)} disabled={busy}/>
  Optional: save which approved agent link you used to first join Emorva for private referral measurement, including a signup total for that agent without your name or gender. This is not a reward and doesn’t affect signup. Crown reporting requires a separate choice you can stop later.
  </label>}
- {(mode==="signup"||passwordStep)&&!founder&&!agent&&<label className="email-referral-consent"><input type="checkbox" checked={updates} onChange={e=>optIn(e.target.checked)}/>Email me application updates and one reminder if I leave setup unfinished. Optional. Turn off in Notifications.</label>}
+ {(mode==="signup"||passwordStep)&&!founder&&!agent&&<label className="email-referral-consent"><input type="checkbox" checked={updates} onChange={e=>optIn(e.target.checked)}/>Email me one reminder if I leave setup unfinished. Optional. Review results go to my sign-in email.</label>}
  {passwordStep&&<button className="email-link email-forgot" type="button" disabled={busy} onClick={()=>switchTo("recover")}>Forgot password?</button>}
  <button type="submit" className="member-primary email-primary" disabled={busy||(!localStep&&!online)}>{busy?view.busy:view.action}</button>
  </form>

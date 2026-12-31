@@ -1,3 +1,4 @@
+import {DirectorySharing} from "./ReviewInbox";
 import {useEffect,useState} from "react";
 import AgeAssurance from "./AgeAssurance";
 import "./journeys.css";
@@ -18,7 +19,7 @@ export function Updates({init="",home=false}:{init?:string;home?:boolean}){
  return <section className="journey-box" aria-label="Account updates">
  {crown&&home&&<a className="member-primary" href={p.destination}>{p.purpose==="vote"?"Continue voting":"Continue Crown entry"}</a>}
  {p.notices?.slice(0,home?1:3).map(n=><p key={n.kind+n.created}><b>{labels[n.kind]}</b> · {new Date(n.created*1000).toLocaleDateString("en-GB")}</p>)}
- {!home&&<>{p.updates?<button type="button" className="member-secondary" onClick={()=>progress({unsubscribe:true},init).then(set).catch(()=>fail(true))}>Turn off email updates and reminders</button>:<p>Email updates are off. You can opt in when you sign in with email.</p>}{error&&<p role="alert">Couldn’t update. Try again.</p>}</>}
+ {!home&&<><DirectorySharing/>{p.updates?<button type="button" className="member-secondary" onClick={()=>progress({unsubscribe:true},init).then(set).catch(()=>fail(true))}>Turn off setup reminders</button>:<p>Setup reminders are off. Review results go to your verified sign-in email when available.</p>}{error&&<p role="alert">Couldn’t update. Try again.</p>}</>}
  </section>
 }
 export function CrownAge({age,onDone,role}:{age:number;onDone:()=>Promise<boolean>;role:string}){

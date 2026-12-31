@@ -1,3 +1,4 @@
+import {ReviewInbox} from "./ReviewInbox";
 import DashboardMenu from "./DashboardMenu";
 import {TaskHeading,TaskProgress} from "./TaskJourney";
 import {ActionSheet,CompletionDialog,PendingMoment} from "./CompletionDialog";
@@ -255,7 +256,7 @@ export default function CreditWorkspace(){
   
   {approvedAgent?<><CompactDock menu={<DashboardMenu agent founder={founderAccess}/>} name="Agent dashboard" items={[{id:"agent-sharing",label:"My links",icon:"share"},{id:"agent-members",label:"Members",icon:"people"},{id:"agent-payout",label:"Payout",icon:"wallet"}]} active={["agent-members","agent-payout","agent-settings","agent-contacts"].includes(active)?active==="agent-contacts"?"agent-settings":active:"agent-sharing"} navigate={navigate}/>
    {!["agent-members","agent-settings","agent-payout","agent-contacts"].includes(active)&&<section id="agent-sharing" className="desk-panel task-fields" tabIndex={-1}><h2>My invitation links</h2><AgentOnboardingShare compact status={data.onboarding} onRefresh={refresh}/><details><summary>Telegram assistant</summary><AgentTelegramAssistant state={data.agentTelegramAssistant}/></details></section>}
-   {active==="agent-members"&&<section id="agent-members" className="desk-panel" tabIndex={-1}><h2>Members</h2><AgentRoster/></section>}
+   {active==="agent-members"&&<section id="agent-members" className="desk-panel" tabIndex={-1}><h2>Members</h2><ReviewInbox/><AgentRoster/></section>}
    {active==="agent-settings"&&<section id="agent-settings" className="desk-panel" tabIndex={-1}><h2>Settings</h2><nav className="task-menu" aria-label="Settings"><a href="#agent-payout" onClick={e=>navigate(e,"agent-payout")}>Payout</a>{data.currentAgent&&<a href="#agent-contacts" onClick={e=>navigate(e,"agent-contacts")}>Contact details</a>}<a href="/app?view=profile&section=account">Account and sign out</a></nav></section>}
    {active==="agent-payout"&&<section id="agent-payout" className="desk-panel" tabIndex={-1}><h2>My payout account</h2><AgentPayoutSetup/></section>}
    {active==="agent-contacts"&&data.currentAgent&&<section id="agent-contacts" className="desk-panel task-fields" tabIndex={-1}><a className="app-back-link" href="#agent-settings" onClick={e=>navigate(e,"agent-settings")}>Back to Settings</a><h2>Contact details</h2><form aria-label="Agent contact details" onSubmit={event=>{event.preventDefault();void submit({action:"set_agent_contacts",...contacts},"Contact details saved.");}}><AgentContactFields value={contacts} onChange={setContacts} disabled={locked}/><button className="desk-primary" disabled={locked}>Save contact details</button></form></section>}

@@ -34,22 +34,25 @@ async function reminders(env){
 }
 export async function processMail(env,transport=fetch){
  await reminders(env);
- const {results}=await query(env,`SELECT n.id,n.member_id,n.kind,j.email_box,j.destination FROM member_notices n
- JOIN signup_progress j ON j.member_id=n.member_id AND j.consent_at<=n.created AND j.email_box IS NOT NULL
+ await query(env,"DELETE FROM review_mail WHERE expires<=unixepoch()").run();
+ const {results}=await query(env,`SELECT n.id,n.member_id,n.kind,coalesce(v.email_box,j.email_box) email_box,coalesce(j.destination,'/app') destination FROM member_notices n
+ LEFT JOIN review_mail v ON v.member_id=n.member_id AND v.expires>unixepoch() AND n.kind IN ('passed','retry','declined','published')
+ LEFT JOIN signup_progress j ON j.member_id=n.member_id AND j.consent_at<=n.created AND j.email_box IS NOT NULL
  JOIN members m ON m.id=n.member_id AND m.status IN ('active','pending')
- WHERE n.sent IS NULL AND n.attempts<5 AND n.due<=unixepoch() AND n.created>unixepoch()-82800
+ WHERE (v.member_id IS NOT NULL OR j.email_box IS NOT NULL) AND n.sent IS NULL AND n.attempts<5 AND n.due<=unixepoch() AND n.created>unixepoch()-82800
  AND (n.kind NOT IN ('passed','retry') OR EXISTS(SELECT 1 FROM manual_age_reviews r WHERE r.id=n.source AND r.state=n.kind AND NOT EXISTS(SELECT 1 FROM manual_age_reviews newer WHERE newer.member_id=r.member_id AND newer.submitted>r.submitted)))
  ORDER BY n.id LIMIT 20`).all();
  for(const r of results){
   const lock=await query(env,`UPDATE member_notices SET attempts=attempts+1,due=unixepoch()+900 WHERE id=? AND sent IS NULL AND due<=unixepoch()
-   AND EXISTS(SELECT 1 FROM signup_progress WHERE member_id=? AND consent_at IS NOT NULL AND email_box=?)`,r.id,r.member_id,r.email_box).run();
+   AND (EXISTS(SELECT 1 FROM signup_progress WHERE member_id=? AND consent_at IS NOT NULL AND email_box=?)
+    OR (kind IN ('passed','retry','published','declined') AND EXISTS(SELECT 1 FROM review_mail WHERE member_id=? AND expires>unixepoch() AND email_box=?)))`,r.id,r.member_id,r.email_box,r.member_id,r.email_box).run();
   if(!lock.meta.changes)continue;
   try{
    const email=await address(env,r);
    const path=["published","declined"].includes(r.kind)?"/crown#join-crown":r.destination.startsWith("/crown")?r.destination:r.kind==="retry"?"/app?view=profile&section=age":"/app?view=profile";
    const res=await transport("https://api.resend.com/emails",{method:"POST",headers:{authorization:"Bearer "+env.SEND_KEY,"content-type":"application/json","idempotency-key":"emorva-notice-"+r.id},body:JSON.stringify({
     from:"Emorva <updates@mail.emorva.afrinethub.com.ng>",to:[email],subject:subjects[r.kind],
-    text:descriptions[r.kind]+"\n\nContinue on Emorva\n"+url+path+"\n\nYou opted in to Emorva updates. Turn them off in Account → Notifications.\n"+url+"/app?view=profile&section=notifications"
+    text:descriptions[r.kind]+"\n\nContinue on Emorva\n"+url+path+(r.kind==="reminder"?"\n\nYou opted in to Emorva updates. Turn them off in Account → Notifications.\n"+url+"/app?view=profile&section=notifications":"\n\nThis message confirms a review you requested.")
    }),signal:AbortSignal.timeout(8000)});
    if(!res.ok){await query(env,"UPDATE member_notices SET error=? WHERE id=?","provider_"+res.status,r.id).run();if(res.status===429)break;continue}
    await query(env,"UPDATE member_notices SET sent=unixepoch(),error=NULL WHERE id=?",r.id).run();

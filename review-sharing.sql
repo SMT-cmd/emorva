@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS review_sharing(member_id TEXT PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE, agent TEXT, contacts INTEGER NOT NULL DEFAULT 0, changed INTEGER NOT NULL DEFAULT(unixepoch()));

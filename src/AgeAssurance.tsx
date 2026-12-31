@@ -1,3 +1,4 @@
+import {Reviewer} from "./ReviewInbox";
 import {useEffect,useId,useRef,useState,type FormEvent} from "react";
 import "./age-declaration.css";
 
@@ -135,7 +136,7 @@ export default function AgeAssurance({init,age,onVerified,linked,onSubmitted,onC
   e.preventDefault();if(busy||!ready||!accepted)return;
   const f=new FormData(e.currentTarget);
   if(idPhoto.data===headshot.data){setError("Please use a separate headshot and ID photo.");return}
-  await update({action:"submit",telegram:f.has("telegram"),age,document:idPhoto.data,selfie:headshot.data,consent:accepted,version:"manual-v1"});
+  await update({action:"submit",reviewAgent:f.get("reviewAgent"),telegram:f.has("telegram"),age,document:idPhoto.data,selfie:headshot.data,consent:accepted,version:"manual-v1"});
  }
  return <section className="account-age-declaration age-verification-card" aria-label="18+ age verification" aria-busy={busy}>
  {result.state==="pending"?<>
@@ -152,10 +153,11 @@ export default function AgeAssurance({init,age,onVerified,linked,onSubmitted,onC
    <div className="age-upload-progress" aria-live="polite"><span>Photos</span><b>{count} of 2 added</b></div>
    <PhotoField name="selfie" title="1. Headshot" hint="A clear, recent photo of your face" choice={headshot} onChange={value=>{setHeadshot(value);setError("")}} disabled={busy}/>
    <PhotoField name="document" title="2. Photo ID" hint="Any valid ID showing your age or birth date" choice={idPhoto} onChange={value=>{setIdPhoto(value);setError("")}} disabled={busy}/>
-   <div className="age-privacy-note" id={privacyId}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg><p>Only our review team can see these photos. They never appear on your profile. We delete them after review or withdrawal, and within 7 days at the latest.</p></div>
+   <div className="age-privacy-note" id={privacyId}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg><p>Your photos stay private. They never appear on your profile. We delete them after review or withdrawal, and within 7 days at the latest.</p></div>
    <label className="account-age-confirmation age-consent"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)} required name="accept" aria-describedby={privacyId} disabled={busy}/><span>I’m 18 or older and agree to private storage of both photos to check my age and compare my face.</span></label>
    {error&&<p className="age-photo-error" role="alert">{error}</p>}
    <button type="submit" className="member-primary age-submit" disabled={busy||!ready||!accepted}>{busy?"Submitting…":"Submit for review"}</button>
+   <Reviewer/>
    <label className="account-age-confirmation age-telegram-option"><input type="checkbox" defaultChecked name="telegram" disabled={busy}/><span>Notify me on Telegram when reviewed.{!linked&&" Link later."}</span></label>
    <details><summary>Photo tips &amp; help</summary><p>Use even lighting with no glare. Keep your face, date of birth or age visible. You may cover your ID number, address and unrelated details. Choose a clear JPG or PNG under 20 MB if other formats fail. Never send ID photos through chat.</p></details>
   </form>

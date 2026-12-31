@@ -1,0 +1,66 @@
+import {useEffect,useState} from "react"
+async function post(body:object,path="reviews"){
+ const r=await fetch("/api/"+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)})
+ const v=await r.json()
+ if(!r.ok)throw Error(v.error||"Refresh your reviews and try again.")
+ return v
+}
+export function Reviewer({select}:{select?:(id:string)=>void}){
+ const [option,set]=useState<{name:string;agent:string}>()
+ useEffect(()=>{let live=true;post({action:"option"}).then(v=>{if(live)set(v)}).catch(()=>{});return()=>{live=false}},[])
+ if(!option?.agent)return null
+ return <label className={select?"cr-check":"account-age-confirmation"}><input type="checkbox" name="reviewAgent" value={option.agent} onChange={e=>select?.(e.target.checked?option.agent:"")}/><span>Allow {option.name} to review my {select?"Crown name and portrait":"ID, age and selfie"}. Optional. Otherwise, only Emorva’s review team will review them.</span></label>
+}
+type Task={id:string;ref:string;round:string;kind:string;age:number;outcome:string;byAgent:number;reviewer:string;seen:number;flagged:number}
+export function ReviewInbox({owner=false}:{owner?:boolean}){
+ const [profiles,people]=useState<{name:string;gender:string;age:number;city:string;region:string;status:string}[]>([])
+ const [rows,set]=useState<Task[]>([]),[busy,lock]=useState(false),[error,warn]=useState(""),[counts,count]=useState<{total:number;men:number;women:number}>()
+ const [view,show]=useState<{id:string;name?:string;selfie:string;document?:string}>()
+ async function load(){const v=await post({action:"list",owner});set(v.rows);count(v.counts);people(v.profiles||[])}
+ async function act(t?:Task,action=""){
+  lock(true);warn("");show(undefined)
+  try{
+   if(t){
+    const age=t.kind==="age",path=age?"age-assurance":"crown"
+    const data=["seen","flag","portrait"].includes(action)?await post({owner,action,id:t.id}):await post({action,id:t.ref,slug:t.ref,round:t.round,agent:!owner},path+(!age&&owner?"?manage=1":""))
+    if(data.selfie){show({...data,id:t.id});return}
+   }
+   await load()
+  }catch(e){warn(e instanceof Error?e.message:"Try again.")}finally{lock(false)}
+ }
+ useEffect(()=>{void act()},[owner])
+ useEffect(()=>{if(view){const timer=setTimeout(()=>show(undefined),120000);return()=>clearTimeout(timer)}},[view])
+ const list=rows.filter(t=>!t.outcome||Boolean(t.byAgent)===owner)
+ return <section className="task-fields">
+ <h3>Reviews</h3>
+ {counts&&<p>{counts.total} members · {counts.women} women · {counts.men} men</p>}
+ {profiles.map((p,i)=><p key={i}><strong>{p.name||"Member"}</strong> · {[p.gender,p.age,p.city,p.region,p.status==="passed"?"Age verified":"Awaiting verification"].filter(Boolean).join(" · ")}</p>)}
+ {!owner&&<p>Review only matching photos. Keep documents private. After 15 minutes, we’ll also notify the review team.</p>}
+ {error&&<p role="alert">{error}</p>}
+ {!busy&&!error&&!list.length&&<p>No reviews waiting.</p>}
+ {list.map(t=>{
+ const age=t.kind==="age",open=view?.id===t.id
+ const button=(action:string,label:string)=><button type="button" className="founder-light-action" disabled={busy} onClick={()=>void act(t,action)}>{label}</button>
+ return <article key={t.id} style={{paddingBlock:12,borderBottom:"1px solid #af947854"}}>
+ <strong>{age?"Age check":"Crown portrait"} · {t.ref.slice(0,6)}</strong>
+ {t.outcome?<><p>{t.reviewer} · {t.outcome}{t.flagged?" · Flagged":t.seen?" · Seen":""}</p><div className="application-actions">{!t.seen&&button("seen","Seen")}{owner&&!t.flagged&&button("flag","Flag for follow-up")}</div></>:open&&view?<><p>{age?"Confirm age "+t.age+" and check that both photos match.":view.name}</p>
+ {[view.selfie,view.document].map((src,i)=>src&&<img key={i} style={{display:"block",width:"100%",maxHeight:"55vh",objectFit:"contain",marginBlock:12}} src={src} alt={i?"ID document":age?"Selfie":"Contestant"}/>)}
+ <div className="application-actions">{button(age?"verify":"approve",age?"Verify age":"Publish")}{button(age?"retry":"decline",age?"Request new photos":"Decline")}<button type="button" onClick={()=>show(undefined)}>Close</button></div></>:<div className="application-actions">{button(age?"view":"portrait","Review")}</div>}
+ </article>})}
+ <button type="button" className="founder-light-action" disabled={busy} onClick={()=>void act()}>{busy?"Loading…":"Refresh reviews"}</button>
+ </section>
+}
+type Sharing={agent?:string;name?:string;share:boolean;contacts:boolean}
+export function DirectorySharing(){
+ const [s,set]=useState<Sharing>(),[note,tell]=useState("")
+ useEffect(()=>{post({action:"sharing"}).then(set).catch(()=>{})},[])
+ if(!s)return null
+ async function update(share:boolean,contacts:boolean){
+  tell("Saving…")
+  try{set(await post({action:"sharing",save:true,agent:share?s?.agent:null,contacts}));tell("Saved")}catch{tell("Please try again.")}
+ }
+ return <section className="task-fields"><h3>Member privacy</h3>
+ {s.agent&&<label><input type="checkbox" disabled={note==="Saving…"} checked={s.share} onChange={e=>void update(e.target.checked,s.contacts)}/> Show my profile name, age, gender, city, state and age status to {s.name}.</label>}
+ <label><input type="checkbox" disabled={note==="Saving…"} checked={s.contacts} onChange={e=>void update(s.share,e.target.checked)}/> Share my saved phone number and linked Telegram ID with Emorva’s administrator for personal assistance.</label>
+ <small role="status">{note}</small></section>
+}

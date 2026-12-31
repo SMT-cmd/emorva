@@ -1,0 +1,48 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {assign,requireTask,finishCrown} from "../functions/_lib/review-tasks.js";
+import {once} from "../functions/_lib/review-delivery.js";
+import {reminders} from "../functions/_lib/review-reminders.js";
+test("private routing, agent revocation, first decision and single receipt",async()=>{
+ const db=new DatabaseSync(":memory:");
+ db.exec(`CREATE TABLE members(id,status,adult_assurance_status,telegram_user_id);
+ CREATE TABLE referral_credit_members(member_id,agent_id);
+ CREATE TABLE website_verified_credit_agents(agent_id,display_name);
+ CREATE TABLE member_block_pairs(member_a,member_b);
+ CREATE TABLE manual_age_reviews(id,state,reviewer);
+ CREATE TABLE age_alerts(review_id,kind,due);
+ CREATE TABLE age_alert_destinations(founder_id,chat);
+ CREATE TABLE staged_founder_roles(member_id);
+ INSERT INTO members VALUES ('m','pending','pending',null),('a','active','passed','123');
+ INSERT INTO referral_credit_members VALUES ('m','a');
+ INSERT INTO website_verified_credit_agents VALUES ('a','Agent');
+ INSERT INTO manual_age_reviews VALUES ('r','pending',null);
+ INSERT INTO age_alerts VALUES ('r','pending',0);`);
+ for(const name of ["review-tasks","review-delivery"])db.exec(readFileSync(name+".sql","utf8"));
+ const wrap=(stmt,args=[])=>({bind:(...a)=>wrap(stmt,a),first:()=>stmt.get(...args),run:()=>({meta:stmt.run(...args)}),all:()=>({results:stmt.all(...args)})});
+ const env={DB:{prepare:s=>wrap(db.prepare(s)),batch:a=>a.map(x=>x.run())}};
+ for(const choice of [undefined,"other"]){
+  await assign(env,"age","m","r","",choice);
+  await assert.rejects(requireTask(env,"a","age","r"));
+ }
+ await assign(env,"age","m","r","","a");
+ assert.ok(db.prepare("select due>unixepoch()+890 ok from age_alerts").get().ok);
+ assert.equal((await requireTask(env,"a","age","r")).applicant,"m");
+ await assert.rejects(requireTask(env,"other","age","r"));
+ db.exec("insert into member_block_pairs values('m','a')");
+ await assert.rejects(requireTask(env,"a","age","r"));
+ db.exec("delete from member_block_pairs; update manual_age_reviews set state='passed',reviewer='owner'");
+ await assert.rejects(requireTask(env,"a","age","r"));
+ await assign(env,"crown","m","c","round","a");
+ await assert.rejects(requireTask(env,"a","crown","c","round","other"));
+ await finishCrown(env,"round","c","approve","a");
+ await finishCrown(env,"round","c","decline","owner");
+ assert.equal(db.prepare("select outcome from review_tasks where kind='crown'").get().outcome,"approve");
+ db.exec("update members set telegram_user_id=null");
+ await reminders({...env,TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED:"true"});
+ let n=0;
+ await Promise.all([once(env,"vote:1",()=>++n),once(env,"vote:1",()=>++n)]);
+ assert.equal(n,1);
+});
