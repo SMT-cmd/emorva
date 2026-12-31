@@ -6,7 +6,7 @@ import {AgeQueue} from "./AgeAssurance";
 import {CompletionDialog} from "./CompletionDialog";
 import {TaskHeading,TaskProgress} from "./TaskJourney";
 import {allocationStage} from "../shared/task-journey";
-import {emailSigninHref} from "../shared/app-navigation";
+import {ageReviewId,emailSigninHref} from "../shared/app-navigation";
 import {FounderApplications,FounderApplicationReview,type ApplicationRecord} from "./FounderApplications";
 import AgentPayoutSetup from "./AgentPayoutSetup";
 import {applicationReviewHash,applicationReviewId} from "../shared/founder-review";
@@ -70,7 +70,7 @@ const teamViews=[
 ] as const;
 const sections:Record<string,string>={"founder-community":"Community Studio","founder-reviews":"Age reviews","founder-progress":"Setup progress","founder-whatsapp":"WhatsApp group"};
 const founderViews=new Set([...Object.keys(sections),"founder-stock","founder-funding","founder-member-requests","founder-members","founder-account",...teamViews.map(([id])=>id)]);
-const getFounderView=()=>location.hash.startsWith("#founder-application=")?"founder-application":founderViews.has(location.hash.slice(1))?location.hash.slice(1):"founder-today";
+const getFounderView=()=>ageReviewId(location.hash)?"founder-reviews":location.hash.startsWith("#founder-application=")?"founder-application":founderViews.has(location.hash.slice(1))?location.hash.slice(1):"founder-today";
 const pageSize=5;
 function FounderRecordsPager({count,page,onMove,label}:{count:number;page:number;onMove:(page:number)=>void;label:string}){
  const pages=Math.max(1,Math.ceil(count/pageSize));
@@ -285,7 +285,7 @@ export default function FounderDesk(){
    </section>
    {view!=="founder-today"&&view!=="founder-application"&&view!=="founder-applications"&&<a className="app-back-link" href="#founder-today">← Back to Home</a>}
    {view==="founder-community"&&<CommunityStudio/>}
-   {view==="founder-reviews"&&<><ReviewInbox owner/><AgeQueue/></>}
+   {view==="founder-reviews"&&<><AgeQueue/><ReviewInbox owner/></>}
    {view==="founder-progress"&&<ProgressTracker/>}
    {view==="founder-whatsapp"&&<WhatsAppGroup/>}
    {view==="founder-members"&&<FounderMemberDirectory/>}

@@ -2,17 +2,19 @@ const sql=(env,q,...a)=>env.DB.prepare(q).bind(...a);
 const origin="https://emorva.afrinethub.com.ng";
 const copy={
  test:["Emorva • Test notification\nTelegram review alerts are active. No action is required.","Open dashboard","/founder#founder-today"],
- pending:["A new age review is ready. Open the dashboard to review the submission privately.","Review submission","/founder#founder-reviews"],
+ pending:["A new age review is ready. Check its current status or review the submission privately.","Open age review","/founder#founder-reviews"],
  passed:["Our review team has verified your age. You can continue setting up your profile or return to Crown.","Open Emorva","/app?view=profile&section=age"],
  retry:["Our review team needs new photos to verify your age. Please upload a clear selfie and an ID showing your age or date of birth. Use Emorva’s private form. Never send documents in chat.","Upload new photos","/app?view=profile&section=age"],
  connected:["Review alerts are active. We’ll notify you when someone submits photos. Documents stay on Emorva.","Open dashboard","/founder#founder-today"]
 };
-async function deliver(env,chat,kind,transport){
+async function deliver(env,chat,kind,transport,reviewId){
  const [text,label,path]=copy[kind];
+ // An opaque routing hint only; the Founder session still gates every metadata and photo request.
+ const link=kind==="pending"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(reviewId||"")?path+"="+reviewId:path;
  try{
   const r=await transport("https://api.telegram.org/bot"+env.TELEGRAM_BOT_TOKEN+"/sendMessage",{
    method:"POST",headers:{"content-type":"application/json"},signal:AbortSignal.timeout(4500),
-   body:JSON.stringify({chat_id:chat,text,protect_content:true,reply_markup:{inline_keyboard:[[{text:label,url:origin+path}]]}})
+   body:JSON.stringify({chat_id:chat,text,protect_content:true,reply_markup:{inline_keyboard:[[{text:label,url:origin+link}]]}})
   });
   const v=await r.json();
   if(r.ok&&v.ok===true&&v.result?.chat?.type==="private"&&String(v.result.chat.id)===chat)return null;
@@ -24,7 +26,8 @@ const usable=` FROM age_alerts a JOIN manual_age_reviews r ON r.id=a.review_id A
  LEFT JOIN age_alert_destinations d ON d.founder_id=m.id
  WHERE a.sent IS NULL AND a.created>unixepoch()-604800 AND a.attempts<8 AND a.due<=unixepoch()
  AND ((a.kind='pending' AND r.submitted>unixepoch()*1000-604800000 AND d.chat IS NOT NULL
- AND EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=m.id))
+ AND EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=m.id)
+ AND EXISTS(SELECT 1 FROM members applicant WHERE applicant.id=r.member_id AND applicant.id<>m.id AND applicant.status IN ('active','pending') AND applicant.adult_assurance_status<>'passed'))
  OR (a.kind<>'pending' AND m.id=r.member_id AND m.telegram_user_id IS NOT NULL AND r.consent_version='manual-v1-telegram'
  AND NOT EXISTS(SELECT 1 FROM manual_age_reviews newer WHERE newer.member_id=r.member_id AND newer.submitted>r.submitted)))`;
 export async function flushAlerts(env,transport=fetch){
@@ -36,7 +39,7 @@ export async function flushAlerts(env,transport=fetch){
   const match=" WHERE review_id=? AND kind=? AND recipient=? AND sent IS NULL";
   const claim=await sql(env,"UPDATE age_alerts SET due=unixepoch()+60,attempts=attempts+1"+match+" AND rowid IN (SELECT a.rowid"+usable+" AND (CASE WHEN a.kind='pending' THEN d.chat ELSE m.telegram_user_id END)=?)",...args,a.chat).run();
   if(!claim.meta.changes)continue;
-  const err=await deliver(env,a.chat,a.kind,transport);
+  const err=await deliver(env,a.chat,a.kind,transport,a.review_id);
   if(!err)await sql(env,"UPDATE age_alerts SET sent=unixepoch(),error=NULL"+match,...args).run();
   else await sql(env,"UPDATE age_alerts SET error=?,due=unixepoch()+max(?,min(3600,1<<attempts))"+match,err.code,err.delay,...args).run();
  }

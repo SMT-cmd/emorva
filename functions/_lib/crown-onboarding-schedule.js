@@ -1,3 +1,4 @@
+import {crownWomanEligibility} from "./crown-eligibility.js";
 import {ApiError} from "./auth.js";
 import {slugOK} from "./crown-entries.js";
 import {hasExpandedCrownPrizeRules,hasOriginalCrownPrizeRules} from "../../shared/crown-prizes.ts";
@@ -80,7 +81,10 @@ export async function crownContestantReady(env,member){
  const p=await sql(env.DB,"SELECT gender,age_years FROM member_profiles WHERE member_id=?",member.id).first();
  const age=p?.age_years||null;
  const verified=member.status==="active"&&member.adult_assurance_status==="passed";
- if(p?.gender==="male")return {ready:false,next:"supporter",verified,age};
- if(!age||age<18||age>99)return {ready:false,next:"profile",verified,age};
- return verified?{ready:true,verified,age}:{ready:false,next:"age",verified,age};
+ const eligibility=await crownWomanEligibility(env,member.id,p?.gender);
+ if(eligibility==="conflict")return {ready:false,next:"supporter",verified,age,eligibility};
+ if(!age||age<18||age>99)return {ready:false,next:"profile",verified,age,eligibility};
+ if(!verified)return {ready:false,next:"age",verified,age,eligibility};
+ if(eligibility!=="declared")return {ready:false,next:"eligibility",verified,age,eligibility};
+ return {ready:true,verified,age,eligibility};
 }

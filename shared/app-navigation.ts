@@ -2,9 +2,12 @@
 const memberViews=new Set(["home","profile","discover","requests"]);
 const profileSections=new Set(["details","availability","media","account","age","notifications","privacy","support","telegram","install"]);
 const walletSections=new Set(["agent-workspace","your-wallet","credit-receipts","agent-sharing","wallet-topup","wallet-history","agent-contacts","agent-settings","agent-payout","agent-members"]);
-const founderSections=new Set(["founder-today","founder-funding","founder-member-requests","founder-applications","founder-agents","founder-stock","founder-links","founder-issuance","founder-staff","founder-own-agent","founder-cash-pricing","founder-members","founder-account"]);
+const founderSections=new Set(["founder-today","founder-funding","founder-member-requests","founder-applications","founder-agents","founder-stock","founder-links","founder-issuance","founder-staff","founder-own-agent","founder-cash-pricing","founder-members","founder-account","founder-reviews","founder-community","founder-progress","founder-whatsapp"]);
 const staffSections=new Set(["staff-home","trust-safety-queue","media-queue","support-queue","finance-queue"]);
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+export function ageReviewId(hash:string):string|null{
+ const prefix="#founder-reviews=";const id=hash.startsWith(prefix)?hash.slice(prefix.length):"";return uuid.test(id)?id:null;
+}
 export function safeAppDestination(raw:string|null|undefined):string|null{
  if(!raw||raw.length>512||!raw.startsWith("/")||raw.startsWith("//")||/[\\\x00-\x20]/.test(raw))return null;
  let u:URL;try{u=new URL(raw,"https://app.invalid");}catch{return null;}
@@ -24,7 +27,7 @@ export function safeAppDestination(raw:string|null|undefined):string|null{
    const context=new URLSearchParams(h);if([...context.keys()].some(k=>k!=="connection"&&k!=="credits")||context.getAll("connection").length!==1||!uuid.test(context.get("connection")??"")||context.getAll("credits").length>1||context.has("credits")&&!/^[1-9]\d{0,6}$/.test(context.get("credits")!))return null;
   }
  }else if(p==="/founder"){
-  if(u.search||h&&!founderSections.has(h)&&!/^founder-application=[A-Za-z0-9_:%-]{1,360}$/.test(h))return null;
+  if(u.search||h&&!founderSections.has(h)&&!/^founder-application=[A-Za-z0-9_:%-]{1,360}$/.test(h)&&!ageReviewId(u.hash))return null;
  }else if(p==="/operations"){
   if(u.search||h&&!staffSections.has(h))return null;
  }else if(p==="/app/desk"){

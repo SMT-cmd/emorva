@@ -38,7 +38,7 @@ export function ReviewInbox({owner=false}:{owner?:boolean}){
  {profiles.map((p,i)=><p key={i}><strong>{p.name||"Member"}</strong> · {[p.gender,p.age,p.city,p.region,p.status==="passed"?"Age verified":"Awaiting verification"].filter(Boolean).join(" · ")}</p>)}
  {!owner&&<p>Review your consenting members. Your recommendation is private and waits for the Founder’s decision.</p>}
  {error&&<p role="alert">{error}</p>}
- {!busy&&!error&&!list.length&&<p>No reviews waiting.</p>}
+ {!busy&&!error&&!list.length&&<p>{owner?"No agent recommendations waiting. Private age submissions appear in Age reviews above.":"No reviews waiting."}</p>}
  {list.map(t=>{
  const match=t.round==="match",open=view?.id===t.id
  const button=(action:string,label:string)=><button type="button" className="founder-light-action" disabled={busy} onClick={()=>void act(t,action)}>{label}</button>

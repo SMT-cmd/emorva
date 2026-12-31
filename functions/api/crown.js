@@ -1,8 +1,11 @@
 import {assign,finishCrown} from "../_lib/review-tasks.js";
 import {changePosition} from "../_lib/crown-portrait-position.js";
 import {channelConsentVersion,ownCrownChannelConsent,setOwnCrownChannelConsent} from "../_lib/crown-channel-consent.js";
+import {fylConsentVersion,fylConsentInstalled,ownFylCrownConsent,setOwnFylCrownConsent,queueFylCrownEdit} from "../_lib/crown-fyl-consent.js";
+import {partnerConfigured} from "../_lib/community-partner.js";
 import {crownChannelEnabled,postCrownAnnouncement} from "../_lib/crown-channel-announcement.js";
 import {remember,storeAge} from "../_lib/signup-progress.js";
+import {crownEligibilityInstalled,declareCrownWoman,crownAgeStage} from "../_lib/crown-eligibility.js";
 import {hasConfirmedCommunityJoin} from "../_lib/telegram-community.js";
 import {crownCommunityUrl,crownCommunityEligible} from "../../shared/crown-community.ts";
 import {crownScheduleEnv,scheduleFlag,isScheduledCrown,createCrownSchedule,readCrownSchedule,selectCrownVotingStart,crownVotingWindow,crownContestantReady} from "../_lib/crown-onboarding-schedule.js";
@@ -176,6 +179,15 @@ async function handle({ request, env, waitUntil }) {
   }
   const member = admin ? null : await getWebsiteMember(request, env);
   const contestantReady=future&&!admin&&open?await crownContestantReady(env,member):null;
+  const ownAgeStage=future&&!admin&&open?await crownAgeStage(env,member,now):null;
+  if(post&&body.action==="declare_eligibility"){
+    if(!future||!open||admin||!member||!["pending","active"].includes(member.status))throw new ApiError(403,"Sign in to confirm Crown eligibility.");
+    await declareCrownWoman(env,member.id,body.woman18);
+    const partner=await fylConsentInstalled(db)?await partnerConfigured(env):null;
+    const preference=partner?await ownFylCrownConsent(db,id,member.id,partner.chat_id,now):null;
+    if(preference?.optedIn)await queueFylCrownEdit(env,id,preference.slug,partner.chat_id);
+    return reply({ok:true});
+  }
   const measurementInstalled=live && agentMeasurementInstalled(env);
   const measurementEnabled=measurementInstalled && agentMeasurementEnabled(env);
   if (post && live && body.action==="agent_reward_measurement") {
@@ -191,6 +203,13 @@ async function handle({ request, env, waitUntil }) {
     if(body.optedIn===false&&rewardConsentInstalled(env))
       await setRewardConsent({db,env,round,rules,memberId:member.id,optedIn:false,now});
     return reply({ok:true});
+  }
+  const fylPartner=future&&crownChannelEnabled(env)&&member&&open&&await fylConsentInstalled(db)?await partnerConfigured(env):null;
+  if(post&&body.action==="fyl_announcement_consent"){
+    if(admin||!member||!fylPartner||!["pending","active"].includes(member.status))throw new ApiError(403,"Only the contestant may update this optional FYL preference.");
+    const result=await setOwnFylCrownConsent({db,round:id,memberId:member.id,chatId:fylPartner.chat_id,version:body.version,optedIn:body.optedIn,now});
+    await queueFylCrownEdit(env,id,result.slug,fylPartner.chat_id);
+    return reply({ok:true,fylConsent:{optedIn:result.optedIn,version:result.version}});
   }
   if(post&&body.action==="channel_announcement_consent"){
     if(admin||!member||!future||!open||!crownChannelEnabled(env)||!["pending","active"].includes(member.status))throw new ApiError(403,"Only the contestant may update this optional preference.");
@@ -215,7 +234,9 @@ async function handle({ request, env, waitUntil }) {
       const entry=future?await db.prepare("SELECT member_id FROM crown_entries WHERE round_id=? AND slug=? AND withdrawn_ms IS NULL").bind(id,body.slug).first():null;
       if(future&&body.action==="approve"){
         const applicant=entry&&await env.DB.prepare("SELECT id,status,adult_assurance_status FROM members WHERE id=?").bind(entry.member_id).first();
-        if(!applicant||!(await crownContestantReady(env,applicant)).ready)throw new ApiError(403,"Complete the private adult review before publishing this portrait.");
+        const readiness=applicant?await crownContestantReady(env,applicant):null;
+        if(readiness?.eligibility!=="declared")throw new ApiError(403,"Entrant must confirm women-only Crown eligibility without conflicting account details before publication.");
+        if(!readiness.ready)throw new ApiError(403,"Complete the private adult review before publishing this portrait.");
       }
       const actor=founder.memberId;
       await moderate(db, id, body.slug, body.action, actor, now);
@@ -231,12 +252,15 @@ async function handle({ request, env, waitUntil }) {
     } else if (member && body.action === "withdraw") {
       await moderate(db, id, body.slug, "withdraw", member.id, now);
       if(future)await finishCrown(env,id,body.slug,"withdraw",member.id).catch(()=>{});
+      const partnerForWithdrawal=fylPartner??await partnerConfigured(env);
+      if(partnerForWithdrawal)await queueFylCrownEdit(env,id,body.slug,partnerForWithdrawal.chat_id);
     } else if (member && open && body.action === "enter") {
       if(future){
         if(body.woman18!==true||contestantReady?.next==="supporter"||!["pending","active"].includes(member.status))throw new ApiError(403,"Entry is for women aged 18 or older.");
         validatePortrait(body);
         if(body.acceptEntryRules!==true||body.rulesDigest!==rules?.digest)throw new ApiError(409,"Read and accept the published rules first.");
         await storeAge(env,member.id,body.age);
+        await declareCrownWoman(env,member.id,body.woman18);
         await remember(env,member.id,"/crown#join-crown");
       }else{
       const profile = await env.DB.prepare(
@@ -255,7 +279,7 @@ async function handle({ request, env, waitUntil }) {
           "This round is for women aged 18 or over. Check your profile and age verification in Member space.",
         );
       }
-      const slug=await submitEntry(db, id, member, body, now,live&&config.mode==="paystack-direct"?rules:null,future&&crownChannelEnabled(env));
+      const slug=await submitEntry(db, id, member, body, now,live&&config.mode==="paystack-direct"?rules:null,future&&crownChannelEnabled(env),fylPartner?.chat_id??null);
       if(future)await assign(env,"crown",member.id,slug,id,body.reviewAgent).catch(()=>console.warn("Team review retained"));
     } else
       throw new ApiError(
@@ -283,17 +307,24 @@ async function handle({ request, env, waitUntil }) {
       ).results
     : undefined;
   if(queue){
-   const eligible=new Set(),checks=new Map(),recommendations=new Map();
+   const eligible=new Set(),checks=new Map(),ageReviewIds=new Map(),eligibilities=new Map(),recommendations=new Map();
+   const declarations=future&&await crownEligibilityInstalled(env);
    if(future)for(let i=0;i<queue.length;i+=80){
     const ids=queue.slice(i,i+80).map(e=>e.member_id);
-    const rows=await env.DB.prepare("SELECT m.id FROM members m JOIN member_profiles p ON m.id=p.member_id WHERE m.status='active' AND m.adult_assurance_status='passed' AND p.age_years BETWEEN 18 AND 99 AND coalesce(p.gender,'')<>'male' AND m.id IN ("+ids.map(()=>"?").join(",")+")").bind(...ids).all();
-    rows.results.forEach(r=>eligible.add(r.id));
+    const declaration=declarations?" OR EXISTS(SELECT 1 FROM crown_eligibility_declarations d WHERE d.member_id=m.id AND d.version='crown-woman-18-v1')":"";
+    const rows=await env.DB.prepare(`SELECT m.id,
+      CASE WHEN p.gender IN ('male','nonbinary') THEN 'conflict'
+           WHEN p.gender='female'${declaration} THEN 'declared' ELSE 'required' END eligibility,
+      CASE WHEN m.status='active' AND m.adult_assurance_status='passed' AND p.age_years BETWEEN 18 AND 99 THEN 1 ELSE 0 END adultReady
+      FROM members m LEFT JOIN member_profiles p ON m.id=p.member_id WHERE m.id IN (${ids.map(()=>"?").join(",")})`).bind(...ids).all();
+    rows.results.forEach(r=>{eligibilities.set(r.id,r.eligibility);if(r.eligibility==="declared"&&r.adultReady===1)eligible.add(r.id);});
     if(ids.some(id=>!eligible.has(id))){
      try{
-      const states=await env.DB.prepare(`SELECT m.id,CASE WHEN m.adult_assurance_status='passed' OR m.status NOT IN ('pending','active') THEN 'eligibility'
-      ELSE coalesce((SELECT CASE WHEN state='pending' AND submitted<=? THEN 'expired' ELSE state END FROM manual_age_reviews WHERE member_id=m.id ORDER BY submitted DESC LIMIT 1),'missing') END stage
-      FROM members m WHERE m.id IN (${ids.map(()=>"?").join(",")})`).bind(now-604800000,...ids).all();
-      states.results.forEach(r=>checks.set(r.id,r.stage));
+      const states=await env.DB.prepare(`SELECT m.id,CASE WHEN m.status='active' AND m.adult_assurance_status='passed' THEN CASE WHEN p.age_years BETWEEN 18 AND 99 THEN 'passed' ELSE 'age_details' END WHEN m.status NOT IN ('pending','active') THEN 'eligibility'
+      ELSE coalesce((SELECT CASE WHEN state='pending' AND submitted<=? THEN 'expired' ELSE state END FROM manual_age_reviews WHERE member_id=m.id ORDER BY submitted DESC LIMIT 1),'missing') END stage,
+      (SELECT id FROM manual_age_reviews WHERE member_id=m.id AND state='pending' AND submitted>? ORDER BY submitted DESC LIMIT 1) review_id
+      FROM members m LEFT JOIN member_profiles p ON m.id=p.member_id WHERE m.id IN (${ids.map(()=>"?").join(",")})`).bind(now-604800000,now-604800000,...ids).all();
+      states.results.forEach(r=>{checks.set(r.id,r.stage);if(r.stage==="pending"&&/^[a-f0-9-]{36}$/i.test(r.review_id||""))ageReviewIds.set(r.id,r.review_id);});
      }catch{console.warn("Age queue status unavailable");}
     }
    }
@@ -309,7 +340,7 @@ async function handle({ request, env, waitUntil }) {
      }
     }catch{console.warn("Crown recommendation status unavailable");}
    }
-   queue=queue.map(({member_id,...e})=>({...e,ageStage:checks.get(member_id),ageReady:!future||eligible.has(member_id),recommendation:recommendations.get(e.slug)})).sort((a,b)=>Number(b.ageReady)-Number(a.ageReady)).slice(0,30);
+   queue=queue.map(({member_id,...e})=>({...e,ageStage:checks.get(member_id),ageReviewId:ageReviewIds.get(member_id),eligibility:eligibilities.get(member_id),ageReady:!future||eligible.has(member_id),recommendation:recommendations.get(e.slug)})).sort((a,b)=>Number(b.ageReady)-Number(a.ageReady)).slice(0,30);
   }
   const reference = url.searchParams.get("reference");
   let receipt;
@@ -368,8 +399,11 @@ async function handle({ request, env, waitUntil }) {
     channelAnnouncementAvailable: future&&crownChannelEnabled(env),
     channelAnnouncementConsentVersion: future&&crownChannelEnabled(env)?channelConsentVersion:undefined,
     ownChannelAnnouncementConsent: future&&open&&crownChannelEnabled(env)&&member&&["pending","approved"].includes(entryState(mine))?await ownCrownChannelConsent(db,id,member.id,now):undefined,
+    fylAnnouncementAvailable: Boolean(fylPartner),
+    fylAnnouncementConsentVersion: fylPartner?fylConsentVersion:undefined,
+    ownFylAnnouncementConsent: fylPartner&&["pending","approved"].includes(entryState(mine))?await ownFylCrownConsent(db,id,member.id,fylPartner.chat_id,now):undefined,
     liveCheckout: live && open && (!future||voting.open) && crownCollecting(env,config),
-    ...(future?{campaignSchedule:{onboardingOpens:schedule.onboarding_opens_ms,votingOpens:schedule.voting_opens_ms,registrationOpen:open},contestantReady,...(admin?{canSelectVotingStart:crownCollecting(env,config)&&crownScheduleEnv(env,"CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL")==="approved"}:{})}:{}),
+    ...(future?{campaignSchedule:{onboardingOpens:schedule.onboarding_opens_ms,votingOpens:schedule.voting_opens_ms,registrationOpen:open},contestantReady,ownAgeStage,...(admin?{canSelectVotingStart:crownCollecting(env,config)&&crownScheduleEnv(env,"CROWN_SCHEDULED_PAID_PROVIDER_APPROVAL")==="approved"}:{})}:{}),
     ...(admin&&live&&!open&&scheduleFlag(env)&&!future?{futureScheduleId:crownScheduleEnv(env,"CROWN_SCHEDULED_ROUND_ID")}:{}),
     ...(live&&config.mode==="paystack-direct"?{checkoutProvider:"paystack"}:{}),
     sandbox: sandbox(env, url.origin),
@@ -392,7 +426,7 @@ export async function onRequestGet(context) {
   }
 }
 export const onRequestPost = onRequestGet;
-export async function drainCrown(env,now){
+export async function drainCrown(env,now,slotKey=null){
  const q=(sql,...args)=>env.DB.prepare(sql).bind(...args);
  const item=await q("SELECT * FROM community_crown WHERE state='queued' ORDER BY created LIMIT 1").first();
  if(!item)return "empty";
@@ -408,6 +442,9 @@ export async function drainCrown(env,now){
   outcome=await postCrownAnnouncement({db,env,round:item.round,slug:item.slug,now,rulesDigest:config.mode==="paystack-direct"?rules.digest:null,voteOpen:voting?.open===true&&crownCollecting(env,config),
    eligible:async memberId=>{const applicant=await q("SELECT id,status,adult_assurance_status FROM members WHERE id=?",memberId).first();return Boolean(applicant&&(await crownContestantReady(env,applicant)).ready);}});
  }
- if(!["disabled","unavailable"].includes(outcome))await q("UPDATE community_crown SET state=? WHERE round=? AND slug=?",outcome,item.round,item.slug).run();
+ if(!["disabled","unavailable"].includes(outcome)){
+  const change=q("UPDATE community_crown SET state=? WHERE round=? AND slug=?",outcome,item.round,item.slug);
+  if(outcome==="posted"&&slotKey)await env.DB.batch([change,q("INSERT OR IGNORE INTO community_crown_slots(slot,round,slug) VALUES(?,?,?)",slotKey,item.round,item.slug)]);else await change.run();
+ }
  return outcome;
 }

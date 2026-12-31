@@ -59,6 +59,7 @@ test("manual review is private, consent-based, member scoped and founder decided
  assert.equal(sent.length,2);
  assert.equal(sent[1].chat_id,"123");
  assert.match(sent[1].text,/new age review/);
+ assert.equal(sent[1].reply_markup.inline_keyboard[0][0].url,"https://emorva.afrinethub.com.ng/founder#founder-reviews="+first.id);
  assert.equal((await post(author,input)).status,409);
  assert.equal((await get(author,"?queue")).status,403);
  assert.equal((await post(author,{id:first.id,action:"view"})).status,403);
@@ -77,7 +78,13 @@ test("manual review is private, consent-based, member scoped and founder decided
  assert.match(sent.at(-1).text,/new photos/);
  assert.equal(sent.at(-1).chat_id,"456");
  const {id}=await (await post(author,input)).json();
- assert.equal((await (await get(another,"?queue")).json()).items[0].id,id);
+ const openQueue=await (await get(another,"?queue&review="+id)).json();
+ assert.equal(openQueue.items[0].id,id);
+ assert.equal(openQueue.pendingTotal,1);
+ assert.equal(openQueue.selected.state,"pending");
+ assert.equal(openQueue.historyTotal,2);
+ assert.deepEqual(new Set(openQueue.history.map(r=>r.state)),new Set(["withdrawn","retry"]));
+ assert.equal((await get(author,"?queue&review="+id)).status,403);
  assert.equal((await post(author,{id,action:"verify"})).status,403);
  assert.equal((await post(another,{id,action:"verify"})).status,409);
  const originalGet=env.REVIEW_PHOTOS.get;
@@ -110,4 +117,31 @@ test("manual review is private, consent-based, member scoped and founder decided
  assert.ok(!JSON.stringify(sent).includes("data:image"));
  assert.equal(files.size,0);
  assert.equal(db.prepare("SELECT status FROM members WHERE id=?").get("email:"+subject).status,"active");
+ const closedQueue=await (await get(another,"?queue&review="+id)).json();
+ assert.equal(closedQueue.pendingTotal,0);assert.equal(closedQueue.historyTotal,3);assert.equal(closedQueue.selected.state,"passed");
+ assert.equal(closedQueue.history.find(r=>r.id===id).state,"passed");
+ assert.ok(closedQueue.selected.decided>0);
+ assert.ok(!JSON.stringify(closedQueue).includes("data:image"));
+ assert.equal((await post(another,{id,action:"view"})).status,409);
+
+ // Two later notifications belong to different submitted reviews; neither disappears
+ // when the other is decided, and the old notification can still find its history.
+ const thirdId="783568a0-1d25-4685-ab0c-42f499756f12",fourthId="7cba3e45-c284-4fd6-aa23-f5626e970614";
+ const third=await cookie(thirdId),fourth=await cookie(fourthId);
+ for(const m of [thirdId,fourthId])db.prepare("INSERT INTO member_profiles(member_id,public_name,age_years) VALUES(?,?,?)").run("email:"+m,"Fixture member",27);
+ const a=await (await post(third,input)).json(),b=await (await post(fourth,input)).json();
+ let all=await (await get(another,"?queue&review="+a.id)).json();
+ assert.equal(all.pendingTotal,2);assert.deepEqual(new Set(all.items.map(r=>r.id)),new Set([a.id,b.id]));assert.equal(all.selected.id,a.id);
+ await post(another,{id:a.id,action:"view"});assert.equal((await post(another,{id:a.id,action:"verify"})).status,200);
+ all=await (await get(another,"?queue&review="+a.id)).json();
+ assert.equal(all.pendingTotal,1);assert.equal(all.items[0].id,b.id);assert.equal(all.selected.state,"passed");
+ // A missing profile is not a reason to silently discard the pending submission.
+ db.prepare("DELETE FROM member_profiles WHERE member_id=?").run("email:"+fourthId);
+ all=await (await get(another,"?queue&review="+b.id)).json();
+ assert.equal(all.pendingTotal,1);assert.equal(all.selected.currentAge,null);assert.equal(all.selected.state,"pending");
+ assert.equal((await post(another,{id:b.id,action:"view"})).status,200);
+ assert.equal((await post(another,{id:b.id,action:"verify"})).status,409);
+ assert.equal((await post(another,{id:b.id,action:"retry"})).status,200);
+ assert.equal((await (await get(another,"?queue&review="+b.id)).json()).selected.state,"retry");
+ assert.equal(files.size,0);
 });

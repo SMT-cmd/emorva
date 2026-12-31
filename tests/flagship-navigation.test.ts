@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {safeAppDestination,emailSigninHref,emailSigninDestination,walletReturn} from "../shared/app-navigation.ts";
+import {safeAppDestination,emailSigninHref,emailSigninDestination,walletReturn,ageReviewId} from "../shared/app-navigation.ts";
 import {applicationReviewHash,applicationReviewId,confirmedApplicationDecision} from "../shared/founder-review.ts";
 import {confirmedCrownOnboardingHref,crownReferralAlias,confirmedOnboardingHref,onboardingMessage} from "../shared/onboarding-link-status.ts";
 
@@ -62,4 +62,17 @@ test("Founder directory/account and a selected Crown contestant survive sign-in"
   assert.equal(emailSigninDestination(q.get("return"),"/app"),destination);
  }
  for(const raw of ["/crown?manage=1","/crown?reference=secret","/crown?round=r&entry=e&entry=other","/crown?round=r&entry=%2F%2Fevil.test","/crown?round=r&entry=e&votes=1001","/crown#unknown"]){assert.equal(safeAppDestination(raw),null);}
+});
+
+
+test("private age review notification return survives Founder sign-in, while malformed targets are rejected",()=>{
+ const id="12345678-1234-1234-1234-123456789abc",route="/founder#founder-reviews="+id;
+ assert.equal(ageReviewId("#founder-reviews="+id),id);
+ for(const dest of ["/founder#founder-reviews",route]){
+  assert.equal(safeAppDestination(dest),dest);
+  const query=new URL(emailSigninHref(dest,"founder"),"https://example.test").searchParams;
+  assert.equal(query.get("next"),"founder");
+  assert.equal(emailSigninDestination(query.get("return"),"/founder"),dest);
+ }
+ for(const hash of ["#founder-reviews=broken","#founder-reviews=../../bad","#founder-reviews=https://external.test","#founder-reviews="+id+"&extra=1"]){assert.equal(ageReviewId(hash),null);assert.equal(safeAppDestination("/founder"+hash),null);}
 });
