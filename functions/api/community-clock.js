@@ -73,9 +73,18 @@ async function tutorials(e,now){
 async function attachTutorial(request,e){
  const deny=()=>new Response(null,{status:403});
  const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('');
- if(Date.now()>Date.parse('2026-12-31T11:05:00+01:00')||request.headers.get('content-length')!=='5561160'||await hash(new TextEncoder().encode(request.headers.get('x-attachment-33')))!=='86f7f51c5b39c972d9a2bb6224f082a294ece9192d23c0b21adce090d90b7027')return deny();
+ if(Date.now()>Date.parse('2026-12-31T11:05:00+01:00')||await hash(new TextEncoder().encode(request.headers.get('x-attachment-33')))!=='86f7f51c5b39c972d9a2bb6224f082a294ece9192d23c0b21adce090d90b7027')return deny();
+ if(request.headers.get('x-reconcile')==='yes'){
+  const out=[];
+  for(const mid of [33,34,35]){
+   const page=await fetch("https://t.me/Emorva/"+mid+"?embed=1&mode=tme",{redirect:'manual'});
+   const html=await page.text();
+   out.push({mid,status:page.status,post:html.includes('data-post="Emorva/'+mid+'"'),video:html.includes('<video'),ours:html.includes('Watch how to set up your profile'),guide:html.includes("How to set up matchmaking"),tag:html.includes('https://t.me/Emorva/33'),missing:/Post not found|Message not found/i.test(html),timeout:typeof AbortSignal.timeout});
+  }
+  return Response.json(out)
+ }
  const bytes=await request.arrayBuffer();
- if(await hash(bytes)!=='b5726b16c0803117e8ebd1c73d20b933206305dd398ef0625b6cd80cd63abdb3')return deny();
+ if(bytes.byteLength!==5561160||await hash(bytes)!=='b5726b16c0803117e8ebd1c73d20b933206305dd398ef0625b6cd80cd63abdb3')return deny();
  const q=(sql,...args)=>query(e,sql,...args),key='tutorial-20261231-Matchmaking-reply33';
  const dest=await q("SELECT chat_id FROM staged_telegram_channel_welcome WHERE key='main' AND enabled=1").first();
  if(!dest)return deny();
