@@ -8,6 +8,7 @@ import {TaskHeading,TaskProgress} from "./TaskJourney";
 import {allocationStage} from "../shared/task-journey";
 import {ageReviewId,emailSigninHref} from "../shared/app-navigation";
 import {FounderApplications,FounderApplicationReview,type ApplicationRecord} from "./FounderApplications";
+import ManualIntroPayables from "./ManualIntroPayables";
 import AgentPayoutSetup from "./AgentPayoutSetup";
 import {applicationReviewHash,applicationReviewId} from "../shared/founder-review";
 import {BootState,Ambient,AppHelp,ReconnectNotice} from "./AppChrome";
@@ -387,7 +388,7 @@ export default function FounderDesk(){
      </article>)}
     </div>
     <FounderRecordsPager count={managedAgents.length} page={currentAgentPage} onMove={setAgentPage} label="Agent pages"/>
-    {view==="founder-agents"&&<AgentPayoutSetup founder/>}
+    {view==="founder-agents"&&<><AgentPayoutSetup founder/><ManualIntroPayables/></>}
    </section>
    <section id="founder-issuance" hidden={view!=="founder-issuance"} className="desk-panel" tabIndex={-1} aria-labelledby="founder-issuance-title">
     <h2 id="founder-issuance-title">Recent stock issuance</h2>

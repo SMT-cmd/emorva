@@ -30,7 +30,7 @@ export async function onRequestGet({request,env}){
   const bw=tracked&&introExchangeEnabled(env)&&(env.EMORVA_BW_INTRO_CHECKOUT==="enabled"||env.EMORVA_BW_INTRO_READS==="enabled");
   const reservation=bw||(direct&&directFounderReady(env))?"EXISTS(SELECT 1 FROM staged_intro_build_wave_orders o WHERE o.connection_id=i.id)":"0";
   const paystackReads=tracked&&env.EMORVA_PAYSTACK_INTRO_SCHEMA==="ready";
-  const directReservation=paystackReads?"EXISTS(SELECT 1 FROM staged_intro_paystack_orders o WHERE o.connection_id=i.id)":"0";
+  const directReservation=paystackReads?"(EXISTS(SELECT 1 FROM staged_intro_paystack_orders o WHERE o.connection_id=i.id)"+(env.EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA==="ready"?" OR EXISTS(SELECT 1 FROM staged_intro_manual_orders o WHERE o.connection_id=i.id)":"")+")":"0";
   const eligibleFounder=direct&&directFounderReady(env)?await isDirectConnectionFounder(env,m.id):false;
   const v=await env.DB.prepare("SELECT id,intent_id,state,created_at,expires_at,CASE WHEN requester_id=? THEN 'sent' ELSE 'received' END direction,"+checkout+" website_checkout,"+joint+" joint_checkout,"+exchange+" intro_exchange,"+reservation+" build_wave_reserved,"+directReservation+" paystack_reserved FROM introduction_requests i WHERE (requester_id=? OR recipient_id=?) AND "+gate+channel+" ORDER BY created_at DESC LIMIT 50").bind(m.id,m.id,m.id).all();
   return reply({checkoutAvailable:!direct&&isStandalone(request)&&env.WEBSITE_CHECKOUT_ENABLED==="true"&&env.WEBSITE_CREDIT_RECEIPTS_ENABLED==="true"&&env.MEMBER_BLOCKING_GUARDS_REQUIRED==="true",requests:(v.results||[]).map(({website_checkout,joint_checkout,intro_exchange,build_wave_reserved,paystack_reserved,...row})=>{

@@ -7,7 +7,7 @@ import {confirmIntroExchange} from "../functions/_lib/intro-exchange.js";
 import {createIntroductionContacts} from "../functions/_lib/introduction-contacts.js";
 const id="e9809079-2bf3-40db-98d5-7876a245244f",price="a8cdb93c-bddb-4e83-aa6e-a3fe79efbd66";
 const apiKey="rk_live_fixture_000000000000000000000000";
-async function setup(t,{same=false,refund=false,recruiter=false}={}){
+async function setup(t,{same=false,refund=false,recruiter=false,manual=false}={}){
  const {raw,env}=boot();t.after(()=>raw.close());
  for(const file of ["website-intro-exchange","website-introduction-contacts","website-cash-pricing","website-build-wave-introductions","website-paystack-introductions","email-web-session","founder-signin","website-founder-direct-connections"])
   raw.exec(readFileSync(new URL("../database/staged/"+file+".sql",import.meta.url),"utf8"));
@@ -26,18 +26,22 @@ async function setup(t,{same=false,refund=false,recruiter=false}={}){
  UPDATE staged_agent_applications SET state='approved',decided_by='staff-founder',decided_at=datetime('now'),referral_code='fixture-referral-agent-a' WHERE member_id='agent-a';
  UPDATE staged_agent_applications SET state='approved',decided_by='staff-founder',decided_at=datetime('now'),referral_code='fixture-referral-agent-b' WHERE member_id='agent-b';
  INSERT INTO referral_credit_members(member_id,agent_id) VALUES('finder','agent-a'),('peer','${same?"agent-a":"agent-b"}');`);
- raw.prepare("INSERT INTO staged_intro_cash_pricing_versions(id,created_by,intents_json,same_total_minor,same_agent_minor,cross_total_minor,cross_requester_minor,cross_recipient_minor) VALUES(?,'staff-founder','[\"friends\"]',500000,400000,700000,250000,250000)").run(price);
+ raw.prepare(`INSERT INTO staged_intro_cash_pricing_versions(id,created_by,intents_json,same_total_minor,same_agent_minor,cross_total_minor,cross_requester_minor,cross_recipient_minor) VALUES(?,'staff-founder','[\"friends\"]',500000,${manual?450000:400000},700000,${manual?315000:250000},${manual?315000:250000})`).run(price);
  raw.prepare("INSERT INTO introduction_requests(id,requester_id,recipient_id,intent_id,state,requester_approved_at,recipient_approved_at,expires_at) VALUES(?,'finder','peer','friends','requested',datetime('now'),datetime('now'),datetime('now','+20 minutes'))").run(id);
  raw.prepare("INSERT INTO staged_website_connections(id) VALUES(?)").run(id);
  raw.prepare("INSERT INTO staged_intro_exchanges(connection_id) VALUES(?)").run(id);
  raw.prepare("UPDATE introduction_requests SET state='both_accepted' WHERE id=?").run(id);
  await confirmIntroExchange(env.DB,id,"finder");await confirmIntroExchange(env.DB,id,"peer");
- const contacts=createIntroductionContacts(env);await contacts.set("finder",id,true,{telegram:"FixtureFinder"});await contacts.set("peer",id,true,{telegram:"FixturePeer"});
- const order=()=>raw.prepare("SELECT * FROM staged_intro_paystack_orders WHERE connection_id=?").get(id);
+ let contacts=createIntroductionContacts(env);await contacts.set("finder",id,true,{telegram:"FixtureFinder"});await contacts.set("peer",id,true,{telegram:"FixturePeer"});
+ const order=()=>raw.prepare("SELECT * FROM "+(manual?"staged_intro_manual_orders":"staged_intro_paystack_orders")+" WHERE connection_id=?").get(id);
  if(recruiter){
   for(const n of ["website-paystack-agent-bindings","website-agent-payout-recruitment","website-paystack-recruiter-split"])raw.exec(readFileSync(new URL("../database/staged/"+n+".sql",import.meta.url),"utf8"));
   Object.assign(env,{EMORVA_PAYSTACK_AGENT_BINDINGS_SCHEMA:"ready",EMORVA_AGENT_PAYOUT_RECRUITER_SCHEMA:"ready"});
   raw.exec("UPDATE members SET status='pending',adult_assurance_status='unverified' WHERE id IN ('agent-a','agent-b')");
+ }
+ if(manual){
+ for(const n of ["website-agent-network-scope","website-paystack-manual-introductions"])raw.exec(readFileSync(new URL("../database/staged/"+n+".sql",import.meta.url),"utf8"));
+ Object.assign(env,{EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA:"ready",EMORVA_PAYSTACK_INTRO_MANUAL_COLLECTION:"approved",EMORVA_PAYSTACK_INTRO_MANUAL_OWNER_APPROVAL:"approved",EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL:"approved"});contacts=createIntroductionContacts(env);
  }
  let payload,initializations=0,failInit=false,override={};
  const handler=createPaystackIntroduction(env,async(url,o)=>{
@@ -184,4 +188,98 @@ test("verified pending recruiters qualify for direct split only; revoked binding
  await new Promise(r=>setTimeout(r,5));
  assert.equal((await f.handler.refresh("finder",id)).state,"review");
  assert.equal(f.order().released_at,null);
+});
+
+import {manualIntroPayables} from "../functions/_lib/manual-intro-payables.js";
+test("explicit manual route approval required; cross network collects direct with exact payable allocations and one verified release",async t=>{
+ const f=await setup(t,{recruiter:true,manual:true});
+ f.env.EMORVA_PAYSTACK_INTRO_MANUAL_COLLECTION="disabled";
+ assert.equal((await f.handler.quote("finder",id)).amountMinor,null);await assert.rejects(f.open());
+ f.env.EMORVA_PAYSTACK_INTRO_MANUAL_COLLECTION="approved";
+ f.env.EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL="disabled";assert.equal((await f.handler.quote("finder",id)).amountMinor,null);await assert.rejects(f.open());
+ f.env.EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL="approved";
+ assert.equal((await f.handler.quote("finder",id)).amountMinor,700000);
+ assert.equal((await f.handler.quote("peer",id)).amountMinor,null);
+ await f.open();await f.open();assert.equal(f.getInitializations(),1);
+ assert.equal("split" in f.getPayload(),false);
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM staged_intro_manual_payables").get().n,0);
+ await new Promise(r=>setTimeout(r,5));assert.equal((await f.handler.refresh("finder",id)).state,"success");
+ assert.deepEqual((await f.contacts.get("finder",id)).peer,{telegram:"FixturePeer"});
+ await f.handler.refresh("finder",id);
+ const service=manualIntroPayables(f.env);
+ await assert.rejects(service.list("finder"),/Founder/);
+ const report=await service.list("staff-founder");assert.equal(report.totals.owedMinor,630000);assert.equal(report.payables.length,2);
+ assert.equal(report.payables[0].platformGrossMinor,70000);
+ const a={reference:f.order().reference,agentId:"agent-a",amountMinor:315000,transferReference:"BANK-TEST-001",confirmed:true,providerSettled:true};
+ await assert.rejects(service.record("finder",a),/Founder/);
+ await assert.rejects(service.record("staff-founder",{...a,providerSettled:false}));
+ await assert.rejects(service.record("staff-founder",{...a,amountMinor:450000}));
+ await service.record("staff-founder",a);await service.record("staff-founder",a);
+ await assert.rejects(service.record("staff-founder",{...a,agentId:"agent-b"}));
+ assert.equal((await service.list("staff-founder")).totals.owedMinor,315000);
+ await f.handler.receive({event:"charge.dispute.create",data:{transaction:{reference:f.order().reference,id:123456}}});
+ const hold=await service.list("staff-founder");
+ assert.equal(hold.totals.owedMinor,0);assert.equal(hold.totals.heldMinor,315000);assert.equal(hold.totals.settledReviewMinor,315000);
+ await assert.rejects(service.record("staff-founder",{...a,agentId:"agent-b",transferReference:"BANK-TEST-002"}));
+ assert.equal((await f.contacts.get("finder",id)).available,false);
+});
+test("same agent direct-all allocation, no payable on mismatch, no parallel route",async t=>{
+ const f=await setup(t,{recruiter:true,manual:true,same:true});
+ await f.open();
+ assert.throws(()=>f.raw.prepare("INSERT INTO staged_intro_paystack_orders SELECT * FROM staged_intro_manual_orders").run());
+ f.override({split:{type:"flat",subaccounts:[{subaccount:"ACCT_fixtureA",share:450000}]}});
+ await new Promise(r=>setTimeout(r,5));await assert.rejects(f.handler.refresh("finder",id));
+ assert.equal(f.order().state,"review");assert.equal(f.raw.prepare("SELECT count(*) n FROM staged_intro_manual_payables").get().n,0);
+});
+test("same agent manual success creates exactly one payable, and gate-off reconciliation remains possible",async t=>{
+ const f=await setup(t,{recruiter:true,manual:true,same:true});await f.open();
+ f.env.EMORVA_PAYSTACK_INTRO_MANUAL_COLLECTION="disabled";
+ await new Promise(r=>setTimeout(r,5));await f.handler.refresh("finder",id);
+ const report=await manualIntroPayables(f.env).list("staff-founder");
+ assert.equal(report.payables.length,1);assert.equal(report.totals.owedMinor,450000);assert.equal(report.payables[0].platformGrossMinor,50000);
+});
+
+test("one verified agent uses direct-all, later verified second agent cannot switch existing manual order to split",async t=>{
+ const f=await setup(t,{recruiter:true,manual:true});
+ const {agentBindingService}=await import("../functions/_lib/paystack-agent-bindings.js");
+ const service=agentBindingService(f.env,async url=>{const k=new URL(url).pathname.split("/").at(-1);return Response.json({status:true,data:{subaccount_code:k,domain:"live",integration:2159180,active:true,is_verified:true,currency:"NGN",account_name:k.endsWith("fixtureA")?"Fixture Agent A":"Fixture Agent B",settlement_bank:"Fixture Bank",account_number:k.endsWith("fixtureA")?"0000001234":"0000005678"}});});
+ const bind=async(letter,digits)=>{
+  const r=await service.request("agent-"+letter.toLowerCase(),{beneficiaryName:"Fixture Agent "+letter,bankName:"Fixture Bank",lastFour:digits,consent:true});
+  await service.bind("staff-founder",{requestId:r.id,subaccount:"ACCT_fixture"+letter,approvalReference:"fixture-case",reviewed:true});
+ };
+ await bind("A","1234");await f.open();
+ assert.equal("split" in f.getPayload(),false);
+ await bind("B","5678");await f.open();assert.equal(f.getInitializations(),1);
+ await new Promise(r=>setTimeout(r,5));await f.handler.refresh("finder",id);
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM staged_intro_paystack_orders").get().n,0);
+ assert.equal((await manualIntroPayables(f.env).list("staff-founder")).totals.owedMinor,630000);
+});
+
+test("verified reversal freezes previously released manual payables; provider mismatch cannot restore them",async t=>{
+ const f=await setup(t,{recruiter:true,manual:true,same:true});await f.open();
+ await new Promise(r=>setTimeout(r,5));await f.handler.refresh("finder",id);
+ f.override({status:"reversed"});assert.equal((await f.handler.refresh("finder",id)).state,"review");
+ assert.equal((await manualIntroPayables(f.env).list("staff-founder")).totals.heldMinor,450000);
+ f.override({status:"success"});await f.handler.refresh("finder",id);
+ assert.equal((await manualIntroPayables(f.env).list("staff-founder")).totals.owedMinor,0);
+});
+
+import {createHash} from "node:crypto";
+import {onRequestGet as manualPayoutGet,onRequestPost as manualPayoutPost} from "../functions/api/manual-intro-payables.js";
+test("manual payout HTTP desk requires exact founder session and same origin",async t=>{
+ const f=await setup(t,{recruiter:true,manual:true,same:true});
+ await f.open();await new Promise(r=>setTimeout(r,5));await f.handler.refresh("finder",id);
+ const subject="4bebdfea-7892-456a-9a70-005544b67891",ft="a".repeat(64),at="b".repeat(64);
+ Object.assign(f.env,{FOUNDER_SUPABASE_SIGNIN_ENABLED:"true",FOUNDER_SUPABASE_SUBJECT:subject,EMAIL_SIGNIN_ENABLED:"true",EMORVA_AUTH_URL:"https://test.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_example"});
+ f.raw.prepare("INSERT INTO email_member_identities VALUES(?,?)").run(subject,"staff-founder");
+ for(const [token,m] of [[ft,"staff-founder"],[at,"agent-a"]])f.raw.prepare("INSERT INTO email_web_sessions VALUES(?,?,?)").run(createHash("sha256").update(token).digest("hex"),m,9999999999);
+ const origin="https://emorva.afrinethub.com.ng";
+ const request=(token,body,site=origin)=>new Request(origin+"/api/manual-intro-payables",{method:body?"POST":"GET",headers:{...(token?{cookie:"__Host-emorva-email="+token}:{}),origin:site,"content-type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});
+ for(const token of [null,at])assert.equal((await manualPayoutGet({request:request(token),env:f.env})).status,403);
+ const result=await manualPayoutGet({request:request(ft),env:f.env});assert.equal(result.status,200);assert.equal((await result.json()).totals.owedMinor,450000);
+ const data={reference:f.order().reference,agentId:"agent-a",amountMinor:450000,transferReference:"BANK-REF-ONLY",providerSettled:true,confirmed:true};
+ assert.equal((await manualPayoutPost({request:request(at,data),env:f.env})).status,403);
+ assert.ok((await manualPayoutPost({request:request(ft,data,"https://bad.example"),env:f.env})).status>=400);
+ assert.equal((await manualPayoutPost({request:request(ft,data),env:f.env})).status,200);
+ assert.equal((await manualIntroPayables(f.env).list("staff-founder")).totals.owedMinor,0);
 });

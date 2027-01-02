@@ -1,7 +1,7 @@
 import {useEffect,useState,type FormEvent} from "react";
 import {readAccountJson} from "./ExperienceState";
 
-type Quote={amountMinor:number|null;state:string|null;reserved:boolean;reference?:string|null};
+type Quote={amountMinor:number|null;state:string|null;reserved:boolean;reference?:string|null;unavailableReason?:"provider_approval"|"agent_payout"|"eligibility"};
 const endpoint="/api/intro-build-wave";
 const money=(n:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN"}).format(n/100);
 const read=(body:object,signal?:AbortSignal)=>readAccountJson<Quote>(endpoint,{
@@ -67,7 +67,7 @@ export function BuildWaveIntroCheckout({id,completed,onChanged,direct=false}:{id
    <button type="submit" className="member-primary" disabled={busy||!agree}>Checkout with {direct?"Paystack":"Build Wave"}</button>
   </form>}
   {quote?.reserved?<button type="button" className="member-secondary" disabled={busy} onClick={()=>void checkStatus()}>Check payment status</button>:
-   !checking&&!completed&&quote?.amountMinor==null&&<><p>Payment becomes available after both of you save your sharing choices and this checkout is enabled.</p>
+   !checking&&!completed&&quote?.amountMinor==null&&<><p>{quote?.unavailableReason==="provider_approval"?"Payment is awaiting provider approval. Please do not pay outside Emorva.":quote?.unavailableReason==="agent_payout"?"Agent payout setup is not ready. We are working on this; you do not need to pay elsewhere.":"Payment becomes available after both of you save your sharing choices and this checkout is enabled."}</p>
    <button type="button" className="member-secondary" disabled={busy} onClick={()=>retry(value=>value+1)}>Check availability</button></>}
   {error&&<p role="alert">{error}</p>}
  </section>;

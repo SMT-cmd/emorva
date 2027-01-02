@@ -10,7 +10,7 @@ async function report(env){
  rows(env.DB,`SELECT m.id AS ref,substr(m.id,-8) AS code,p.public_name AS name,m.created_at AS joined, m.adult_assurance_status AS age,
  p.age_years IS NOT NULL AS declared,m.telegram_user_id IS NOT NULL AS linked, j.purpose,j.updated,j.reminder_at AS reminded,
  (SELECT state FROM manual_age_reviews r WHERE r.member_id=m.id ORDER BY r.submitted DESC LIMIT 1) AS review,
- a.display_name AS agent,(SELECT count(*) FROM staged_intro_paystack_orders i WHERE i.payer_id=m.id AND (i.state='review' OR (i.state IN ('pending','created','initializing') AND i.expires_ms<unixepoch()*1000))) AS introIssues
+ a.display_name AS agent,(SELECT count(*) FROM staged_intro_paystack_orders i WHERE i.payer_id=m.id AND (i.state='review' OR (i.state IN ('pending','created','initializing') AND i.expires_ms<unixepoch()*1000))) ${env.EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA==="ready"?"+(SELECT count(*) FROM staged_intro_manual_orders i WHERE i.payer_id=m.id AND (i.state='review' OR (i.state IN ('pending','created','initializing') AND i.expires_ms<unixepoch()*1000)))":""} AS introIssues
  FROM members m LEFT JOIN member_profiles p ON p.member_id=m.id LEFT JOIN signup_progress j ON j.member_id=m.id
  LEFT JOIN referral_credit_members l ON l.member_id=m.id LEFT JOIN agent_signup_provenance s ON s.member_id=m.id
  LEFT JOIN staged_agent_applications a ON a.member_id=coalesce(s.agent_id,l.agent_id)
