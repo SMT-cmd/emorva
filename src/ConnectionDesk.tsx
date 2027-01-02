@@ -70,16 +70,16 @@ export default function ConnectionDesk(){
     <h3>My availability</h3>
     {active.length===0?<Notice kind="empty" title="No active availability sessions."/>:active.map(s=><article key={s.id} className="desk-entry"><div><strong>{title(s.intent_id)}</strong><small>Until {new Date(s.expires_at).toLocaleString()}</small></div><button disabled={busy||!online||loading} onClick={()=>void perform(()=>api("/api/availability","DELETE",{id:s.id}),"Availability stopped.")}>Stop</button></article>)}
    </section>}
-   {tab==="requests"&&<section className="desk-panel"><h2>Connection requests</h2><p>Both people must agree. No credit payment or phone sharing happens automatically until the financial settlement feature is safely enabled.</p>
+   {tab==="requests"&&<section className="desk-panel"><h2>Connection requests</h2><p>Both people must agree. Contact details remain private until the required consent and payment checks pass. Use your Emorva member space for any available website checkout.</p>
     {requests.length===0?<Notice kind="empty" title="No invitations yet."/>:requests.map(r=><article className="desk-entry" key={r.id}><div><strong>{title(r.intent_id)}</strong><small>{r.direction==="received"?"Received":"Sent"} · {r.state.replaceAll("_"," ")}</small></div><div className="desk-actions">
     {r.direction==="received"&&r.state==="requested"&&<><button disabled={busy||!online||loading} onClick={()=>void perform(()=>api("/api/intro-decision","POST",{id:r.id,action:"accept"}),"Request accepted. Settlement remains pending.")}>Accept</button><button disabled={busy||!online||loading} onClick={()=>void perform(()=>api("/api/intro-decision","POST",{id:r.id,action:"decline"}),"Request declined.")}>Decline</button></>}
     {r.direction==="sent"&&r.state==="requested"&&<button disabled={busy||!online||loading} onClick={()=>void perform(()=>api("/api/intro-decision","POST",{id:r.id,action:"cancel"}),"Request cancelled.")}>Cancel</button>}
     {r.state==="pending_payment"&&<><button disabled={busy||!online||loading} onClick={()=>void perform(()=>api("/api/contact-consent","POST",{introductionId:r.id,approve:true}),"Your phone-sharing consent is recorded; the number remains private.")}>Approve phone sharing</button><button disabled={busy||!online||loading} onClick={()=>void perform(()=>api("/api/contact-consent","POST",{introductionId:r.id,approve:false}),"Phone-sharing consent withdrawn.")}>Withdraw</button></>}
     </div></article>)}
    </section>}
-   {tab==="wallet"&&<section className="desk-panel"><h2>Your wallet</h2><p>See recorded balances. Paid funding, deductions and contact release are not yet enabled.</p>
+   {tab==="wallet"&&<section className="desk-panel"><h2>Your wallet</h2><p>See your recorded balances. This Telegram wallet does not take payments.</p>
     {wallets.length===0?<Notice kind="empty" title="No wallets set up yet."/>:wallets.map(w=><article key={w.kind} className="desk-entry"><div><strong>{w.kind.replaceAll("_"," ")} · {w.currency}</strong><small>Reserved: {w.reserved}</small></div><strong>{w.balance}</strong></article>)}
-    <p className="desk-muted">Telegram Stars and web payment integration will appear here after payment verification and refund handling are implemented.</p>
+    <p className="desk-muted">For eligible paid introductions, use the checkout shown in your Emorva member account.</p>
    </section>}
    {tab==="details"&&<section className="desk-panel"><h2>Private contact details</h2><p>Saved with server-side encryption. Neither your email nor phone number appears in discovery. A phone number is shared only after your explicit consent and completed payment settlement.</p>
     {detailsLoading?<Notice kind="loading" title="Loading private details…"/>:detailsReady?<form onSubmit={saveDetails} className="desk-form"><label>Email address<input type="email" required maxLength={254} value={profile.email} onChange={e=>setProfile({...profile,email:e.target.value})}/></label>
