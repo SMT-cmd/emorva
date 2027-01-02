@@ -28,7 +28,7 @@ const usable=` FROM age_alerts a JOIN manual_age_reviews r ON r.id=a.review_id A
  AND ((a.kind='pending' AND r.submitted>unixepoch()*1000-604800000 AND d.chat IS NOT NULL
  AND EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=m.id)
  AND EXISTS(SELECT 1 FROM members applicant WHERE applicant.id=r.member_id AND applicant.id<>m.id AND applicant.status IN ('active','pending') AND applicant.adult_assurance_status<>'passed'))
- OR (a.kind<>'pending' AND m.id=r.member_id AND m.telegram_user_id IS NOT NULL AND r.consent_version='manual-v1-telegram'
+ OR (a.kind<>'pending' AND m.id=r.member_id AND m.telegram_user_id IS NOT NULL AND r.consent_version IN ('manual-v1-telegram','manual-v2-agent-telegram')
  AND NOT EXISTS(SELECT 1 FROM manual_age_reviews newer WHERE newer.member_id=r.member_id AND newer.submitted>r.submitted)))`;
 export async function flushAlerts(env,transport=fetch){
  if(!env.TELEGRAM_BOT_TOKEN||env.TELEGRAM_MEMBER_NOTIFICATIONS_ENABLED!=="true")return;

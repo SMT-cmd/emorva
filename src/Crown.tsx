@@ -561,14 +561,14 @@ export default function Crown() {
               {!manage&&!contestant&&!reference&&<CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)} supporterOnly={supporterOnly} agentInvite={namedInvite}/>}
               <div id="join-crown" className="cr-join-anchor" />
               {!manage&&!contestant&&!reference&&section!=="#leaderboard"&&open&&round.signedIn&&round.campaignSchedule&&!supporterOnly&&!round.mine&&<div className="cr-entry-steps">
-                <p><b>Age verification:</b> {verified?"Verified.":round.ownAgeStage==="pending"?"Photos received. Review pending.":"Not verified yet."} Your Crown portrait can be saved privately while your age check is pending.</p>
+                <p><b>Age verification:</b> {verified?"Verified.":round.ownAgeStage==="pending"?"Photos received. Review pending.":"Not verified yet."} Complete age verification before uploading your Crown portrait.</p>
                 {!verified&&<details><summary>{round.ownAgeStage==="pending"?"View age review status":"Start private age verification"}</summary><CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/></details>}
               </div>}
               {!manage&&!contestant&&!reference&&round.campaignSchedule&&round.signedIn&&supporterOnly&&<p className="cr-eligibility-help">Crown entry is for women aged 18 or older. Your current account details do not meet this requirement. You can still view and support contestants. If your recorded account details are incorrect, <a href="/app?view=profile&section=support">contact support</a>.</p>}
               {!manage &&
                 open &&
                 !contestant && !reference && section!=="#leaderboard" && !round.mine &&
-                !supporterOnly &&
+                !supporterOnly && (!round.campaignSchedule || !round.signedIn || verified) &&
                 (round.signedIn ? (
                   <form id="crown-entry-form"
                     onSubmit={(e) => {
@@ -589,7 +589,7 @@ export default function Crown() {
                     <p>
                       {round.practice
                         ? round.memberEntry ? "For women aged 18+. Your public entry is separate from your private profile. Sign in to this account to manage it." : "Use this browser to manage or remove your entry. Registration is separate from your matchmaking account."
-                        : "Choose one public portrait and a name. Your entry stays private until our review team verifies your age and approves your portrait. No Telegram or matchmaking profile needed."}
+                        : "Choose one public portrait and a name. Your age is verified. Your entry stays private until our review team approves your portrait. No Telegram or matchmaking profile needed."}
                     </p>
                     <label>
                       Public name

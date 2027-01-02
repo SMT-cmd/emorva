@@ -181,3 +181,25 @@ test("pending age-unverified contestant is visible only in authenticated Founder
  assert.equal(f.raw.prepare("SELECT count(*) n FROM crown_photos").get().n,1);
  assert.equal((await (await get()).json()).entries.length,0);
 });
+
+test("new Crown portrait submission is rejected until private adult check passes",async t=>{
+ const f=fixture(t);await f.create();t.mock.method(Date,"now",()=>open+1000);
+ const raw=new DatabaseSync(":memory:");t.after(()=>raw.close());
+ for(const file of ["schema.sql","staged/email-web-session.sql","staged/manual-age.sql","staged/signup-progress.sql"])raw.exec(readFileSync(new URL("../database/"+file,import.meta.url),"utf8"));
+ raw.exec("ALTER TABLE member_profiles ADD COLUMN gender TEXT; CREATE TABLE staged_founder_roles(member_id TEXT PRIMARY KEY);");
+ const env={...f.env,DB:binding(raw),EMAIL_SIGNIN_ENABLED:"true",EMORVA_AUTH_URL:"https://fixture.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_fixture"};
+ const {emailCookie,emailSession}=await import("../functions/_lib/email-signin.js");
+ const subject=crypto.randomUUID(),id="email:"+subject,cookie=emailCookie(await emailSession(env,{id:subject,email_confirmed_at:"2026-01-01"},{enroll:true})).split(";")[0];
+ raw.prepare("INSERT INTO member_profiles(member_id,gender,age_years) VALUES(?,'female',25)").run(id);
+ const {onRequestPost}=await import("../functions/api/crown.js");
+ const enter=()=>onRequestPost({env,request:new Request(CROWN_ORIGIN+"/api/crown",{method:"POST",headers:{cookie,origin:CROWN_ORIGIN,"content-type":"application/json"},body:JSON.stringify({round:round.id,action:"enter",woman18:true,age:25,name:"Fixture Contestant",consent:true,photo:"data:image/jpeg;base64,"+Buffer.from([255,216,255,...Array(150).fill(1),255,217]).toString("base64"),acceptEntryRules:true,rulesDigest:digest})})});
+ assert.equal((await enter()).status,403);
+ raw.prepare("INSERT INTO manual_age_reviews(id,member_id,age,consent_version,submitted,state) VALUES('fixture-review',?,25,'manual-v1',?,'pending')").run(id,open);
+ assert.equal((await enter()).status,403);
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM crown_photos").get().n,0);
+ raw.prepare("UPDATE manual_age_reviews SET state='passed' WHERE member_id=?").run(id);
+ raw.prepare("UPDATE members SET status='active',adult_assurance_status='passed' WHERE id=?").run(id);
+ assert.equal((await enter()).status,200);
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM crown_photos").get().n,1);
+ assert.equal(f.raw.prepare("SELECT approved_ms FROM crown_entries").get().approved_ms,null);
+});

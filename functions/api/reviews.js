@@ -31,9 +31,10 @@ export async function onRequestPost({request,env}){
    const rows=await q(`SELECT t.id,t.kind,t.ref,t.round,t.outcome,t.flagged,t.seen,(SELECT decision FROM review_recommendations WHERE task_id=t.id) recommendation,(SELECT seen FROM review_recommendations WHERE task_id=t.id) recommendationSeen,
     coalesce(a.display_name,'Assigned agent') agentName, CASE WHEN t.actor=t.agent THEN coalesce(a.display_name,'Assigned agent') ELSE 'Founder' END reviewer,
     CASE WHEN t.actor=t.agent THEN 1 ELSE 0 END byAgent,
+    (SELECT CASE WHEN r.consent_version IN ('manual-v2-agent','manual-v2-agent-telegram') AND r.state='pending' THEN 1 ELSE 0 END FROM manual_age_reviews r WHERE r.id=substr(t.ref,7) AND r.member_id=t.applicant AND t.round='match') agentEvidence,
     (SELECT adult_assurance_status='passed' AND status='active' FROM members WHERE id=t.applicant) ready,
     (SELECT public_name FROM member_profiles WHERE member_id=t.applicant AND t.round='match') name
-    ${scope} AND (t.kind='crown' OR (t.round='match' AND EXISTS(SELECT 1 FROM manual_age_reviews r WHERE r.id=substr(t.ref,7) AND r.member_id=t.applicant AND r.state IN ('pending','passed'))))
+    ${scope} AND (t.kind='crown' OR (t.round='match' AND EXISTS(SELECT 1 FROM manual_age_reviews r WHERE r.id=substr(t.ref,7) AND r.member_id=t.applicant AND (r.state IN ('pending','passed') OR (t.flagged IS NOT NULL AND t.outcome='approve' AND r.state='retry')))))
     AND (t.outcome IN ('approve','decline','passed','retry') OR (t.outcome IS NULL AND (t.round='match' OR t.created>unixepoch()-604800)))
     ORDER BY t.seen IS NULL DESC,t.created DESC LIMIT 80`,actor).all();
    if(owner)return reply({rows:rows.results});
@@ -79,6 +80,24 @@ export async function onRequestPost({request,env}){
   }
   if(!["approve","decline","passed","retry"].includes(t.outcome)||owner!==(t.actor===t.agent))throw new ApiError(409,"Refresh your reviews.");
   if(owner&&b.action==="flag"&&!t.flagged){
+   // For a completed, consented age decision, the evidence has already been deleted.
+   // A Founder flag revokes clearance and requests fresh evidence, rather than pretending
+   // the deleted submission can be verified again. Keep the original actor and audit.
+   if(t.kind==="age"&&t.round==="match"&&t.outcome==="approve"){
+    const ref=t.ref.slice(6),age=await q("SELECT 1 FROM manual_age_reviews WHERE id=? AND member_id=? AND state='passed' AND reviewer=? AND consent_version IN ('manual-v2-agent','manual-v2-agent-telegram')",ref,t.applicant,t.agent).first();
+    if(age){
+     const audit=crypto.randomUUID();
+     const ops=[q("UPDATE review_tasks SET flagged=unixepoch(),flag_by=?,seen=unixepoch() WHERE id=? AND actor=agent AND outcome='approve' AND flagged IS NULL AND EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=?) AND EXISTS(SELECT 1 FROM manual_age_reviews r WHERE r.id=? AND r.state='passed' AND r.reviewer=review_tasks.agent AND NOT EXISTS(SELECT 1 FROM manual_age_reviews newer WHERE newer.member_id=r.member_id AND (newer.submitted>r.submitted OR (newer.submitted=r.submitted AND newer.rowid>r.rowid))))",actor,t.id,actor,ref),
+      q("INSERT INTO admin_audit(id,actor,action,subject) SELECT ?,?,'flag:age:approve',? WHERE changes()=1",audit,actor,t.id),
+      q("UPDATE manual_age_reviews SET state='retry' WHERE id=? AND EXISTS(SELECT 1 FROM admin_audit WHERE id=?)",ref,audit),
+      q("UPDATE members SET adult_assurance_status='unverified',age_assured_at=NULL WHERE id=? AND EXISTS(SELECT 1 FROM admin_audit WHERE id=?)",t.applicant,audit),
+      q("UPDATE member_profiles SET visibility='hidden',permits_invites=0 WHERE member_id=? AND EXISTS(SELECT 1 FROM admin_audit WHERE id=?)",t.applicant,audit),
+      q("INSERT OR IGNORE INTO age_alerts(review_id,kind,recipient) SELECT id,state,member_id FROM manual_age_reviews WHERE id=? AND consent_version='manual-v2-agent-telegram' AND EXISTS(SELECT 1 FROM admin_audit WHERE id=?)",ref,audit)];
+     const [result]=await env.DB.batch(ops);
+     if(!result.meta.changes)throw new ApiError(409,"This decision has changed. Refresh your reviews.");
+     return reply({ok:true});
+    }
+   }
    const next=crypto.randomUUID();
    if(t.kind==="crown"){
     if(t.outcome!=="approve")throw new ApiError(409,"Declined photos are deleted. A new submission is required.");

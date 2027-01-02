@@ -18,7 +18,7 @@ export async function direct(env,chat,text,label,path){
 export async function deliverResults(env){
  const {results}=await env.DB.prepare(`SELECT n.id,n.kind,n.source,m.id member,m.telegram_user_id chat,
  EXISTS(SELECT 1 FROM browser_alerts b WHERE b.member_id=m.id) push,
- EXISTS(SELECT 1 FROM manual_age_reviews r WHERE r.member_id=m.id AND r.state='passed' AND r.consent_version='manual-v1-telegram') opted
+ EXISTS(SELECT 1 FROM manual_age_reviews r WHERE r.member_id=m.id AND r.state='passed' AND r.consent_version IN ('manual-v1-telegram','manual-v2-agent-telegram')) opted
  FROM member_notices n JOIN members m ON m.id=n.member_id
  WHERE n.kind IN ('passed','published') AND m.status='active' AND m.adult_assurance_status='passed' AND n.created>unixepoch()-604800
  AND ((push AND NOT EXISTS(SELECT 1 FROM review_delivery WHERE event='push:'||n.id))

@@ -257,6 +257,7 @@ async function handle({ request, env, waitUntil }) {
     } else if (member && open && body.action === "enter") {
       if(future){
         if(body.woman18!==true||contestantReady?.next==="supporter"||!["pending","active"].includes(member.status))throw new ApiError(403,"Entry is for women aged 18 or older.");
+        if(!contestantReady?.verified||!contestantReady?.age)throw new ApiError(403,"Complete your private age verification before sending a Crown portrait.");
         validatePortrait(body);
         if(body.acceptEntryRules!==true||body.rulesDigest!==rules?.digest)throw new ApiError(409,"Read and accept the published rules first.");
         await storeAge(env,member.id,body.age);
