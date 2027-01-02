@@ -16,6 +16,8 @@ import { useEffect, useState } from "react";
 import "./crown.css";
 
 type Entry = {
+ replacementRequired?:boolean;
+ replacementSubmitted?:boolean;
  ageReady?:boolean;
  ageStage?:string;
  ageReviewId?:string;
@@ -44,6 +46,7 @@ type Round = {
   ownChannelAnnouncementConsent?:{optedIn:boolean;version:string}|null;
   contestantReady?:{ready:boolean;verified?:boolean;age?:number;eligibility?:"declared"|"required"|"conflict";next?:"signup"|"age"|"profile"|"telegram"|"media"|"supporter"|"eligibility"};
   ownAgeStage?:string;
+  replacementRequired?:boolean;
   futureScheduleId?:string;
   canSelectVotingStart?:boolean;
   sandbox?: boolean;
@@ -481,8 +484,8 @@ export default function Crown() {
                   <h3>{round.practice ? "Manage published entries" : "Crown Review"} · {round.queue?.length||0} pending</h3>
                   {!round.queue?.length && <p>You’re caught up.</p>}
                   <div className="cr-review-list">{round.queue?.map(e=><CrownReviewCard key={e.slug} entry={e} photoUrl={photo(e.photo_key)} busy={busy} practice={!!round.practice}
-                    onApprove={()=>void refresh({action:"approve",slug:e.slug},"Entry published.")}
-                    onDecline={()=>{if(!round.practice||window.confirm("Remove this practice entry, picture and votes?"))void refresh({action:"decline",slug:e.slug},"Entry removed.")}}/>)}</div>
+                    onApprove={()=>void refresh({action:"approve",slug:e.slug,photoKey:e.photo_key},"Entry published.")}
+                    onDecline={()=>{if(!round.practice||window.confirm("Remove this practice entry, picture and votes?"))void refresh({action:"decline",slug:e.slug,photoKey:e.photo_key},"Entry removed.")}}/>)}</div>
                 </section>
               )}
               {!manage&&contestant&&!visibleVoteForm&&<section id="votes"><h3>{contestant.display_name}</h3><CrownPortrait src={photo(contestant.photo_key)} alt={"Contest portrait of "+contestant.display_name} focus={contestant.focus} large/><p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p><p>Voting is not open.</p><a href={crownStandings}>View contestants</a></section>}
@@ -681,6 +684,7 @@ export default function Crown() {
                       }[round.mine]
                     }
                   </h3>
+                  {round.mine==="pending"&&round.replacementRequired&&<div className="cr-entry-steps"><h4>Replace your Crown portrait</h4><p>Our review team requested a new portrait. Your entry, voting link and any confirmed votes stay the same. Do not withdraw or create another account.</p>{round.contestantReady?.ready?<form onSubmit={e=>{e.preventDefault();void refresh({action:"replace_portrait",slug:round.slug,photo:pic,focus,consent},"Replacement sent for review.");}}><label>New Crown portrait<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={async e=>{const file=e.target.files?.[0];preview("");setFocus({...DEFAULT_FOCUS});agree(false);fail("");if(!file)return;wait(true);try{preview(await prepare(file))}catch(err){fail(err instanceof Error?err.message:"Choose a readable JPG.")}finally{wait(false)}}}/></label>{pic&&<PortraitEditor src={pic} alt="Your replacement portrait" value={focus} onChange={setFocus} busy={busy}/>}<label className="cr-check"><input type="checkbox" required checked={consent} onChange={e=>agree(e.target.checked)}/>I own this new portrait and agree to display it with my name publicly after approval.</label>{error&&<p role="alert">{error}</p>}<button disabled={busy||!pic||!consent}>Send replacement for review</button></form>:<p>Complete your private age verification and confirm Crown eligibility before uploading.</p>}</div>}
                   {(round.mine==="pending"||round.mine==="approved")&&round.ownChannelAnnouncementConsent&&<div className="cr-community"><h4>Optional Telegram announcement</h4><p>After approval, EmorvaBot can share your approved Crown portrait, public contestant name and link in the official Emorva Telegram channel. Copies shared there may remain online. Changing this preference will not send or resend a post. This does not affect your entry or eligibility.</p>
                     <button type="button" disabled={busy} onClick={()=>void refresh({action:"channel_announcement_consent",version:round.ownChannelAnnouncementConsent?.version,optedIn:!round.ownChannelAnnouncementConsent?.optedIn},"Announcement preference saved.")}>{round.ownChannelAnnouncementConsent.optedIn?"Turn off Telegram announcement":"Allow Telegram portrait announcement"}</button>
                     <p>{round.ownChannelAnnouncementConsent.optedIn?"Your optional photo announcement is enabled.":"Your photo and name will not be automatically announced on Telegram."}</p></div>}
@@ -744,7 +748,7 @@ export default function Crown() {
                         ))}
                     </>
                   )}
-                  {round.mine !== "withdrawn" &&
+                  {round.mine !== "withdrawn" && !round.replacementRequired &&
                     (confirm ? (
                       <>
                         <p>

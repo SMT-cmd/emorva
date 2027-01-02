@@ -203,3 +203,67 @@ test("new Crown portrait submission is rejected until private adult check passes
  assert.equal(f.raw.prepare("SELECT count(*) n FROM crown_photos").get().n,1);
  assert.equal(f.raw.prepare("SELECT approved_ms FROM crown_entries").get().approved_ms,null);
 });
+
+test("only a Founder-flagged pending Crown member may replace once, preserving slug, rules and votes",async t=>{
+ const f=fixture(t);await f.create();t.mock.method(Date,"now",()=>open+1000);
+ const raw=new DatabaseSync(":memory:");t.after(()=>raw.close());
+ for(const file of ["schema.sql","staged/email-web-session.sql","staged/manual-age.sql","staged/review-clearance.sql","staged/signup-progress.sql"])raw.exec(readFileSync(new URL("../database/"+file,import.meta.url),"utf8"));
+ raw.exec("ALTER TABLE member_profiles ADD COLUMN gender TEXT; CREATE TABLE staged_founder_roles(member_id TEXT PRIMARY KEY); CREATE TABLE staged_agent_applications(member_id,state,display_name);");
+ for(const file of ["crown-portrait-positions.sql","crown-portrait-positions-live.sql"])f.raw.exec(readFileSync(new URL("../database/staged/"+file,import.meta.url),"utf8"));
+ // A single D1 database serializes transactions; the in-memory binding cannot overlap BEGIN.
+ const batch=f.db.batch.bind(f.db);let tail=Promise.resolve();f.db.batch=stmts=>{const result=tail.then(()=>batch(stmts));tail=result.catch(()=>{});return result;};
+ const {emailCookie,emailSession}=await import("../functions/_lib/email-signin.js"),founderSubject=crypto.randomUUID();
+ const env={...f.env,DB:binding(raw),EMAIL_SIGNIN_ENABLED:"true",EMORVA_AUTH_URL:"https://fixture.supabase.co",EMORVA_AUTH_PUBLISHABLE_KEY:"sb_publishable_fixture",FOUNDER_SUPABASE_SIGNIN_ENABLED:"true",FOUNDER_SUPABASE_SUBJECT:founderSubject};
+ const account=async(subject=crypto.randomUUID())=>({id:"email:"+subject,cookie:emailCookie(await emailSession(env,{id:subject,email_confirmed_at:"2026-01-01"},{enroll:true})).split(";")[0]});
+ const [founder,member,other]=await Promise.all([account(founderSubject),account(),account()]);
+ raw.prepare("INSERT INTO staged_founder_roles VALUES(?)").run(founder.id);
+ for(const p of [member,other]){
+  raw.prepare("INSERT INTO member_profiles(member_id,gender,age_years) VALUES(?,'female',25)").run(p.id);
+  raw.prepare("UPDATE members SET status='active',adult_assurance_status='passed' WHERE id=?").run(p.id);
+ }
+ const oldBytes=Buffer.from([255,216,255,...Array(150).fill(1),255,217]),newBytes=Buffer.from([255,216,255,...Array(150).fill(2),255,217]);
+ f.raw.prepare("INSERT INTO crown_entries VALUES(?,?,?,?,?,?,NULL,NULL)").run(round.id,"entrant",member.id,"Fixture Contestant","old.jpg",open);
+ f.raw.prepare("INSERT INTO crown_photos VALUES(?,?)").run("old.jpg",oldBytes);
+ f.raw.prepare("INSERT INTO crown_direct_entry_consents VALUES(?,?,?,?)").run(round.id,"entrant",digest,open);
+ f.raw.prepare("INSERT INTO crown_live_orders(reference,buyer,round_id,slug,votes,amount_minor,created_ms,paid_ms,opens_ms,closes_ms,email_hash,rules_digest,provider,account,merchant,state) VALUES('fixture','buyer',?,'entrant',2,10000,?,?,?,?,'0000000000000000000000000000000000000000000000000000000000000000',?,'paystack','fixture','fixture','success')").run(round.id,open,open,open,close,digest);
+ const {onRequestGet,onRequestPost}=await import("../functions/api/crown.js");
+ const get=(p,suffix="")=>onRequestGet({env,request:new Request(CROWN_ORIGIN+"/api/crown"+suffix,{headers:p?{cookie:p.cookie}:{}})});
+ const send=(p,body,suffix="")=>onRequestPost({env,request:new Request(CROWN_ORIGIN+"/api/crown"+suffix,{method:"POST",headers:{cookie:p.cookie,origin:CROWN_ORIGIN,"content-type":"application/json"},body:JSON.stringify({round:round.id,slug:"entrant",...body})})});
+ const data={action:"replace_portrait",photo:"data:image/jpeg;base64,"+newBytes.toString("base64"),consent:true,focus:{x:50,y:50}};
+ assert.equal((await send(member,data)).status,409,"unflagged pending not replaceable");
+ raw.prepare("INSERT INTO review_tasks(id,kind,applicant,ref,round,agent,flagged,flag_by) VALUES('flag','crown',?,'entrant',?,'agent',100,?)").run(member.id,round.id,founder.id);
+ assert.equal((await (await get(member)).json()).replacementRequired,true);
+ assert.equal((await (await get(other)).json()).replacementRequired,undefined);
+ assert.equal((await get(founder,"?manage=1&photo=old.jpg")).status,404);
+ const queue=(await (await get(founder,"?manage=1")).json()).queue[0];
+ assert.equal(queue.replacementRequired,true);assert.equal(queue.photo_key,"");
+ assert.equal((await send(founder,{action:"approve"},"?manage=1")).status,409,"cannot publish old flagged portrait");
+ assert.equal((await send(other,data)).status,409,"wrong account cannot replace");
+ assert.equal((await send(member,{...data,photo:"bad"})).status,400);
+ assert.equal((await send(member,{...data,consent:false})).status,400);
+ assert.equal((await send(member,{...data,photo:"data:image/jpeg;base64,"+oldBytes.toString("base64")})).status,400,"must choose different image");
+ raw.prepare("UPDATE members SET adult_assurance_status='unverified' WHERE id=?").run(member.id);
+ assert.equal((await send(member,data)).status,403);
+ raw.prepare("UPDATE members SET adult_assurance_status='passed' WHERE id=?").run(member.id);
+ f.raw.prepare("UPDATE crown_entries SET withdrawn_ms=?").run(open);
+ assert.equal((await send(member,data)).status,409,"withdrawn cannot rejoin");
+ f.raw.exec("UPDATE crown_entries SET withdrawn_ms=NULL");
+ const pair=await Promise.all([send(member,data),send(member,data)]);
+ assert.deepEqual(pair.map(x=>x.status).sort(),[200,409]);
+ const entry=f.raw.prepare("SELECT * FROM crown_entries").get();
+ assert.equal(entry.slug,"entrant");assert.equal(entry.member_id,member.id);assert.equal(entry.display_name,"Fixture Contestant");assert.equal(entry.approved_ms,null);
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM crown_photos").get().n,1);
+ assert.equal(f.raw.prepare("SELECT count(*) n FROM crown_photos WHERE photo_key='old.jpg'").get().n,0);
+ assert.equal(f.raw.prepare("SELECT rules_digest FROM crown_direct_entry_consents").get().rules_digest,digest);
+ assert.equal(f.raw.prepare("SELECT votes FROM crown_live_orders").get().votes,2);
+ assert.equal((await get(null,"?photo="+entry.photo_key)).status,404);
+ assert.equal((await get(founder,"?manage=1&photo="+entry.photo_key)).status,200);
+ assert.equal((await get(founder,"?manage=1&photo=old.jpg")).status,404);
+ assert.equal((await (await get(member)).json()).replacementRequired,undefined);
+ assert.equal((await send(member,data)).status,409,"one upload per flag");
+ assert.equal((await send(founder,{action:"approve",photoKey:"old.jpg"},"?manage=1")).status,409,"stale approval rejected");
+ assert.equal((await send(founder,{action:"approve",photoKey:entry.photo_key},"?manage=1")).status,200);
+ assert.equal((await get(null,"?photo="+entry.photo_key)).status,200);
+ assert.equal(f.raw.prepare("SELECT votes FROM crown_live_orders").get().votes,2);
+ assert.equal(raw.prepare("SELECT outcome FROM review_tasks").get().outcome,"approve");
+});

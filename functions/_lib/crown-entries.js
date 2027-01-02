@@ -79,7 +79,7 @@ export async function submitEntry(db, round, member, data, now, directRules=null
   return slug;
 }
 
-export async function moderate(db, round, slug, action, actor, now) {
+export async function moderate(db, round, slug, action, actor, now,expectedPhotoKey=null) {
   if (!slugOK(slug) || !["approve", "decline", "withdraw"].includes(action))
     throw new ApiError(400, "Choose an entry.");
   const owner = action === "withdraw";
@@ -88,8 +88,8 @@ export async function moderate(db, round, slug, action, actor, now) {
     : action === "approve"
       ? "approved_ms=?"
       : "withdrawn_ms=?";
-  const check = owner ? "member_id=?" : "approved_ms IS NULL";
-  const args = [now, round, slug, ...(owner ? [actor] : [])];
+  const check = owner ? "member_id=?" : "approved_ms IS NULL AND (? IS NULL OR photo_key=?)";
+  const args = [now, round, slug, ...(owner ? [actor] : [expectedPhotoKey,expectedPhotoKey])];
   const steps = [
     db
       .prepare(
