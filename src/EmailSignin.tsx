@@ -60,12 +60,13 @@ export default function EmailSignin(){
  const stageKey=mode+"-"+part;
  const telegramLink=onboardingCode?telegramOnboardingLink(onboardingCode):telegramSigninLink;
  const destination=!agent&&!founder&&query.getAll("return").length===1&&query.get("return")==="/crown"?"/crown":emailSigninDestination(new URLSearchParams(location.search).get("return"),founder?"/founder":agent?"/agents/apply":"/app"),view=emailFirst?loginStart:signupFirst?signupStart:resetFirst?resetStart:views[mode];
+ const replacementSignin=destination==="/crown#replace-portrait";
  const backDestination=(()=>{const url=new URL(destination,location.origin);if(onboardingCode&&url.pathname==="/app")url.searchParams.set("join",onboardingCode);if(onboardingCode&&url.pathname==="/crown"){const alias=crownReferralAlias(location.search);if(alias)url.searchParams.set("via",alias);const named=namedCrownReferral(location.search);if(named)url.searchParams.set("agentInvite",named);}return url.pathname+url.search+url.hash;})();
  const online=useOnline();
  useEffect(()=>{let keep=true;setUnavailable(false);setEnabled(null);void readAccountJson<{enabled?:boolean;signedIn?:boolean;telegramSignedIn?:boolean;signupEnabled?:boolean;agentSignupProvenance?:boolean}>("/api/email-signin")
   .then(v=>{if(keep){
    setEnabled(v.enabled===true);setSignedIn(v.signedIn===true||v.telegramSignedIn===true);setSignupEnabled(v.signupEnabled===true);setProvenanceEnabled(v.agentSignupProvenance===true);
-   if(initialView.current&&v.signupEnabled===true&&(requestedMode==="signup"||(requestedMode!=="login"&&(onboardingCode||publicAgentSlug))))setMode("signup");
+   if(!replacementSignin&&initialView.current&&v.signupEnabled===true&&(requestedMode==="signup"||(requestedMode!=="login"&&(onboardingCode||publicAgentSlug))))setMode("signup");
    initialView.current=false;
   }})
   .catch(()=>{if(keep){setEnabled(false);setUnavailable(true);}});return ()=>{keep=false;};},[probe,onboardingCode,publicAgentSlug,requestedMode]);
@@ -167,7 +168,7 @@ export default function EmailSignin(){
  </form>
  <div className="email-actions">
  {emailFirst?<>
- {signupEnabled&&<p>New to Emorva? <button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("signup")}>Create an account</button></p>}
+ {signupEnabled&&!replacementSignin&&<p>New to Emorva? <button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("signup")}>Create an account</button></p>}
  <button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("confirm")}>Use a confirmation code</button>
  </>:!passwordStep&&<>
  {mode==="signup"&&<button type="button" className="email-link" disabled={busy} onClick={()=>switchTo("confirm")}>Use a confirmation code</button>}

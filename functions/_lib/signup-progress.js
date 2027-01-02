@@ -3,6 +3,7 @@ const q=(env,s,...a)=>env.DB.prepare(s).bind(...a);
 export function route(raw){
  if(raw==="/crown#leaderboard")return ["vote",raw];
  if(/^\/crown\?round=[a-z0-9-]{1,48}&entry=[a-z0-9-]{1,48}&votes=(?:[1-9]\d{0,2}|1000)#votes$/.test(raw))return ["vote",raw];
+ if(raw==="/crown#replace-portrait")return ["contest",raw];
  if(raw==="/crown#join-crown"||raw==="/crown")return ["contest","/crown#join-crown"];
  return ["match","/app?view=profile"];
 }

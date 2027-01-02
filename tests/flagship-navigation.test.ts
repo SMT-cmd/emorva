@@ -55,13 +55,13 @@ test("Crown referral sharing makes only verified eligible aliases shareable and 
 });
 
 test("Founder directory/account and a selected Crown contestant survive sign-in",()=>{
- const destinations=["/founder#founder-account","/founder#founder-members","/crown#join-crown","/crown?round=emorva-crown-jan7-2027&entry=fixture&votes=10#votes"];
+ const destinations=["/founder#founder-account","/founder#founder-members","/crown#join-crown","/crown#replace-portrait","/crown?round=emorva-crown-jan7-2027&entry=fixture&votes=10#votes"];
  for(const destination of destinations){
   assert.equal(safeAppDestination(destination),destination);
   const q=new URL(emailSigninHref(destination),"https://example.test").searchParams;
   assert.equal(emailSigninDestination(q.get("return"),"/app"),destination);
  }
- for(const raw of ["/crown?manage=1","/crown?reference=secret","/crown?round=r&entry=e&entry=other","/crown?round=r&entry=%2F%2Fevil.test","/crown?round=r&entry=e&votes=1001","/crown#unknown"]){assert.equal(safeAppDestination(raw),null);}
+ for(const raw of ["/crown?manage=1","/crown?reference=secret","/crown?round=r&entry=e&entry=other","/crown?round=r&entry=%2F%2Fevil.test","/crown?round=r&entry=e&votes=1001","/crown#unknown","/crown?round=r&entry=e#replace-portrait"]){assert.equal(safeAppDestination(raw),null);}
 });
 
 
