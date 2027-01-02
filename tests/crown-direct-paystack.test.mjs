@@ -6,7 +6,7 @@ import {createHash} from "node:crypto";
 import {binding} from "./helpers/d1-sqlite.js";
 import {CROWN_ORIGIN,crownCollecting,crownRules,decemberCrownClose,decemberCrownStart,
   directCrownConfig,liveCrownConfig,liveCrownPublic,liveLeaderboard} from "../functions/_lib/crown-build-wave.js";
-import {receiveCrownPaystackEvent,startDirectCrownOrder} from "../functions/_lib/crown-paystack.js";
+import {receiveCrownPaystackEvent,startDirectCrownOrder,refreshDirectCrownOrder} from "../functions/_lib/crown-paystack.js";
 const round={id:"christmas-2026",opens_ms:decemberCrownStart+3600000,closes_ms:decemberCrownClose};
 const created=round.opens_ms+10000,paid=created+20000,verified=round.closes_ms+30000;
 const rules=[
@@ -221,4 +221,63 @@ test("a contestant's generated personal share URL serves their portrait and exac
   assert.ok(html.includes('class="vote-cta" href="'+expected+'">Vote for Contestant'));
  }
  assert.equal(f.requests(),0,"no checkout is initiated by opening a voting link");
+});
+
+function refreshFixture(f){
+ const migration=readFileSync(new URL("../database/staged/crown-direct-payment-refresh.sql",import.meta.url),"utf8");f.raw.exec(migration);f.raw.exec(migration);
+ const data={reference:ref,id:12345,status:"success",domain:"live",currency:"NGN",integration:2159180,amount:10000,fees:100,paid_at:new Date(paid).toISOString()};
+ let verifications=0;
+ const recover=(overrides={})=>refreshDirectCrownOrder({env:f.env,origin:CROWN_ORIGIN,reference:ref,memberId:buyer.id,now:verified,fetcher:async(url,request)=>{verifications++;assert.equal(url,"https://api.paystack.co/transaction/verify/"+ref);assert.equal(request.method,"GET");return Response.json({status:true,data:{...data,...overrides.provider}})},...overrides});
+ return {recover,verifications:()=>verifications};
+}
+test("buyer-bound missed webhook recovery verifies the exact transaction independently, once",async t=>{
+ const f=fixture(t);await f.open();const r=refreshFixture(f);
+ await assert.rejects(r.recover({memberId:"wrong"}),/unavailable in this browser/);
+ await assert.rejects(r.recover({memberId:null,guestId:"guest:"+"a".repeat(64)}),/unavailable in this browser/);
+ await assert.rejects(r.recover({reference:"arbitrary-ref"}),/unavailable in this browser/);
+ assert.equal(r.verifications(),0);
+ assert.deepEqual(await r.recover(),{state:"success",confirmed:true});assert.equal(f.order().paid_ms,paid);assert.equal(await f.tally(),2);
+ assert.deepEqual(await r.recover(),{state:"success",confirmed:true});assert.equal(r.verifications(),1);
+ await f.capture();assert.equal(await f.tally(),2);assert.equal(f.order().version,1);
+ assert.equal(f.raw.prepare("SELECT transaction_id FROM crown_direct_checkout").get().transaction_id,"12345");
+});
+test("unverified, forged amount, merchant mismatch, provider error and cooldown never count votes",async t=>{
+ const f=fixture(t);await f.open();const r=refreshFixture(f);
+ const pending=await r.recover({provider:{status:"pending"}});assert.deepEqual(pending,{state:"pending",confirmed:false});
+ assert.deepEqual(await r.recover(),{state:"pending",confirmed:false,throttled:true});assert.equal(r.verifications(),1);
+ await assert.rejects(r.recover({now:verified+60000,provider:{amount:5000}}),/independently confirmed/);
+ await assert.rejects(r.recover({now:verified+120000,provider:{integration:999}}),/independently confirmed/);
+ await assert.rejects(r.recover({now:verified+180000,provider:{reference:"crown-direct-wrong"}}),/independently confirmed/);
+ await assert.rejects(r.recover({now:verified+240000,provider:{currency:"USD"}}),/independently confirmed/);
+ await assert.rejects(r.recover({now:verified+300000,fetcher:async()=>{throw Error("provider unavailable")}}),/Checkout service unavailable/);
+ assert.equal(f.order().state,"pending");assert.equal(f.order().provider_verified_ms,null);assert.equal(await f.tally(),0);
+ assert.deepEqual(await r.recover({now:verified+360000}),{state:"success",confirmed:true});assert.equal(await f.tally(),2);
+});
+test("late captured payment and signed dispute stay held; buyer recovery cannot override",async t=>{
+ const f=fixture(t);await f.open();const r=refreshFixture(f);
+ const late=await r.recover({provider:{paid_at:new Date(round.closes_ms+1000).toISOString()}});
+ assert.equal(late.state,"review");assert.equal(late.confirmed,false);assert.equal(await f.tally(),0);
+ const held=fixture(t);await held.open();const h=refreshFixture(held);
+ await receiveCrownPaystackEvent({env:held.env,now:verified,event:{event:"charge.dispute.create",data:{transaction:{reference:ref,id:12345}}}});
+ assert.deepEqual(await h.recover(),{state:"review",confirmed:false});assert.equal(h.verifications(),0);assert.equal(await held.tally(),0);
+});
+test("buyer recovery racing signed webhook cannot count the same capture twice",async t=>{
+ const f=fixture(t);await f.open();const r=refreshFixture(f);
+ const results=await Promise.all([r.recover(),f.capture()]);
+ assert.equal(results[0].confirmed,true);assert.equal(results[1],true);
+ assert.equal(await f.tally(),2);assert.equal(f.order().version,1);
+});
+test("guest recovery HTTP endpoint requires exact secure buyer cookie and same origin",async t=>{
+ const f=fixture(t);refreshFixture(f);
+ const {guestBuyer}=await import("../functions/_lib/crown-guest-buyer.js");
+ const req=new Request(CROWN_ORIGIN+"/api/crown-payment-status");
+ const guest=await guestBuyer(req,true),cookie=guest.cookie.split(";")[0];
+ await f.open({member:null,guestId:guest.id});
+ const {onRequestPost,onRequestGet}=await import("../functions/api/crown-payment-status.js");
+ let calls=0;t.mock.method(globalThis,"fetch",async(url,options)=>{calls++;assert.equal(url,"https://api.paystack.co/transaction/verify/"+ref);assert.equal(options.method,"GET");return Response.json({status:true,data:{reference:ref,id:12345,status:"success",domain:"live",currency:"NGN",amount:10000,fees:100,paid_at:new Date(paid).toISOString()}})});
+ t.mock.method(Date,"now",()=>verified);
+ const send=(c,origin=CROWN_ORIGIN)=>onRequestPost({env:f.env,request:new Request(CROWN_ORIGIN+"/api/crown-payment-status",{method:"POST",headers:{origin,"content-type":"application/json",...(c?{cookie:c}:{})},body:JSON.stringify({reference:ref})})});
+ assert.equal(onRequestGet().status,405);assert.equal((await send(cookie,"https://elsewhere.example")).status,403);
+ assert.equal((await send("")).status,403);assert.equal((await send(cookie+"; "+cookie)).status,403);
+ assert.equal(calls,0);const result=await send(cookie);assert.equal(result.status,200);assert.equal((await result.json()).confirmed,true);assert.equal(calls,1);assert.equal(await f.tally(),2);
 });

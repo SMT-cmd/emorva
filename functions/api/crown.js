@@ -1,3 +1,4 @@
+import {guestBuyer} from "../_lib/crown-guest-buyer.js";
 import {dispatchReplacementNotices} from "../_lib/crown-replacement-notices.js";
 import {replacementGrant,queueGrant,replaceFlaggedPortrait,declinedPermitsInstalled,declinedPortraits,authorizeDeclinedPortrait,notifyExistingDeclinedPortrait} from "../_lib/crown-replacement.js";
 import {assign,finishCrown} from "../_lib/review-tasks.js";
@@ -33,17 +34,6 @@ import {
   moderate,
 } from "../_lib/crown-entries.js";
 
-// A browser-bound buyer key keeps guest receipts private across Paystack redirects.
-async function guestBuyer(request,create=false){
- const name="__Host-emorva-voter";
- let token=(request.headers.get("cookie")||"").split(";").map(s=>s.trim()).find(s=>s.startsWith(name+"="))?.slice(name.length+1);
- if(!/^[a-f0-9]{64}$/.test(token||"")){
-  if(!create)return null;
-  token=(crypto.randomUUID()+crypto.randomUUID()).replaceAll("-","");
- }
- const id="guest:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),n=>n.toString(16).padStart(2,"0")).join("");
- return {id,cookie:name+"="+token+"; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax"};
-}
 const headers = {
   "cache-control": "private, no-store",
   vary: "Cookie",
@@ -368,9 +358,9 @@ async function handle({ request, env, waitUntil }) {
   let receipt;
   const guestReceipt=live&&reference&&config.mode==="paystack-direct"?await guestBuyer(request):null;
   if (live && (member||guestReceipt)) {
-    const order=await db.prepare(`SELECT votes,amount_minor,state,slug,round_id FROM crown_live_orders
+    const order=await db.prepare(`SELECT reference,votes,amount_minor,state,slug,round_id FROM crown_live_orders
     WHERE round_id=? AND (buyer=? OR buyer=?) AND (? IS NULL OR reference=?) ORDER BY created_ms DESC LIMIT 1`).bind(id,member?.id??null,guestReceipt?.id??null,reference,reference).first();
-    if (order) receipt={votes:order.votes,amount:order.amount_minor/100,
+    if (order) receipt={reference:order.reference,votes:order.votes,amount:order.amount_minor/100,
       ...(order.state==="success"?{confirmed:true,slug:order.slug,round:order.round_id}:{}),
       status:{success:"Votes confirmed",refunded:"Refund recorded",review:"Payment under review",
         failed:"Payment failed",cancelled:"Payment cancelled"}[order.state]||"Awaiting confirmation"};

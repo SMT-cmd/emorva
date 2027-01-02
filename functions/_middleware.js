@@ -32,6 +32,7 @@ apiMethods.set("/api/agent-roster","GET, HEAD, POST");
 apiMethods.set("/api/crown-notify","POST");
 apiMethods.set("/api/crown-build-wave-events","POST");
 apiMethods.set("/api/crown","GET, HEAD, POST");
+apiMethods.set("/api/crown-payment-status","POST");
 apiMethods.set("/api/crown-agent-surplus","GET, HEAD, POST");
 apiMethods.set("/api/agent-signup-provenance","GET, HEAD, POST");
 apiMethods.set("/api/availability","GET, HEAD, POST, DELETE");
