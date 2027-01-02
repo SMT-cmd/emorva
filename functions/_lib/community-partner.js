@@ -1,7 +1,7 @@
 import {agentAssistantEnabled,eligible,verifyChat} from './telegram-agent-assistant.js';
 import {welcomeTelegram} from './telegram-channel-welcome.js';
 import {programme,schedule,screen} from './community-plan.js';
-import {fylAnnouncementBody,loadFylCrownCandidate} from './crown-fyl-delivery.js';
+import {fylAnnouncementBody,loadFylCrownCandidate,loadFylMainApproved} from './crown-fyl-delivery.js';
 const origin='https://emorva.afrinethub.com.ng';
 export const fylSignup=origin+'/fyl-connect';
 export const fylCrown=fylSignup+'/crown';
@@ -66,7 +66,7 @@ export async function editFylCrownPost(e,p,row,verified,now,load=loadFylCrownCan
   await q(e,"UPDATE community_partner_crown_posts SET display_state=?,edit_status='done' WHERE agent_id=? AND slot=? AND edit_claim=?",payload.displayState,p.agent_id,row.slot,row.edit_version).run();
  }catch{await q(e,"UPDATE community_partner_crown_posts SET edit_status='check',display_state='unknown' WHERE agent_id=? AND slot=? AND edit_claim=?",p.agent_id,row.slot,row.edit_version).run()}
 }
-export async function tickPartner(e,now=Date.now(),transport,loadCrown=loadFylCrownCandidate){
+export async function tickPartner(e,now=Date.now(),transport,loadCrown=loadFylCrownCandidate,loadApproved=loadFylMainApproved){
  // Cleanup even after central pause, owner disconnect or member deletion.
  const stale=(await q(e,`SELECT DISTINCT l.card FROM community_partner_log l LEFT JOIN community_cards c ON c.id=l.card LEFT JOIN members m ON m.id=c.owner WHERE l.card IS NOT NULL AND l.removed=0 AND l.state='sent' AND (c.id IS NULL OR m.id IS NULL OR c.state<>'live' OR c.expires<=unixepoch() OR m.status<>'active' OR m.adult_assurance_status<>'passed' OR m.telegram_user_id IS NOT c.tg) LIMIT 4`).all()).results;
  for(const v of stale)await removePartnerCard(e,v.card,transport);
@@ -77,6 +77,14 @@ export async function tickPartner(e,now=Date.now(),transport,loadCrown=loadFylCr
  let main=slot?await q(e,'SELECT * FROM community_log WHERE slot=?',slot.key).first():null;
  if(main&&main.at<p.activated_at)main=null;
  let due=slot&&main&&(['sent','posted'].includes(main.state))&&!await q(e,'SELECT 1 FROM community_partner_log WHERE agent_id=? AND slot=?',p.agent_id,slot.key).first();
+ let earlyEvent=null;
+ // A confirmed morning/idle-clock Crown event is a durable partner job, not
+ // an old timed slot. Missing or ambiguous partner receipts are never replayed.
+ if(!due){try{
+  const events=await q(e,`SELECT l.*,c.round,c.slug FROM community_log l JOIN community_crown_slots c ON c.slot=l.slot WHERE l.slot LIKE 'crown-now:%' AND l.state='posted' AND l.at>=? AND l.at>=? AND NOT EXISTS(SELECT 1 FROM community_partner_log v WHERE v.agent_id=? AND v.slot=l.slot) AND NOT EXISTS(SELECT 1 FROM community_partner_crown_posts v WHERE v.agent_id=? AND v.round=c.round AND v.slug=c.slug) ORDER BY l.at,l.slot LIMIT 6`,p.activated_at,Math.floor(now/1000)-86400,p.agent_id,p.agent_id).all();
+  let event;for(const candidate of events.results){if(await loadApproved(e,candidate,now).catch(()=>false)){event=candidate;break}}
+  if(event){slot={type:'contestant',key:event.slot};main=event;earlyEvent={round:event.round,slug:event.slug};due=true;}
+ }catch{}}
  // One guide after activation, not a repeat of the earlier flyer; regular slots take priority.
  if(!due&&!await q(e,"SELECT 1 FROM community_partner_log WHERE agent_id=? AND slot='fyl-launch-guide-v1'",p.agent_id).first()){slot={type:'guide',key:'fyl-launch-guide-v1'};main={state:'sent'};due=true;}
  const edit=await pendingCrownEdit(e,p);
@@ -94,11 +102,13 @@ export async function tickPartner(e,now=Date.now(),transport,loadCrown=loadFylCr
  }
  let payload=partnerPayload(slot,now,main,card,photo);if(!payload)return;
  let crownEvent=null;
- if(slot.type==='contestant'){try{crownEvent=await q(e,'SELECT round,slug FROM community_crown_slots WHERE slot=?',slot.key).first()}catch{} }
+ if(earlyEvent)crownEvent=earlyEvent;
+ else if(slot.type==='contestant'){try{crownEvent=await q(e,'SELECT round,slug FROM community_crown_slots WHERE slot=?',slot.key).first()}catch{} }
 
  const fresh=await partnerConfigured(e);if(fresh?.agent_id!==p.agent_id||fresh.chat_id!==p.chat_id||fresh.revision!==p.revision )return;
  const latestSettings=await q(e,'SELECT * FROM community_controls WHERE id=1').first();
- if(latestSettings?.paused||(slot.type!=='guide'&&schedule(Date.now(),latestSettings)?.key!==slot.key))return;
+ if(latestSettings?.paused||(!earlyEvent&&slot.type!=='guide'&&schedule(Date.now(),latestSettings)?.key!==slot.key))return;
+ if(earlyEvent&&!await loadApproved(e,earlyEvent,Date.now()).catch(()=>false))return;
  const claim=await q(e,`INSERT OR IGNORE INTO community_partner_log(agent_id,slot,chat_id,at,state,card) VALUES(?,?,?,?,'sending',?)`,p.agent_id,slot.key,p.chat_id,Math.floor(now/1000),card?.id??null).run();
  if(!claim.meta.changes)return;
  let crownState='generic';
@@ -106,6 +116,7 @@ export async function tickPartner(e,now=Date.now(),transport,loadCrown=loadFylCr
   if(crownEvent){
    const exactClaim=await q(e,"INSERT OR IGNORE INTO community_partner_crown_posts(agent_id,slot,round,slug,display_state) VALUES(?,?,?,?,'generic')",p.agent_id,slot.key,crownEvent.round,crownEvent.slug).run();
    if(!exactClaim.meta.changes)throw Error();
+   if(earlyEvent&&!await loadApproved(e,earlyEvent,Date.now()).catch(()=>false))throw Error();
    const candidate=await loadCrown(e,crownEvent,p.chat_id,Date.now()).catch(()=>null);
    const rendered=fylAnnouncementBody(crownEvent,candidate);crownState=rendered.displayState;
    if(crownState==='identified')payload=['sendMessage',rendered.body];

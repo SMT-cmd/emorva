@@ -69,3 +69,20 @@ test('exact paired Crown events: main-only generic, second consented portrait, n
  // Revocation removes the identity from the exact prior message.
  consent=false;f.db.prepare("UPDATE community_partner_crown_posts SET edit_version=2 WHERE slot=?").run(first);await tickPartner(f.env,when,f.transport,load);edits=f.calls.filter(c=>c.method==='editMessageText');assert.equal(edits.length,2);assert.doesNotMatch(edits[1].body.text,/First Lady/);assert.equal(edits[1].body.link_preview_options.is_disabled,true);
 });
+
+test("morning Crown receipt mirrors exact current FYL-consented event once, safely skips old/unknown events",async t=>{
+ const f=fixture(t),when=Date.parse("2027-01-02T08:30:00+01:00");t.mock.method(Date,"now",()=>when);
+ const seed=(slot,slug,state="posted")=>{f.db.prepare("INSERT INTO community_log(slot,at,state) VALUES(?,?,?)").run(slot,when/1000,state);f.db.prepare("INSERT INTO community_crown_slots VALUES(?,'morning-round',?)").run(slot,slug);};
+ seed("2027-01-02:contestant:0","legacy");seed("crown-now:morning-round:uncertain","uncertain","unconfirmed");seed("crown-now:morning-round:withdrawn","withdrawn");seed("crown-now:morning-round:ready","ready");
+ const approved=async(e,event)=>event.slug==="ready"||event.slug==="second";
+ const load=async(e,event,chatId)=>{assert.equal(chatId,String(group));return event.slug==="ready"?{identified:true,name:"Morning Lady",voteOpen:true}:null;};
+ f.setAdmin(false);await tickPartner(f.env,when,f.transport,load,approved);assert.equal(f.groupSends().length,0);
+ f.setAdmin(true);await tickPartner(f.env,when,f.transport,load,approved);await tickPartner(f.env,when,f.transport,load,approved);
+ assert.equal(f.groupSends().length,1);assert.match(f.groupSends()[0].body.text,/Morning Lady/);
+ assert.equal(f.groupSends()[0].body.link_preview_options.url,"https://emorva.afrinethub.com.ng/vote/morning-round/ready?agentInvite=fyl-connect");
+ assert.equal(f.db.prepare("SELECT count(*) n FROM community_partner_crown_posts WHERE slug='ready'").get().n,1);
+ seed("crown-now:morning-round:second","second");f.setFail(true);
+ await tickPartner(f.env,when,f.transport,load,approved);await tickPartner(f.env,when,f.transport,load,approved);
+ assert.equal(f.groupSends().length,2);assert.equal(f.db.prepare("SELECT state FROM community_partner_log WHERE slot='crown-now:morning-round:second'").get().state,"check");
+ assert.equal(f.db.prepare("SELECT count(*) n FROM community_partner_crown_posts WHERE slug IN ('legacy','uncertain','withdrawn')").get().n,0);
+});

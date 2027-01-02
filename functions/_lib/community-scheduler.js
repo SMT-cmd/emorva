@@ -7,6 +7,47 @@ const url=(text,path)=>({text,url:bot+path});
 const make=url("💌 Make a request","request");
 const browse=url("Browse requests","browse");
 const post=(text,...rows)=>["sendMessage",{text,link_preview_options:{is_disabled:true},...(rows.length?{reply_markup:{inline_keyboard:rows}}:{})}];
+// Approved entrant announcements no longer depend on the afternoon window.
+// Retain three attempts per WAT day, the global four-minute pacing rule,
+// and a stable exact entrant event so the partner can follow a confirmed receipt.
+export async function tickCrownNow(e,now=Date.now(),settings=null,drain=drainCrown){
+ const db=e.DB,q=(sql,...args)=>query(e,sql,...args);settings??=await controls(e);
+ if(!settings||settings.paused)return "paused";
+ const date=programme(now).date,seconds=Math.floor(now/1000),start=Date.parse(date+"T00:00:00+01:00")/1000;
+ await q("UPDATE community_log SET state='posted' WHERE state='sending' AND slot LIKE 'crown-now:%' AND EXISTS(SELECT 1 FROM community_crown_slots c WHERE c.slot=community_log.slot)").run();
+ const item=await q("SELECT round,slug FROM community_crown WHERE state='queued' ORDER BY created,round,slug LIMIT 1").first();if(!item)return "empty";
+ if(!/^[a-z0-9-]{1,48}$/.test(item.round)||!/^[a-z0-9-]{1,48}$/.test(item.slug))return "invalid";
+ const key="crown-now:"+item.round+":"+item.slug;
+ const prior=await q("SELECT state,at FROM community_log WHERE slot=?",key).first();
+ const receipt=async()=>e.CROWN_BUILD_WAVE_DB?await e.CROWN_BUILD_WAVE_DB.prepare("SELECT confirmed_ms,message_id FROM crown_channel_announcements WHERE round_id=? AND slug=?").bind(item.round,item.slug).first():null;
+ const finishInterrupted=async()=>{
+  const seen=await receipt().catch(()=>null),linked=await q("SELECT 1 FROM community_crown_slots WHERE slot=? AND round=? AND slug=?",key,item.round,item.slug).first();
+  const confirmed=Boolean(linked||seen?.confirmed_ms&&seen?.message_id),state=confirmed?"posted":seen?"unconfirmed":"check";
+  const ops=[q("UPDATE community_log SET state=? WHERE slot=? AND state='sending'",state,key),q("UPDATE community_crown SET state=? WHERE round=? AND slug=? AND state='queued'",state,item.round,item.slug)];
+  if(confirmed)ops.push(q("INSERT OR IGNORE INTO community_crown_slots(slot,round,slug) VALUES(?,?,?)",key,item.round,item.slug));
+  await db.batch(ops);return state;
+ };
+ // A queue row left behind from an earlier published contestant is never a
+ // new partner event. Recover only this job’s own stable interrupted claim.
+ if(!prior){let old;try{old=await receipt()}catch{return "unavailable"}const associated=await q("SELECT 1 FROM community_crown_slots WHERE round=? AND slug=?",item.round,item.slug).first();
+  if(associated||old){const state=associated||old?.confirmed_ms&&old?.message_id?"posted":"unconfirmed";await q("UPDATE community_crown SET state=? WHERE round=? AND slug=? AND state='queued'",state,item.round,item.slug).run();return state;}
+ }
+ if(prior&&!["disabled","unavailable"].includes(prior.state)){
+  if(prior.state==="sending"&&prior.at>seconds-900)return "sending";
+  return finishInterrupted();
+ }
+ const available="NOT EXISTS(SELECT 1 FROM community_log WHERE slot<>'heartbeat' AND at>?) AND EXISTS(SELECT 1 FROM community_controls WHERE paused=0) AND (SELECT count(*) FROM community_log WHERE at>=? AND at<? AND (slot LIKE 'crown-now:%' OR slot LIKE ?) AND state IN ('sending','sent','posted','check','unconfirmed'))<3";
+ const limits=[seconds-240,start,start+86400,date+":contestant:%"];
+ const claim=prior?await q("UPDATE community_log SET at=?,state='sending' WHERE slot=? AND state IN ('disabled','unavailable') AND "+available,seconds,key,...limits).run():await q("INSERT OR IGNORE INTO community_log(slot,at,state,post) SELECT ?,?,'sending',? WHERE "+available,key,seconds,"contestant:"+item.round+":"+item.slug,...limits).run();
+ if(!claim.meta.changes)return "paced";
+ try{
+  const result=await drain(e,now,key,item);
+  await q("UPDATE community_log SET state=? WHERE slot=? AND state='sending'",result,key).run();return result;
+ }catch{
+  const state=await finishInterrupted();
+  if(state!=="posted"){const f=await reviewer(e);if(f)await notify(e,f.chat,"Check channel delivery for this Crown announcement. No automatic repost.");}return state;
+ }
+}
 export async function tick(e,now=Date.now()){
  const db=e.DB,q=(sql,...args)=>query(e,sql,...args);
  await db.batch([
@@ -17,7 +58,8 @@ export async function tick(e,now=Date.now()){
  q("DELETE FROM community_log WHERE at<unixepoch()-7776000")]);
  for(const c of (await q("SELECT * FROM community_cards WHERE mid IS NOT NULL AND removed=0 AND state IN ('expired','withdrawn','removed') LIMIT 4").all()).results)await remove(e,c);
  const settings=await controls(e),slot=schedule(now,settings);
- if(!slot||await q("SELECT 1 FROM community_log WHERE slot=?",slot.key).first())return;
+ if(!slot||slot.type==="contestant")return tickCrownNow(e,now,settings);
+ if(await q("SELECT 1 FROM community_log WHERE slot=?",slot.key).first())return;
  let payload,c,attempted=false;
  switch(slot.type){
  case "invite":{
