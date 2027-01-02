@@ -1,4 +1,5 @@
-import {replacementGrant,queueGrant,replaceFlaggedPortrait,declinedPermitsInstalled,declinedPortraits,authorizeDeclinedPortrait} from "../_lib/crown-replacement.js";
+import {dispatchReplacementNotices} from "../_lib/crown-replacement-notices.js";
+import {replacementGrant,queueGrant,replaceFlaggedPortrait,declinedPermitsInstalled,declinedPortraits,authorizeDeclinedPortrait,notifyExistingDeclinedPortrait} from "../_lib/crown-replacement.js";
 import {assign,finishCrown} from "../_lib/review-tasks.js";
 import {changePosition} from "../_lib/crown-portrait-position.js";
 import {channelConsentVersion,ownCrownChannelConsent,setOwnCrownChannelConsent} from "../_lib/crown-channel-consent.js";
@@ -216,7 +217,8 @@ async function handle({ request, env, waitUntil }) {
     if(admin||!member||!future||!open||!crownChannelEnabled(env)||!["pending","active"].includes(member.status))throw new ApiError(403,"Only the contestant may update this optional preference.");
     return reply({ok:true,channelConsent:await setOwnCrownChannelConsent({db,round:id,memberId:member.id,version:body.version,optedIn:body.optedIn,now})});
   }
-  if(admin&&future&&open&&body.action==="request_declined_replacement")return reply(await authorizeDeclinedPortrait({db,round:id,actor:founder.memberId,body,now,rulesDigest:directDigest}));
+  if(admin&&future&&open&&body.action==="request_declined_replacement"){const result=await authorizeDeclinedPortrait({db,round:id,actor:founder.memberId,body,now,rulesDigest:directDigest});dispatchReplacementNotices({env,waitUntil});return reply(result);}
+  if(admin&&future&&open&&body.action==="notify_declined_replacement"){const result=await notifyExistingDeclinedPortrait({env,db,round:id,actor:founder.memberId,body,now});dispatchReplacementNotices({env,waitUntil});return reply(result);}
   if (post) {
     const announcement=async()=>{
       if(env.COMMUNITY_TIMER){

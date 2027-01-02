@@ -60,6 +60,54 @@ export async function processMail(env,transport=fetch){
  }
 }
 
+// Typed, one-time transactional Crown replacement notices. The two durable stores
+// use the same schema and are created only on explicit Founder grants/flags.
+const replacementPath="/crown#replace-portrait";
+const replacementCopy="Our review team has requested a new Crown portrait from you. Sign in to the same Emorva account and upload a fresh portrait. Your entry remains private until review. Do not send photos or IDs in this chat or by email.";
+export const replacementNoticePath=replacementPath;
+export const replacementNoticeText=replacementCopy;
+export const noticeTable=async db=>!!db&&!!await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='crown_replacement_notices'").bind().first();
+export async function replacementNoticeStores(env){
+ const stores=[];for(const db of [env.DB,env.CROWN??env.CROWN_BUILD_WAVE_DB])if(db&&await noticeTable(db))stores.push(db);return stores;
+}
+export async function currentReplacementRequest(env,n,now=Date.now()){
+ const crown=env.CROWN??env.CROWN_BUILD_WAVE_DB;if(!crown||!env.DB)return false;
+ const member=await query(env,"SELECT 1 FROM members WHERE id=? AND status IN ('active','pending') AND adult_assurance_status<>'failed' AND coalesce(identity_status,'')<>'rejected'",n.member_id).first();if(!member)return false;
+ const entry=await crown.prepare("SELECT e.photo_key,e.approved_ms,e.withdrawn_ms FROM crown_entries e JOIN crown_rounds r ON r.id=e.round_id WHERE e.round_id=? AND e.slug=? AND e.member_id=? AND r.enabled=1 AND r.opens_ms<=? AND r.closes_ms>? AND e.approved_ms IS NULL").bind(n.round_id,n.slug,n.member_id,now,now).first();if(!entry)return false;
+ if(n.source==="declined"){
+  return !!await crown.prepare("SELECT 1 FROM crown_declined_portrait_permits p JOIN crown_entries e ON e.round_id=p.round_id AND e.slug=p.slug JOIN crown_reviews r ON r.photo_key=e.photo_key AND r.decision='decline' AND r.reviewer<>e.member_id WHERE p.round_id=? AND p.slug=? AND e.member_id=? AND p.original_photo_key=e.photo_key AND p.consumed_ms IS NULL AND e.withdrawn_ms IS NOT NULL AND p.replacement_photo_key=? AND NOT EXISTS(SELECT 1 FROM crown_live_orders o WHERE o.round_id=e.round_id AND o.slug=e.slug)").bind(n.round_id,n.slug,n.member_id,n.event.slice(9)).first();
+ }
+ if(n.source!=="flag"||entry.withdrawn_ms!=null)return false;
+ const task=await query(env,"SELECT id,flagged FROM review_tasks WHERE id=? AND applicant=? AND round=? AND ref=? AND kind='crown' AND flagged IS NOT NULL AND flag_by IS NOT NULL AND outcome IS NULL",n.event.slice(5),n.member_id,n.round_id,n.slug).first();if(!task)return false;
+ const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(task.id+":"+task.flagged));
+ return entry.photo_key!=="replacement-"+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("")+".jpg";
+}
+export async function verifiedReplacementEmail(env,member,now=Date.now()){
+ if(!await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='review_mail'").bind().first())return null;
+ return query(env,"SELECT v.email_box,m.id member_id FROM review_mail v JOIN members m ON m.id=v.member_id AND m.status IN ('active','pending') AND m.adult_assurance_status<>'failed' AND coalesce(m.identity_status,'')<>'rejected' WHERE v.member_id=? AND v.expires>?",member,Math.floor(now/1000)).first();
+}
+export async function processReplacementMail(env,transport=fetch,now=Date.now()){
+ if(!env.SEND_KEY||!env.JOURNEY_KEY)return;
+ for(const db of await replacementNoticeStores(env)){
+  const q=(s,...a)=>db.prepare(s).bind(...a);
+  const {results}=await q("SELECT * FROM crown_replacement_notices WHERE state='email_queued' ORDER BY created_ms LIMIT 6").all();
+  for(const n of results){
+   if(!await currentReplacementRequest(env,n,now)){await q("UPDATE crown_replacement_notices SET state='cancelled' WHERE event=? AND state='email_queued'",n.event).run();continue}
+   const target=await verifiedReplacementEmail(env,n.member_id,now);
+   if(!target){await q("UPDATE crown_replacement_notices SET state='unavailable' WHERE event=? AND state='email_queued'",n.event).run();continue}
+   let email;try{email=await address(env,target)}catch{await q("UPDATE crown_replacement_notices SET state='unavailable' WHERE event=? AND state='email_queued'",n.event).run();continue}
+   const current=await verifiedReplacementEmail(env,n.member_id,now);if(current?.email_box!==target.email_box)continue;
+   const claim=await q("UPDATE crown_replacement_notices SET state='sending',channel='email',attempted_ms=? WHERE event=? AND state='email_queued'",now,n.event).run();if(!claim.meta.changes)continue;
+   if(!await currentReplacementRequest(env,n,now)||(await verifiedReplacementEmail(env,n.member_id,now))?.email_box!==target.email_box){await q("UPDATE crown_replacement_notices SET state='cancelled' WHERE event=? AND state='sending' AND channel='email'",n.event).run();continue}
+   let state="check",receipt=null;
+   try{
+    const res=await transport("https://api.resend.com/emails",{method:"POST",headers:{authorization:"Bearer "+env.SEND_KEY,"content-type":"application/json","idempotency-key":"emorva-replacement-"+n.event},body:JSON.stringify({from:"Emorva <updates@mail.emorva.afrinethub.com.ng>",to:[email],subject:"A new Crown portrait is requested",text:replacementCopy+"\n\nReplace your portrait: "+url+replacementPath}),signal:AbortSignal.timeout(8000)});
+    const result=await res.json().catch(()=>null);if(res.ok&&typeof result?.id==="string"&&result.id.length>0&&result.id.length<=128){state="accepted";receipt=result.id}else if([400,401,403,404,422].includes(res.status))state="unavailable";
+   }catch{/* An ambiguous transport attempt is never automatically replayed. */}
+   await q("UPDATE crown_replacement_notices SET state=?,accepted_ms=?,receipt=? WHERE event=? AND state='sending' AND channel='email'",state,state==="accepted"?now:null,receipt,n.event).run();
+  }
+ }
+}
 export class UpdateTimer {
  constructor(ctx,env){this.ctx=ctx;this.env=env}
  async fetch(){
@@ -69,7 +117,7 @@ export class UpdateTimer {
  }
  async alarm(){
   await this.ctx.storage.setAlarm(Date.now()+300000);
-  try{await processMail(this.env);await this.ctx.storage.put("healthy",true)}
+  try{const results=await Promise.allSettled([processMail(this.env),processReplacementMail(this.env)]);await this.ctx.storage.put("healthy",results.every(r=>r.status==="fulfilled"))}
   catch{await this.ctx.storage.put("healthy",false)}
  }
 }

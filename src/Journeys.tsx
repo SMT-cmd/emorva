@@ -3,7 +3,7 @@ import {useEffect,useState} from "react";
 import AgeAssurance from "./AgeAssurance";
 import "./journeys.css";
 const labels:Record<string,string>={passed:"Age verified",retry:"New age photos requested",published:"Crown entry published",declined:"Crown entry declined",reminder:"Registration still incomplete"};
-type Progress={destination?:string;purpose?:string;updates?:boolean;notices?:{kind:string;created:number}[]};
+type Progress={replacementRequested?:boolean;destination?:string;purpose?:string;updates?:boolean;notices?:{kind:string;created:number}[]};
 export async function progress(data?:object,init=""):Promise<Progress>{
  const res=await fetch("/api/signup-progress",{cache:"no-store",headers:{"Content-Type":"application/json",...(init?{Authorization:"tma "+init}:{})},...(data?{method:"POST",body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(7000)});
  const out=await res.json() as Progress & {error?:string};
@@ -15,9 +15,10 @@ export function Updates({init="",home=false}:{init?:string;home?:boolean}){
  useEffect(()=>{let live=true;progress(undefined,init).then(r=>{if(live)set(r)}).catch(()=>{});return()=>{live=false}},[init]);
  if(!p)return null;
  const crown=p.destination?.startsWith("/crown");
- if(home&&!crown&&!p.notices?.length)return null;
+ if(home&&!crown&&!p.notices?.length&&!p.replacementRequested)return null;
  return <section className="journey-box" aria-label="Account updates">
- {crown&&home&&<a className="member-primary" href={p.destination}>{p.purpose==="vote"?"Continue voting":"Continue Crown entry"}</a>}
+ {p.replacementRequested&&<div><b>New Crown portrait requested</b><p>Use the same account to replace your portrait.</p><a className="member-primary" href="/crown#replace-portrait">Replace my portrait</a></div>}
+ {crown&&home&&!p.replacementRequested&&<a className="member-primary" href={p.destination}>{p.purpose==="vote"?"Continue voting":"Continue Crown entry"}</a>}
  {p.notices?.slice(0,home?1:3).map(n=><p key={n.kind+n.created}><b>{labels[n.kind]}</b> · {new Date(n.created*1000).toLocaleDateString("en-GB")}</p>)}
  {!home&&<><DirectorySharing/>{p.updates?<button type="button" className="member-secondary" onClick={()=>progress({unsubscribe:true},init).then(set).catch(()=>fail(true))}>Turn off setup reminders</button>:<p>Setup reminders are off. Review results go to your verified sign-in email when available.</p>}{error&&<p role="alert">Couldn’t update. Try again.</p>}</>}
  </section>

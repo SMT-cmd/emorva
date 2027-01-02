@@ -1,3 +1,4 @@
+import {dispatchReplacementNotices,flagNoticeStatuses} from "../_lib/crown-replacement-notices.js";
 import {replacementGrant} from "../_lib/crown-replacement.js";
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {founderAccess} from "../_lib/founder-access.js";
@@ -6,7 +7,7 @@ import {sameOrigin} from "../_lib/telegram-web-session.js";
 import {assigned,eligible,network,reviewerRole,clearMatch,recommend} from "../_lib/review-tasks.js";
 const headers={"cache-control":"private, no-store","referrer-policy":"no-referrer","cross-origin-resource-policy":"same-origin"};
 const reply=data=>Response.json(data,{headers});
-export async function onRequestPost({request,env}){
+export async function onRequestPost({request,env,waitUntil}){
  try{
   sameOrigin(request);
   const b=await bodyJson(request,2048),owner=b.owner===true;
@@ -38,7 +39,7 @@ export async function onRequestPost({request,env}){
     ${scope} AND (t.kind='crown' OR (t.round='match' AND EXISTS(SELECT 1 FROM manual_age_reviews r WHERE r.id=substr(t.ref,7) AND r.member_id=t.applicant AND (r.state IN ('pending','passed') OR (t.flagged IS NOT NULL AND t.outcome='approve' AND r.state='retry')))))
     AND (t.outcome IN ('approve','decline','passed','retry') OR (t.outcome IS NULL AND (t.round='match' OR t.created>unixepoch()-604800)))
     ORDER BY t.seen IS NULL DESC,t.created DESC LIMIT 80`,actor).all();
-   if(owner)return reply({rows:rows.results});
+   if(owner){const statuses=await flagNoticeStatuses(env,rows.results.filter(t=>t.kind==="crown"&&t.flagged&&!t.outcome).map(t=>t.id));return reply({rows:rows.results.map(t=>({...t,...(statuses.has(t.id)?{notification:statuses.get(t.id)}:{})}))});}
    const counts=await q(`SELECT count(*) total,coalesce(sum(mp.gender='male'),0) men,coalesce(sum(mp.gender='female'),0) women
     FROM (${network} AND n.agent_id=?) e LEFT JOIN review_sharing s ON s.member_id=e.member_id AND s.agent=e.agent_id LEFT JOIN member_profiles mp ON mp.member_id=s.member_id`,actor).first();
    const profiles=await q(`SELECT p.public_name name,p.gender,p.age_years age,p.city,p.state_region region,m.adult_assurance_status status
@@ -64,6 +65,7 @@ export async function onRequestPost({request,env}){
    const result=await q("UPDATE review_tasks SET flagged=unixepoch(),flag_by=? WHERE id=? AND flagged IS NULL AND outcome IS NULL AND EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=?)",actor,t.id,actor).run();
    if(!result.meta.changes)throw new ApiError(409,"Refresh your reviews.");
    await q("INSERT INTO admin_audit(id,actor,action,subject) VALUES(?,?,?,?)",crypto.randomUUID(),actor,"flag:pending:"+t.kind,t.id).run();
+   if(t.kind==="crown")dispatchReplacementNotices({env,waitUntil});
    return reply({ok:true});
   }
   if(t.round==="match"&&["approve","decline"].includes(b.action)){
@@ -119,6 +121,7 @@ export async function onRequestPost({request,env}){
    if(t.round==="match")ops.push(q("UPDATE member_profiles SET visibility='hidden',permits_invites=0 WHERE member_id=? AND changes()=1",t.applicant));
    const [change]=await env.DB.batch(ops);
    if(!change.meta.changes)throw new ApiError(409,"Refresh your reviews.");
+   if(t.kind==="crown")dispatchReplacementNotices({env,waitUntil});
   }
   else if(b.action==="seen")await q("UPDATE review_tasks SET seen=unixepoch() WHERE id=? AND outcome=? AND seen IS NULL",t.id,t.outcome).run();
   else throw new ApiError(403,"Action unavailable.");
