@@ -145,7 +145,7 @@ export default function AgeAssurance({init,age,onVerified,linked,onSubmitted,onC
  }
  return <section className="account-age-declaration age-verification-card" aria-label="18+ age verification" aria-busy={busy}>
  {result.state==="pending"?<>
-  <div className="age-review-state" role="status"><span aria-hidden="true">✓</span><div><h3>Awaiting review</h3><p>Both photos received. You can leave this screen and return later.</p></div></div>
+  <div className="age-review-state" role="status"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><div><h3>Awaiting review</h3><p>Both photos received. You can leave this screen and return later.</p></div></div>
   {onContinue?<button type="button" className="member-primary" onClick={onContinue}>Continue with profile</button>:<a className="member-primary" href="/crown#leaderboard">Continue to Crown</a>}
   <details><summary>Need to replace your photos?</summary><p>Withdrawing removes both photos and cancels this review.</p><button type="button" className="member-secondary" disabled={busy} onClick={()=>void update({action:"withdraw",id:result.id})}>Withdraw and remove photos</button></details>
  </>:!result.state||result.state==="passed"?<p role="status">{busy?"Checking your status…":result.state==="passed"?"Age verified.":"Refresh to check your status."}</p>:!age?<p>Save your profile with your age first, then add the two photos when you're ready.</p>:<>

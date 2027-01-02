@@ -80,6 +80,7 @@ const stagedReview = [
   "staged/agent-public-slugs.sql",
   "staged/agent-recruitment-clearances.sql",
   "staged/website-agent-roster.sql",
+  "staged/website-paystack-manual-introductions.sql",
   "staged/founder-personal-credits.sql",
   "crown-practice.sql",
   "crown-preview.sql",

@@ -1,3 +1,4 @@
+import BrandLockup from "./BrandLockup";
 import {useEffect,useRef,useState,type ReactNode} from "react";
 import AccessDock from "./AccessDock";
 import {Ambient,AppMissing} from "./AppChrome";
@@ -17,9 +18,9 @@ const topics:Record<string,{title:string;intro:string;items:Topic[]}>={
  ]},
  "/how-it-works":{title:"How it works",intro:"A private introduction begins with a mutual choice.",items:[
   {id:"profile",heading:"Create a private profile",body:"Set your age, city, boundaries, intentions and which photos others may see. Adult-age assurance is required for matching; enhanced identity verification is an additional trust option."},
-  {id:"discover",heading:"Find your kind of person",body:"Choose a category or talk to the Telegram assistant in your own words. Eligible search requests use monthly free search credits."},
+  {id:"discover",heading:"Find your kind of person",body:"Choose a category or talk to the Telegram assistant in your own words. Your account shows available searches and any applicable credit allowance."},
   {id:"consent",heading:"See if the feeling is mutual",body:"The other member receives a private request and chooses whether to accept. No unwanted sharing or surprise introductions."},
-  {id:"introduction",heading:"Confirm your introduction",body:"An approved paid introduction occurs only after both people agree, payment is verified and both approve the contacts to share. This feature is not yet live."},
+  {id:"introduction",heading:"Confirm your introduction",body:"Where paid introductions are available, both people must agree, payment must be verified, and both must approve the contact details to share. Use the checkout shown in your account."},
   {id:"availability",heading:"Manage availability",body:"Turn on availability when you’d like to appear in searches. It lasts up to 24 hours and you can turn it off sooner."}
  ]},
  "/about":{title:"About Emorva",intro:"A more thoughtful, private way for adults to meet.",items:[
@@ -60,7 +61,7 @@ function Frame({title,backHref="/app",backLabel="Home",children}:{title:string;b
  return <div className="member-app app-info-screen"><Ambient/>
   <header className="app-info-header">
    <a className="app-info-back" href={backHref} aria-label={"Back to "+backLabel}><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg><span>Back</span></a>
-   <a className="app-info-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" width="28" height="28" alt=""/>emorva.</a>
+   <a className="app-info-brand" href="/app" aria-label="Emorva home"><BrandLockup size={28}/></a>
    <button className="app-info-menu-button" type="button" aria-expanded={menu} aria-controls="app-info-menu" ref={toggle} onClick={()=>setMenu(!menu)}>{menu?"Close":"More"}</button>
   </header>
   {menu&&<nav className="app-info-menu" id="app-info-menu" aria-label="App menu"><RowLink href="/app">Home</RowLink>{more.map(item=><RowLink key={item.href} href={item.href}>{item.label}</RowLink>)}</nav>}

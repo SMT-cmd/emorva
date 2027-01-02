@@ -218,3 +218,20 @@
 @media(prefers-reduced-motion:reduce) {
  .founder-desk, .founder-desk * { scroll-behavior: auto; }
 }
+
+/* Manual ledger uses the founder's flat, readable layout and touch controls. */
+#root .founder-desk .manual-intro-payables{min-width:0;max-width:100%;overflow-wrap:anywhere;border-top:1px solid var(--founder-border);margin-block:24px 12px;padding-block:18px 4px}
+#root .manual-intro-payables h3,#root .manual-intro-payables h4{margin:0 0 10px;color:var(--founder-text);line-height:1.35}
+#root .manual-intro-payables p{margin:10px 0 14px;line-height:1.5}
+#root .manual-intro-payables small{display:block;color:var(--founder-muted);line-height:1.5;overflow-wrap:anywhere}
+#root .manual-intro-payables :is(.manual-payables-summary,.manual-payables-settlement,details){margin-block:14px;padding-block:14px;border-block-start:1px solid var(--founder-border)}
+#root .manual-intro-payables .manual-payables-rows{list-style:none;margin:12px 0;padding:0;display:grid;gap:12px}
+#root .manual-intro-payables .manual-payables-rows li{min-width:0;padding-block:12px;border-block-end:1px solid var(--founder-border)}
+#root .manual-intro-payables .manual-payables-rows li p{margin:4px 0 6px}
+#root .manual-intro-payables :is(button,summary){min-height:44px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+#root .manual-intro-payables details summary{display:list-item;cursor:pointer;color:var(--founder-text);font-weight:600;padding-block:10px}
+#root .manual-intro-payables .manual-payables-confirmation{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:start;gap:10px;min-height:44px;line-height:1.5;color:var(--founder-text);cursor:pointer}
+#root .manual-intro-payables .manual-payables-confirmation input{width:20px;height:20px;min-height:20px;min-width:20px;padding:0;margin:2px 0 0;accent-color:#a63e68}
+#root .manual-intro-payables .manual-payables-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#root .manual-intro-payables :is(button,summary,input):focus-visible{outline:2px solid #ffd4e6;outline-offset:3px}
+@media(max-width:480px){#root .manual-intro-payables .manual-payables-actions button{width:100%}}

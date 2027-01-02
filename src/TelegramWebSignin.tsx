@@ -1,3 +1,4 @@
+import BrandLockup from "./BrandLockup";
 import {safeAppDestination} from "../shared/app-navigation";
 import {Ambient,ReconnectNotice} from "./AppChrome";
 import type {FeedbackKind} from "../shared/experience-feedback";
@@ -55,7 +56,7 @@ export function TelegramWebFinish(){
   }finally{setBusy(false);}
  }
  return <main className="member-app email-access app-access-screen"><Ambient/><div className="email-access-shell app-access-stage">
- <a className="email-brand app-entry-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
+ <a className="email-brand app-entry-brand" href="/app" aria-label="Emorva home"><BrandLockup size={38}/></a>
  <a href="/app" className="app-back-link">Back to app</a><NetworkNotice/><ReconnectNotice/>
  <section className="member-panel email-card experience-enter" aria-labelledby="telegram-email-title">
  <header className="email-header"><p className="email-eyebrow">Telegram access</p><h1 id="telegram-email-title">Emorva sign-in</h1>

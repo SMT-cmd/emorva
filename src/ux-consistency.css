@@ -1,0 +1,94 @@
+/* Shared visual language: use the existing brand and accessible palette, not
+   an unrelated mark or a desk-specific navigation layout. */
+:root{
+ --emorva-ink:#321728;
+ --emorva-cream:#fffcf9;
+ --emorva-rose:#882848;
+ --emorva-muted-ink:#6e5967;
+ --emorva-secondary-ink:#80415f;
+ --emorva-field-placeholder:#c3a6b4;
+}
+.emorva-brand-mark{object-fit:contain;flex-shrink:0}
+.emorva-wordmark{
+ display:inline-flex;align-items:baseline;gap:0;white-space:nowrap;
+ font-family:"DM Serif Display",Georgia,serif;font-weight:400;line-height:1.1;letter-spacing:-.035em;
+}
+.emorva-wordmark-dot{color:#edabc3}
+#root .crown .emorva-wordmark-dot{color:var(--emorva-rose)}
+#root .startup-brand .emorva-wordmark{color:inherit;margin:0}
+#root .startup-brand .emorva-wordmark-dot{margin:0}
+#root :is(.credits-masthead,.desk-top,.flagship-brand) a:has(>.emorva-brand-mark){
+ display:inline-flex;align-items:center;gap:8px;text-decoration:none
+}
+#root .credits-masthead a:has(>.emorva-brand-mark){font-size:clamp(23px,5.8vw,28px)}
+/* The original animated heart stays visible, with the approved ribbon centered inside it. */
+.app-boot-art .app-boot-heart,.app-boot-art .app-boot-mark{grid-area:1/1;justify-self:center;align-self:center}
+.app-boot-art .app-boot-mark{position:relative;z-index:2;width:29%;height:29%;filter:drop-shadow(0 3px 12px #f29bbb55);pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+ .app-boot-art .app-boot-mark{animation:emorva-mark-reveal .48s ease-out both}
+ @keyframes emorva-mark-reveal{from{opacity:.78;transform:translateY(4px) scale(.92)}to{opacity:1;transform:none}}
+}
+@media(prefers-reduced-motion:reduce){.app-boot-art .app-boot-mark{animation:none!important;transform:none!important}}
+/* Small editorial labels must remain as legible as the body text on cream and
+   on the active rose category. */
+#root .emorva-site :is(.home-action-number,.group-number,.how-steps>div>span){color:var(--emorva-secondary-ink)}
+#root .emorva-site :is(.home-bottom-line,.catalog-aside-note,.group-count,.intent-title small,.soft-panel p){color:var(--emorva-muted-ink)}
+#root .emorva-site .catalog-heading .micro-label{color:var(--emorva-secondary-ink)}
+#root :is(.member-app-signed,.connection-desk.flagship-workspace,.email-access,.app-info-screen) :is(input,textarea)::placeholder{
+ color:var(--emorva-field-placeholder);opacity:1
+}
+/* The access dock's markup is now .em-dock, not .app-access-dock. On
+   authentication screens restore the actual edge-to-edge footer. */
+#root main.email-access.app-access-screen:has(>.em-dock){padding:0;min-height:100dvh}
+#root main.email-access.app-access-screen .app-access-stage{padding-inline:max(20px,env(safe-area-inset-left)) max(20px,env(safe-area-inset-right))}
+#root .app-info-screen>.em-dock.em-dock{grid-template-columns:repeat(4,minmax(0,1fr))}
+#root .app-info-screen>.em-dock.em-dock>:is(a,button){min-width:0;width:100%}
+/* Reserve a real desktop rail for account workspaces. The four-column
+   mobile dock used to leak into a 204px desktop rail and split words. */
+@media(min-width:1024px){
+ #root .connection-desk.flagship-workspace:not(.app-access-screen,.agent-application):has(>.em-dock){
+  --flagship-rail-width:clamp(148px,17vw,206px);
+  --flagship-rail-space:calc(var(--flagship-rail-width) + 32px);
+  --workspace-content-width:936px;
+  padding-inline-start:max(var(--flagship-rail-space),calc((100% - var(--workspace-content-width) + var(--flagship-rail-space))/2));
+  padding-inline-end:max(24px,calc((100% - var(--workspace-content-width) - var(--flagship-rail-space))/2));
+ }
+ #root .agent-direct-workspace.flagship-workspace:has(>.em-dock){--workspace-content-width:700px}
+ #root :is(.member-app-signed,.connection-desk.flagship-workspace:not(.app-access-screen,.agent-application))>.em-dock.em-dock{
+  position:fixed;inset:88px auto auto 16px;transform:none;z-index:24;
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:6px;
+  width:var(--flagship-rail-width);max-width:none;max-height:calc(100dvh - 104px);
+  padding:8px;margin:0;overflow:auto;background:#281229;border:1px solid #ffbed733;
+  border-radius:10px;box-shadow:none
+ }
+ #root :is(.member-app-signed,.connection-desk.flagship-workspace:not(.app-access-screen,.agent-application))>.em-dock.em-dock>:is(a,button){
+  display:flex;flex-direction:row;justify-content:flex-start;align-items:center;
+  gap:9px;width:100%;padding:8px 10px;min-height:48px;
+  text-align:start;white-space:normal;overflow-wrap:normal;word-break:normal;
+  color:#f7dfeb;background:none;border:0;border-inline-start:2px solid transparent;border-radius:7px
+ }
+ #root :is(.member-app-signed,.connection-desk.flagship-workspace:not(.app-access-screen,.agent-application))>.em-dock.em-dock>:is(a,button):is(.active,[aria-current=page],:hover,:focus-visible):not(:disabled){
+  color:#fff5fa;background:#59304f
+ }
+ #root :is(.member-app-signed,.connection-desk.flagship-workspace:not(.app-access-screen,.agent-application))>.em-dock.em-dock>[aria-current=page]{border-inline-start-color:currentColor}
+ #root :is(.member-app-signed,.connection-desk.flagship-workspace:not(.app-access-screen,.agent-application))>.em-dock.em-dock>:is(a,button):focus-visible{outline-color:#ffd4e6}
+ html:has(#root :is(.member-app-signed,.connection-desk.flagship-workspace:not(.app-access-screen,.agent-application))>.em-dock){scroll-padding-block-end:16px}
+}
+@media(min-width:680px){#root .founder-home-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* A pending age review is a waiting state, not an approval badge. */
+#root .age-review-state>span{color:#f4d5a6;border-color:#c5976b;background:#d3a86d13}
+#root .age-review-state>span svg{width:22px;height:22px}
+/* Read-only referral links may wrap on narrow screens without truncating
+   the agent or contestant path. Copy still uses the original URL string. */
+#root .referral-copy-field,#root .cr-voting-share .cr-share-link{
+ display:block;width:100%;min-width:0;min-height:46px;resize:vertical;
+ overflow-wrap:anywhere;word-break:break-all;white-space:pre-wrap
+}
+@media(max-width:600px){#root .referral-copy-field,#root .cr-voting-share .cr-share-link{min-height:68px}}
+.cr-share-note{font-size:.9rem}
+
+/* Older header rules styled every span as the dot. Reset them for the
+   shared lockup so the actual wordmark inherits the same ink on all pages. */
+#root .emorva-wordmark{color:inherit;margin:0}
+#root .emorva-wordmark-dot{color:#edabc3;margin:0}
+#root .crown .emorva-wordmark-dot{color:var(--emorva-rose)}

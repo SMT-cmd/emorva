@@ -1,3 +1,4 @@
+import BrandLockup from "./BrandLockup";
 import {ReviewInbox} from "./ReviewInbox";
 import DashboardMenu from "./DashboardMenu";
 import {TaskHeading,TaskProgress} from "./TaskJourney";
@@ -251,7 +252,7 @@ export default function CreditWorkspace(){
    </section>;
  if(data?.directConnections)return <main className="connection-desk credits-workspace flagship-workspace compact-workspace agent-direct-workspace">
   <Ambient/><NetworkNotice/><ReconnectNotice/>
-  <header className="credits-masthead"><a href="/app" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href="/app">Member account</a></header>
+  <header className="credits-masthead"><a href="/app" aria-label="Emorva home"><BrandLockup size={32}/></a><a className="app-back-link" href="/app">Member account</a></header>
   <div className="desk-hero credits-intro"><h1>{approvedAgent?"Agent dashboard":"My agent"}</h1>{approvedAgent&&data.application?.name&&<p>{data.application.name}</p>}</div>
   
   {approvedAgent?<><CompactDock menu={<DashboardMenu agent founder={founderAccess}/>} name="Agent dashboard" items={[{id:"agent-sharing",label:"My links",icon:"share"},{id:"agent-members",label:"Members",icon:"people"},{id:"agent-payout",label:"Payout",icon:"wallet"}]} active={["agent-members","agent-payout","agent-settings","agent-contacts"].includes(active)?active==="agent-contacts"?"agent-settings":active:"agent-sharing"} navigate={navigate}/>
@@ -270,7 +271,7 @@ export default function CreditWorkspace(){
  </main>;
  return <main className="connection-desk credits-workspace flagship-workspace compact-workspace">
   <Ambient/><NetworkNotice/><ReconnectNotice/>
-  <header className="credits-masthead"><a href={founderOrigin?originReturn.href:showAgentFirst?"#agent-workspace":"/app"} aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a className="app-back-link" href={originReturn.href}>{originReturn.label}</a><AppHelp homeHref={founderOrigin?originReturn.href:showAgentFirst?"/app/credits#agent-workspace":"/app"}/></header>
+  <header className="credits-masthead"><a href={founderOrigin?originReturn.href:showAgentFirst?"#agent-workspace":"/app"} aria-label="Emorva home"><BrandLockup size={32}/></a><a className="app-back-link" href={originReturn.href}>{originReturn.label}</a><AppHelp homeHref={founderOrigin?originReturn.href:showAgentFirst?"/app/credits#agent-workspace":"/app"}/></header>
   {!data&&<div className="desk-hero credits-intro compact-wallet-heading"><h1>{location.hash==="#agent-payout"?"My payout account":"Wallet"}</h1></div>}
   {data&&<CompactDock name="Wallet sections" items={dockPages} active={dockActive} navigate={navigate}/>}
   {!data&&<AccessDock/>}

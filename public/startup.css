@@ -209,3 +209,15 @@ html:has(.startup-screen),body:has(.startup-screen) { margin: 0; background: #27
 }
 @media(prefers-reduced-motion:reduce){.startup-ambience::before,.startup-ambience i,.startup-heart-outline path{animation:none!important;transform:none;stroke-dashoffset:0}}
 @media(max-height:560px){.startup-heart-outline{width:86px}.startup-launch .startup-panel{padding-block:8px}.startup-launch .startup-brand{margin-bottom:5px}}
+
+/* Both the static bootstrap and React fallback retain the animated heart around the original ribbon. */
+.startup-hero-art{display:grid;place-items:center;width:clamp(104px,33vw,150px)}
+.startup-hero-art .startup-heart-outline{grid-area:1/1;width:100%;height:auto}
+.startup-launch .startup-hero-art .startup-hero-symbol{grid-area:1/1;z-index:1;width:34%;height:auto;object-fit:contain;filter:drop-shadow(0 3px 12px #f29bbb55)}
+@media(max-height:560px){.startup-hero-art{width:86px}}
+.startup-launch .startup-brand .startup-wordmark{color:inherit;margin:0;font-weight:400;letter-spacing:-.035em}
+.startup-launch .startup-brand .startup-wordmark span{margin:0}
+@media(prefers-reduced-motion:no-preference){
+ .startup-launch .startup-hero-symbol{animation:emorva-launch-mark .48s ease-out both}
+}
+@media(prefers-reduced-motion:reduce){.startup-launch .startup-hero-symbol{animation:none!important;transform:none!important}}

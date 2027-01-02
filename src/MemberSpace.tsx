@@ -1,3 +1,4 @@
+import BrandLockup from "./BrandLockup";
 import AgentShortcuts from "./AgentShortcuts";
 import DashboardMenu from "./DashboardMenu";
 import DirectoryPhoto from "./DirectoryPhoto";
@@ -566,7 +567,7 @@ export default function MemberSpace(){
  const emailChoiceHref=(mode:"login"|"signup")=>{const url=new URL(emailEntryHref,location.origin);url.searchParams.set("mode",mode);return url.pathname+url.search;};
  const opening=entryScreen&&(!signedIn?(!web.checked||!emailWeb.checked):accountState==="loading");
  const welcome=!signedIn&&web.checked&&emailWeb.checked&&!web.error&&!emailWeb.error;
- const header=<header className="member-header"><div className={entryScreen?"member-entry-branding":"member-header-branding"}><a className="member-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>emorva<span aria-hidden="true">.</span></a>{!signedIn&&<span className="member-age-label" aria-label="Adults 18 and older">18+</span>}</div>{!entryScreen&&<AppHelp/>}</header>;
+ const header=<header className="member-header"><div className={entryScreen?"member-entry-branding":"member-header-branding"}><a className="member-brand" href="/app" aria-label="Emorva home"><BrandLockup/></a>{!signedIn&&<span className="member-age-label" aria-label="Adults 18 and older">18+</span>}</div>{!entryScreen&&<AppHelp/>}</header>;
  const content=<>
   {!opening&&!welcome&&header}
   {!opening&&<><NetworkNotice/><ReconnectNotice/></>}

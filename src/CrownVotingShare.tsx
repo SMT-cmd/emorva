@@ -3,7 +3,7 @@ import {crownSupportMessage,crownWhatsAppShare} from "../shared/crown-sharing";
 
 export default function CrownVotingShare({url,mode}:{url:string;mode:"paid"|"practice"|"closed"}){
  const id=useId();
- const linkField=useRef<HTMLInputElement>(null),messageField=useRef<HTMLTextAreaElement>(null);
+ const linkField=useRef<HTMLTextAreaElement>(null),messageField=useRef<HTMLTextAreaElement>(null);
  const [notice,setNotice]=useState("");
  const message=crownSupportMessage(url,mode);
  const canShare=typeof navigator.share==="function";
@@ -26,8 +26,8 @@ export default function CrownVotingShare({url,mode}:{url:string;mode:"paid"|"pra
  }
  return <div className="cr-voting-share" id="my-voting-link" aria-labelledby={id}>
   <h4 id={id}>My voting link</h4>
-  {mode==="paid"?<p>Share your personal voting link with friends. Adults aged 18+ can choose 2 to 1,000 votes per checkout at ₦50 per vote (minimum ₦100). Support is optional; votes count only after verified payment. Paid voting helps support the contest and reduce abusive voting. Voters do not receive a prize.</p>:mode==="practice"?<p>This is a free practice round. No real payments or prizes.</p>:<p>Share your approved contestant page. Paid voting is not currently open; supporters can view your entry.</p>}
-  <label>My personal link<input ref={linkField} type="url" readOnly value={url} onFocus={e=>e.currentTarget.select()}/></label>
+  {mode==="paid"?<p>Adults aged 18+ can choose 2 to 1,000 votes at ₦50 each (minimum ₦100). Support is optional; votes count only after verified payment. Paid voting supports the contest and discourages abusive voting. Voters receive no prize.</p>:mode==="practice"?<p>This is a free practice round. No real payments or prizes.</p>:<p>Share your approved contestant page. Paid voting is not currently open; supporters can view your entry.</p>}
+  <label>My personal link<textarea className="cr-share-link" ref={linkField} rows={1} readOnly value={url} onFocus={e=>e.currentTarget.select()}/></label>
   <div className="cr-share-actions">
    <button type="button" onClick={()=>void copy(url,linkField.current,"Link")}>Copy link</button>
    <a className="cr-cta" href={crownWhatsAppShare(message)} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
