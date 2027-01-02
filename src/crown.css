@@ -344,3 +344,12 @@
 .crown-manage .cr-layout > aside { display: none; }
 .crown-manage .cr-layout > article > section > h2,
 .crown-manage .cr-layout > article > section > h3 { font: 600 24px/1.35 "DM Sans", Arial, sans-serif; letter-spacing: -.025em; min-height: 32px; }
+
+/* Keep the approved contestant's sharing controls above optional settings. */
+.cr-voting-share{border-block:1px solid var(--line);padding:16px 0;margin:12px 0 24px}
+.cr-voting-share h4{font-size:21px;line-height:1.25;margin:0 0 8px;color:var(--ink)}
+.cr-voting-share textarea{display:block;width:100%;min-width:0;min-height:110px;resize:vertical;margin-top:6px;padding:10px;border:1px solid #b59b9f;border-radius:6px;background:#fffdfa;color:var(--ink);font:inherit}
+.cr-share-actions{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.cr-share-actions> :is(a,button){min-height:46px;text-align:center;white-space:normal;max-width:100%}
+.cr-voting-share .cr-share-notice:empty{display:none}
+@media(max-width:480px){.cr-share-actions{display:grid;grid-template-columns:minmax(0,1fr)}.cr-share-actions> :is(a,button){width:100%}}

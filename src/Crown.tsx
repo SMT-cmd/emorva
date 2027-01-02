@@ -12,6 +12,8 @@ import { amounts, qualifier } from "../shared/crown-rules";
 import { expandedCrownValue, expandedCrownCash, hasExpandedCrownPrizeRules } from "../shared/crown-prizes";
 import CrownPrizePackage from "./CrownPrizePackage";
 import CrownShare from "./CrownShare";
+import CrownVotingShare from "./CrownVotingShare";
+import {approvedCrownShareUrl} from "../shared/crown-sharing";
 import { useEffect, useState } from "react";
 import "./crown.css";
 
@@ -73,7 +75,6 @@ const query = new URLSearchParams(location.search);
 const endpoint = "/api/crown" + (manage ? "?manage=1" : "");
 const reference = query.get("reference");
 const selected = query.get("entry");
-const shareSupported = typeof navigator.share === "function";
 const format = (n: number) => n.toLocaleString("en-NG");
 const photo = (key: string) =>
   endpoint + (manage ? "&" : "?") + "photo=" + encodeURIComponent(key);
@@ -259,13 +260,10 @@ export default function Crown() {
     if (contestant && location.hash === "#votes")
       document.getElementById("votes")?.scrollIntoView();
   }, [contestant?.slug,open]);
-  const url =
-    round?.mine === "approved"
-      ? location.origin + "/vote/" + round.round + "/" + round.slug
-      : "";
   const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty) && (!round?.liveRules || Number(qty)>=2);
   const crownAlias=crownReferralAlias(location.search);
   const namedInvite=namedCrownReferral(location.search)??(()=>{if(!reference)return null;try{const stored=sessionStorage.getItem("crown-agent:"+reference);return stored?namedCrownReferral("?agentInvite="+encodeURIComponent(stored)):null}catch{return null}})();
+  const url=approvedCrownShareUrl(round,location.origin,namedInvite);
   const crownStandings=namedInvite?"/crown?agentInvite="+encodeURIComponent(namedInvite)+"#leaderboard":"/crown#leaderboard";
   const joinHref = round?.signedIn ? "#join-crown" : namedInvite?"/"+namedInvite+"?return=%2Fcrown":crownAlias ? "/a/"+crownAlias+"?return=%2Fcrown" : "/sign-in/email?mode=signup&return=%2Fcrown%23join-crown";
   const attributedSignin = namedInvite?"/"+namedInvite+"?return=%2Fcrown&mode=login":"/sign-in/email?return=%2Fcrown%23join-crown";
@@ -438,6 +436,7 @@ export default function Crown() {
               )}
               {manage && <section><h2>{open?"Entries are open":round.end?"This round has ended":"No active round"}</h2>{round.end&&<p>{open?"Closes":"Closed"} {new Date(round.end).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</p>}{round.campaignSchedule&&<p>{round.campaignSchedule.votingOpens===null?"Voting start remains unannounced.":"Voting opens "+new Date(round.campaignSchedule.votingOpens).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT"}</p>}</section>}
               {!replacementMode&&!manage && !contestant && !reference && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">Vote for a contestant</a>{open&&!round.mine&&!supporterOnly&&<a className="cr-cta" href={joinHref}>Enter Crown free</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href={attributedSignin}>Already a member? Sign in</a>}</div>}
+              {!replacementMode&&!manage&&!contestant&&!reference&&url&&<CrownVotingShare url={url} mode={round.practice?"practice":round.liveCheckout&&open?"paid":"closed"}/>}
               {expandedPrizes && !contestant && !reference && <CrownPrizePackage/>}
               {manage&&round.futureScheduleId&&<form onSubmit={e=>{e.preventDefault();void refresh({action:"schedule_future",id:round.futureScheduleId,opensMs:Date.parse(opening+":00+01:00"),closesMs:Date.parse(closing+":00+01:00"),rules:futureRules,confirmSchedule:true},"Future onboarding scheduled.")}}><h3>Schedule approved future round</h3><p>{round.futureScheduleId} · Do not change existing published rules. Only the independently pinned future rules can be submitted.</p><label>Onboarding opens (WAT)<input type="datetime-local" required value={opening} onChange={e=>setOpening(e.target.value)}/></label><label>Registration and voting close (WAT)<input type="datetime-local" required value={closing} onChange={e=>setClosing(e.target.value)}/></label><label>Exact approved published rules<textarea required value={futureRules} onChange={e=>setFutureRules(e.target.value)}/></label><button disabled={busy}>Confirm future round</button></form>}
               {manage&&round.campaignSchedule&&open&&round.campaignSchedule.votingOpens===null&&<section><h3>Voting start</h3>{round.canSelectVotingStart?<form onSubmit={e=>{e.preventDefault();void refresh({action:"select_voting_start",votingOpensMs:Date.parse(votingStart+":00+01:00"),confirmVotingStart:true},"Voting start selected.")}}><label>Voting opens (WAT, at least 72 hours after onboarding opens)<input type="datetime-local" required value={votingStart} onChange={e=>setVotingStart(e.target.value)}/></label><button disabled={busy}>Confirm voting start</button></form>:<p>Separate paid Crown approval and operational clearance are required before scheduling voting.</p>}</section>}
@@ -695,52 +694,6 @@ export default function Crown() {
                   {communityEligible&&communityHref&&<div className="cr-community"><p>Stay up to date with the contest.</p><a className="cr-cta cr-secondary" href={communityHref} target="_blank" rel="noopener noreferrer">Join Telegram community</a></div>}
                   {url && (
                     <>
-                      <a className="cr-cta" href={url}>
-                        View my contestant page
-                      </a>
-                      <label>
-                        Your public link
-                        <input
-                          readOnly
-                          value={url}
-                          onFocus={(e) => e.currentTarget.select()}
-                        />
-                      </label>
-                      {shareSupported && (
-                        <button
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(url);
-                              tell("Link copied.");
-                            } catch {
-                              tell("Select and copy your public link.");
-                            }
-                          }}
-                        >
-                          Copy link
-                        </button>
-                      )}
-                      <button
-                        disabled={busy}
-                        onClick={async () => {
-                          try {
-                            if (typeof navigator.share === "function")
-                              await navigator.share({
-                                title: "Emorva Crown",
-                                text: "See my Emorva Crown entry",
-                                url,
-                              });
-                            else {
-                              await navigator.clipboard.writeText(url);
-                              tell("Link copied.");
-                            }
-                          } catch (e) {
-                            if ((e as Error).name !== "AbortError") tell(url);
-                          }
-                        }}
-                      >
-                        {shareSupported ? "Share entry" : "Copy link"}
-                      </button>
                       {round.entries
                         .filter((e) => e.slug === round.slug)
                         .map((e) => (
