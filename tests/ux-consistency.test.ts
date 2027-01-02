@@ -17,14 +17,17 @@ test("every shared wordmark retains the original ribbon and readable lowercase m
   assert.match(source("src/"+file+".tsx"),/<BrandLockup(?:\s|\/)/,file);
  }
  assert.match(source("index.html"),/startup-hero-symbol" src="\/assets\/emorva-mark\.png"/);
- assert.doesNotMatch(source("index.html"),/class="startup-heart-outline"/);
+ assert.match(source("index.html"),/class="startup-heart-outline"[^>]*><path pathLength="100"/);
+ assert.match(source("src/AppChrome.tsx"),/className="app-boot-heart"[^>]*><path pathLength="100"/);
  assert.match(source("src/AppChrome.tsx"),/<BrandMark[^>]+className="app-boot-mark"/);
 });
 
-test("real-mark entry motion honors reduced-motion and does not introduce loading delays",()=>{
+test("the original animated heart and real-mark entry motion honor reduced-motion without introducing loading delays",()=>{
  const css=source("src/ux-consistency.css"),boot=source("src/AppChrome.tsx");
  assert.match(css,/@media\(prefers-reduced-motion:no-preference\)\{\s*\.app-boot-art \.app-boot-mark\{animation:emorva-mark-reveal \.48s/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.app-boot-art \.app-boot-mark\{animation:none/);
+ assert.match(source("src/app-chrome.css"),/\.app-brand-opening \.app-boot-heart path\{animation:opening-heart-draw/);
+ assert.match(source("public/startup.css"),/\.startup-heart-outline path\{animation:emorva-heart-draw/);
  assert.doesNotMatch(boot.slice(boot.indexOf("export function BootState"),boot.indexOf("export function AppHelp")),/setTimeout|setInterval/);
 });
 

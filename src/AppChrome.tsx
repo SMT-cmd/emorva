@@ -15,7 +15,7 @@ export function WelcomeHeart(){
 /** A real account request owns this state; no minimum display time or simulated progress. */
 export function BootState({title,branded=false}:{title:string;branded?:boolean}){
  return <section className={"app-boot-state"+(branded?" app-brand-opening":"")} role="status" aria-live="polite">
-  <div className="app-boot-art" aria-hidden="true"><span className="app-boot-flare"/><i/><i/><i/><i/><BrandMark size={96} className="app-boot-mark"/></div>
+  <div className="app-boot-art" aria-hidden="true"><span className="app-boot-flare"/><i/><i/><i/><i/><svg className="app-boot-heart" viewBox="0 0 150 150" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"><path pathLength="100" d={heartPath}/></svg><BrandMark size={48} className="app-boot-mark"/></div>
   {branded&&<div className="app-opening-wordmark" aria-hidden="true"><BrandWordmark/></div>}<strong>{title}</strong>{!branded&&<><p>Connecting securely to Emorva.</p><span className="app-boot-track" aria-hidden="true"/></>}
  </section>;
 }
