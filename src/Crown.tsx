@@ -1,3 +1,4 @@
+import BrandLockup from "./BrandLockup";
 import {Reviewer} from "./ReviewInbox";
 import {CrownPortrait,PortraitEditor,SavedPortraitEditor} from "./CrownPortrait";
 import {DEFAULT_FOCUS,type PortraitFocus} from "../shared/crown-portrait";
@@ -317,8 +318,7 @@ export default function Crown() {
       {communityPrompt&&communityEligible&&communityHref&&<CompletionDialog title={round?.mine==="pending"?"Entry received":"You’re in!"} detail="While you wait for voting to begin, join the Emorva Crown community for contest updates and announcements." primary={{label:"Join Telegram community",href:communityHref}} secondary={{label:"Not now"}} onDismiss={()=>setCommunityPrompt(false)}/>}
       <header>
         <a href={namedInvite==="fyl-connect"?"/fyl-connect/crown":"/"} className="cr-logo">
-          <img src="/assets/emorva-mark.png" width="31" height="31" alt="" />
-          emorva.
+          <BrandLockup size={31}/>
         </a>
         <a href={manage ? "/founder" : namedInvite&&!round?.signedIn?attributedMatch:"/app"}>
           {manage ? "Admin desk" : "Member space"}

@@ -1,3 +1,4 @@
+import BrandLockup from "./BrandLockup";
 import {useEffect,useRef,useState} from "react";
 
 const primary=[
@@ -20,7 +21,7 @@ const groups=[
  {name:"Help & legal",links:[["/safety","Safety & reporting"],["/privacy","Privacy"],["/terms","Terms"],["/early-access","Launch updates"]]},
 ];
 function Brand(){
- return <a className="emorva-brand" href="/" aria-label="Emorva home"><img className="ribbon-logo" src="/assets/emorva-mark.png" alt="" width="37" height="37"/><span>emorva<span className="brand-period">.</span></span></a>;
+ return <a className="emorva-brand" href="/" aria-label="Emorva home"><BrandLockup size={37} markClassName="ribbon-logo"/></a>;
 }
 export function PublicHeader({path}:{path:string}){
  const [open,setOpen]=useState(false);

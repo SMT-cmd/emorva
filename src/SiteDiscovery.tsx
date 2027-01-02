@@ -99,7 +99,7 @@ export function Discover(){
      {GROUPS.map(g=><a key={g.id} href={`/discover?group=${g.id}`} aria-current={group===g.id?"page":undefined} className={group===g.id?"active":""} onClick={e=>{e.preventDefault();selectGroup(g.id)}}>
        <span className="group-number">{groupIcons[g.id]}</span>
        <span className="group-label">{g.label}</span>
-       <span className="group-count">{INTENTS.filter(i=>i.group===g.id).length} options</span>
+       <span className="group-count">{INTENTS.filter(i=>i.group===g.id).length} {INTENTS.filter(i=>i.group===g.id).length===1?"option":"options"}</span>
      </a>)}
     </nav>
     <p className="catalog-aside-note">Browse the categories here. To look for people, open your Emorva account.</p>
@@ -108,7 +108,7 @@ export function Discover(){
     <div className="catalog-heading">
      <p className="micro-label">EXPLORE / {active.label.toUpperCase()}</p>
      <h2 ref={catalogueHeading} tabIndex={-1}>{active.label}</h2>
-     {showOptions?<p>{items.length} ways to connect. Choose an option to see how it works.</p>:
+     {showOptions?<p>{items.length} {items.length===1?"way":"ways"} to connect. Choose an option to see how it works.</p>:
      <AdultBrowsingForm onConfirm={confirmAdultBrowsing}/>}
     </div>
     <div className="intent-list">

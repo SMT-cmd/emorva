@@ -1,3 +1,4 @@
+import BrandLockup from "./BrandLockup";
 import AccessDock from "./AccessDock";
 import {emailSigninHref} from "../shared/app-navigation";
 import {BootState,Ambient,AppHelp,ReconnectNotice} from "./AppChrome";
@@ -43,7 +44,7 @@ export default function OperationsDesk(){
   if(item.id==="support-queue")return <SupportQueue/>;
   return <FinancePanel visible={active===item.id}/>;
  };
- return <main className="connection-desk flagship-workspace flagship-operations compact-workspace"><Ambient/><NetworkNotice/><ReconnectNotice/><header className="flagship-brand"><a href={items.length?"#staff-home":"/app"} aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva</a><AppHelp homeHref={items.length?"/operations#staff-home":"/app"}/></header><div className="desk-hero"><h1>{roles.length===1&&roles.includes("finance")?"Finance workspace":roles.length===1&&roles.includes("trust_safety")?"Trust & Safety workspace":"Emorva staff"}</h1><p>Choose an assigned queue.</p></div>
+ return <main className="connection-desk flagship-workspace flagship-operations compact-workspace"><Ambient/><NetworkNotice/><ReconnectNotice/><header className="flagship-brand"><a href={items.length?"#staff-home":"/app"} aria-label="Emorva home"><BrandLockup size={32}/></a><AppHelp homeHref={items.length?"/operations#staff-home":"/app"}/></header><div className="desk-hero"><h1>{roles.length===1&&roles.includes("finance")?"Finance workspace":roles.length===1&&roles.includes("trust_safety")?"Trust & Safety workspace":"Emorva staff"}</h1><p>Choose an assigned queue.</p></div>
  {state==="loading"&&<BootState title="Checking staff access…"/>}
  {state==="closed"&&<Notice kind="locked" title="Staff operations are not open."/>}
  {state==="signin"&&<><Notice kind="locked" title="Sign in on the website to continue."/><a className="member-secondary" href={emailSigninHref("/operations"+location.hash)}>Go to sign-in</a></>}

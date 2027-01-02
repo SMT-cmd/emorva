@@ -1,3 +1,4 @@
+import BrandLockup,{BrandMark,BrandWordmark} from "./BrandLockup";
 import {useEffect,useRef,useState} from "react";
 import AccessDock from "./AccessDock";
 import {StateGlyph} from "./ExperienceState";
@@ -14,8 +15,8 @@ export function WelcomeHeart(){
 /** A real account request owns this state; no minimum display time or simulated progress. */
 export function BootState({title,branded=false}:{title:string;branded?:boolean}){
  return <section className={"app-boot-state"+(branded?" app-brand-opening":"")} role="status" aria-live="polite">
-  <div className="app-boot-art" aria-hidden="true"><span className="app-boot-flare"/><i/><i/><i/><i/><svg className="app-boot-heart" viewBox="0 0 150 150" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round"><path pathLength="100" d={heartPath}/></svg></div>
-  {branded&&<div className="app-opening-wordmark" aria-hidden="true">emorva<span>.</span></div>}<strong>{title}</strong>{!branded&&<><p>Connecting securely to Emorva.</p><span className="app-boot-track" aria-hidden="true"/></>}
+  <div className="app-boot-art" aria-hidden="true"><span className="app-boot-flare"/><i/><i/><i/><i/><BrandMark size={96} className="app-boot-mark"/></div>
+  {branded&&<div className="app-opening-wordmark" aria-hidden="true"><BrandWordmark/></div>}<strong>{title}</strong>{!branded&&<><p>Connecting securely to Emorva.</p><span className="app-boot-track" aria-hidden="true"/></>}
  </section>;
 }
 /** Public legal documents remain public; private screens use contextual help. */
@@ -27,7 +28,7 @@ export function AppMissing(){
  const heading=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{document.title="Page Not Found | Emorva";heading.current?.focus();},[]);
  return <main className="member-app app-access-screen app-system-screen"><Ambient/><div className="app-access-stage">
-  <header className="app-system-brand"><a href="/app"><img src="/assets/emorva-mark.png" alt="" width="34" height="34"/>Emorva</a></header>
+  <header className="app-system-brand"><a href="/app"><BrandLockup/></a></header>
   <section className="app-system-body" aria-labelledby="app-missing-title"><div className="app-system-art"><StateGlyph kind="missing"/></div>
    <p className="app-system-code">404 · Page not found</p><h1 id="app-missing-title" ref={heading} tabIndex={-1}>We can’t find that page</h1><p>The link may be old or mistyped.</p><a className="member-primary" href="/app">Back to app</a>
   </section></div><AccessDock/></main>;

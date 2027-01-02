@@ -1,3 +1,4 @@
+import BrandLockup from "./BrandLockup";
 import {validPublicAgentSlug} from "../shared/agent-public-slug.js";
 import {CompletionDialog,PendingMoment} from "./CompletionDialog";
 import {confirmedCreditAction} from "../shared/credit-action-confirmation";
@@ -52,7 +53,7 @@ export default function AgentApplication(){
   }finally{writing.current=false;setBusy(false);}
  }
  return <main className="connection-desk credits-workspace agent-application flagship-workspace app-task-with-dock task-screen" id="agent-application"><Ambient/>
-  <header className="credits-masthead"><a href="/" aria-label="Emorva home"><img alt="" src="/assets/emorva-mark.png" width="32" height="32"/>Emorva</a><a href="/app">Back to Home</a></header>
+  <header className="credits-masthead"><a href="/" aria-label="Emorva home"><BrandLockup size={32}/></a><a href="/app">Back to member space</a></header>
   <NetworkNotice/><ReconnectNotice/>
   <div className="desk-hero credits-intro task-screen-title"><h1>Agent application</h1></div>
   <section className="desk-panel agent-apply-card" aria-label="Agent application">

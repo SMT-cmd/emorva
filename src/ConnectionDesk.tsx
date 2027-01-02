@@ -1,3 +1,4 @@
+import BrandLockup from "./BrandLockup";
 import {CompletionDialog} from "./CompletionDialog";
 import AccessDock from "./AccessDock";
 import {CompactDock,useWorkspacePage,type WorkspaceLink} from "./CompactWorkspace";
@@ -51,7 +52,7 @@ export default function ConnectionDesk(){
  useEffect(()=>{if(init&&tab==="details"&&!loading&&!detailsReady&&!detailsLoading)void getDetails();},[tab,loading,init]);
  const active=sessions.filter(s=>s.state==="reserved"&&Date.parse(s.expires_at)>Date.now());
  return <main className="connection-desk flagship-workspace compact-workspace"><Ambient/><NetworkNotice/><ReconnectNotice/>
-  <header className="desk-top"><a href="/app">← Member space</a><a href="/app"><img src="/assets/emorva-mark.png" width="32" height="32" alt=""/> Emorva</a><AppHelp/></header>
+  <header className="desk-top"><a href="/app">← Member space</a><a href="/app"><BrandLockup size={32}/></a><AppHelp/></header>
   <section className="desk-hero"><p className="desk-eyebrow">YOUR CONNECTION CENTRE</p><h1>Available to connect.<br/><em>On your terms.</em></h1><p>Manage availability, invitations, wallet and personal contact permissions in one private place.</p></section>
   {!init?<><Notice kind="locked" title="Open this screen through the official Emorva Telegram Mini App."/><a className="member-secondary" href="/app">Back to member space</a></>:<>
    <CompactDock name="Connection tools" items={dock} active={tab} navigate={navigate}/>

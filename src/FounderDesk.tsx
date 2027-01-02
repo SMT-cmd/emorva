@@ -1,3 +1,4 @@
+import BrandLockup from "./BrandLockup";
 import {ReviewInbox} from "./ReviewInbox";
 import DashboardMenu from "./DashboardMenu";
 import WhatsAppGroup from "./WhatsAppGroup";
@@ -244,7 +245,7 @@ export default function FounderDesk(){
  const currentHistoryPage=Math.min(historyPage,Math.max(0,Math.ceil((data?.issuance?.length||0)/pageSize)-1));
  if(!data)return <main className="connection-desk founder-desk flagship-workspace app-access-screen" id="founder-top" tabIndex={-1}><Ambient/>
   <div className="app-access-stage">
-   <a className="founder-brand app-entry-brand" href="/" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
+   <a className="founder-brand app-entry-brand" href="/" aria-label="Emorva home"><BrandLockup size={38}/></a>
    <div className="app-entry-heading"><p className="flagship-kicker">Private access</p><h1>Admin workspace</h1></div>
    <NetworkNotice/><ReconnectNotice/>
    <section className="desk-panel founder-access" aria-label="Admin access">
@@ -258,7 +259,7 @@ export default function FounderDesk(){
  </main>;
  return <main className="connection-desk founder-desk flagship-workspace" id="founder-top" tabIndex={-1}><Ambient/>
   <header className="founder-top">
-   <a className="founder-brand" href="#founder-today" aria-label="Admin home"><img src="/assets/emorva-mark.png" alt="" width="32" height="32"/>Emorva<span aria-hidden="true">.</span></a>
+   <a className="founder-brand" href="#founder-today" aria-label="Admin home"><BrandLockup size={32}/></a>
    <AppHelp homeHref="/founder#founder-today"/>
   </header>
   <NetworkNotice/><ReconnectNotice/>

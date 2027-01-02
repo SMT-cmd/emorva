@@ -209,3 +209,12 @@ html:has(.startup-screen),body:has(.startup-screen) { margin: 0; background: #27
 }
 @media(prefers-reduced-motion:reduce){.startup-ambience::before,.startup-ambience i,.startup-heart-outline path{animation:none!important;transform:none;stroke-dashoffset:0}}
 @media(max-height:560px){.startup-heart-outline{width:86px}.startup-launch .startup-panel{padding-block:8px}.startup-launch .startup-brand{margin-bottom:5px}}
+
+/* The static bootstrap and React fallback use the same real ribbon logo. */
+.startup-launch .startup-hero-symbol{width:clamp(88px,24vw,132px);height:auto;object-fit:contain;filter:drop-shadow(0 3px 12px #f29bbb55)}
+.startup-launch .startup-brand .startup-wordmark{color:inherit;margin:0;font-weight:400;letter-spacing:-.035em}
+.startup-launch .startup-brand .startup-wordmark span{margin:0}
+@media(prefers-reduced-motion:no-preference){
+ .startup-launch .startup-hero-symbol{animation:emorva-launch-mark .48s ease-out both}
+}
+@media(prefers-reduced-motion:reduce){.startup-launch .startup-hero-symbol{animation:none!important;transform:none!important}}

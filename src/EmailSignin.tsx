@@ -1,3 +1,4 @@
+import BrandLockup from "./BrandLockup";
 import {progress} from "./Journeys";
 import {supportUrl} from "../shared/support-contact";
 import {crownReferralAlias,namedCrownReferral} from "../shared/onboarding-link-status";
@@ -126,7 +127,7 @@ export default function EmailSignin(){
   }).finally(()=>{submitLock.current=false;setBusy(false);});
  };
  return <main className="member-app email-access app-access-screen"><Ambient/><div className="email-access-shell app-access-stage">
- <a className="email-brand app-entry-brand" href="/app" aria-label="Emorva home"><img src="/assets/emorva-mark.png" alt="" width="38" height="38"/>Emorva</a>
+ <a className="email-brand app-entry-brand" href="/app" aria-label="Emorva home"><BrandLockup size={38}/></a>
  <a className="app-back-link email-back-link" href={backDestination}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7"/></svg><span>Back to app</span></a><NetworkNotice/><ReconnectNotice/>
  <section className="member-panel email-card experience-enter" aria-label="Email access">
  {enabled!==null&&<header className="email-header">

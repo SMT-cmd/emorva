@@ -74,7 +74,7 @@ export function AgentOnboardingShare({status,founderMemberId,onRefresh,compact=f
 }
 export function ShareLink({href,label,description,compact=false}:{href:string;label:string;description:string;compact?:boolean}){
  const [status,setStatus]=useState("");
- const urlField=useRef<HTMLInputElement>(null);
+ const urlField=useRef<HTMLTextAreaElement>(null);
  const name=label.toLowerCase();
  function selectLink(){
   const field=urlField.current;
@@ -93,7 +93,7 @@ export function ShareLink({href,label,description,compact=false}:{href:string;la
  }
  return <div className="referral-share">
   <div><strong>{label}</strong>{!compact&&<p>{description}</p>}</div>
-  <input ref={urlField} type="text" readOnly value={href} aria-label={label+" URL"} className="referral-copy-field" onFocus={e=>e.currentTarget.select()}/>
+  <textarea ref={urlField} rows={1} readOnly value={href} aria-label={label+" URL"} className="referral-copy-field" onFocus={e=>e.currentTarget.select()}/>
   <div className="referral-share-actions">
    <button type="button" className="desk-primary" onClick={()=>void copy()}>{compact?"Copy link":"Copy "+name}</button>
    {typeof navigator.share==="function"&&<button type="button" className="referral-secondary" onClick={()=>void share()}>{compact?"Share":"Share "+name}</button>}
