@@ -13,7 +13,7 @@ obligations before activating. No funds may be directed to a different merchant.
    database/staged/website-paystack-manual-introductions.sql after existing
    recruiter split, direct founder and network scope migrations.
 2. Keep the existing introduction approval flags and bindings unchanged.
-   Set EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA=ready only after schema checks.
+   Add the four non-secret manual settings to the existing validated EMORVA_AGENT_RELEASE_CONFIG JSON (preserve every existing key; individual overrides remain supported). Set EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA=ready only after schema checks.
    Keep EMORVA_PAYSTACK_INTRO_MANUAL_COLLECTION,
    EMORVA_PAYSTACK_INTRO_MANUAL_OWNER_APPROVAL and
    EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL unset until approved.

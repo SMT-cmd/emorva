@@ -1,3 +1,4 @@
+import {agentReleaseEnv} from "./agent-release-config.js";
 import {ApiError} from "./auth.js";
 import {interactionOpenSql,unblockedPairSql} from "./member-blocking.js";
 import {checkPhone,seal,unseal} from "./private.js";
@@ -53,7 +54,7 @@ function paidSql(env){
  const proofs=[legacySettled];
  if(buildWaveReads)proofs.push("i.state='completed' AND EXISTS(SELECT 1 FROM staged_intro_build_wave_orders o WHERE o.connection_id=i.id AND o.payer_id=i.requester_id AND o.state='success' AND o.order_id IS NOT NULL AND o.released_at IS NOT NULL)");
  if(env.EMORVA_PAYSTACK_INTRO_SCHEMA==="ready")proofs.push("i.state='completed' AND EXISTS(SELECT 1 FROM staged_intro_paystack_orders o WHERE o.connection_id=i.id AND o.payer_id=i.requester_id AND o.state='success' AND o.provider_transaction_id IS NOT NULL AND o.paid_ms IS NOT NULL AND o.verified_ms IS NOT NULL AND o.released_at IS NOT NULL)");
- if(env.EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA==="ready")proofs.push("i.state='completed' AND EXISTS(SELECT 1 FROM staged_intro_manual_orders o WHERE o.connection_id=i.id AND o.payer_id=i.requester_id AND o.state='success' AND o.provider_transaction_id IS NOT NULL AND o.paid_ms IS NOT NULL AND o.verified_ms IS NOT NULL AND o.released_at IS NOT NULL)");
+ if(agentReleaseEnv(env,"EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA")==="ready")proofs.push("i.state='completed' AND EXISTS(SELECT 1 FROM staged_intro_manual_orders o WHERE o.connection_id=i.id AND o.payer_id=i.requester_id AND o.state='success' AND o.provider_transaction_id IS NOT NULL AND o.paid_ms IS NOT NULL AND o.verified_ms IS NOT NULL AND o.released_at IS NOT NULL)");
  if(env.EMORVA_DIRECT_FOUNDER_SCHEMA==="ready")proofs.push("i.state='completed' AND EXISTS(SELECT 1 FROM staged_intro_direct_founder_releases r WHERE r.connection_id=i.id AND r.payer_id=i.requester_id AND r.released_at IS NOT NULL)");
  return "("+proofs.map(p=>"("+p+")").join(" OR ")+")";
 }

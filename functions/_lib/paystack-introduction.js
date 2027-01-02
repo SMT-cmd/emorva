@@ -1,3 +1,4 @@
+import {agentReleaseEnv} from "./agent-release-config.js";
 import {payoutRecruiterReady} from "./paystack-agent-bindings.js";
 import {agentNetworkEnabled,scopedConnection,outsideSurchargeMinor} from "./agent-network.js";
 import {ApiError} from "./auth.js";
@@ -7,8 +8,8 @@ import {introductionContactsEnabled} from "./introduction-contacts.js";
 import {isDirectConnectionFounder} from "./founder-direct-connections.js";
 import {paystackAvailable,paystackCredentials,initializePaystack,verifyPaystack,verifyPaystackSubaccount,assertPaystackCapture,paystackEventIdentity} from "./paystack-direct.js";
 const splitTable="staged_intro_paystack_orders",manualTable="staged_intro_manual_orders";
-export const manualIntroInstalled=env=>env.EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA==="ready";
-const manualIntroOpen=env=>manualIntroInstalled(env)&&payoutRecruiterReady(env)&&env.EMORVA_PAYSTACK_AGENT_BINDINGS_SCHEMA==="ready"&&env.EMORVA_PAYSTACK_INTRO_MANUAL_COLLECTION==="approved"&&env.EMORVA_PAYSTACK_INTRO_MANUAL_OWNER_APPROVAL==="approved"&&env.EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL==="approved";
+export const manualIntroInstalled=env=>agentReleaseEnv(env,"EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA")==="ready";
+const manualIntroOpen=env=>manualIntroInstalled(env)&&payoutRecruiterReady(env)&&env.EMORVA_PAYSTACK_AGENT_BINDINGS_SCHEMA==="ready"&&agentReleaseEnv(env,"EMORVA_PAYSTACK_INTRO_MANUAL_COLLECTION")==="approved"&&agentReleaseEnv(env,"EMORVA_PAYSTACK_INTRO_MANUAL_OWNER_APPROVAL")==="approved"&&agentReleaseEnv(env,"EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL")==="approved";
 const tableFor=o=>o.manual?manualTable:splitTable;
 const prefix="emorva-direct-intro-";
 const callback="https://emorva.afrinethub.com.ng/intro-payment-return";

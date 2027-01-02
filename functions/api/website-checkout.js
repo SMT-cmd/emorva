@@ -1,3 +1,4 @@
+import {agentReleaseEnv} from "../_lib/agent-release-config.js";
 import {directConnectionsEnabled} from "../_lib/founder-direct-connections.js";
 import {introExchangeEnabled} from "../_lib/intro-exchange.js";
 import {introductionContactsEnabled} from "../_lib/introduction-contacts.js";
@@ -51,7 +52,7 @@ export async function onRequestPost({request,env,waitUntil}){
   }
   if(env.EMORVA_PAYSTACK_INTRO_SCHEMA==="ready"&&["quote","settle"].includes(action)){
    const reserved=await env.DB.prepare("SELECT 1 AS yes FROM staged_intro_paystack_orders WHERE connection_id=?").bind(connectionId).first();
-   if(reserved||env.EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA==="ready"&&await env.DB.prepare("SELECT 1 FROM staged_intro_manual_orders WHERE connection_id=?").bind(connectionId).first())throw new ApiError(409,"Check the existing Paystack payment before trying again.");
+   if(reserved||agentReleaseEnv(env,"EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA")==="ready"&&await env.DB.prepare("SELECT 1 FROM staged_intro_manual_orders WHERE connection_id=?").bind(connectionId).first())throw new ApiError(409,"Check the existing Paystack payment before trying again.");
   }
   const principal={channel:"website",memberId:member.id};
   const flow=createWebsitePaidFlow(env);

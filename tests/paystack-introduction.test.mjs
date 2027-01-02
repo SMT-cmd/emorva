@@ -283,3 +283,17 @@ test("manual payout HTTP desk requires exact founder session and same origin",as
  assert.equal((await manualPayoutPost({request:request(ft,data),env:f.env})).status,200);
  assert.equal((await manualIntroPayables(f.env).list("staff-founder")).totals.owedMinor,0);
 });
+
+test("manual fallback works through the existing compact free-tier settings binding",async t=>{
+ const f=await setup(t,{recruiter:true,manual:true,same:true});
+ const keys=["EMORVA_AGENT_PAYOUT_RECRUITER_SCHEMA","EMORVA_PAYSTACK_INTRO_MANUAL_SCHEMA","EMORVA_PAYSTACK_INTRO_MANUAL_COLLECTION","EMORVA_PAYSTACK_INTRO_MANUAL_OWNER_APPROVAL","EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL"];
+ const flags=Object.fromEntries(keys.map(k=>[k,f.env[k]]));for(const k of keys)delete f.env[k];
+ f.env.EMORVA_AGENT_RELEASE_CONFIG=JSON.stringify(flags);
+ assert.equal(manualIntroAvailable(f.env),true);
+ assert.equal((await f.handler.quote("finder",id)).amountMinor,500000);
+ await f.open();await new Promise(r=>setTimeout(r,5));await f.handler.refresh("finder",id);
+ assert.equal((await manualIntroPayables(f.env).list("staff-founder")).totals.owedMinor,450000);
+ assert.equal((await f.contacts.get("finder",id)).available,true);
+ f.env.EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL="disabled";
+ assert.equal(manualIntroAvailable(f.env),false);
+});
