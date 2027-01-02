@@ -450,9 +450,9 @@ export async function onRequestGet(context) {
   }
 }
 export const onRequestPost = onRequestGet;
-export async function drainCrown(env,now,slotKey=null){
+export async function drainCrown(env,now,slotKey=null,expected=null){
  const q=(sql,...args)=>env.DB.prepare(sql).bind(...args);
- const item=await q("SELECT * FROM community_crown WHERE state='queued' ORDER BY created LIMIT 1").first();
+ const item=expected?await q("SELECT * FROM community_crown WHERE state='queued' AND round=? AND slug=?",expected.round,expected.slug).first():await q("SELECT * FROM community_crown WHERE state='queued' ORDER BY created LIMIT 1").first();
  if(!item)return "empty";
  const config=liveCrownConfig(env,"https://emorva.afrinethub.com.ng");
  if(!liveCrownPublic(env,config))return "disabled";
