@@ -5,7 +5,7 @@ import test from "node:test";
 
 const directory = new URL("../database/", import.meta.url);
 // Release-managed, separate from the member database and preview/practice fixtures.
-const isolatedSchema = ["staged/crown-rules-revisions.sql","staged/crown-build-wave-live.sql","staged/crown-agent-measurement.sql","staged/crown-agent-surplus-review.sql","staged/crown-direct-paystack.sql","staged/crown-onboarding-schedule.sql","staged/crown-channel-announcements.sql","staged/crown-fyl-announcement-consents.sql","staged/crown-portrait-positions-live.sql"];
+const isolatedSchema = ["staged/crown-rules-revisions.sql","staged/crown-build-wave-live.sql","staged/crown-agent-measurement.sql","staged/crown-agent-surplus-review.sql","staged/crown-direct-paystack.sql","staged/crown-onboarding-schedule.sql","staged/crown-channel-announcements.sql","staged/crown-fyl-announcement-consents.sql","staged/crown-portrait-positions-live.sql","staged/crown-declined-portrait-permits.sql"];
 const previousSchema = ["schema.sql", "0002_member_features.sql"];
 const stagedReview = [
   "staged/agent-flyer-queue.sql",

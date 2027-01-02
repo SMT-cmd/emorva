@@ -73,7 +73,7 @@ export async function onRequestPost({request,env}){
   }
   if(b.action==="portrait"&&(owner||!t.flagged)&&t.kind==="crown"&&!t.outcome&&t.created>Date.now()/1000-604800){
    const photo=await env.CROWN_BUILD_WAVE_DB.prepare("SELECT p.jpeg,e.display_name,e.member_id,e.slug,e.photo_key,e.approved_ms,e.withdrawn_ms FROM crown_entries e JOIN crown_photos p ON p.photo_key=e.photo_key WHERE e.round_id=? AND e.slug=? AND e.member_id=? AND e.withdrawn_ms IS NULL AND e.approved_ms IS NULL").bind(t.round,t.ref,t.applicant).first();
-   if(!photo||(owner&&(await replacementGrant(env,t.round,photo))?.required))throw new ApiError(409,"This entry is waiting for its replacement portrait.");
+   if(!photo||(owner&&(await replacementGrant(env,env.CROWN_BUILD_WAVE_DB,t.round,photo))?.required))throw new ApiError(409,"This entry is waiting for its replacement portrait.");
    await q("INSERT INTO admin_audit(id,actor,action,subject) VALUES(?,?,'crown:view',?)",crypto.randomUUID(),actor,t.id).run();
    let bytes="";
    for(const byte of new Uint8Array(photo.jpeg))bytes+=String.fromCharCode(byte);

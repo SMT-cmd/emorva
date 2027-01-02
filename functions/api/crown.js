@@ -1,4 +1,4 @@
-import {replacementGrant,grantForFlag,replaceFlaggedPortrait} from "../_lib/crown-replacement.js";
+import {replacementGrant,queueGrant,replaceFlaggedPortrait,declinedPermitsInstalled,declinedPortraits,authorizeDeclinedPortrait} from "../_lib/crown-replacement.js";
 import {assign,finishCrown} from "../_lib/review-tasks.js";
 import {changePosition} from "../_lib/crown-portrait-position.js";
 import {channelConsentVersion,ownCrownChannelConsent,setOwnCrownChannelConsent} from "../_lib/crown-channel-consent.js";
@@ -140,7 +140,7 @@ async function handle({ request, env, waitUntil }) {
       )
       .bind(id, key, admin ? 1 : 0,...(directDigest?[directDigest]:[]))
       .first();
-    if (!image||(admin&&future&&(await replacementGrant(env,id,image))?.required)) throw new ApiError(404, "Photo unavailable.");
+    if (!image||(admin&&future&&(await replacementGrant(env,db,id,image))?.required)) throw new ApiError(404, "Photo unavailable.");
     // Cloudflare D1 reads BLOB columns as numeric arrays, not Response
     // BodyInit. Normalize explicitly to binary bytes (including local test
     // bindings that return typed views). Never return an empty 200 image.
@@ -216,6 +216,7 @@ async function handle({ request, env, waitUntil }) {
     if(admin||!member||!future||!open||!crownChannelEnabled(env)||!["pending","active"].includes(member.status))throw new ApiError(403,"Only the contestant may update this optional preference.");
     return reply({ok:true,channelConsent:await setOwnCrownChannelConsent({db,round:id,memberId:member.id,version:body.version,optedIn:body.optedIn,now})});
   }
+  if(admin&&future&&open&&body.action==="request_declined_replacement")return reply(await authorizeDeclinedPortrait({db,round:id,actor:founder.memberId,body,now,rulesDigest:directDigest}));
   if (post) {
     const announcement=async()=>{
       if(env.COMMUNITY_TIMER){
@@ -233,7 +234,7 @@ async function handle({ request, env, waitUntil }) {
     if (admin && ["approve", "decline"].includes(body.action)) {
       if (!open) throw new ApiError(409, "The round has ended.");
       const entry=future?await db.prepare("SELECT member_id,slug,photo_key,approved_ms,withdrawn_ms FROM crown_entries WHERE round_id=? AND slug=? AND withdrawn_ms IS NULL").bind(id,body.slug).first():null;
-      const grant=future&&entry?await replacementGrant(env,id,entry):null;
+      const grant=future&&entry?await replacementGrant(env,db,id,entry):null;
       if(grant?.required&&body.action==="approve")throw new ApiError(409,"Wait for the requested replacement portrait.");
       if(grant&&!grant.required&&body.photoKey!==entry.photo_key)throw new ApiError(409,"Review the replacement portrait before deciding.");
       if(future&&body.action==="approve"){
@@ -304,7 +305,7 @@ async function handle({ request, env, waitUntil }) {
         .bind(id, member.id)
         .first()
     : null;
-  const ownReplacement=future&&open&&mine?await replacementGrant(env,id,mine):null;
+  const ownReplacement=future&&open&&mine?await replacementGrant(env,db,id,mine):null;
   let queue = admin
     ? (
         await db
@@ -349,9 +350,15 @@ async function handle({ request, env, waitUntil }) {
      }
     }catch{console.warn("Crown recommendation status unavailable");}
    }
+   const permits=new Map();
+   if(future&&queue.length&&await declinedPermitsInstalled(db))for(let i=0;i<queue.length;i+=80){
+    const slugs=queue.slice(i,i+80).map(e=>e.slug);
+    const rows=await db.prepare("SELECT slug,replacement_photo_key,consumed_ms FROM crown_declined_portrait_permits WHERE round_id=? AND slug IN ("+slugs.map(()=>"?").join(",")+")").bind(id,...slugs).all();
+    rows.results.forEach(r=>permits.set(r.slug,r));
+   }
    queue=(await Promise.all(queue.map(async entry=>{
     const {member_id,approved_ms,withdrawn_ms,...e}=entry;
-    const rec=recommendations.get(e.slug),grant=future?await grantForFlag(entry,rec?.flag):null;
+    const rec=recommendations.get(e.slug),grant=future?await queueGrant(entry,rec?.flag,permits.get(e.slug)):null;
     return {...e,photo_key:grant?.required?"":e.photo_key,replacementRequired:grant?.required??false,replacementSubmitted:!!grant&&!grant.required,ageStage:checks.get(member_id),ageReviewId:ageReviewIds.get(member_id),eligibility:eligibilities.get(member_id),ageReady:!future||eligible.has(member_id),recommendation:grant?{flagged:true}:rec?{decision:rec.decision,agent:rec.agent,flagged:rec.flagged}:undefined};
    }))).sort((a,b)=>Number(b.ageReady)-Number(a.ageReady)).slice(0,30);
   }
@@ -428,6 +435,7 @@ async function handle({ request, env, waitUntil }) {
     signedIn: !!member,
     mine: entryState(mine),
     ...(ownReplacement?.required?{replacementRequired:true}:{}),
+    ...(future&&admin&&open?{declinedPortraits:await declinedPortraits(db,id)}:{}),
     slug: mine?.slug,
     entries: live ? await liveLeaderboard(db,id,directDigest) : await leaderboard(db,id),
   });
