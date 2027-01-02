@@ -1,4 +1,4 @@
-import {eligible} from "../_lib/review-tasks.js";
+import {eligible,assigned} from "../_lib/review-tasks.js";
 import {dispatch} from "../_lib/age-alerts.js";
 import {ApiError,bodyJson,responseError,authenticate} from "../_lib/auth.js";
 import {sameOrigin,telegramMember} from "../_lib/telegram-web-session.js";
@@ -79,6 +79,8 @@ async function submit(env,m,b){
  const last=await latest(env,m.id);
  requireCheck(last?.state!=="pending",409,"Your review is already pending. Refresh for status.");
  const now=Date.now();
+ const consentAgent=b.agentEvidenceConsent===true&&typeof b.matchAgent==="string"&&b.matchAgent.length>0;
+ if(consentAgent)requireCheck((await sql(env,eligible,m.id).first())?.agent_id===b.matchAgent,403,"Assigned agent changed. Refresh and choose again.");
  const count=await sql(env,"SELECT count(*) AS n FROM manual_age_reviews WHERE member_id=? AND submitted>?",m.id,now-86400000).first();
  requireCheck(count.n<5,429,"Please wait before sending more photos.");
  requireCheck(jpeg(b.document)&&jpeg(b.selfie)&&b.selfie!==b.document,400,"Choose two different, clear photos.");
@@ -88,7 +90,7 @@ async function submit(env,m,b){
  try{
   const insert=sql(env,`INSERT OR IGNORE INTO manual_age_reviews(id,member_id,age,consent_version,submitted,state)
    SELECT ?,m.id,p.age_years,?,?,'pending' FROM members m JOIN member_profiles p ON p.member_id=m.id
-   WHERE m.id=? AND p.age_years=? AND ${active}`,id,b.telegram===true?"manual-v1-telegram":b.version,now,m.id,b.age);
+   WHERE m.id=? AND p.age_years=? AND ${active}`,id,consentAgent?(b.telegram===true?"manual-v2-agent-telegram":"manual-v2-agent"):(b.telegram===true?"manual-v1-telegram":b.version),now,m.id,b.age);
   if(b.matchAgent){
    const task=sql(env,`INSERT INTO review_tasks(id,kind,applicant,ref,round,agent)
     SELECT ?,'age',member_id,?,'match',agent_id FROM (${eligible}) WHERE agent_id=? AND changes()=1
@@ -109,11 +111,15 @@ async function submit(env,m,b){
  return reply({state:"pending",id});
 }
 async function review(request,env,b){
- requireCheck(b.agent!==true,403,"Only the Founder can access private age evidence or decide.");
- const actor=await owner(request,env);
+ const isAgent=b.agent===true;
+ const actor=isAgent?(await getWebsiteMember(request,env))?.id:await owner(request,env);
+ requireCheck(actor,403,"Reviewer sign-in required.");
+ const tasksInstalled=!!await sql(env,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='review_tasks'").first();
+ requireCheck(!isAgent||tasksInstalled,403,"Review unavailable.");
+ const agentScope="EXISTS(SELECT 1 "+assigned+" WHERE t.agent=? AND t.applicant=m.id AND t.kind='age' AND t.round='match' AND t.ref='match:'||r.id AND t.flagged IS NULL AND t.outcome IS NULL) AND r.consent_version IN ('manual-v2-agent','manual-v2-agent-telegram')";
  const r=await sql(env,`SELECT r.member_id,r.age,p.age_years FROM manual_age_reviews r JOIN members m ON m.id=r.member_id
-  LEFT JOIN member_profiles p ON p.member_id=m.id WHERE r.id=? AND r.state='pending' AND r.submitted>? AND m.id<>? AND ${active}`,b.id,cutoff(),actor).first();
- requireCheck(r,409,"Review unavailable. Refresh the list.");
+  LEFT JOIN member_profiles p ON p.member_id=m.id WHERE r.id=? AND r.state='pending' AND r.submitted>? AND m.id<>? AND ${active} AND (${isAgent?agentScope:"1=1"})`,b.id,cutoff(),actor,...(isAgent?[actor]:[])).first();
+ requireCheck(r,isAgent?403:409,"Review unavailable. Refresh the list.");
  if(b.action==="view"){
   let obj,photos;
   try{
@@ -132,11 +138,15 @@ async function review(request,env,b){
  const state=pass?"passed":"retry";
  const ops=[sql(env,`UPDATE manual_age_reviews SET state=?,decided=?,reviewer=? WHERE id=? AND state='pending' AND submitted>?
   AND EXISTS(SELECT 1 FROM members m LEFT JOIN member_profiles p ON p.member_id=m.id WHERE m.id=? AND ${active} AND (?='retry' OR p.age_years=?))
-  AND EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=?)`,state,Date.now(),actor,b.id,cutoff(),r.member_id,state,r.age,actor)];
- if(pass)ops.push(sql(env,"UPDATE members SET status='active',adult_assurance_status='passed',age_assured_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND changes()=1",r.member_id));
- ops.push(sql(env,"INSERT INTO admin_audit(id,actor,action,subject) SELECT ?,?,?,? WHERE changes()=1",crypto.randomUUID(),actor,"age:"+state,b.id));
+  AND ${isAgent?"EXISTS(SELECT 1 FROM manual_age_reviews r JOIN members m ON m.id=r.member_id WHERE r.id=manual_age_reviews.id AND "+agentScope+")":"EXISTS(SELECT 1 FROM staged_founder_roles WHERE member_id=?)"}`,state,Date.now(),actor,b.id,cutoff(),r.member_id,state,r.age,actor)];
+ const audit=crypto.randomUUID();
+ ops.push(sql(env,"INSERT INTO admin_audit(id,actor,action,subject) SELECT ?,?,?,? WHERE changes()=1",audit,actor,"age:"+state,b.id));
+ if(tasksInstalled)ops.push(sql(env,"UPDATE review_tasks SET outcome=?,actor=?,seen=NULL WHERE kind='age' AND round='match' AND ref='match:'||? AND applicant=? AND outcome IS NULL AND changes()=1",pass?"approve":"retry",actor,b.id,r.member_id));
+ if(pass)ops.push(sql(env,"UPDATE members SET status='active',adult_assurance_status='passed',age_assured_at=datetime('now'),updated_at=datetime('now') WHERE id=? AND EXISTS(SELECT 1 FROM admin_audit WHERE id=?)",r.member_id,audit));
+ const memberResultIndex=ops.length-1;
+ ops.push(sql(env,"INSERT OR IGNORE INTO age_alerts(review_id,kind,recipient) SELECT id,state,member_id FROM manual_age_reviews WHERE id=? AND consent_version='manual-v2-agent-telegram' AND EXISTS(SELECT 1 FROM admin_audit WHERE id=?)",b.id,audit));
  const out=await env.DB.batch(ops);
- requireCheck(out.every(x=>x.meta.changes===1),409,"Review changed. Refresh the list.");
+ requireCheck(out[0].meta.changes===1&&out[1].meta.changes===1&&(!pass||out[memberResultIndex].meta.changes===1),409,"Review changed. Refresh the list.");
  await env.REVIEW_PHOTOS.delete(key(b.id));
  return reply({state});
 }

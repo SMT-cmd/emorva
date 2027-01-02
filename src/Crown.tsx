@@ -16,6 +16,8 @@ import { useEffect, useState } from "react";
 import "./crown.css";
 
 type Entry = {
+ replacementRequired?:boolean;
+ replacementSubmitted?:boolean;
  ageReady?:boolean;
  ageStage?:string;
  ageReviewId?:string;
@@ -44,6 +46,8 @@ type Round = {
   ownChannelAnnouncementConsent?:{optedIn:boolean;version:string}|null;
   contestantReady?:{ready:boolean;verified?:boolean;age?:number;eligibility?:"declared"|"required"|"conflict";next?:"signup"|"age"|"profile"|"telegram"|"media"|"supporter"|"eligibility"};
   ownAgeStage?:string;
+  replacementRequired?:boolean;
+  declinedPortraits?: {slug:string;display_name:string;declined_ms:number;state:"used"|"requested"|"available"|"orders"}[];
   futureScheduleId?:string;
   canSelectVotingStart?:boolean;
   sandbox?: boolean;
@@ -278,14 +282,15 @@ export default function Crown() {
   const verified=round?.contestantReady?.verified===true;
   const votePath=contestant?"/crown?round="+round?.round+"&entry="+contestant.slug+"&votes="+(valid?qty:"2")+"#votes":"/crown#leaderboard";
   const [section,selectSection]=useState(location.hash);
+  const replacementMode=section==="#replace-portrait"&&!manage;
   useEffect(()=>{const changed=()=>selectSection(location.hash);window.addEventListener("hashchange",changed);return()=>window.removeEventListener("hashchange",changed)},[]);
   useEffect(()=>{
-   if(!round?.round||manage||contestant)return;
-   if(section==="#join-crown"||section==="#leaderboard")requestAnimationFrame(()=>document.getElementById(section.slice(1))?.scrollIntoView());
-  },[section,round?.round,round?.mine,contestant?.slug]);
+   if(!round||manage||contestant)return;
+   if(section==="#join-crown"||section==="#leaderboard"||replacementMode)requestAnimationFrame(()=>document.getElementById(section.slice(1))?.scrollIntoView());
+  },[section,round?.round,round?.phase,round?.mine,round?.signedIn,round?.replacementRequired,round?.contestantReady?.ready,contestant?.slug]);
   useEffect(()=>{
    if(!round?.signedIn||!round.campaignSchedule||manage)return;
-   const destination=contestant?votePath:section==="#join-crown"?"/crown#join-crown":null;
+   const destination=contestant?votePath:section==="#join-crown"?"/crown#join-crown":replacementMode?"/crown#replace-portrait":null;
    if(!destination)return;
    const t=setTimeout(()=>void progress({destination}).catch(()=>{}),350);
    return ()=>clearTimeout(t);
@@ -432,7 +437,7 @@ export default function Crown() {
                 </p>
               )}
               {manage && <section><h2>{open?"Entries are open":round.end?"This round has ended":"No active round"}</h2>{round.end&&<p>{open?"Closes":"Closed"} {new Date(round.end).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</p>}{round.campaignSchedule&&<p>{round.campaignSchedule.votingOpens===null?"Voting start remains unannounced.":"Voting opens "+new Date(round.campaignSchedule.votingOpens).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT"}</p>}</section>}
-              {!manage && !contestant && !reference && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">Vote for a contestant</a>{open&&!round.mine&&!supporterOnly&&<a className="cr-cta" href={joinHref}>Enter Crown free</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href={attributedSignin}>Already a member? Sign in</a>}</div>}
+              {!replacementMode&&!manage && !contestant && !reference && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">Vote for a contestant</a>{open&&!round.mine&&!supporterOnly&&<a className="cr-cta" href={joinHref}>Enter Crown free</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href={attributedSignin}>Already a member? Sign in</a>}</div>}
               {expandedPrizes && !contestant && !reference && <CrownPrizePackage/>}
               {manage&&round.futureScheduleId&&<form onSubmit={e=>{e.preventDefault();void refresh({action:"schedule_future",id:round.futureScheduleId,opensMs:Date.parse(opening+":00+01:00"),closesMs:Date.parse(closing+":00+01:00"),rules:futureRules,confirmSchedule:true},"Future onboarding scheduled.")}}><h3>Schedule approved future round</h3><p>{round.futureScheduleId} · Do not change existing published rules. Only the independently pinned future rules can be submitted.</p><label>Onboarding opens (WAT)<input type="datetime-local" required value={opening} onChange={e=>setOpening(e.target.value)}/></label><label>Registration and voting close (WAT)<input type="datetime-local" required value={closing} onChange={e=>setClosing(e.target.value)}/></label><label>Exact approved published rules<textarea required value={futureRules} onChange={e=>setFutureRules(e.target.value)}/></label><button disabled={busy}>Confirm future round</button></form>}
               {manage&&round.campaignSchedule&&open&&round.campaignSchedule.votingOpens===null&&<section><h3>Voting start</h3>{round.canSelectVotingStart?<form onSubmit={e=>{e.preventDefault();void refresh({action:"select_voting_start",votingOpensMs:Date.parse(votingStart+":00+01:00"),confirmVotingStart:true},"Voting start selected.")}}><label>Voting opens (WAT, at least 72 hours after onboarding opens)<input type="datetime-local" required value={votingStart} onChange={e=>setVotingStart(e.target.value)}/></label><button disabled={busy}>Confirm voting start</button></form>:<p>Separate paid Crown approval and operational clearance are required before scheduling voting.</p>}</section>}
@@ -481,10 +486,11 @@ export default function Crown() {
                   <h3>{round.practice ? "Manage published entries" : "Crown Review"} · {round.queue?.length||0} pending</h3>
                   {!round.queue?.length && <p>You’re caught up.</p>}
                   <div className="cr-review-list">{round.queue?.map(e=><CrownReviewCard key={e.slug} entry={e} photoUrl={photo(e.photo_key)} busy={busy} practice={!!round.practice}
-                    onApprove={()=>void refresh({action:"approve",slug:e.slug},"Entry published.")}
-                    onDecline={()=>{if(!round.practice||window.confirm("Remove this practice entry, picture and votes?"))void refresh({action:"decline",slug:e.slug},"Entry removed.")}}/>)}</div>
+                    onApprove={()=>void refresh({action:"approve",slug:e.slug,photoKey:e.photo_key},"Entry published.")}
+                    onDecline={()=>{if(!round.practice||window.confirm("Remove this practice entry, picture and votes?"))void refresh({action:"decline",slug:e.slug,photoKey:e.photo_key},"Entry removed.")}}/>)}</div>
                 </section>
               )}
+              {manage&&open&&!!round.declinedPortraits?.length&&<section className="cr-entry-steps" aria-label="Declined Crown portraits"><h3>Declined portraits</h3><p>Only moderator-declined portraits are listed here. Send a one-time replacement request to a selected entrant if you want to review a different photo. Voluntary withdrawals and entries with payment orders stay locked.</p>{round.declinedPortraits.map(item=><article key={item.slug} className="cr-review"><h4>{item.display_name}</h4><p>{item.state==="requested"?"Replacement requested. Share the link below.":item.state==="used"?"Replacement already used.":item.state==="orders"?"Payment order exists; manual resolution required.":"Declined by a moderator"}</p>{item.state==="available"&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm("Request one new portrait from "+item.display_name+"? This only reopens that entrant after they submit a fresh photo."))void refresh({action:"request_declined_replacement",slug:item.slug,confirm:true},"Replacement requested. Share the direct upload link.");}}>Request new portrait</button>}{item.state==="requested"&&<button type="button" disabled={busy} onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+"/crown#replace-portrait");tell("Replacement link copied.")}catch{tell(location.origin+"/crown#replace-portrait")}}}>Copy direct replacement link</button>}</article>)}</section>}
               {!manage&&contestant&&!visibleVoteForm&&<section id="votes"><h3>{contestant.display_name}</h3><CrownPortrait src={photo(contestant.photo_key)} alt={"Contest portrait of "+contestant.display_name} focus={contestant.focus} large/><p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p><p>Voting is not open.</p><a href={crownStandings}>View contestants</a></section>}
               {visibleVoteForm && contestant && (
                 <section id="votes">
@@ -558,17 +564,18 @@ export default function Crown() {
                   )}
                 </section>
               )}
-              {!manage&&!contestant&&!reference&&<CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)} supporterOnly={supporterOnly} agentInvite={namedInvite}/>}
+              {!replacementMode&&!manage&&!contestant&&!reference&&<CrownGallery entries={round.entries} round={round.round||""} search={search} onSearch={find} photo={photo} canVote={Boolean(round.liveCheckout&&open)} open={Boolean(open)} supporterOnly={supporterOnly} agentInvite={namedInvite}/>}
               <div id="join-crown" className="cr-join-anchor" />
-              {!manage&&!contestant&&!reference&&section!=="#leaderboard"&&open&&round.signedIn&&round.campaignSchedule&&!supporterOnly&&!round.mine&&<div className="cr-entry-steps">
-                <p><b>Age verification:</b> {verified?"Verified.":round.ownAgeStage==="pending"?"Photos received. Review pending.":"Not verified yet."} Your Crown portrait can be saved privately while your age check is pending.</p>
+              {!manage&&!contestant&&!reference&&(replacementMode||round.replacementRequired)&&<section id="replace-portrait" className="cr-entry-steps" aria-label="Replace Crown portrait"><h3>Replace your Crown portrait</h3>{!open?<p>Portrait replacement is unavailable because this round is not open.</p>:!round.signedIn?<><p>Use the same account you entered Crown with. Sign in to see your private replacement request.</p><a className="cr-cta" href="/sign-in/email?mode=login&return=%2Fcrown%23replace-portrait">Sign in to replace portrait</a></>:round.replacementRequired?<><p>Our review team requested a new portrait. Your entry, voting link and any confirmed votes stay the same. Do not withdraw or create another account.</p>{round.contestantReady?.ready?<form onSubmit={e=>{e.preventDefault();void refresh({action:"replace_portrait",slug:round.slug,photo:pic,focus,consent},"Replacement sent for review.");}}><label>New Crown portrait<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={async e=>{const file=e.target.files?.[0];preview("");setFocus({...DEFAULT_FOCUS});agree(false);fail("");if(!file)return;wait(true);try{preview(await prepare(file))}catch(err){fail(err instanceof Error?err.message:"Choose a readable JPG.")}finally{wait(false)}}}/></label>{pic&&<PortraitEditor src={pic} alt="Your replacement portrait" value={focus} onChange={setFocus} busy={busy}/>}<label className="cr-check"><input type="checkbox" required checked={consent} onChange={e=>agree(e.target.checked)}/>I own this new portrait and agree to display it with my name publicly after approval.</label>{error&&<p role="alert">{error}</p>}<button disabled={busy||!pic||!consent}>Send replacement for review</button></form>:<><p>Complete your private age verification and confirm Crown eligibility before uploading.</p>{!verified&&<CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/>}</>}</>:<p role="status">{round.mine==="withdrawn"?"This entry is no longer listed. Contact support; do not create another account.":round.mine==="approved"?"Your entry is already published. No replacement is requested.":round.mine==="pending"?"Your entry is awaiting review. No replacement is requested right now.":"No Crown portrait replacement is requested for this account. Make sure you signed in with your original account."}</p>}</section>}
+              {!replacementMode&&!manage&&!contestant&&!reference&&section!=="#leaderboard"&&open&&round.signedIn&&round.campaignSchedule&&!supporterOnly&&!round.mine&&<div className="cr-entry-steps">
+                <p><b>Age verification:</b> {verified?"Verified.":round.ownAgeStage==="pending"?"Photos received. Review pending.":"Not verified yet."} Complete age verification before uploading your Crown portrait.</p>
                 {!verified&&<details><summary>{round.ownAgeStage==="pending"?"View age review status":"Start private age verification"}</summary><CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/></details>}
               </div>}
               {!manage&&!contestant&&!reference&&round.campaignSchedule&&round.signedIn&&supporterOnly&&<p className="cr-eligibility-help">Crown entry is for women aged 18 or older. Your current account details do not meet this requirement. You can still view and support contestants. If your recorded account details are incorrect, <a href="/app?view=profile&section=support">contact support</a>.</p>}
-              {!manage &&
+              {!replacementMode&&!manage &&
                 open &&
                 !contestant && !reference && section!=="#leaderboard" && !round.mine &&
-                !supporterOnly &&
+                !supporterOnly && (!round.campaignSchedule || !round.signedIn || verified) &&
                 (round.signedIn ? (
                   <form id="crown-entry-form"
                     onSubmit={(e) => {
@@ -589,7 +596,7 @@ export default function Crown() {
                     <p>
                       {round.practice
                         ? round.memberEntry ? "For women aged 18+. Your public entry is separate from your private profile. Sign in to this account to manage it." : "Use this browser to manage or remove your entry. Registration is separate from your matchmaking account."
-                        : "Choose one public portrait and a name. Your entry stays private until our review team verifies your age and approves your portrait. No Telegram or matchmaking profile needed."}
+                        : "Choose one public portrait and a name. Your age is verified. Your entry stays private until our review team approves your portrait. No Telegram or matchmaking profile needed."}
                     </p>
                     <label>
                       Public name
@@ -668,16 +675,16 @@ export default function Crown() {
                 ) : (
                   section==="#join-crown"?<div className="journey-box"><h3>Enter Crown for free</h3><p>One Emorva account for Crown and matchmaking. Women 18+ can enter now and verify before publication.</p><div className="journey-links"><a href={joinHref}>Create Emorva account</a><a href={attributedSignin}>Sign in</a></div></div>:null
                 ))}
-              {!contestant&&section!=="#leaderboard"&&round.mine==="pending"&&round.campaignSchedule&&!verified&&<div className="cr-entry-steps"><p><b>Age verification:</b> {round.ownAgeStage==="pending"?"Photos received. Review pending.":"Still needed before publication."}</p><details open={round.ownAgeStage!=="pending"}><summary>{round.ownAgeStage==="pending"?"View age review status":"Complete private age check"}</summary><CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/></details></div>}
-              {!contestant&&(round.mine==="pending"||round.mine==="approved")&&round.campaignSchedule&&round.contestantReady?.eligibility==="required"&&<section className="cr-entry-steps"><h3>Confirm Crown eligibility</h3><p>Women aged 18 or older may enter. This confirmation does not change your matchmaking profile.</p><label className="cr-check"><input type="checkbox" checked={woman} onChange={e=>setWoman(e.target.checked)}/>I confirm that I’m a woman aged 18 or older.</label><button type="button" disabled={busy||!woman} onClick={()=>void refresh({action:"declare_eligibility",woman18:woman},"Crown eligibility confirmed.")}>Confirm eligibility</button></section>}
-              {!contestant&&round.mine && (
+              {!contestant&&!round.replacementRequired&&section!=="#leaderboard"&&round.mine==="pending"&&round.campaignSchedule&&!verified&&<div className="cr-entry-steps"><p><b>Age verification:</b> {round.ownAgeStage==="pending"?"Photos received. Review pending.":"Still needed before publication."}</p><details open={round.ownAgeStage!=="pending"}><summary>{round.ownAgeStage==="pending"?"View age review status":"Complete private age check"}</summary><CrownAge role="contest" age={round.contestantReady?.age||0} onDone={reloadAge}/></details></div>}
+              {!contestant&&(round.mine==="pending"||round.mine==="approved"||round.replacementRequired)&&round.campaignSchedule&&round.contestantReady?.eligibility==="required"&&<section className="cr-entry-steps"><h3>Confirm Crown eligibility</h3><p>Women aged 18 or older may enter. This confirmation does not change your matchmaking profile.</p><label className="cr-check"><input type="checkbox" checked={woman} onChange={e=>setWoman(e.target.checked)}/>I confirm that I’m a woman aged 18 or older.</label><button type="button" disabled={busy||!woman} onClick={()=>void refresh({action:"declare_eligibility",woman18:woman},"Crown eligibility confirmed.")}>Confirm eligibility</button></section>}
+              {!replacementMode&&!contestant&&round.mine && (
                 <section>
                   <h3>
                     {
                       {
                         pending: round.campaignSchedule&&!verified?"Portrait saved privately":"Awaiting approval from our review team",
                         approved: "Your entry is published",
-                        withdrawn: "Your entry is no longer listed",
+                        withdrawn: round.replacementRequired?"Replacement portrait requested":"Your entry is no longer listed",
                       }[round.mine]
                     }
                   </h3>
@@ -744,7 +751,7 @@ export default function Crown() {
                         ))}
                     </>
                   )}
-                  {round.mine !== "withdrawn" &&
+                  {round.mine !== "withdrawn" && !round.replacementRequired &&
                     (confirm ? (
                       <>
                         <p>

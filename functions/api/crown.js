@@ -1,3 +1,4 @@
+import {replacementGrant,queueGrant,replaceFlaggedPortrait,declinedPermitsInstalled,declinedPortraits,authorizeDeclinedPortrait} from "../_lib/crown-replacement.js";
 import {assign,finishCrown} from "../_lib/review-tasks.js";
 import {changePosition} from "../_lib/crown-portrait-position.js";
 import {channelConsentVersion,ownCrownChannelConsent,setOwnCrownChannelConsent} from "../_lib/crown-channel-consent.js";
@@ -133,13 +134,13 @@ async function handle({ request, env, waitUntil }) {
     const key = url.searchParams.get("photo");
     const image = await db
       .prepare(
-        `SELECT p.jpeg FROM crown_entries e JOIN crown_photos p ON p.photo_key=e.photo_key
+        `SELECT p.jpeg,e.member_id,e.slug,e.photo_key,e.approved_ms,e.withdrawn_ms FROM crown_entries e JOIN crown_photos p ON p.photo_key=e.photo_key
      WHERE e.round_id=? AND e.photo_key=? AND e.withdrawn_ms IS NULL AND (e.approved_ms IS NOT NULL OR ?=1)
      ${directDigest?"AND EXISTS(SELECT 1 FROM crown_direct_entry_consents c WHERE c.round_id=e.round_id AND c.slug=e.slug AND c.rules_digest=?)":""}`,
       )
       .bind(id, key, admin ? 1 : 0,...(directDigest?[directDigest]:[]))
       .first();
-    if (!image) throw new ApiError(404, "Photo unavailable.");
+    if (!image||(admin&&future&&(await replacementGrant(env,db,id,image))?.required)) throw new ApiError(404, "Photo unavailable.");
     // Cloudflare D1 reads BLOB columns as numeric arrays, not Response
     // BodyInit. Normalize explicitly to binary bytes (including local test
     // bindings that return typed views). Never return an empty 200 image.
@@ -215,6 +216,7 @@ async function handle({ request, env, waitUntil }) {
     if(admin||!member||!future||!open||!crownChannelEnabled(env)||!["pending","active"].includes(member.status))throw new ApiError(403,"Only the contestant may update this optional preference.");
     return reply({ok:true,channelConsent:await setOwnCrownChannelConsent({db,round:id,memberId:member.id,version:body.version,optedIn:body.optedIn,now})});
   }
+  if(admin&&future&&open&&body.action==="request_declined_replacement")return reply(await authorizeDeclinedPortrait({db,round:id,actor:founder.memberId,body,now,rulesDigest:directDigest}));
   if (post) {
     const announcement=async()=>{
       if(env.COMMUNITY_TIMER){
@@ -231,7 +233,10 @@ async function handle({ request, env, waitUntil }) {
       throw new ApiError(403,"Agents submit recommendations; only the Founder can decide.");
     if (admin && ["approve", "decline"].includes(body.action)) {
       if (!open) throw new ApiError(409, "The round has ended.");
-      const entry=future?await db.prepare("SELECT member_id FROM crown_entries WHERE round_id=? AND slug=? AND withdrawn_ms IS NULL").bind(id,body.slug).first():null;
+      const entry=future?await db.prepare("SELECT member_id,slug,photo_key,approved_ms,withdrawn_ms FROM crown_entries WHERE round_id=? AND slug=? AND withdrawn_ms IS NULL").bind(id,body.slug).first():null;
+      const grant=future&&entry?await replacementGrant(env,db,id,entry):null;
+      if(grant?.required&&body.action==="approve")throw new ApiError(409,"Wait for the requested replacement portrait.");
+      if(grant&&!grant.required&&body.photoKey!==entry.photo_key)throw new ApiError(409,"Review the replacement portrait before deciding.");
       if(future&&body.action==="approve"){
         const applicant=entry&&await env.DB.prepare("SELECT id,status,adult_assurance_status FROM members WHERE id=?").bind(entry.member_id).first();
         const readiness=applicant?await crownContestantReady(env,applicant):null;
@@ -239,7 +244,7 @@ async function handle({ request, env, waitUntil }) {
         if(!readiness.ready)throw new ApiError(403,"Complete the private adult review before publishing this portrait.");
       }
       const actor=founder.memberId;
-      await moderate(db, id, body.slug, body.action, actor, now);
+      await moderate(db, id, body.slug, body.action, actor, now,entry?.photo_key??null);
       if(future)await finishCrown(env,id,body.slug,body.action,actor).catch(()=>{});
       if(future&&body.action==='approve'&&crownChannelEnabled(env)){
         const posting=announcement().catch(()=>{console.error(JSON.stringify({event:'crown_announcement_unconfirmed'}));});
@@ -254,9 +259,13 @@ async function handle({ request, env, waitUntil }) {
       if(future)await finishCrown(env,id,body.slug,"withdraw",member.id).catch(()=>{});
       const partnerForWithdrawal=fylPartner??await partnerConfigured(env);
       if(partnerForWithdrawal)await queueFylCrownEdit(env,id,body.slug,partnerForWithdrawal.chat_id);
+    } else if (member && open && future && body.action==="replace_portrait"){
+      if(!contestantReady?.ready)throw new ApiError(403,"Complete age verification and Crown eligibility first.");
+      return reply(await replaceFlaggedPortrait({env,db,round:id,member,body,now,rulesDigest:directDigest}));
     } else if (member && open && body.action === "enter") {
       if(future){
         if(body.woman18!==true||contestantReady?.next==="supporter"||!["pending","active"].includes(member.status))throw new ApiError(403,"Entry is for women aged 18 or older.");
+        if(!contestantReady?.verified||!contestantReady?.age)throw new ApiError(403,"Complete your private age verification before sending a Crown portrait.");
         validatePortrait(body);
         if(body.acceptEntryRules!==true||body.rulesDigest!==rules?.digest)throw new ApiError(409,"Read and accept the published rules first.");
         await storeAge(env,member.id,body.age);
@@ -291,16 +300,17 @@ async function handle({ request, env, waitUntil }) {
   const mine = member
     ? await db
         .prepare(
-          "SELECT slug,approved_ms,withdrawn_ms FROM crown_entries WHERE round_id=? AND member_id=?",
+          "SELECT slug,member_id,photo_key,approved_ms,withdrawn_ms FROM crown_entries WHERE round_id=? AND member_id=?",
         )
         .bind(id, member.id)
         .first()
     : null;
+  const ownReplacement=future&&open&&mine?await replacementGrant(env,db,id,mine):null;
   let queue = admin
     ? (
         await db
           .prepare(
-            "SELECT member_id,slug,display_name,photo_key FROM crown_entries WHERE round_id=? AND approved_ms IS NULL AND withdrawn_ms IS NULL ORDER BY consent_ms LIMIT 200",
+            "SELECT member_id,slug,display_name,photo_key,approved_ms,withdrawn_ms FROM crown_entries WHERE round_id=? AND approved_ms IS NULL AND withdrawn_ms IS NULL ORDER BY consent_ms LIMIT 200",
           )
           .bind(id)
           .all()
@@ -333,14 +343,24 @@ async function handle({ request, env, waitUntil }) {
      const slugs=queue.map(e=>e.slug);
      for(let i=0;i<slugs.length;i+=80){
       const batch=slugs.slice(i,i+80);
-      const rows=await env.DB.prepare(`SELECT t.ref,r.decision,p.display_name,t.flagged FROM review_tasks t
+      const rows=await env.DB.prepare(`SELECT t.ref,t.id,r.decision,p.display_name,t.flagged,t.flag_by FROM review_tasks t
        LEFT JOIN review_recommendations r ON r.task_id=t.id LEFT JOIN staged_agent_applications p ON p.member_id=t.agent
        WHERE t.kind='crown' AND t.round=? AND t.outcome IS NULL AND t.ref IN (${batch.map(()=>"?").join(",")})`).bind(id,...batch).all();
-      rows.results.forEach(r=>recommendations.set(r.ref,{decision:r.decision,agent:r.display_name,flagged:!!r.flagged}));
+      rows.results.forEach(r=>recommendations.set(r.ref,{decision:r.decision,agent:r.display_name,flagged:!!r.flagged,flag:r.flag_by?{id:r.id,flagged:r.flagged,flag_by:r.flag_by}:null}));
      }
     }catch{console.warn("Crown recommendation status unavailable");}
    }
-   queue=queue.map(({member_id,...e})=>({...e,ageStage:checks.get(member_id),ageReviewId:ageReviewIds.get(member_id),eligibility:eligibilities.get(member_id),ageReady:!future||eligible.has(member_id),recommendation:recommendations.get(e.slug)})).sort((a,b)=>Number(b.ageReady)-Number(a.ageReady)).slice(0,30);
+   const permits=new Map();
+   if(future&&queue.length&&await declinedPermitsInstalled(db))for(let i=0;i<queue.length;i+=80){
+    const slugs=queue.slice(i,i+80).map(e=>e.slug);
+    const rows=await db.prepare("SELECT slug,replacement_photo_key,consumed_ms FROM crown_declined_portrait_permits WHERE round_id=? AND slug IN ("+slugs.map(()=>"?").join(",")+")").bind(id,...slugs).all();
+    rows.results.forEach(r=>permits.set(r.slug,r));
+   }
+   queue=(await Promise.all(queue.map(async entry=>{
+    const {member_id,approved_ms,withdrawn_ms,...e}=entry;
+    const rec=recommendations.get(e.slug),grant=future?await queueGrant(entry,rec?.flag,permits.get(e.slug)):null;
+    return {...e,photo_key:grant?.required?"":e.photo_key,replacementRequired:grant?.required??false,replacementSubmitted:!!grant&&!grant.required,ageStage:checks.get(member_id),ageReviewId:ageReviewIds.get(member_id),eligibility:eligibilities.get(member_id),ageReady:!future||eligible.has(member_id),recommendation:grant?{flagged:true}:rec?{decision:rec.decision,agent:rec.agent,flagged:rec.flagged}:undefined};
+   }))).sort((a,b)=>Number(b.ageReady)-Number(a.ageReady)).slice(0,30);
   }
   const reference = url.searchParams.get("reference");
   let receipt;
@@ -414,6 +434,8 @@ async function handle({ request, env, waitUntil }) {
     queue,
     signedIn: !!member,
     mine: entryState(mine),
+    ...(ownReplacement?.required?{replacementRequired:true}:{}),
+    ...(future&&admin&&open?{declinedPortraits:await declinedPortraits(db,id)}:{}),
     slug: mine?.slug,
     entries: live ? await liveLeaderboard(db,id,directDigest) : await leaderboard(db,id),
   });

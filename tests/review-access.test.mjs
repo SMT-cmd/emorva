@@ -102,6 +102,36 @@ test("signed-in Founder, direct agent, unrelated agent and ordinary member have 
  assert.equal((await submit(founder,{action:"view",id:review.id})).status,200);
  assert.equal((await submit(founder,{action:"verify",id:review.id})).status,200);
  assert.equal(photos.size,0);
- assert.equal((await request(founder,"decline",match.id)).status,200);
- assert.equal(db.prepare("SELECT outcome FROM review_tasks WHERE id=?").get(match.id).outcome,"decline");
+ assert.equal((await request(founder,"decline",match.id)).status,409,"the single Founder age decision already completed review");
+ assert.equal(db.prepare("SELECT outcome FROM review_tasks WHERE id=?").get(match.id).outcome,"approve");
+ // New, separately consented review enables only the currently assigned approved agent.
+ db.prepare("UPDATE members SET adult_assurance_status='pending',status='pending' WHERE id=?").run(m.id);
+ const consented=await submit(m,{action:"submit",matchAgent:a.id,agentEvidenceConsent:true,consent:true,version:"manual-v1",telegram:true,age:25,selfie:image(7),document:image(8)});
+ assert.equal(consented.status,200);const next=await consented.json();
+ const newTask=(await (await request(a)).json()).rows.find(x=>x.ref==="match:"+next.id);assert.ok(newTask.agentEvidence);
+ assert.equal((await submit(b,{action:"view",id:next.id,agent:true})).status,403);
+ assert.equal((await submit(a,{action:"verify",id:next.id,agent:true})).status,409,"must view evidence first");
+ assert.equal((await submit(a,{action:"view",id:next.id,agent:true})).status,200);
+ assert.equal((await submit(founder,{action:"view",id:next.id})).status,200,"Founder retains immediate access");
+ const [approved,duplicate]=await Promise.all([submit(a,{action:"verify",id:next.id,agent:true}),submit(founder,{action:"verify",id:next.id})]);
+ assert.equal([approved.status,duplicate.status].filter(x=>x===200).length,1);
+ const resultRow=db.prepare("SELECT state,reviewer FROM manual_age_reviews WHERE id=?").get(next.id);
+ assert.equal(resultRow.state,"passed");
+ assert.equal(db.prepare("SELECT outcome FROM review_tasks WHERE id=?").get(newTask.id).outcome,"approve");
+ assert.equal(db.prepare("SELECT adult_assurance_status FROM members WHERE id=?").get(m.id).adult_assurance_status,"passed");
+ assert.equal(db.prepare("SELECT count(*) n FROM age_alerts WHERE review_id=? AND kind='passed'").get(next.id).n,1);
+ assert.equal(photos.size,0);
+ // An agent approval can be challenged by the Founder without retaining old photos.
+ db.prepare("UPDATE members SET adult_assurance_status='pending',status='pending' WHERE id=?").run(m.id);
+ const third=await submit(m,{action:"submit",matchAgent:a.id,agentEvidenceConsent:true,consent:true,version:"manual-v1",age:25,selfie:image(9),document:image(10)});
+ assert.equal(third.status,200);const flagged=await third.json();
+ const flagTask=(await (await request(a)).json()).rows.find(x=>x.ref==="match:"+flagged.id);
+ assert.equal((await submit(a,{action:"view",id:flagged.id,agent:true})).status,200);
+ assert.equal((await submit(a,{action:"verify",id:flagged.id,agent:true})).status,200);
+ assert.equal((await request(founder,"flag",flagTask.id)).status,200);
+ assert.equal(db.prepare("SELECT state FROM manual_age_reviews WHERE id=?").get(flagged.id).state,"retry");
+ assert.equal(db.prepare("SELECT adult_assurance_status FROM members WHERE id=?").get(m.id).adult_assurance_status,"unverified");
+ assert.equal(db.prepare("SELECT flagged IS NOT NULL AS flagged FROM review_tasks WHERE id=?").get(flagTask.id).flagged,1);
+ assert.equal(photos.size,0);
+ assert.equal((await submit(a,{action:"view",id:flagged.id,agent:true})).status,403);
 });

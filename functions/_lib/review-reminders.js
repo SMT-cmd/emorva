@@ -17,7 +17,7 @@ export async function reminders(env){
    const e=await env.CROWN_BUILD_WAVE_DB.prepare("SELECT e.withdrawn_ms,e.approved_ms,r.decision,r.reviewer FROM crown_entries e LEFT JOIN crown_reviews r ON r.photo_key=e.photo_key WHERE e.round_id=? AND e.slug=? AND e.member_id=?").bind(t.round,t.ref,t.applicant).first();
    if(!e||e.withdrawn_ms||e.approved_ms){await finishCrown(env,t.round,t.ref,e?.decision||"withdraw",e?.reviewer||null);continue}
   }
-  const label=t.round==="match"?"Matchmaking clearance":t.kind==="age"?"Age check":"Crown portrait";
+  const label=t.round==="match"?"Member age check":t.kind==="age"?"Age check":"Crown portrait";
   const notify=(type,owner,text)=>{
    const chat=owner?founder?.chat:t.chat;
    if(chat)return once(env,type+":"+t.id,()=>direct(env,chat,text,"Open reviews",owner?(t.kind==="crown"&&!t.outcome?"/crown?manage=1#review-entries":"/founder#founder-reviews"):"/app/credits?from=agent#agent-members"));

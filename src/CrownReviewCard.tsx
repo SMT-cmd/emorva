@@ -3,6 +3,8 @@ type ReviewEntry={
  slug:string;
  display_name:string;
  photo_key:string;
+ replacementRequired?:boolean;
+ replacementSubmitted?:boolean;
  ageReady?:boolean;
  ageStage?:string;
  ageReviewId?:string;
@@ -11,7 +13,7 @@ type ReviewEntry={
 };
 export function CrownReviewCard({entry:e,photoUrl,busy,practice,onApprove,onDecline}:{entry:ReviewEntry;photoUrl:string;busy:boolean;practice:boolean;onApprove:()=>void;onDecline:()=>void}){
  const [copied,setCopied]=useState(false),[copyFailed,setCopyFailed]=useState(false);
- const ready=practice||e.ageReady===true;
+ const ready=!e.replacementRequired&&(practice||e.ageReady===true);
  const ageStage=e.ageStage||(ready?"passed":"unavailable");
  const agePassed=ageStage==="passed"||ageStage==="age_details";
  const eligibilityState=e.eligibility||(ready?"declared":"required");
@@ -21,14 +23,14 @@ export function CrownReviewCard({entry:e,photoUrl,busy,practice,onApprove,onDecl
  async function copy(){try{await navigator.clipboard.writeText(location.origin+"/crown#join-crown");setCopied(true);setCopyFailed(false)}catch{setCopyFailed(true)}}
  return <article id={"review-"+e.slug} className="cr-review" aria-label={"Review "+e.display_name}>
   <div className="cr-review-main">
-   <a className="cr-review-photo" href={photoUrl} target="_blank" rel="noopener" aria-label={"Open private portrait for "+e.display_name}><img src={photoUrl} alt={e.display_name}/></a>
+   {!e.replacementRequired&&<a className="cr-review-photo" href={photoUrl} target="_blank" rel="noopener" aria-label={"Open private portrait for "+e.display_name}><img src={photoUrl} alt={e.display_name}/></a>}
    <div className="cr-review-summary">
     <h4>{e.display_name}</h4>
     {!practice&&<><p className="cr-review-age" data-passed={agePassed}>{ageLabel}</p><p className="cr-review-eligibility" data-passed={eligibilityState==="declared"}>{eligibility}</p></>}
-    <a className="cr-review-link" href={photoUrl} target="_blank" rel="noopener">View full portrait</a>
+    {e.replacementRequired?<p>Awaiting replacement portrait from the contestant.</p>:<a className="cr-review-link" href={photoUrl} target="_blank" rel="noopener">View full portrait</a>}
    </div>
   </div>
-  {e.recommendation&&<p className="cr-review-recommendation">{e.recommendation.flagged?"Flagged · ":""}{e.recommendation.decision?(e.recommendation.agent||"Agent")+" recommends "+(e.recommendation.decision==="approve"?"approval":"decline"):"Awaiting agent recommendation"}. Final decision remains yours.</p>}
+  {e.replacementSubmitted?<p>Replacement received. Review the new portrait before approval.</p>:e.replacementRequired?<p>Send the contestant to their Crown entry to replace the portrait.</p>:e.recommendation&&<p className="cr-review-recommendation">{e.recommendation.flagged?"Flagged · ":""}{e.recommendation.decision?(e.recommendation.agent||"Agent")+" recommends "+(e.recommendation.decision==="approve"?"approval":"decline"):"Awaiting agent recommendation"}. Final decision remains yours.</p>}
   {!practice&&<div className="cr-review-details">
    {ageStage==="pending"?<a className="cr-review-link" href={"/founder#founder-reviews"+(e.ageReviewId?"="+encodeURIComponent(e.ageReviewId):"")}>Open private age review</a>:missing?<><p>The entrant should use the same account to submit their private age check.</p><button type="button" className="cr-review-link" onClick={()=>void copy()}>{copied?"Age check link copied":"Copy private age check link"}</button>{copyFailed&&<a className="cr-review-link" href="/crown#join-crown">Open Crown age check</a>}</>:!agePassed?<a className="cr-review-link" href="/founder#founder-reviews">Check age and account eligibility</a>:null}
    {ageStage==="age_details"&&<p>Confirm the account’s saved adult age before publication.</p>}

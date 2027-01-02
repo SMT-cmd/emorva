@@ -19,7 +19,8 @@ export function safeAppDestination(raw:string|null|undefined):string|null{
   if(h&&!(["age-verification","private-details","profile-media"].includes(h)||h.startsWith("connection-")&&uuid.test(h.slice(11))))return null;
  }else if(p==="/crown"){
   // Preserve only the public contestant selection, never payment references or management routes.
-  if(h&&!["join-crown","leaderboard","crown-rules","votes"].includes(h)||[...q.keys()].some(k=>!["round","entry","votes"].includes(k))||[...q.keys()].some(k=>q.getAll(k).length!==1))return null;
+  if(h==="replace-portrait"&&q.size)return null;
+  if(h&&!["join-crown","replace-portrait","leaderboard","crown-rules","votes"].includes(h)||[...q.keys()].some(k=>!["round","entry","votes"].includes(k))||[...q.keys()].some(k=>q.getAll(k).length!==1))return null;
   if(q.size&&(!/^[a-z0-9-]{1,48}$/.test(q.get("round")??"")||!/^[a-z0-9-]{1,48}$/.test(q.get("entry")??"")||q.has("votes")&&!/^(?:[1-9]\d{0,2}|1000)$/.test(q.get("votes")??"")))return null;
  }else if(p==="/app/credits"){
   if([...q.keys()].some(k=>k!=="from"&&k!=="request")||q.getAll("request").length>1||(q.has("request")&&(q.get("from")!=="founder"||!uuid.test(q.get("request")??"")||h!=="agent-workspace"))||q.getAll("from").length>1||(q.has("from")&&!['founder','profile','discover','requests','home','agent'].includes(q.get("from")!)))return null;
