@@ -177,3 +177,25 @@ html[data-app-keyboard-open] #root .em-dock{display:none}
 #root .member-app .member-panel .member-form :is(input[type=file],select){max-width:100%;min-width:0}
 #root .member-app .member-panel .member-form input[type=file]{width:100%}
 #root :is(.member-app,.flagship-workspace,.crown) [hidden]{display:none!important}
+
+/* Keep the shared cream navigation controls paired with their own ink.
+   The member rail is the only shared dock that uses a dark desktop surface. */
+#root .em-dock.em-dock>:is(a,button):is(:hover,:focus-visible):not(:disabled){
+ color:#771b3c;background:#f7e9ed
+}
+#root .em-dock.em-dock>:is(a,button):focus-visible,
+#root .em-sheet :is(a,button,summary):focus-visible{
+ outline:2px solid #771b3c;outline-offset:-3px
+}
+@media(min-width:1024px){
+ #root .member-app-signed>.member-tabs.em-dock>:is(button,a):is(.active,[aria-current=page],:hover,:focus-visible):not(:disabled){
+  color:#fff5fa;background:#59304f
+ }
+ #root .member-app-signed>.member-tabs.em-dock>:is(button,a):focus-visible{
+  outline-color:#ffd4e6
+ }
+}
+/* The Crown secondary link remains readable when its editorial background changes. */
+#root .crown .cr-primary-actions .cr-secondary:is(:hover,:focus-visible){
+ color:#551732;background:#f1e5e8;text-decoration-thickness:2px
+}

@@ -27,3 +27,18 @@ main.crown .journey-box .account-age-declaration a{color:#ffbfd8}
 .member-app .welcome-main .welcome-crown-links a{flex:1;min-height:44px;justify-content:center;text-decoration:none;border:1px solid #b37a97;border-radius:25px;font-weight:600;background:#38142b}
 .member-app .welcome-main .welcome-register a{display:inline-flex;align-items:center;min-height:44px}
 @media(max-width:480px){main.crown .journey-box .journey-links a{flex:1 0 100%}}
+
+/* Crown is cream; its private age-check panel is dark. Keep inherited
+   Crown notices from placing the panel's pale text on a cream card. */
+main.crown .journey-box :is([role=status],[role=alert]){
+ background:#43223b;color:#fff1f6
+}
+main.crown .journey-box [role=alert]{
+ background:#4d2034;color:#ffc4d6
+}
+main.crown .journey-box [role=alert] :is(p,small,strong){
+ color:inherit
+}
+main.crown .journey-box :is(button,a,summary,input,select):focus-visible{
+ outline-color:#ffd4e6
+}
