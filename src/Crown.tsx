@@ -12,6 +12,8 @@ import { amounts, qualifier } from "../shared/crown-rules";
 import { expandedCrownValue, expandedCrownCash, hasExpandedCrownPrizeRules } from "../shared/crown-prizes";
 import CrownPrizePackage from "./CrownPrizePackage";
 import CrownShare from "./CrownShare";
+import CrownVotingShare from "./CrownVotingShare";
+import {approvedCrownShareUrl} from "../shared/crown-sharing";
 import { useEffect, useState } from "react";
 import "./crown.css";
 
@@ -47,7 +49,7 @@ type Round = {
   contestantReady?:{ready:boolean;verified?:boolean;age?:number;eligibility?:"declared"|"required"|"conflict";next?:"signup"|"age"|"profile"|"telegram"|"media"|"supporter"|"eligibility"};
   ownAgeStage?:string;
   replacementRequired?:boolean;
-  declinedPortraits?: {slug:string;display_name:string;declined_ms:number;state:"used"|"requested"|"available"|"orders"}[];
+  declinedPortraits?: {slug:string;display_name:string;declined_ms:number;state:"used"|"requested"|"available"|"orders";notificationState?:string|null;notificationChannel?:string|null}[];
   futureScheduleId?:string;
   canSelectVotingStart?:boolean;
   sandbox?: boolean;
@@ -73,7 +75,6 @@ const query = new URLSearchParams(location.search);
 const endpoint = "/api/crown" + (manage ? "?manage=1" : "");
 const reference = query.get("reference");
 const selected = query.get("entry");
-const shareSupported = typeof navigator.share === "function";
 const format = (n: number) => n.toLocaleString("en-NG");
 const photo = (key: string) =>
   endpoint + (manage ? "&" : "?") + "photo=" + encodeURIComponent(key);
@@ -259,13 +260,10 @@ export default function Crown() {
     if (contestant && location.hash === "#votes")
       document.getElementById("votes")?.scrollIntoView();
   }, [contestant?.slug,open]);
-  const url =
-    round?.mine === "approved"
-      ? location.origin + "/vote/" + round.round + "/" + round.slug
-      : "";
   const valid = /^(?:[1-9]\d{0,2}|1000)$/.test(qty) && (!round?.liveRules || Number(qty)>=2);
   const crownAlias=crownReferralAlias(location.search);
   const namedInvite=namedCrownReferral(location.search)??(()=>{if(!reference)return null;try{const stored=sessionStorage.getItem("crown-agent:"+reference);return stored?namedCrownReferral("?agentInvite="+encodeURIComponent(stored)):null}catch{return null}})();
+  const url=approvedCrownShareUrl(round,location.origin,namedInvite);
   const crownStandings=namedInvite?"/crown?agentInvite="+encodeURIComponent(namedInvite)+"#leaderboard":"/crown#leaderboard";
   const joinHref = round?.signedIn ? "#join-crown" : namedInvite?"/"+namedInvite+"?return=%2Fcrown":crownAlias ? "/a/"+crownAlias+"?return=%2Fcrown" : "/sign-in/email?mode=signup&return=%2Fcrown%23join-crown";
   const attributedSignin = namedInvite?"/"+namedInvite+"?return=%2Fcrown&mode=login":"/sign-in/email?return=%2Fcrown%23join-crown";
@@ -438,6 +436,7 @@ export default function Crown() {
               )}
               {manage && <section><h2>{open?"Entries are open":round.end?"This round has ended":"No active round"}</h2>{round.end&&<p>{open?"Closes":"Closed"} {new Date(round.end).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})} WAT</p>}{round.campaignSchedule&&<p>{round.campaignSchedule.votingOpens===null?"Voting start remains unannounced.":"Voting opens "+new Date(round.campaignSchedule.votingOpens).toLocaleString("en-GB",{timeZone:"Africa/Lagos",dateStyle:"medium",timeStyle:"short"})+" WAT"}</p>}</section>}
               {!replacementMode&&!manage && !contestant && !reference && <div className="cr-intro"><div className="cr-primary-actions"><a className="cr-cta cr-secondary" href="#leaderboard">Vote for a contestant</a>{open&&!round.mine&&!supporterOnly&&<a className="cr-cta" href={joinHref}>Enter Crown free</a>}</div>{open&&!round.signedIn&&<a className="cr-signin" href={attributedSignin}>Already a member? Sign in</a>}</div>}
+              {!replacementMode&&!manage&&!contestant&&!reference&&url&&<CrownVotingShare url={url} mode={round.practice?"practice":round.liveCheckout&&open?"paid":"closed"}/>}
               {expandedPrizes && !contestant && !reference && <CrownPrizePackage/>}
               {manage&&round.futureScheduleId&&<form onSubmit={e=>{e.preventDefault();void refresh({action:"schedule_future",id:round.futureScheduleId,opensMs:Date.parse(opening+":00+01:00"),closesMs:Date.parse(closing+":00+01:00"),rules:futureRules,confirmSchedule:true},"Future onboarding scheduled.")}}><h3>Schedule approved future round</h3><p>{round.futureScheduleId} · Do not change existing published rules. Only the independently pinned future rules can be submitted.</p><label>Onboarding opens (WAT)<input type="datetime-local" required value={opening} onChange={e=>setOpening(e.target.value)}/></label><label>Registration and voting close (WAT)<input type="datetime-local" required value={closing} onChange={e=>setClosing(e.target.value)}/></label><label>Exact approved published rules<textarea required value={futureRules} onChange={e=>setFutureRules(e.target.value)}/></label><button disabled={busy}>Confirm future round</button></form>}
               {manage&&round.campaignSchedule&&open&&round.campaignSchedule.votingOpens===null&&<section><h3>Voting start</h3>{round.canSelectVotingStart?<form onSubmit={e=>{e.preventDefault();void refresh({action:"select_voting_start",votingOpensMs:Date.parse(votingStart+":00+01:00"),confirmVotingStart:true},"Voting start selected.")}}><label>Voting opens (WAT, at least 72 hours after onboarding opens)<input type="datetime-local" required value={votingStart} onChange={e=>setVotingStart(e.target.value)}/></label><button disabled={busy}>Confirm voting start</button></form>:<p>Separate paid Crown approval and operational clearance are required before scheduling voting.</p>}</section>}
@@ -490,7 +489,7 @@ export default function Crown() {
                     onDecline={()=>{if(!round.practice||window.confirm("Remove this practice entry, picture and votes?"))void refresh({action:"decline",slug:e.slug,photoKey:e.photo_key},"Entry removed.")}}/>)}</div>
                 </section>
               )}
-              {manage&&open&&!!round.declinedPortraits?.length&&<section className="cr-entry-steps" aria-label="Declined Crown portraits"><h3>Declined portraits</h3><p>Only moderator-declined portraits are listed here. Send a one-time replacement request to a selected entrant if you want to review a different photo. Voluntary withdrawals and entries with payment orders stay locked.</p>{round.declinedPortraits.map(item=><article key={item.slug} className="cr-review"><h4>{item.display_name}</h4><p>{item.state==="requested"?"Replacement requested. Share the link below.":item.state==="used"?"Replacement already used.":item.state==="orders"?"Payment order exists; manual resolution required.":"Declined by a moderator"}</p>{item.state==="available"&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm("Request one new portrait from "+item.display_name+"? This only reopens that entrant after they submit a fresh photo."))void refresh({action:"request_declined_replacement",slug:item.slug,confirm:true},"Replacement requested. Share the direct upload link.");}}>Request new portrait</button>}{item.state==="requested"&&<button type="button" disabled={busy} onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+"/crown#replace-portrait");tell("Replacement link copied.")}catch{tell(location.origin+"/crown#replace-portrait")}}}>Copy direct replacement link</button>}</article>)}</section>}
+              {manage&&open&&!!round.declinedPortraits?.length&&<section className="cr-entry-steps" aria-label="Declined Crown portraits"><h3>Declined portraits</h3><p>Only moderator-declined portraits are listed here. Send a one-time replacement request to a selected entrant if you want to review a different photo. Voluntary withdrawals and entries with payment orders stay locked.</p>{round.declinedPortraits.map(item=><article key={item.slug} className="cr-review"><h4>{item.display_name}</h4><p>{item.state==="requested"?"Replacement requested. Share the link below.":item.state==="used"?"Replacement already used.":item.state==="orders"?"Payment order exists; manual resolution required.":"Declined by a moderator"}</p>{item.state==="available"&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm("Request one new portrait from "+item.display_name+"? This only reopens that entrant after they submit a fresh photo."))void refresh({action:"request_declined_replacement",slug:item.slug,confirm:true},"Replacement requested. Check the private notification status below.");}}>Request new portrait</button>}{item.state==="requested"&&<><p role="status">{item.notificationState==="accepted"?"Notification accepted by "+(item.notificationChannel==="telegram"?"Telegram":"email provider")+".":item.notificationState==="check"?"Delivery unconfirmed. Check before contacting again.":item.notificationState==="unavailable"?"No authorized channel could deliver. Share the link privately if needed.":item.notificationState==="cancelled"?"Notification cancelled; request changed.":item.notificationState==="not_installed"?"Notification service is not installed.":item.notificationState?"Notification queued; awaiting provider confirmation.":"No automatic notification recorded for this earlier request."}</p>{item.notificationState==null&&<button type="button" disabled={busy} onClick={()=>{if(window.confirm("Send one private replacement notice to "+item.display_name+"?"))void refresh({action:"notify_declined_replacement",slug:item.slug,confirm:true},"Notification queued.");}}>Notify contestant</button>}<button type="button" disabled={busy} onClick={async()=>{try{await navigator.clipboard.writeText(location.origin+"/crown#replace-portrait");tell("Replacement link copied.")}catch{tell(location.origin+"/crown#replace-portrait")}}}>Copy direct replacement link</button></>}</article>)}</section>}
               {!manage&&contestant&&!visibleVoteForm&&<section id="votes"><h3>{contestant.display_name}</h3><CrownPortrait src={photo(contestant.photo_key)} alt={"Contest portrait of "+contestant.display_name} focus={contestant.focus} large/><p>{format(contestant.votes)} {contestant.votes===1?"vote":"votes"}</p><p>Voting is not open.</p><a href={crownStandings}>View contestants</a></section>}
               {visibleVoteForm && contestant && (
                 <section id="votes">
@@ -695,52 +694,6 @@ export default function Crown() {
                   {communityEligible&&communityHref&&<div className="cr-community"><p>Stay up to date with the contest.</p><a className="cr-cta cr-secondary" href={communityHref} target="_blank" rel="noopener noreferrer">Join Telegram community</a></div>}
                   {url && (
                     <>
-                      <a className="cr-cta" href={url}>
-                        View my contestant page
-                      </a>
-                      <label>
-                        Your public link
-                        <input
-                          readOnly
-                          value={url}
-                          onFocus={(e) => e.currentTarget.select()}
-                        />
-                      </label>
-                      {shareSupported && (
-                        <button
-                          onClick={async () => {
-                            try {
-                              await navigator.clipboard.writeText(url);
-                              tell("Link copied.");
-                            } catch {
-                              tell("Select and copy your public link.");
-                            }
-                          }}
-                        >
-                          Copy link
-                        </button>
-                      )}
-                      <button
-                        disabled={busy}
-                        onClick={async () => {
-                          try {
-                            if (typeof navigator.share === "function")
-                              await navigator.share({
-                                title: "Emorva Crown",
-                                text: "See my Emorva Crown entry",
-                                url,
-                              });
-                            else {
-                              await navigator.clipboard.writeText(url);
-                              tell("Link copied.");
-                            }
-                          } catch (e) {
-                            if ((e as Error).name !== "AbortError") tell(url);
-                          }
-                        }}
-                      >
-                        {shareSupported ? "Share entry" : "Copy link"}
-                      </button>
                       {round.entries
                         .filter((e) => e.slug === round.slug)
                         .map((e) => (

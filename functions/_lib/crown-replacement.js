@@ -1,3 +1,4 @@
+import {noticeTable,currentReplacementRequest} from "../../providers/account-updates/worker.mjs";
 import {ApiError} from "./auth.js";
 import {validatePortrait,slugOK} from "./crown-entries.js";
 import {validateFocus} from "./crown-portrait-position.js";
@@ -9,9 +10,12 @@ const noOrders="NOT EXISTS(SELECT 1 FROM crown_live_orders o WHERE o.round_id=e.
 const actualDecline="e.withdrawn_ms IS NOT NULL AND e.approved_ms IS NULL AND EXISTS(SELECT 1 FROM crown_reviews r WHERE r.photo_key=e.photo_key AND r.decision='decline' AND r.reviewer<>e.member_id)";
 export async function declinedPortraits(db,round){
  if(!await declinedPermitsInstalled(db))return [];
+ const notices=await noticeTable(db);
  const rows=await q(db,`SELECT e.slug,e.display_name,e.withdrawn_ms declined_ms,
+ ${notices?"n.state":"'not_installed'"} notificationState,${notices?"n.channel":"NULL"} notificationChannel,
  CASE WHEN p.consumed_ms IS NOT NULL THEN 'used' WHEN p.requested_ms IS NOT NULL THEN 'requested' WHEN ${noOrders} THEN 'available' ELSE 'orders' END state
  FROM crown_entries e LEFT JOIN crown_declined_portrait_permits p ON p.round_id=e.round_id AND p.slug=e.slug
+ ${notices?"LEFT JOIN crown_replacement_notices n ON n.event='declined:'||p.replacement_photo_key":""}
  WHERE e.round_id=? AND ${actualDecline} ORDER BY e.withdrawn_ms DESC,e.slug LIMIT 100`,round).all();
  return rows.results;
 }
@@ -26,6 +30,18 @@ export async function authorizeDeclinedPortrait({db,round,actor,body,now,rulesDi
  AND r.enabled=1 AND r.opens_ms<=? AND r.closes_ms>?
  AND EXISTS(SELECT 1 FROM crown_direct_entry_consents c WHERE c.round_id=e.round_id AND c.slug=e.slug AND c.rules_digest=?)`,crypto.randomUUID()+".jpg",actor,now,round,body.slug,now,now,rulesDigest).run();
  if(result.meta.changes!==1)throw new ApiError(409,"This entry cannot be reopened: it may not be a moderator decline, may have a payment, or may already have a replacement request.");
+ return {ok:true};
+}
+// Explicit individual legacy grant notification; never auto-backfill old grants.
+export async function notifyExistingDeclinedPortrait({env,db,round,actor,body,now}){
+ if(!actor||body.confirm!==true||!slugOK(body.slug))throw new ApiError(400,"Confirm the selected contestant notification.");
+ if(!await noticeTable(db))throw new ApiError(503,"Replacement notifications are not yet installed.");
+ const n=await q(db,"SELECT 'declined:'||p.replacement_photo_key event,'declined' source,p.round_id,p.slug,e.member_id FROM crown_declined_portrait_permits p JOIN crown_entries e ON e.round_id=p.round_id AND e.slug=p.slug WHERE p.round_id=? AND p.slug=? AND p.consumed_ms IS NULL",round,body.slug).first();
+ if(!n||!await currentReplacementRequest(env,n,now))throw new ApiError(409,"There is no open replacement request for this contestant.");
+ const added=await q(db,`INSERT OR IGNORE INTO crown_replacement_notices(event,source,round_id,slug,member_id,created_ms)
+ SELECT 'declined:'||p.replacement_photo_key,'declined',p.round_id,p.slug,e.member_id,? FROM crown_declined_portrait_permits p JOIN crown_entries e ON e.round_id=p.round_id AND e.slug=p.slug JOIN crown_rounds r ON r.id=e.round_id
+ WHERE p.round_id=? AND p.slug=? AND p.consumed_ms IS NULL AND p.original_photo_key=e.photo_key AND ${actualDecline} AND ${noOrders} AND r.enabled=1 AND r.opens_ms<=? AND r.closes_ms>?`,now,round,body.slug,now,now).run();
+ if(!added.meta.changes)throw new ApiError(409,"A notification already exists or the request changed. Check its delivery status.");
  return {ok:true};
 }
 async function grantForPermit(db,round,entry,installed){

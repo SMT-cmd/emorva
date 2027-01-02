@@ -1,3 +1,4 @@
+import {memberReplacementRequested} from "./crown-replacement-notices.js";
 import {ApiError} from "./auth.js";
 const q=(env,s,...a)=>env.DB.prepare(s).bind(...a);
 export function route(raw){
@@ -41,5 +42,5 @@ export async function saveEmailPreference(env,user,choice,raw){
 export async function progress(env,id){
  const r=await q(env,"SELECT purpose,destination,consent_at FROM signup_progress WHERE member_id=?",id).first();
  const {results}=await q(env,"SELECT kind,created FROM member_notices WHERE member_id=? ORDER BY id DESC LIMIT 3",id).all();
- return {purpose:r?.purpose,destination:r?route(r.destination)[1]:null,updates:!!r?.consent_at,notices:results};
+ return {purpose:r?.purpose,destination:r?route(r.destination)[1]:null,updates:!!r?.consent_at,notices:results,...(await memberReplacementRequested(env,id).catch(()=>false)?{replacementRequested:true}:{})};
 }

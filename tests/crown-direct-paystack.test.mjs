@@ -206,3 +206,19 @@ test('exact approved main receipt and fresh FYL-specific permission required for
  f.raw.exec('UPDATE crown_channel_announcements SET confirmed_ms=NULL');assert.equal(await load(),null);
  f.raw.prepare('UPDATE crown_channel_announcements SET confirmed_ms=?').run(created-1);m.exec("UPDATE members SET adult_assurance_status='pending'");assert.equal(await load(),null);
 });
+
+import {approvedCrownShareUrl} from "../shared/crown-sharing.ts";
+test("a contestant's generated personal share URL serves their portrait and exact voting destination",async t=>{
+ const f=fixture(t);t.mock.method(Date,"now",()=>created);
+ for(const invite of [null,"fyl-connect"]){
+  const url=approvedCrownShareUrl({signedIn:true,mine:"approved",round:round.id,slug:body.slug},CROWN_ORIGIN,invite);
+  const response=await contestantPage({env:f.env,params:{round:round.id,slug:body.slug},request:new Request(url)});
+  assert.equal(response.status,200);
+  const html=await response.text();
+  assert.match(html,/class="crown-photo"[^>]*alt="Contest portrait of Contestant"/);
+  assert.match(html,/<h1>Contestant<\/h1>/);
+  const expected="/crown?round="+round.id+"&amp;entry="+body.slug+"&amp;votes=2"+(invite?"&amp;agentInvite=fyl-connect":"")+"#votes";
+  assert.ok(html.includes('class="vote-cta" href="'+expected+'">Vote for Contestant'));
+ }
+ assert.equal(f.requests(),0,"no checkout is initiated by opening a voting link");
+});
