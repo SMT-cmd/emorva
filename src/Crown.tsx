@@ -14,7 +14,7 @@ import CrownPrizePackage from "./CrownPrizePackage";
 import CrownShare from "./CrownShare";
 import CrownVotingShare from "./CrownVotingShare";
 import {approvedCrownShareUrl} from "../shared/crown-sharing";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./crown.css";
 
 type Entry = {
@@ -38,7 +38,7 @@ type Round = {
   community?: string;
   practice?: boolean;
   memberEntry?: boolean;
-  receipt?: { votes: number; amount: number; status: string; confirmed?:boolean; slug?:string; round?:string };
+  receipt?: { reference?:string; votes: number; amount: number; status: string; confirmed?:boolean; slug?:string; round?:string };
   campaignSchedule?:{onboardingOpens:number;votingOpens:number|null;registrationOpen:boolean};
   channelAnnouncementAvailable?:boolean;
   fylAnnouncementAvailable?:boolean;
@@ -73,7 +73,7 @@ type Round = {
 const manage = new URLSearchParams(location.search).get("manage") === "1";
 const query = new URLSearchParams(location.search);
 const endpoint = "/api/crown" + (manage ? "?manage=1" : "");
-const reference = query.get("reference");
+const reference = query.get("reference")??query.get("trxref");
 const selected = query.get("entry");
 const format = (n: number) => n.toLocaleString("en-NG");
 const photo = (key: string) =>
@@ -210,6 +210,21 @@ export default function Crown() {
       clearInterval(timer);
     };
   }, [round?.round, round?.phase, round?.receipt?.status, busy]);
+  const [checkingReceipt,setCheckingReceipt]=useState(false);
+  const automaticReceiptCheck=useRef<string|null>(null);
+  const pendingReference=round?.checkoutProvider==="paystack"&&round.receipt?.status==="Awaiting confirmation"?round.receipt.reference??reference:null;
+  async function verifyReceipt(){
+   if(!pendingReference||checkingReceipt||busy)return;
+   setCheckingReceipt(true);fail("");tell("");
+   try{
+    const r=await fetch("/api/crown-payment-status",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference:pendingReference}),signal:AbortSignal.timeout(12000)});
+    if(!r.ok)throw Error();
+    const result=await r.json() as {throttled?:boolean};await refresh();
+    if(result.throttled)tell("Payment was checked recently. Please try again in a minute.");
+   }catch{fail("Payment verification is temporarily unavailable. Keep your receipt and do not pay again.");}
+   finally{setCheckingReceipt(false)}
+  }
+  useEffect(()=>{if(!reference||pendingReference!==reference||checkingReceipt||busy||automaticReceiptCheck.current===pendingReference)return;automaticReceiptCheck.current=pendingReference;void verifyReceipt()},[pendingReference,busy,checkingReceipt]);
   const [email, mail] = useState("");
   const [acceptedRules, acceptRules] = useState(false);
   useEffect(() => { acceptRules(false); acceptEntryRules(false); },[round?.liveRules?.digest]);
@@ -366,7 +381,7 @@ export default function Crown() {
           {round && (
             <>
               {reference&&!round.receipt&&<p role="status">Receipt unavailable in this browser. Keep your reference and contact support before paying again.</p>}
-              {reference&&!round.receipt?.confirmed&&<button onClick={()=>void refresh()} disabled={busy}>Check payment status</button>}
+              {pendingReference?<button onClick={()=>void verifyReceipt()} disabled={busy||checkingReceipt}>{checkingReceipt?"Verifying payment.":"Check payment status"}</button>:reference&&!round.receipt?.confirmed&&(round.checkoutProvider!=="paystack"||!round.receipt)&&<button onClick={()=>void refresh()} disabled={busy}>Check payment status</button>}
               {round.receipt && (
                 <section role="status">
                   <h3>{round.liveRules ? "Latest Crown order" : "Test receipt"}</h3>
@@ -375,7 +390,8 @@ export default function Crown() {
                     {format(round.receipt.votes)} votes · ₦
                     {format(round.receipt.amount)}
                   </p>
-                  <small>{reference}</small>
+                  <small>{reference??round.receipt.reference}</small>
+                  {!round.receipt.confirmed&&["Awaiting confirmation","Payment under review"].includes(round.receipt.status)&&<p>Keep this payment reference. Please do not pay again while we confirm your payment.</p>}
                   {round.receipt.confirmed&&round.liveRules&&<div>
                     <p>Your payment was independently verified and your votes were counted.</p>
                     {round.liveCheckout&&round.receipt.slug&&round.receipt.round===round.round&&<a className="cr-cta" href={namedInvite?"/crown?round="+encodeURIComponent(round.receipt.round??"")+"&entry="+encodeURIComponent(round.receipt.slug)+"&votes=2&agentInvite="+encodeURIComponent(namedInvite)+"#votes":"/vote/"+round.receipt.round+"/"+round.receipt.slug}>Vote again for this contestant</a>}

@@ -154,6 +154,12 @@ export async function receiveCrownPaystackEvent({env,event,now=Date.now(),fetche
   if(!identity.reference||identity.reference!==order.reference)
     throw new ApiError(409,"Unmatched delivery.");
   const data=await verifyPaystack(env,order.reference,fetcher);
+  return await applyCrownCapture({db,order,identity,data,now});
+}
+
+// Both the signed webhook and the buyer-bound recovery independently verify
+// the provider before this common capture path; neither trusts browser data.
+async function applyCrownCapture({db,order,identity,data,now}){
   const capture=assertPaystackCapture(data,{reference:order.reference,amount:order.amount_minor,
     createdMs:order.created_ms,now,split:null});
   const tx=String(capture.transactionId);
@@ -180,4 +186,25 @@ export async function receiveCrownPaystackEvent({env,event,now=Date.now(),fetche
      AND NOT EXISTS(SELECT 1 FROM crown_direct_payment_holds h WHERE h.reference=crown_live_orders.reference)`,
     tx,paid,verified,order.reference).run();
   return true;
+}
+
+export async function refreshDirectCrownOrder({env,origin,reference,memberId,guestId,now=Date.now(),fetcher=fetch}){
+ const config=directCrownConfig(env,origin);
+ if(!config||!paystackCredentials(env)||!referenceOK(reference)||(!memberId&&!/^guest:[a-f0-9]{64}$/.test(guestId||"")))throw new ApiError(403,"Payment receipt unavailable in this browser.");
+ const db=await crownStore(config);
+ const identity={reference};
+ const order=await findOrder(db,identity);
+ if(!order||!(order.buyer===memberId||/^guest:[a-f0-9]{64}$/.test(guestId||"")&&order.buyer===guestId))throw new ApiError(404,"Payment receipt unavailable in this browser.");
+ assertIdentity(order,identity,config);
+ const result=async()=>{const current=await findOrder(db,identity);return {state:current.state,confirmed:current.state==="success"}};
+ // Review/refund/dispute and already-confirmed outcomes are never reopened by a browser.
+ if(!["pending","created"].includes(order.state))return result();
+ if(!await sql(db,"SELECT 1 FROM sqlite_master WHERE type='table' AND name='crown_direct_payment_refreshes'").first())throw new ApiError(503,"Payment verification is temporarily unavailable. Keep your receipt; do not pay again.");
+ const claim=await sql(db,`INSERT INTO crown_direct_payment_refreshes(reference,checked_ms) VALUES(?,?)
+ ON CONFLICT(reference) DO UPDATE SET checked_ms=excluded.checked_ms WHERE crown_direct_payment_refreshes.checked_ms<=?`,reference,now,now-60000).run();
+ if(!claim.meta.changes)return {...await result(),throttled:true};
+ const data=await verifyPaystack(env,order.reference,fetcher);
+ if(data.status!=="success")return result();
+ await applyCrownCapture({db,order,identity,data,now});
+ return result();
 }
