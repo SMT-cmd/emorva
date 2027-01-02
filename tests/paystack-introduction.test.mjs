@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {boot} from "./helpers/website-fixture.js";
-import {createPaystackIntroduction} from "../functions/_lib/paystack-introduction.js";
+import {createPaystackIntroduction,manualIntroAvailable} from "../functions/_lib/paystack-introduction.js";
 import {confirmIntroExchange} from "../functions/_lib/intro-exchange.js";
 import {createIntroductionContacts} from "../functions/_lib/introduction-contacts.js";
 const id="e9809079-2bf3-40db-98d5-7876a245244f",price="a8cdb93c-bddb-4e83-aa6e-a3fe79efbd66";
@@ -196,8 +196,8 @@ test("explicit manual route approval required; cross network collects direct wit
  f.env.EMORVA_PAYSTACK_INTRO_MANUAL_COLLECTION="disabled";
  assert.equal((await f.handler.quote("finder",id)).amountMinor,null);await assert.rejects(f.open());
  f.env.EMORVA_PAYSTACK_INTRO_MANUAL_COLLECTION="approved";
- f.env.EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL="disabled";assert.equal((await f.handler.quote("finder",id)).amountMinor,null);await assert.rejects(f.open());
- f.env.EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL="approved";
+ f.env.EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL="disabled";assert.equal(manualIntroAvailable(f.env),false);assert.equal((await f.handler.quote("finder",id)).amountMinor,null);await assert.rejects(f.open());
+ f.env.EMORVA_PAYSTACK_INTRO_MANUAL_PROVIDER_APPROVAL="approved";assert.equal(manualIntroAvailable(f.env),true);
  assert.equal((await f.handler.quote("finder",id)).amountMinor,700000);
  assert.equal((await f.handler.quote("peer",id)).amountMinor,null);
  await f.open();await f.open();assert.equal(f.getInitializations(),1);
@@ -209,7 +209,7 @@ test("explicit manual route approval required; cross network collects direct wit
  const service=manualIntroPayables(f.env);
  await assert.rejects(service.list("finder"),/Founder/);
  const report=await service.list("staff-founder");assert.equal(report.totals.owedMinor,630000);assert.equal(report.payables.length,2);
- assert.equal(report.payables[0].platformGrossMinor,70000);
+ assert.equal(report.payables[0].platformGrossMinor,70000);assert.deepEqual(report.collected,{orderCount:1,grossMinor:700000,platformGrossMinor:70000,providerFeesMinor:10000,platformAfterFeesMinor:60000});
  const a={reference:f.order().reference,agentId:"agent-a",amountMinor:315000,transferReference:"BANK-TEST-001",confirmed:true,providerSettled:true};
  await assert.rejects(service.record("finder",a),/Founder/);
  await assert.rejects(service.record("staff-founder",{...a,providerSettled:false}));
@@ -219,7 +219,7 @@ test("explicit manual route approval required; cross network collects direct wit
  assert.equal((await service.list("staff-founder")).totals.owedMinor,315000);
  await f.handler.receive({event:"charge.dispute.create",data:{transaction:{reference:f.order().reference,id:123456}}});
  const hold=await service.list("staff-founder");
- assert.equal(hold.totals.owedMinor,0);assert.equal(hold.totals.heldMinor,315000);assert.equal(hold.totals.settledReviewMinor,315000);
+ assert.equal(hold.collected.orderCount,0);assert.equal(hold.collected.grossMinor,0);assert.equal(hold.totals.owedMinor,0);assert.equal(hold.totals.heldMinor,315000);assert.equal(hold.totals.settledReviewMinor,315000);
  await assert.rejects(service.record("staff-founder",{...a,agentId:"agent-b",transferReference:"BANK-TEST-002"}));
  assert.equal((await f.contacts.get("finder",id)).available,false);
 });

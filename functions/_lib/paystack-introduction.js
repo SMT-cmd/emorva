@@ -22,6 +22,7 @@ export const directIntroOpen=env=>directIntroInstalled(env)&&env.EMORVA_DIRECT_C
  env.EMORVA_DIRECT_FOUNDER_SCHEMA==="ready"&&env.EMORVA_PAYSTACK_INTRO_COLLECTION==="approved"&&env.EMORVA_PAYSTACK_INTRO_SPLIT==="approved"&&
  paystackAvailable(env)&&typeof env.EMORVA_PAYSTACK_WEBHOOK_SECRET==="string"&&env.EMORVA_PAYSTACK_WEBHOOK_SECRET.startsWith("whsec_")&&
  introExchangeEnabled(env)&&introductionContactsEnabled(env);
+export const manualIntroAvailable=env=>directIntroOpen(env)&&manualIntroOpen(env);
 async function mapping(env,eligible){
  if(env.EMORVA_PAYSTACK_AGENT_BINDINGS_SCHEMA==="ready"){
   const find=id=>env.DB.prepare("SELECT * FROM staged_paystack_agent_verified WHERE agent_id=?").bind(id).first();
@@ -63,7 +64,7 @@ export function createPaystackIntroduction(env,fetcher=fetch){
   if(!directIntroOpen(env)||await isDirectConnectionFounder(env,m))return null;
   let e=existing?.manual?null:await eligible(id,m);
   let manual=Boolean(existing?.manual);
-  if(!e&&manualIntroOpen(env)){e=await eligible(id,m,"staged_intro_manual_eligible");manual=Boolean(e);}
+  if(!e&&manualIntroAvailable(env)){e=await eligible(id,m,"staged_intro_manual_eligible");manual=Boolean(e);}
   const terms=await approvedCashPrice(env,e);
   if(!terms||!e||!await scopedConnection(env,id,m))return null;
   if(agentNetworkEnabled(env)){

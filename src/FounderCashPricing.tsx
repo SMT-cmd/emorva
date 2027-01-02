@@ -2,7 +2,7 @@ import {useEffect,useState,useRef,type FormEvent} from "react";
 import {readAccountJson} from "./ExperienceState";
 type Draft={id:string,intents:string[],sameTotalMinor:number,sameAgentMinor:number,crossTotalMinor:number,crossRequesterMinor:number,crossRecipientMinor:number,createdAt:string};
 type Selection={actionId:string;versionId:string;selectedAt:string};
-type State={categories:{id:string,label:string}[],versions:Draft[],externallySelectedVersion:string|null;directSelection?:Selection|null;directSelectionEnabled?:boolean};
+type State={categories:{id:string,label:string}[],versions:Draft[],externallySelectedVersion:string|null;directSelection?:Selection|null;directSelectionEnabled?:boolean;manualCollectionApproved?:boolean};
 const names=["Same-agent customer total","Same-agent agent share","Cross-agent customer total","Cross-agent requester-agent share","Cross-agent recipient-agent share"] as const;
 const naira=(minor:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN"}).format(minor/100);
 function kobo(s:string){if(!/^\d{1,8}(\.\d{1,2})?$/.test(s.trim()))return null;const [a,b=""]=s.trim().split(".");const n=Number(a)*100+Number(b.padEnd(2,"0"));return Number.isSafeInteger(n)&&n>0&&n<=1000000000?n:null;}
@@ -33,7 +33,7 @@ export default function FounderCashPricing(){
  async function selectVersion(v:Draft){
   if(!data?.directSelectionEnabled||lock.current||v.crossTotalMinor-v.sameTotalMinor!==200000)return;
   const expectedPrior=data.directSelection?.actionId??null;
-  if(!window.confirm(`Apply these prices to new eligible direct connections? Same agent ${naira(v.sameTotalMinor)}; outside agent ${naira(v.crossTotalMinor)}. Agent and platform allocations are shown on this version. Existing checkout orders keep their original price. Only verified subaccounts can receive payment.`))return;
+  if(!window.confirm(`Apply these prices to new eligible direct connections? Same agent ${naira(v.sameTotalMinor)}; outside agent ${naira(v.crossTotalMinor)}. Agent and platform allocations are shown on this version. Existing checkout orders keep their original price. Automatic split requires verified subaccounts. A separately approved manual collection route, when enabled, creates agent payables instead.`))return;
   const input=JSON.stringify({versionId:v.id,expectedPrior});
   if(!selectionPending.current||selectionPending.current.input!==input)selectionPending.current={id:crypto.randomUUID(),input};
   lock.current=true;setSaving(true);setNote("");
@@ -41,13 +41,14 @@ export default function FounderCashPricing(){
    const result=await readAccountJson<{selection:Selection,current:Selection|null,version:Draft}>("/api/founder-cash-pricing",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action:"selectDirectPrice",actionId:selectionPending.current.id,versionId:v.id,expectedPrior,confirmSelection:true})});
    if(result.selection?.versionId!==v.id||!result.current)throw Error("Price selection could not be confirmed. Refresh before retrying.");
    setData(previous=>previous?{...previous,directSelection:result.current}:previous);selectionPending.current=null;
-   setNote(result.current.versionId===v.id?"Selected for new direct connections. Payment is offered only when agent payout accounts are verified.":"A newer price has been selected. Review the current version.");
+   setNote(result.current.versionId===v.id?"Selected for new direct connections. Automatic split requires verified agent payout accounts; manual collection is separately gated.":"A newer price has been selected. Review the current version.");
   }catch(e){setNote(e instanceof Error?e.message:"Price selection not confirmed. Refresh before retrying.");}finally{lock.current=false;setSaving(false);}
  }
  return <section className="desk-panel" aria-labelledby="cash-pricing-title">
   <h2 id="cash-pricing-title">Cash pricing drafts · NGN</h2>
   <p>Separate from credit-unit prices and public guide prices. One requester pays after mutual consent; the other member is not charged. Searching is never charged by these rules.</p>
-  <p>Saving creates an immutable draft, not a live price. {data?.directSelectionEnabled?"Select an exact version below for new direct connections. Payment is offered only when both relevant agent payout accounts are verified. Outside-agent connections must add ₦2,000.":"Provider review and independently matched settlement rules are required before checkout can be offered."}</p>
+  <p>Saving creates an immutable draft, not a live price. {data?.directSelectionEnabled?"Select an exact version below for new direct connections. Automatic split requires verified agent payout accounts. Outside-agent connections must add ₦2,000.":"Provider review and independently matched settlement rules are required before checkout can be offered."}</p>
+  {data?.directSelectionEnabled&&<p>{data.manualCollectionApproved?"Manual collection is approved and enabled for the exact fallback prices: ₦5,000 same-network; ₦7,000 cross-network. If a verified payout binding is missing, Emorva collects once and records agent payables. Other eligibility checks still apply.":"Manual collection is disabled until separately approved by the owner and Paystack. Without verified payout bindings, checkout remains unavailable."}</p>}
   {note&&<p role="status">{note}</p>}
   {!data?<button type="button" onClick={()=>setRetry(x=>x+1)}>Check drafts</button>:<>
    <form onSubmit={submit}>

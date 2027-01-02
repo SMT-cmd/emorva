@@ -23,7 +23,8 @@ export function manualIntroPayables(env){
     FROM staged_intro_manual_payables p JOIN staged_intro_manual_orders o ON o.reference=p.reference
     LEFT JOIN staged_intro_manual_settlements s ON s.reference=p.reference AND s.agent_id=p.agent_id`).first();
    const {results:orders}=await q("SELECT reference,state,amount_minor AS amountMinor,provider_transaction_id AS providerTransactionId,review_reason AS reviewReason FROM staged_intro_manual_orders WHERE released_at IS NULL ORDER BY created_ms DESC LIMIT 100").all();
-   return {payables:results,totals,orders};
+   const collected=await q("SELECT COUNT(*) AS orderCount,COALESCE(SUM(amount_minor),0) AS grossMinor,COALESCE(SUM(platform_amount_minor),0) AS platformGrossMinor,COALESCE(SUM(fees_minor),0) AS providerFeesMinor,COALESCE(SUM(platform_amount_minor-fees_minor),0) AS platformAfterFeesMinor FROM staged_intro_manual_orders WHERE state='success' AND released_at IS NOT NULL").first();
+   return {payables:results,totals,orders,collected};
   },
   async record(founder,{reference,agentId,amountMinor,transferReference,confirmed,providerSettled}){
    await authorized(founder);

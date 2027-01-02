@@ -1,6 +1,7 @@
 import {ApiError,bodyJson,responseError} from "../_lib/auth.js";
 import {founderAccess} from "../_lib/founder-access.js";
 import {cashCategories,draftEnabled,listDrafts,saveDraft,directPriceSelectionEnabled,currentDirectPriceSelection,selectDirectPrice} from "../_lib/intro-cash-pricing.js";
+import {manualIntroAvailable} from "../_lib/paystack-introduction.js";
 const reply=data=>Response.json(data,{headers:{"cache-control":"private, no-store"}});
 async function owner(request,env){
  if(!draftEnabled(env))throw new ApiError(404,"Cash pricing drafts are unavailable.");
@@ -10,7 +11,7 @@ async function owner(request,env){
  return f.memberId;
 }
 export async function onRequestGet({request,env}){
- try{await owner(request,env);return reply({categories:cashCategories,versions:await listDrafts(env),externallySelectedVersion:env.EMORVA_BW_INTRO_APPROVED_PRICE_VERSION||null,directSelection:await currentDirectPriceSelection(env),directSelectionEnabled:directPriceSelectionEnabled(env)});}catch(e){return responseError(e);}
+ try{await owner(request,env);return reply({categories:cashCategories,versions:await listDrafts(env),externallySelectedVersion:env.EMORVA_BW_INTRO_APPROVED_PRICE_VERSION||null,directSelection:await currentDirectPriceSelection(env),directSelectionEnabled:directPriceSelectionEnabled(env),manualCollectionApproved:manualIntroAvailable(env)});}catch(e){return responseError(e);}
 }
 export async function onRequestPost({request,env}){
  try{
